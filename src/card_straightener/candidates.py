@@ -1,0 +1,431 @@
+"""Card quad hypotheses and their scoring.
+
+Candidates come from three generators, all in working-image coordinates:
+
+* ``contour``: convex hulls of edge/foreground masks approximated to four points,
+* ``lines``: two pairs of roughly parallel major lines intersected into a quad
+  (corners from line intersections are immune to the card's rounded corners),
+* ``snapped``: contour quads whose sides were replaced by a nearby major line.
+
+Each candidate gets one score built from named terms so the debug grid can explain
+why it won or lost.
+"""
+
+from __future__ import annotations
+
+import itertools
+import math
+from dataclasses import dataclass, field
+
+import cv2
+import numpy as np
+
+from . import CARD_RATIO
+from .geometry import (angle_diff, corner_angles, default_focal, estimate_focal_and_ratio, intersect, is_convex,
+                       line_through, order_corners, quad_area, quad_from_lines, ratio_deviation, side_lengths, sides)
+from .signals import EDGE_UNIT, MajorLine, Signals
+
+
+@dataclass
+class Candidate:
+    quad: np.ndarray  # working coordinates, TL TR BR BL
+    source: str
+    score: float = 0.0
+    terms: dict[str, float] = field(default_factory=dict)
+    side_support: list[float] = field(default_factory=list)  # top, right, bottom, left
+
+
+# --------------------------------------------------------------------------- sampling
+
+def sample(img: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """Bilinear sampling of a float image (H, W[, C]) at arbitrary points; 0 outside.
+
+    Plain numpy gathering: much faster than cv2.remap for a few thousand points.
+    """
+    h, w = img.shape[:2]
+    xs = np.asarray(xs, np.float64)
+    ys = np.asarray(ys, np.float64)
+    x0 = np.floor(xs)
+    y0 = np.floor(ys)
+    fx, fy = xs - x0, ys - y0
+    x0 = x0.astype(np.int64)
+    y0 = y0.astype(np.int64)
+    out = 0.0
+    for dx, dy, wgt in ((0, 0, (1 - fx) * (1 - fy)), (1, 0, fx * (1 - fy)), (0, 1, (1 - fx) * fy), (1, 1, fx * fy)):
+        xi, yi = x0 + dx, y0 + dy
+        ok = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h)
+        vals = img[np.clip(yi, 0, h - 1), np.clip(xi, 0, w - 1)]
+        wgt = np.where(ok, wgt, 0.0)
+        out = out + (vals * (wgt[..., None] if img.ndim == 3 else wgt))
+    return out
+
+
+def inside_image(xs: np.ndarray, ys: np.ndarray, shape: tuple[int, ...], border: float = 3.0) -> np.ndarray:
+    """Points safely inside the image; the outermost pixels carry no usable edge evidence."""
+    h, w = shape[:2]
+    return (xs >= border) & (xs <= w - 1 - border) & (ys >= border) & (ys <= h - 1 - border)
+
+
+def side_frame(p: np.ndarray, q: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """Length, unit direction and outward unit normal of a clockwise quad side."""
+    d = q - p
+    length = float(np.linalg.norm(d)) + 1e-9
+    d = d / length
+    return length, d, np.array([d[1], -d[0]])
+
+
+# --------------------------------------------------------------------------- scoring
+
+def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | None = None) -> Candidate:
+    """Evaluate a quad against the signals; see module docstring for the terms."""
+    h, w = sig.mag.shape
+    diag = math.hypot(w, h)
+    fields = sig.fields
+    cand = Candidate(quad=quad, source=source)
+    ts = np.linspace(0.1, 0.9, 40)
+    offs = np.arange(-3, 4, dtype=np.float64)
+    ring = max(4.0, 0.006 * diag)
+
+    # Side frames for all four sides at once: base points (4, T, 2), directions/normals (4, 2).
+    p = quad
+    q = np.roll(quad, -1, axis=0)
+    lengths = np.linalg.norm(q - p, axis=1) + 1e-9
+    d = (q - p) / lengths[:, None]
+    n = np.stack([d[:, 1], -d[:, 0]], 1)  # outward for clockwise quads
+    base = p[:, None, :] + (ts[None, :, None] * lengths[:, None, None]) * d[:, None, :]
+
+    # Edge evidence: strongest across-edge gradient within +-3 px of the side.
+    pts = base[:, :, None, :] + offs[None, None, :, None] * n[:, None, None, :]
+    g = sample(fields[..., :2], pts[..., 0], pts[..., 1])
+    across = np.abs(g[..., 0] * n[:, None, None, 0] + g[..., 1] * n[:, None, None, 1])
+    along = np.abs(g[..., 0] * d[:, None, None, 0] + g[..., 1] * d[:, None, None, 1])
+    val = np.where(across > along, across, 0.0).max(axis=2)  # (4, T)
+    valid = inside_image(base[..., 0], base[..., 1], sig.mag.shape)
+    supports = list((np.clip(val / EDGE_UNIT, 0, 1) * valid).mean(axis=1))
+    outside_frac = list(1.0 - valid.mean(axis=1))
+
+    # Overhang: a card edge stops at the (rounded) corner. Edge evidence that continues
+    # along the side beyond both corners means the side lies on a longer line (stand bar,
+    # table edge, box) rather than on the card outline.
+    ext_t = np.concatenate([np.linspace(-0.16, -0.05, 6), np.linspace(1.05, 1.16, 6)])
+    ext_base = p[:, None, :] + (ext_t[None, :, None] * lengths[:, None, None]) * d[:, None, :]
+    ext_pts = ext_base[:, :, None, :] + offs[None, None, :, None] * n[:, None, None, :]
+    ge = sample(fields[..., :2], ext_pts[..., 0], ext_pts[..., 1])
+    e_across = np.abs(ge[..., 0] * n[:, None, None, 0] + ge[..., 1] * n[:, None, None, 1])
+    e_along = np.abs(ge[..., 0] * d[:, None, None, 0] + ge[..., 1] * d[:, None, None, 1])
+    # Only coherent edges count (texture has random gradient directions).
+    e_val = np.where(e_across > 2.0 * e_along, e_across, 0.0).max(axis=2)
+    e_ok = inside_image(ext_base[..., 0], ext_base[..., 1], sig.mag.shape)
+    overhang = [float(np.clip(e_val[i, e_ok[i]] / EDGE_UNIT, 0, 1).mean()) if e_ok[i].any() else 0.0
+                for i in range(4)]
+
+    # Ring evidence just inside / outside each side: foreground probability and colour change.
+    ring_offs = np.array([1.5 * ring, -1.5 * ring, ring, -ring])
+    rp = base[:, :, None, :] + ring_offs[None, None, :, None] * n[:, None, None, :]
+    rv = sample(fields[..., 2:], rp[..., 0], rp[..., 1])  # (4, T, 4, 4): fg, L, a, b
+    ok = valid & inside_image(rp[:, :, 0, 0], rp[:, :, 0, 1], sig.mag.shape)
+    de = np.linalg.norm(rv[:, :, 2, 1:] - rv[:, :, 3, 1:], axis=2)
+    bg_out, fg_in_side, contrast = [], [], []
+    for i in range(4):
+        bg_out.append(float(1 - rv[i, ok[i], 0, 0].mean()) if ok[i].any() else 0.5)
+        fg_in_side.append(float(rv[i, valid[i], 1, 0].mean()) if valid[i].any() else 0.0)
+        contrast.append(float(np.clip(de[i, ok[i]] / 15.0, 0, 1).mean()) if ok[i].any() else 0.0)
+
+    sup = np.array(supports)
+    if completed is not None:
+        # The completed side is assumed hidden (stand, finger): judge the other three,
+        # with a fixed penalty for the missing evidence.
+        sup_used = np.delete(sup, completed)
+        overhang = [o for i, o in enumerate(overhang) if i != completed]
+        edge = 0.8 * float(np.exp(np.mean(np.log(np.maximum(sup_used, 0.02)))))
+    else:
+        sup_used = sup
+        edge = float(np.exp(np.mean(np.log(np.maximum(sup, 0.02)))))  # geometric mean: all four sides matter
+    _, ratio = estimate_focal_and_ratio(quad, (w, h))
+    dev = ratio_deviation(ratio)
+    ratio_term = math.exp(-0.5 * (dev / 0.06) ** 2)
+    area_frac = quad_area(quad) / (w * h)
+    min_angle = float(corner_angles(quad).min())
+    angle_term = float(np.clip((min_angle - 35.0) / 25.0, 0.0, 1.0))
+    # Corners far outside the frame are implausible; slightly outside is allowed (cut-off cards).
+    out_dist = max(0.0, float(max(-quad[:, 0].min(), -quad[:, 1].min(), quad[:, 0].max() - w, quad[:, 1].max() - h)))
+    frame_term = math.exp(-out_dist / (0.03 * diag))
+    bg = float(np.mean(bg_out))
+    fg_in = float(np.mean(fg_in_side))
+    con = float(np.mean(contrast))
+
+    over = float(np.mean(overhang))
+    score = ((1.0 - 0.6 * over) * edge ** 1.2 * (0.25 + 0.75 * ratio_term) * (0.45 + 0.55 * bg) * (0.7 + 0.3 * con)
+             * (0.8 + 0.2 * fg_in) * area_frac ** 0.25 * angle_term * frame_term)
+    cand.side_support = [round(s, 3) for s in supports]
+    cand.terms = {"edge": edge, "min_side": float(sup_used.min()), "ratio": ratio, "ratio_dev": dev,
+                  "ratio_term": ratio_term, "bg_out": bg, "fg_in": fg_in, "contrast": con,
+                  "area": area_frac, "min_angle": min_angle, "frame": frame_term,
+                  "outside": float(np.mean(outside_frac)),
+                  "overhang": over}
+    cand.score = float(score)
+    return cand
+
+
+# --------------------------------------------------------------------------- generators
+
+def _valid_quad(quad: np.ndarray | None, shape: tuple[int, int], min_area: float = 0.03) -> bool:
+    if quad is None or not np.all(np.isfinite(quad)) or not is_convex(quad):
+        return False
+    h, w = shape
+    if quad_area(quad) < min_area * w * h:
+        return False
+    pad = 0.15 * max(w, h)
+    return bool(quad[:, 0].min() > -pad and quad[:, 1].min() > -pad
+                and quad[:, 0].max() < w + pad and quad[:, 1].max() < h + pad)
+
+
+def contour_quads(sig: Signals) -> list[tuple[np.ndarray, str]]:
+    out = []
+    for item in sig.contours:
+        hull = item["hull"].astype(np.float32)
+        peri = cv2.arcLength(hull, True)
+        for eps in (0.01, 0.02, 0.03, 0.05, 0.08):
+            approx = cv2.approxPolyDP(hull, eps * peri, True).reshape(-1, 2)
+            if len(approx) == 4:
+                out.append((order_corners(approx), f"contour:{item['source']}"))
+                break
+            if len(approx) < 4:
+                break
+        box = cv2.boxPoints(cv2.minAreaRect(item["contour"].astype(np.float32)))
+        out.append((order_corners(box), f"minrect:{item['source']}"))
+    return out
+
+
+def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 32,
+               limit: int = 600) -> list[tuple[np.ndarray, str]]:
+    """Intersect two pairs of near-parallel major lines."""
+    h, w = shape
+    min_dim = min(h, w)
+    use = [m for m in lines if m.coverage > 0.04 * min_dim][:max_lines]
+    pairs = []
+    for a, b in itertools.combinations(range(len(use)), 2):
+        la, lb = use[a], use[b]
+        if angle_diff(la.angle, lb.angle) > 20:
+            continue
+        mid = (la.p0 + la.p1) / 2
+        if abs(lb.line @ [mid[0], mid[1], 1.0]) < 0.12 * min_dim:
+            continue
+        pairs.append((a, b, (la.angle + lb.angle) / 2 if abs(la.angle - lb.angle) < 90 else la.angle))
+    scored = []
+    for (a1, b1, ang1), (a2, b2, ang2) in itertools.combinations(pairs, 2):
+        if len({a1, b1, a2, b2}) < 4 or angle_diff(ang1, ang2) < 50:
+            continue
+        quad = quad_from_lines(use[a1].line, use[a2].line, use[b1].line, use[b2].line)
+        if not _valid_quad(quad, shape):
+            continue
+        quad = order_corners(quad)
+        # Cheap pre-score: how much of the perimeter is covered by the line support.
+        cover = sum(min(use[i].coverage, 1e9) for i in (a1, b1, a2, b2)) / side_lengths(quad).sum()
+        scored.append((min(cover, 1.0) * math.sqrt(quad_area(quad)), quad))
+    scored.sort(key=lambda s: -s[0])
+    return [(q, "lines") for _, q in scored[:limit]]
+
+
+def snap_to_lines(quad: np.ndarray, lines: list[MajorLine], diag: float,
+                  max_angle: float = 6.0, max_dist: float = 0.02) -> np.ndarray | None:
+    """Replace each side by the best-supported major line lying close to it."""
+    new_lines, changed = [], False
+    for p, q in sides(quad):
+        side_line = line_through(p, q)
+        side_angle = math.degrees(math.atan2(-side_line[0], side_line[1])) % 180
+        best, best_cov = side_line, 0.0
+        for m in lines:
+            if angle_diff(m.angle, side_angle) > max_angle:
+                continue
+            dp, dq = abs(m.line @ [p[0], p[1], 1]), abs(m.line @ [q[0], q[1], 1])
+            if max(dp, dq) < max_dist * diag and m.coverage > best_cov:
+                best, best_cov = m.line, m.coverage
+        changed |= best_cov > 0
+        new_lines.append(best)
+    if not changed:
+        return None
+    top, right, bottom, left = new_lines
+    snapped = quad_from_lines(top, right, bottom, left)
+    return None if snapped is None else order_corners(snapped)
+
+
+def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> np.ndarray | None:
+    """Re-place one side so the perspective-corrected ratio becomes exactly 63:88.
+
+    The opposite side and the two adjacent sides are kept. The new side must meet the
+    opposite side at their common vanishing point: in 3D its direction is orthogonal to the
+    adjacent sides' direction and lies in the plane of the opposite side's line (assumed
+    focal length). It slides along the adjacent sides; the position is found by bisection
+    on the estimated true ratio.
+    """
+    q = np.asarray(quad, np.float64)
+    opp = (side + 2) % 4
+    a0, a1 = q[opp], q[(opp + 1) % 4]  # opposite side, clockwise
+    # Adjacent sides as lines from the opposite side's endpoints through the current side.
+    adj_a = line_through(q[(opp + 1) % 4], q[(opp + 2) % 4])  # from a1 towards the side
+    adj_b = line_through(q[(opp + 3) % 4], q[opp])  # from the side towards a0
+    w_img, h_img = image_size
+    f = default_focal(image_size)
+    k = np.array([[f, 0, w_img / 2], [0, f, h_img / 2], [0, 0, 1.0]])
+    v_adj = np.cross(adj_a, adj_b)  # vanishing point of the adjacent sides (may be at infinity)
+    d_adj = np.linalg.solve(k, v_adj)
+    plane = k.T @ line_through(a0, a1)  # normal of the plane through the camera and the opposite side
+    vanish = k @ np.cross(d_adj, plane)  # vanishing point shared by the opposite and the new side
+    cur_mid = (q[side] + q[(side + 1) % 4]) / 2
+    opp_mid = (a0 + a1) / 2
+    span = cur_mid - opp_mid
+    long_side = side in (1, 3)  # moving left/right changes the width, top/bottom the height
+
+    def quad_at(f: float) -> np.ndarray | None:
+        p = opp_mid + f * span
+        new_line = np.cross([p[0], p[1], 1.0], vanish)
+        pa, pb = intersect(new_line, adj_a), intersect(new_line, adj_b)
+        if pa is None or pb is None:
+            return None
+        # Side i runs from corner i to corner i+1 (labels unchanged, so TL stays TL).
+        out = q.copy()
+        out[side], out[(side + 1) % 4] = pa, pb
+        return out if is_convex(out) else None
+
+    def ratio_at(f: float) -> float | None:
+        qq = quad_at(f)
+        if qq is None:
+            return None
+        return estimate_focal_and_ratio(qq, image_size)[1]
+
+    lo, hi = 0.4, 2.5
+    r_lo, r_hi = ratio_at(lo), ratio_at(hi)
+    if r_lo is None or r_hi is None:
+        return None
+    # Width/height falls as a top/bottom side moves away; rises for left/right.
+    sign = 1.0 if long_side else -1.0
+    if not (sign * (r_lo - CARD_RATIO) <= 0 <= sign * (r_hi - CARD_RATIO)):
+        return None
+    for _ in range(30):
+        mid = (lo + hi) / 2
+        r = ratio_at(mid)
+        if r is None:
+            return None
+        if sign * (r - CARD_RATIO) < 0:
+            lo = mid
+        else:
+            hi = mid
+    return quad_at((lo + hi) / 2)
+
+
+def dedupe(quads: list[tuple[np.ndarray, str]], tol: float) -> list[tuple[np.ndarray, str]]:
+    kept: list[tuple[np.ndarray, str]] = []
+    for quad, src in quads:
+        if all(np.abs(quad - k).max() > tol for k, _ in kept):
+            kept.append((quad, src))
+    return kept
+
+
+def contains(outer: np.ndarray, inner: np.ndarray, tol: float) -> bool:
+    poly = outer.astype(np.float32).reshape(-1, 1, 2)
+    return all(cv2.pointPolygonTest(poly, (float(x), float(y)), True) >= -tol for x, y in inner)
+
+
+def side_angles(quad: np.ndarray) -> np.ndarray:
+    d = np.roll(quad, -1, axis=0) - quad
+    return np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 180.0
+
+
+def overlap(inner: np.ndarray, outer: np.ndarray) -> float:
+    """Fraction of `inner`'s area that lies inside `outer` (both convex)."""
+    area, _ = cv2.intersectConvexConvex(inner.astype(np.float32), outer.astype(np.float32))
+    return float(area) / max(quad_area(inner), 1e-9)
+
+
+def landscape(quad: np.ndarray) -> bool:
+    """The card's long sides (1 and 3 in portrait order) run more horizontally than vertically."""
+    d = quad[2] - quad[1]
+    return abs(d[0]) > abs(d[1])
+
+
+def prefer_single_card(cands: list[Candidate], diag: float) -> list[Candidate]:
+    """Two cards side by side form a 126:88 rectangle, which turned by 90 deg is close to the
+    card ratio, so the pair can win as one landscape card. If the winner is landscape and
+    contains a fully outlined portrait card of about half its area, that card wins instead
+    (the best scored one: usually the card in front). Portrait winners are never touched.
+    """
+    if not cands or not landscape(cands[0].quad):
+        return cands
+    best = cands[0]
+    pool = [c for c in cands[1:300]
+            if not landscape(c.quad) and "complete:" not in c.source
+            and 0.35 <= c.terms["area"] / best.terms["area"] <= 0.65
+            and abs(c.terms["ratio_dev"]) < 0.03 and c.terms["min_side"] >= 0.85
+            and c.score >= 0.4 * best.score and overlap(c.quad, best.quad) >= 0.85]
+    if not pool:
+        return cands
+    single = max(pool, key=lambda c: c.score)
+    single.terms["split_from"] = best.score
+    return [single] + [c for c in cands if c is not single]
+
+
+def promote_outer(cands: list[Candidate], diag: float, rel_score: float = 0.75) -> list[Candidate]:
+    """Prefer the outermost plausible card rectangle.
+
+    Cards contain many rectangles nested in the outline (inner edge of the border, art box,
+    text boxes) that can outscore the real outline. A candidate replaces the winner if it is
+    the *same rectangle, larger*: it contains the winner, every side is nearly parallel to
+    the winner's, it is card-shaped and all four sides have edge evidence. The largest such
+    candidate wins.
+    """
+    if not cands:
+        return cands
+    best = cands[0]
+    b = best.terms
+    b_angles = side_angles(best.quad)
+    pool = []
+    for c in cands[1:120]:
+        t = c.terms
+        if c.score < rel_score * best.score or t["area"] < 1.015 * b["area"]:
+            continue
+        if "complete:" in c.source and "complete:" not in best.source:
+            continue  # its extra side is inferred, not observed: no evidence for "larger"
+        parallel = all(angle_diff(x, y) <= 2.0 for x, y in zip(side_angles(c.quad), b_angles))
+        # The ratio must stay as good as the winner's (a sleeve or a sill line breaks it). A card
+        # border coloured like the background lowers fg_in; accept that when the outside got
+        # cleaner (bg_out up) and all sides are well supported.
+        ratio_ok = abs(t["ratio_dev"]) <= max(0.015, abs(b["ratio_dev"]) + 0.005)
+        fg_ok = t["fg_in"] >= b["fg_in"] - 0.15 or (t["bg_out"] >= b["bg_out"] + 0.05 and t["min_side"] >= 0.9)
+        if (parallel and ratio_ok and t["min_side"] >= 0.7 and fg_ok
+                and t["bg_out"] >= b["bg_out"] - 0.05 and contains(c.quad, best.quad, 0.01 * diag)):
+            pool.append(c)
+    if not pool:
+        return cands
+    outer = max(pool, key=lambda c: c.terms["area"])
+    outer.terms["promoted_over"] = best.score
+    return [outer] + [c for c in cands if c is not outer]
+
+
+def generate_candidates(sig: Signals) -> list[Candidate]:
+    """All candidate generators, scored and sorted best first."""
+    h, w = sig.mag.shape
+    diag = math.hypot(w, h)
+    raw = contour_quads(sig)
+    raw += [(s, "snapped") for q, _ in list(raw)
+            if (s := snap_to_lines(q, sig.lines, diag)) is not None]
+    raw += line_quads(sig.lines, (h, w))
+    raw = [(q, s) for q, s in raw if _valid_quad(q, (h, w), 0.02)]
+    raw = dedupe(raw, 0.006 * diag)
+    cands = [score_quad(q, sig, s) for q, s in raw]
+    cands.sort(key=lambda c: -c.score)
+
+    # Occlusion completion: for the best hypotheses, re-place each side by the card ratio.
+    completed = []
+    for c in cands[:20]:
+        for side in range(4):
+            q = complete_side(c.quad, side, (w, h))
+            if q is not None and _valid_quad(q, (h, w), 0.02):
+                completed.append(score_quad(q, sig, f"{c.source}+complete:{('top', 'right', 'bottom', 'left')[side]}", side))
+    cands += completed
+    cands.sort(key=lambda c: -c.score)
+    return prefer_single_card(promote_outer(cands, diag), diag)
+
+
+def card_ratio_ok(ratio: float, tolerance: float) -> bool:
+    return abs(ratio / CARD_RATIO - 1) <= tolerance

@@ -1,0 +1,562 @@
+"""End-to-end card extraction: load -> signals -> candidates -> refine -> rectify -> analyse.
+
+`process()` returns a `Result` holding every intermediate product (in original image
+coordinates where applicable) so the CLI can save outputs and the debug grid can draw them.
+"""
+
+from __future__ import annotations
+
+import math
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import cv2
+import numpy as np
+
+from . import CARD_RATIO, CORNER_RADIUS_RATIO, __version__
+from .analysis import Analysis, analyze, content_skew
+from .candidates import Candidate, generate_candidates, sample
+from .corners import CornerCheck, card_radius, evaluate_corners
+from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
+from .imageio import LoadedImage, load_image
+from .layout import Layout, classify_layout
+from .signals import EDGE_UNIT
+from .refine import GradientField, Refinement, SideFit, fit_side, refine_quad
+from .signals import Signals, compute_signals
+from .warp import Bend, card_rect, card_size, compose_output, homography, rectify, rotate_quad, rounded_alpha
+
+
+class DetectionError(RuntimeError):
+    pass
+
+
+@dataclass
+class Options:
+    width: int = 750  # output card width in px; height follows 63:88
+    margin: int = 0  # px added on each side (photo surroundings, or transparent)
+    transparent: bool = False  # alpha 0 outside the rounded card shape
+    ratio_tolerance: float = 0.04  # relative deviation that triggers the ratio warning
+    dewarp: str = "auto"  # auto | on | off: correct bulging (bent) card edges
+    rotate: int = 0  # extra clockwise quarter turns of the output
+    flat: str = "auto"  # auto | yes | no: treat the input as an already-flat scan
+    depth: bool = False  # compute a depth map (needs the optional model)
+    align: str = "auto"  # edges | content | auto: level the outline, the printed layout, or the layout if clearly skewed
+    classify: bool = True  # layout classification (needs the optional OCR models; skipped if missing)
+    work_size: int = 1024  # long side of the detection working image
+
+
+@dataclass
+class Result:
+    path: Path
+    options: Options
+    image: LoadedImage
+    flat: bool
+    signals: Signals | None
+    candidates: list[Candidate]
+    refinement: Refinement
+    quad: np.ndarray  # final corners, original coordinates, TL TR BR BL
+    pose: Pose
+    bend: Bend
+    bend_sides: list[SideFit]
+    output: np.ndarray  # BGR or BGRA
+    rectified_dbg: np.ndarray  # de-bent card with a small context margin
+    dbg_margin: int
+    analysis: Analysis
+    depth_metrics: dict[str, float] = field(default_factory=dict)
+    layout: Layout | None = None
+    corners: list[CornerCheck] = field(default_factory=list)
+    timings: dict[str, float] = field(default_factory=dict)
+
+    @property
+    def card_size(self) -> tuple[int, int]:
+        return card_size(self.options.width)
+
+    def to_json(self) -> dict[str, Any]:
+        """Compact, JSON-serialisable record of the result (original coordinates)."""
+        best = self.candidates[0] if self.candidates else None
+        return {
+            "source": str(self.path),
+            "version": __version__,
+            "source_size": list(self.image.size),
+            "flat_input": self.flat,
+            "quad": np.round(self.quad, 2).tolist(),
+            "card_size": list(self.card_size),
+            "margin": self.options.margin,
+            "transparent": self.options.transparent,
+            "detector": best.source if best else "flat",
+            # largest displacement per side (px; top, right, bottom, left) removed by de-bending
+            "bend_correction": [round(self.bend.max_abs(i), 2) for i in range(4)] if self.bend.active else None,
+            "warnings": self.analysis.warnings,
+            "metrics": self.analysis.metrics | ({"depth": self.depth_metrics} if self.depth_metrics else {}),
+            "timings": {k: round(v, 3) for k, v in self.timings.items()},
+        }
+
+
+def card_shaped(image: LoadedImage, tolerance: float = 0.02) -> bool:
+    w, h = image.size
+    return abs((w / h) / CARD_RATIO - 1) <= tolerance
+
+
+def looks_flat(image: LoadedImage) -> bool:
+    """An already-cropped card scan: card aspect ratio and transparent or filled (rounded) corners.
+
+    A photo can have the card's aspect ratio too, so an opaque image also needs filled corners.
+    """
+    if not card_shaped(image):
+        return False
+    if image.alpha is not None:
+        return bool(image.alpha[0, 0] < 128 and image.alpha[-1, -1] < 128)
+    return filled_corners(image.work)
+
+
+def filled_corners(bgr: np.ndarray) -> bool:
+    """Opaque digital card render: the four corner pockets outside the rounded corners share
+    one flat fill colour, and that colour differs from the card border at the edge midpoints."""
+    h, w = bgr.shape[:2]
+    p = max(2, round(0.006 * w))  # well inside the pocket left by the corner radius (0.047 w)
+    lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2Lab).astype(np.float32)
+    corners = [lab[:p, :p], lab[:p, -p:], lab[-p:, -p:], lab[-p:, :p]]
+    c = w // 2, h // 2
+    q = max(p, round(0.012 * w))
+    mids = [lab[p:p + q, c[0] - q:c[0] + q], lab[c[1] - q:c[1] + q, -p - q:-p],
+            lab[-p - q:-p, c[0] - q:c[0] + q], lab[c[1] - q:c[1] + q, p:p + q]]
+    cm = np.array([x.reshape(-1, 3).mean(0) for x in corners])
+    mm = np.array([x.reshape(-1, 3).mean(0) for x in mids])
+    flat = max(float(x.reshape(-1, 3).std(0).max()) for x in corners) < 6
+    same = float(np.linalg.norm(cm - cm.mean(0), axis=1).max()) < 10
+    differs = float(np.linalg.norm(mm - cm.mean(0), axis=1).min()) > 20
+    return bool(flat and same and differs)
+
+
+def missing_parts(coverage: np.ndarray, size: tuple[int, int], margin: int,
+                  min_frac: float = 0.002) -> tuple[float, list[str]]:
+    """Which parts of the (rounded) card lie outside the photo: corners and edges.
+
+    Returns the missing fraction of the card area and the names of parts missing more
+    than `min_frac` of their area.
+    """
+    w, h = size
+    card = rounded_alpha(size, 0)[...] > 127
+    cov = coverage[margin:margin + h, margin:margin + w] > 127
+    gone = card & ~cov
+    if not gone.any():
+        return 0.0, []
+    cw, ch = round(0.15 * w), round(0.15 * w)
+    xs = {"left": slice(0, cw), "": slice(cw, w - cw), "right": slice(w - cw, w)}
+    ys = {"top": slice(0, ch), "": slice(ch, h - ch), "bottom": slice(h - ch, h)}
+    parts = []
+    for yn, ysl in ys.items():
+        for xn, xsl in xs.items():
+            region = card[ysl, xsl]
+            if not (yn or xn) or not region.any():
+                continue  # the centre is never reported on its own
+            frac = gone[ysl, xsl].sum() / region.sum()
+            if frac > min_frac:
+                parts.append(f"{yn}-{xn} corner" if yn and xn else f"{yn or xn} edge")
+    return float(gone.sum() / card.sum()), parts
+
+def measure_bend(rectified: np.ndarray, size: tuple[int, int], margin: int) -> list[SideFit]:
+    """Fit each side of the rectified card to measure its residual shape (after the homography)."""
+    field_ = GradientField(rectified)
+    rect = card_rect(size, margin)
+    zone = 0.08
+    return [fit_side(field_, rect[i], rect[(i + 1) % 4], zone, 0.02 * size[0] + 3, name)
+            for i, name in enumerate(("top", "right", "bottom", "left"))]
+
+
+def side_profile(f: SideFit, rect: np.ndarray, i: int, width: int) -> np.ndarray | None:
+    """Smooth outward displacement of side i's edge points from the card rectangle, as a
+    cubic in t (quadratic when the points do not reach both ends). None if unreliable.
+
+    Unlike the straight line fit, this follows a bulge and a curled corner; the cubic is
+    extrapolated over the rounded-corner zone and must stay plausible there.
+    """
+    if not f.refined or f.support <= 0.6:
+        return None
+    p, q = rect[i], rect[(i + 1) % 4]
+    d = (q - p) / np.linalg.norm(q - p)
+    n = np.array([d[1], -d[0]])  # outward for the clockwise rectangle
+    r = (f.points - p) @ n
+    t = f.t
+    inl = f.inlier.copy()
+    if inl.sum() < 10:
+        return None
+    for _ in range(3):  # grow the inlier set along the curve (a curl leaves the straight-line inliers)
+        # A cubic (curl towards one corner) needs evidence along the whole side; on a partly
+        # hidden side (stand, finger) it oscillates into an S-shape, so use a plain bulge there.
+        thirds = all(((t[inl] >= a) & (t[inl] < a + 1 / 3)).sum() >= 4 for a in (0.0, 1 / 3, 2 / 3))
+        deg = 3 if f.support >= 0.85 and thirds and t[inl].min() < 0.25 and t[inl].max() > 0.75 else 2
+        coef = np.polyfit(t[inl], r[inl], deg)
+        res = r - np.polyval(coef, t)
+        sigma = 1.4826 * float(np.median(np.abs(res[inl])))
+        inl = f.valid & (np.abs(res) < float(np.clip(2.5 * sigma, 1.5, 4.0)))
+        if inl.sum() < 10:
+            return None
+    if np.abs(np.polyval(coef, np.linspace(0, 1, 41))).max() > 0.03 * width:
+        return None  # implausible extrapolation
+    return coef
+
+
+def choose_bend(fits: list[SideFit], size: tuple[int, int], margin: int, mode: str) -> Bend:
+    """Turn measured side shapes into a correction, keeping reliable and noticeable sides."""
+    if mode == "off":
+        return Bend()
+    rect = card_rect(size, margin)
+    profiles = []
+    for i, f in enumerate(fits):
+        coef = side_profile(f, rect, i, size[0])
+        if coef is None:
+            profiles.append((0.0,))
+            continue
+        peak = float(np.abs(np.polyval(coef, np.linspace(0, 1, 41))).max())
+        noticeable = peak > (0.0 if mode == "on" else 0.0025 * size[0])
+        profiles.append(tuple(coef) if noticeable else (0.0,))
+    return Bend(tuple(profiles))
+
+
+def settle_bend(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, bend: Bend,
+                iterations: int = 3) -> Bend:
+    """Iterate the correction of the corrected sides until their edges are straight and on
+    the card rectangle (one pass under-corrects: the line fit drops strongly bent parts)."""
+    for _ in range(iterations):
+        if not bend.active:
+            break
+        corrected, _ = rectify(bgr, quad, size, margin, bend)
+        residual = choose_bend(measure_bend(corrected, size, margin), size, margin, "on")
+        step = Bend(tuple(r if bend.max_abs(i) > 0 else (0.0,) for i, r in enumerate(residual.profiles)))
+        if max(step.max_abs(i) for i in range(4)) < 0.5:
+            break
+        bend = bend.plus(step)
+    return bend
+
+
+def align_to_content(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], bend: Bend,
+                     max_angle: float = 3.0, strict: bool = False) -> tuple[np.ndarray, float]:
+    """Rotate the rectification so long inner horizontal lines (text bars, boxes) are level.
+
+    Useful when the print is not square to the card cut (common on metal/proxy cards).
+    Returns the adjusted source quad and the applied rotation in degrees. `strict` (used by
+    align=auto) only rotates for a clear, consistent skew: enough lines, a small angle, and
+    the same direction in the top and the bottom half of the card.
+    """
+    card, _ = rectify(bgr, quad, size, 0, bend)
+    skew = content_skew(card)
+    angle = skew.get("content_skew_deg", 0.0)
+    if skew.get("content_lines", 0) < 3 or not 0.1 < abs(angle) < max_angle:
+        return quad, 0.0
+    if strict:
+        top, bottom = skew.get("content_skew_top_deg"), skew.get("content_skew_bottom_deg")
+        # A print rotation is uniform: top and bottom half must agree (a difference is a
+        # keystone error of the outline, handled by level_weak_side).
+        consistent = (top is not None and bottom is not None and top * angle > 0 and bottom * angle > 0
+                      and min(abs(top), abs(bottom)) >= 0.15 and abs(top - bottom) <= 0.4)
+        if skew["content_lines"] < 4 or not 0.3 <= abs(angle) <= 1.5 or not consistent:
+            return quad, 0.0
+    # Output pixel p samples the old rectified point R(angle) p (rotation about the centre).
+    rect = card_rect(size, 0)
+    c = rect.mean(axis=0)
+    a = math.radians(angle)
+    rot = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+    rotated = (rect - c) @ rot.T + c
+    inv = np.linalg.inv(homography(quad, size, 0))
+    pts = np.column_stack([rotated, np.ones(4)]) @ inv.T
+    return pts[:, :2] / pts[:, 2:3], angle
+
+
+def edge_profiles(rectified: np.ndarray, size: tuple[int, int], margin: int,
+                  reach: tuple[float, float] = (-0.06, 0.08)) -> tuple[np.ndarray, list[np.ndarray]]:
+    """Edge strength across each side of the rectified card (median over the side, corners
+    skipped) for offsets from reach[0] (outside) to reach[1] (inside), in fractions of the width."""
+    w, _ = size
+    field_ = GradientField(rectified)
+    rect = card_rect(size, margin)
+    offs = np.arange(reach[0] * w, reach[1] * w, 1.0)
+    t = np.linspace(0.15, 0.85, 60)
+    out = []
+    for i in range(4):
+        p, q = rect[i], rect[(i + 1) % 4]
+        d = (q - p) / np.linalg.norm(q - p)
+        n = np.array([d[1], -d[0]])  # outward
+        pts = (p + t[:, None] * (q - p))[:, None, :] - offs[None, :, None] * n
+        g = sample(field_.g, pts[..., 0] * field_.scale, pts[..., 1] * field_.scale)
+        across = np.abs(g[..., 0] * n[0] + g[..., 1] * n[1])
+        along = np.abs(g[..., 0] * d[0] + g[..., 1] * d[1])
+        out.append(np.median(np.clip(np.where(across > along, across, 0) / EDGE_UNIT, 0, 1), axis=0))
+    return offs / w, out
+
+
+def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, bend: Bend
+                   ) -> tuple[np.ndarray, list[str]]:
+    """Use the card's printed border as a ruler: move sides that sit on the inner border line.
+
+    Most cards have a border of about the same width on every side, so a correctly placed
+    side has a strong parallel line one border width inside it. When at least two sides show
+    that line at a consistent width and another side does not, but has an edge about one
+    border width outside, that side was fitted to the inner border line (the real card edge
+    is weak there: holo foil on skin, grey on grey) and is moved out onto the real edge.
+
+    Safeguards: the outer edge must stop at the card's corners (a sleeve, top-loader, stand or
+    table edge runs on), and each move must keep the 63:88 ratio at least as good.
+    """
+    wide = round(0.2 * size[0])  # room to look past the corners
+    rectified, _ = rectify(bgr, quad, size, wide, bend)
+    offs, profs = edge_profiles(rectified, size, wide)
+
+    def peaks(prof: np.ndarray, lo: float, hi: float, strength: float) -> list[float]:
+        sel = (offs >= lo) & (offs <= hi)
+        idx = [i for i in np.flatnonzero(sel) if 0 < i < len(prof) - 1
+               and prof[i] >= max(prof[i - 1], prof[i + 1]) and prof[i] >= strength]
+        return [float(offs[i]) for i in idx]
+
+    inner = [peaks(pr, 0.02, 0.07, 0.8) for pr in profs]
+    widths = [min(p) for p in inner if p]
+    if len(widths) < 2 or (len(widths) < 3 and max(widths) - min(widths) > 0.012):
+        return quad, []
+    border = float(np.median(widths))
+    w = size[0]
+    field_ = GradientField(rectified)
+    rect = card_rect(size, wide)
+    inv = np.linalg.inv(homography(quad, size, wide))
+    img_size = (bgr.shape[1], bgr.shape[0])
+
+    def runs_on(i: int, off: float) -> bool:
+        """Edge evidence at this offset beyond both corners: a longer line, not the card."""
+        p, q = rect[i], rect[(i + 1) % 4]
+        length = float(np.linalg.norm(q - p))
+        d = (q - p) / length
+        n = np.array([d[1], -d[0]])
+        t = np.concatenate([np.linspace(-0.12, -0.05, 8), np.linspace(1.05, 1.12, 8)])
+        base = p + t[:, None] * (q - p) - off * w * n
+        pts = base[:, None, :] + np.arange(-2.0, 3.0)[None, :, None] * n
+        g = sample(field_.g, pts[..., 0] * field_.scale, pts[..., 1] * field_.scale)
+        across = np.abs(g[..., 0] * n[0] + g[..., 1] * n[1])
+        along = np.abs(g[..., 0] * d[0] + g[..., 1] * d[1])
+        v = np.clip(np.where(across > 2 * along, across, 0) / EDGE_UNIT, 0, 1).max(axis=1)
+        return float(np.mean(v)) >= 0.5
+
+    def to_photo(r_: np.ndarray) -> np.ndarray:
+        pts = np.column_stack([r_, np.ones(4)]) @ inv.T
+        return pts[:, :2] / pts[:, 2:3]
+
+    def ratio_dev(r_: np.ndarray) -> float:
+        return abs(ratio_deviation(estimate_focal_and_ratio(to_photo(r_), img_size)[1]))
+
+    proposals = {}  # side index -> outward offset (fraction of width)
+    for i in range(4):
+        if any(abs(x - border) <= 0.01 for x in inner[i]):
+            continue  # this side shows the border line where expected
+        out = [x for x in peaks(profs[i], -border - 0.016, -border + 0.012, 0.5) if not runs_on(i, x)]
+        if out:
+            proposals[i] = max(out, key=lambda x: profs[i][np.argmin(np.abs(offs - x))])
+    if not proposals:
+        return quad, []
+
+    def apply(sides: tuple[int, ...]) -> np.ndarray:
+        m = rect.copy()
+        for i in sides:
+            p, q = rect[i], rect[(i + 1) % 4]
+            d = (q - p) / np.linalg.norm(q - p)
+            n = np.array([d[1], -d[0]])
+            for j in (i, (i + 1) % 4):
+                m[j] = m[j] - proposals[i] * w * n
+        return m
+
+    # Moves interact through the ratio (top alone makes the card taller, top + right keeps
+    # it): take the largest combination that keeps the ratio at least as good.
+    limit = max(0.015, ratio_dev(rect) + 0.002)
+    keys = sorted(proposals)
+    combos = [tuple(k for b, k in enumerate(keys) if mask >> b & 1) for mask in range(1, 2 ** len(keys))]
+    ok = [(len(c), -ratio_dev(apply(c)), c) for c in combos if ratio_dev(apply(c)) <= limit]
+    if not ok:
+        return quad, []
+    chosen = max(ok)[2]
+    moved = apply(chosen)
+    notes = [f"{('top', 'right', 'bottom', 'left')[i]} +{-proposals[i] * w:.0f}px" for i in chosen]
+    return (to_photo(moved), notes) if notes else (quad, [])
+
+
+def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], bend: Bend,
+                    refinement: Refinement) -> tuple[np.ndarray, str]:
+    """Re-tilt a poorly supported top or bottom side using the printed layout.
+
+    A side partly hidden by a stand or finger can be fitted slightly tilted. That is a
+    keystone error: the print then looks level in one half of the card and tilted in the
+    other. If one of top/bottom is weak and the other well supported, the weak side is
+    turned about its midpoint (in the rectified card) until its half of the print is as
+    level as the other half. Returns the adjusted quad and a note ("" if unchanged).
+    """
+    sup = {s.name: s.support for s in refinement.sides}
+    if not refinement.sides:
+        return quad, ""
+    weak = min(("top", "bottom"), key=lambda n: sup.get(n, 1.0))
+    strong = "bottom" if weak == "top" else "top"
+    if sup.get(weak, 1.0) >= 0.9 or sup.get(strong, 0.0) < 0.9:
+        return quad, ""
+
+    def skews(q: np.ndarray) -> tuple[float, float] | None:
+        sk = content_skew(rectify(bgr, q, size, 0, bend)[0])
+        if sk.get("content_lines", 0) < 4 or "content_skew_top_deg" not in sk:
+            return None
+        return sk["content_skew_top_deg"], sk["content_skew_bottom_deg"]
+
+    base = skews(quad)
+    if base is None:
+        return quad, ""
+    diff = (base[1] - base[0]) if weak == "bottom" else (base[0] - base[1])
+    if not 0.3 <= abs(diff) <= 3.0:
+        return quad, ""
+    rect = card_rect(size, 0)
+    idx = (2, 3) if weak == "bottom" else (0, 1)
+    inv = np.linalg.inv(homography(quad, size, 0))
+    best = (abs(diff), quad, 0.0)
+    for angle in (diff, -diff):  # sign convention of the skew vs the side: try both, keep the better
+        moved = rect.copy()
+        mid = rect[list(idx)].mean(axis=0)
+        a = math.radians(angle)
+        rot = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+        moved[list(idx)] = (rect[list(idx)] - mid) @ rot.T + mid
+        pts = np.column_stack([moved, np.ones(4)]) @ inv.T
+        cand = pts[:, :2] / pts[:, 2:3]
+        sk = skews(cand)
+        if sk is not None and abs(sk[1] - sk[0]) < best[0] - 0.2:
+            best = (abs(sk[1] - sk[0]), cand, angle)
+    if best[2] == 0.0:
+        return quad, ""
+    return best[1], f"{weak} side turned {best[2]:+.2f} deg to level the print (side weakly supported)"
+
+
+def process(path: str | Path, options: Options | None = None) -> Result:
+    opts = options or Options()
+    timings: dict[str, float] = {}
+    t0 = time.perf_counter()
+    image = load_image(path, opts.work_size)
+    timings["load"] = time.perf_counter() - t0
+    size = card_size(opts.width)
+    w, h = image.size
+
+    flat = opts.flat == "yes" or (opts.flat == "auto" and looks_flat(image))
+    signals, candidates = None, []
+    if not flat:
+        t = time.perf_counter()
+        signals = compute_signals(image.work)
+        timings["signals"] = time.perf_counter() - t
+        t = time.perf_counter()
+        candidates = generate_candidates(signals)
+        timings["candidates"] = time.perf_counter() - t
+        if not candidates:
+            if not card_shaped(image):
+                raise DetectionError(f"no card-like quadrilateral found in {path}")
+            flat = True  # nothing inside, but the whole image has the card's shape: a tight crop
+    if flat:
+        quad = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float64)
+        refinement = Refinement(quad, [], quad, True, "flat input")
+    else:
+        t = time.perf_counter()
+        initial = image.to_original(candidates[0].quad)
+        refinement = refine_quad(GradientField(image.bgr), initial, (w, h))
+        quad = refinement.quad
+        timings["refine"] = time.perf_counter() - t
+    quad = rotate_quad(quad, opts.rotate)
+    pose = estimate_pose(quad, (w, h))
+
+    # Residual bending, measured on a rectified copy with some context around the card.
+    t = time.perf_counter()
+    dbg_margin = max(8, round(0.05 * size[0]))
+    bend, bend_sides, border_notes = Bend(), [], []
+    if not flat:
+        straight, _ = rectify(image.bgr, quad, size, dbg_margin)
+        bend_sides = measure_bend(straight, size, dbg_margin)
+        bend = choose_bend(bend_sides, size, dbg_margin, opts.dewarp)
+        bend = settle_bend(image.bgr, quad, size, dbg_margin, bend)
+        quad, border_notes = snap_to_border(image.bgr, quad, size, dbg_margin, bend)
+        if border_notes:  # sides moved: measure the bend again for the new outline
+            straight, _ = rectify(image.bgr, quad, size, dbg_margin)
+            bend_sides = measure_bend(straight, size, dbg_margin)
+            bend = settle_bend(image.bgr, quad, size, dbg_margin, choose_bend(bend_sides, size, dbg_margin, opts.dewarp))
+            pose = estimate_pose(quad, (w, h))
+        # Report the bend of the rectified sides (more meaningful than the photo-space fit).
+        for src, measured in zip(refinement.sides, bend_sides):
+            src.bend = measured.bend
+    content_rotation = 0.0
+    keystone_note = ""
+    if opts.align in ("content", "auto") and not flat:
+        quad, keystone_note = level_weak_side(image.bgr, quad, size, bend, refinement)
+        quad, content_rotation = align_to_content(image.bgr, quad, size, bend, strict=opts.align == "auto")
+        pose = estimate_pose(quad, (w, h))
+    rectified_dbg, dbg_coverage = rectify(image.bgr, quad, size, dbg_margin, bend)
+    card_img, coverage = rectify(image.bgr, quad, size, opts.margin, bend)
+    corner_checks = [] if flat else evaluate_corners(rectified_dbg, dbg_coverage, size, dbg_margin)
+    radius = card_radius(corner_checks)  # custom cards may be cut rounder or sharper
+    output = compose_output(card_img, coverage, size, opts.margin, opts.transparent,
+                            radius if radius is not None else CORNER_RADIUS_RATIO)
+    if flat and image.alpha is not None and opts.transparent:
+        output[..., 3] = np.minimum(output[..., 3], rectify(image.alpha, quad, size, opts.margin)[0])
+    timings["rectify"] = time.perf_counter() - t
+
+    m = opts.margin
+    card_only = card_img[m:m + size[1], m:m + size[0]]
+    analysis = analyze(image_size=(w, h), quad=quad, pose=pose, refinement=refinement, candidates=candidates,
+                       card_bgr=card_only, rectified_dbg=rectified_dbg, dbg_margin=dbg_margin, card_size=size,
+                       ratio_tolerance=opts.ratio_tolerance, bend_applied=bend.active, flat=flat)
+
+    if border_notes:
+        analysis.warn("border_snap", "moved onto the card edge outside the inner border line: " + ", ".join(border_notes), "info")
+    if keystone_note:
+        analysis.warn("content_aligned", keystone_note, "info")
+    if content_rotation:
+        analysis.metrics["content_rotation_deg"] = content_rotation
+        analysis.warn("content_aligned", f"rotated {content_rotation:+.2f} deg to level the printed layout", "info")
+    if corner_checks:
+        analysis.metrics["corners"] = {c.name: c.to_json() for c in corner_checks}
+        analysis.metrics["corner_radius"] = radius  # None: official radius assumed
+        hidden = [c.name for c in corner_checks if c.verdict == "hidden"]
+        off = [f"{c.name} ({c.shift[0]:+.0f},{c.shift[1]:+.0f} px)" for c in corner_checks if c.verdict == "off"]
+        if hidden:
+            analysis.warn("corner_hidden", f"no rounded corner visible at {', '.join(hidden)} (finger, stand, glare?)", "info")
+        if off:
+            analysis.warn("corner_off", f"rounded corner fits better elsewhere at {', '.join(off)} (curled/chipped?)", "info")
+    if candidates and candidates[0].terms.get("split_from") is not None:
+        analysis.warn("multiple_cards", "several cards side by side: extracted the best outlined one")
+    if not flat:
+        missing, parts = missing_parts(coverage, size, opts.margin)
+        analysis.metrics["missing_fraction"] = missing
+        if parts:  # more specific than the frame-margin check in analyze()
+            analysis.warnings = [x for x in analysis.warnings if x["code"] != "cutoff"]
+            analysis.warn("cutoff", f"card not fully in the photo: {', '.join(parts)} missing "
+                                    f"({missing:.1%} of the card, filled {'transparent' if opts.transparent else 'black'})")
+    layout = None
+    if opts.classify:
+        t = time.perf_counter()
+        layout = classify_layout(card_only)
+        analysis.metrics["layout"] = layout.to_json()
+        if layout.label == "art_only":
+            analysis.warn("art_only", "no printed text: painted or art-only custom card", "info")
+        elif layout.label == "partial_text":
+            analysis.warn("nonstandard_layout", f"only {layout.text_lines} text lines / no title line found", "info")
+        timings["layout"] = time.perf_counter() - t
+
+    depth_info: dict[str, float] = {}
+    if opts.depth and signals is not None:
+        from . import depth as depth_mod
+
+        if depth_mod.available():
+            t = time.perf_counter()
+            signals.depth = depth_mod.estimate_depth(image.work)
+            depth_info = depth_mod.depth_metrics(signals.depth, image.to_work(quad))
+            timings["depth"] = time.perf_counter() - t
+    timings["total"] = time.perf_counter() - t0
+    return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,
+                  output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings)
+
+
+def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:
+    """Max corner distance relative to the true card diagonal (rotation-invariant labelling)."""
+    q, t = np.asarray(quad, float), np.asarray(truth, float)
+    diag = math.hypot(*(t[2] - t[0]))
+    best = min(np.linalg.norm(np.roll(q, k, axis=0) - t, axis=1).max() for k in range(4))
+    return float(best / max(diag, 1e-9))
+
+
+__all__ = ["Options", "Result", "DetectionError", "process", "corner_error", "side_lengths"]

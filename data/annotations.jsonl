@@ -1,0 +1,12 @@
+# Reference corners (TL, TR, BR, BL in original pixels) for real example photos.
+# Correct entries with: scripts/feedback.py add <image> --corners ...
+{"path": "examples/image01.webp", "quad": [[156.1, 20.3], [699.7, 24.7], [695.0, 771.1], [173.5, 776.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": "inside a top-loader"}
+{"path": "examples/image06.webp", "quad": [[278.1, 131.0], [1236.4, 80.3], [1308.8, 1456.2], [350.5, 1506.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}
+{"path": "examples/image07.jpg", "quad": [[188.2, 82.1], [763.8, 64.3], [776.0, 892.6], [183.8, 890.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}
+{"path": "examples/image09.jpg", "quad": [[234.7, 76.3], [967.3, 90.7], [961.1, 1116.2], [225.7, 1114.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": "bottom edge behind wooden stand; same card as image08.jpg (different pose)"}
+{"path": "examples/image10.jpg", "quad": [[182.1, 235.9], [1037.8, 267.9], [1106.4, 1490.8], [154.7, 1512.7]], "checked_by": "user (fit overlay, 2026-12-16)", "note": "holo border on skin: top/right edges weak"}
+{"path": "examples/image11.jpg", "quad": [[205.1, 259.9], [999.5, 260.8], [994.9, 1353.8], [223.7, 1355.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}
+{"path": "examples/image12.jpg", "quad": [[207.8, 270.6], [1012.0, 277.6], [1020.4, 1402.8], [213.6, 1404.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}
+{"path": "examples/image13.jpg", "quad": [[296.8, 577.9], [826.9, 573.2], [864.6, 1338.3], [292.2, 1368.1]], "checked_by": "claude (corner crops; previous entry cut the top border), 2026-12-16", "note": ""}
+{"path": "examples/image14.jpg", "quad": [[358.2, 480.1], [822.1, 481.4], [833.7, 1148.0], [345.8, 1150.8]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}
+{"path": "examples/image15.jpg", "quad": [[52.5, 90.9], [379.9, 77.0], [387.9, 531.3], [76.6, 525.4]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}

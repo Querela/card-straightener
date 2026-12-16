@@ -1,0 +1,117 @@
+"""Image loading/saving and small JSON helpers."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+import cv2
+import numpy as np
+from PIL import Image, ImageOps
+
+IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff"}
+
+
+@dataclass
+class LoadedImage:
+    """Original pixels plus a downscaled working copy used for detection."""
+
+    path: Path
+    bgr: np.ndarray  # original resolution, 3 channels, EXIF-rotated
+    alpha: np.ndarray | None  # original alpha channel, if any
+    work: np.ndarray  # downscaled BGR used by all detection signals
+    scale: float  # work = original * scale
+
+    @property
+    def size(self) -> tuple[int, int]:
+        h, w = self.bgr.shape[:2]
+        return w, h
+
+    def to_original(self, pts: np.ndarray) -> np.ndarray:
+        return np.asarray(pts, dtype=np.float64) / self.scale
+
+    def to_work(self, pts: np.ndarray) -> np.ndarray:
+        return np.asarray(pts, dtype=np.float64) * self.scale
+
+
+def load_image(path: str | Path, work_size: int = 1024) -> LoadedImage:
+    """Read an image honouring EXIF orientation; build a working copy (long side <= work_size)."""
+    path = Path(path)
+    with Image.open(path) as pil:
+        pil = ImageOps.exif_transpose(pil)
+        alpha = None
+        if pil.mode in ("RGBA", "LA") or (pil.mode == "P" and "transparency" in pil.info):
+            pil = pil.convert("RGBA")
+            alpha = np.array(pil)[:, :, 3]
+        rgb = np.array(pil.convert("RGB"))
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    h, w = bgr.shape[:2]
+    scale = min(1.0, work_size / max(h, w))
+    work = bgr if scale == 1.0 else cv2.resize(bgr, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
+    return LoadedImage(path=path, bgr=bgr, alpha=alpha, work=work, scale=scale)
+
+
+def save_image(path: str | Path, image: np.ndarray, jpeg_quality: int = 95) -> Path:
+    """Save BGR/BGRA; BGRA is forced to PNG so transparency is never lost."""
+    path = Path(path)
+    if image.ndim == 3 and image.shape[2] == 4 and path.suffix.lower() not in {".png", ".webp", ".tif", ".tiff"}:
+        path = path.with_suffix(".png")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality] if path.suffix.lower() in {".jpg", ".jpeg"} else []
+    if not cv2.imwrite(str(path), image, params):
+        raise OSError(f"could not write {path}")
+    return path
+
+
+def iter_images(inputs: Iterable[str | Path]) -> Iterator[Path]:
+    """Expand files and directories (non-recursive) into sorted image paths."""
+    for item in inputs:
+        p = Path(item)
+        if p.is_dir():
+            yield from sorted(c for c in p.iterdir() if c.suffix.lower() in IMAGE_SUFFIXES)
+        elif p.exists():
+            yield p
+        else:
+            raise FileNotFoundError(p)
+
+
+def read_jsonl(path: str | Path) -> list[dict[str, Any]]:
+    """Read JSON lines; blank lines and '#' comments are skipped."""
+    path = Path(path)
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#"):
+            rows.append(json.loads(line))
+    return rows
+
+
+def append_jsonl(path: str | Path, record: dict[str, Any]) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False, default=to_jsonable) + "\n")
+
+
+def to_jsonable(value: Any) -> Any:
+    """json.dumps default= hook for numpy values and paths."""
+    if isinstance(value, np.ndarray):
+        return np.round(value.astype(float), 3).tolist()
+    if isinstance(value, (np.floating,)):
+        return round(float(value), 5)
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.bool_,)):
+        return bool(value)
+    if isinstance(value, Path):
+        return str(value)
+    raise TypeError(f"not JSON serialisable: {type(value)}")
+
+
+def official_names(links_jsonl: str | Path) -> set[str]:
+    """File names flagged `"official": true` in a links JSONL (already flat scans)."""
+    return {str(r.get("name")) for r in read_jsonl(links_jsonl) if r.get("official") is True}

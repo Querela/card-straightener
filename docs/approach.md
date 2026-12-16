@@ -1,0 +1,60 @@
+# Approach
+
+How a photo becomes a flat card image, and which design choices matter. Module names refer to `src/card_straightener/`.
+
+## 1. Find the card outline (`signals.py`, `candidates.py`)
+
+A card is a rectangle with four long, straight edges. Corners are rounded and often hidden, so the detector works with *lines*, and corners are intersections of lines.
+
+- **Signals**: Lab colour gradients (strongest channel per pixel), Canny, LSD segments merged into long "major lines", and a background model learnt from the image border ring (k-means in Lab) giving a foreground probability. GrabCut refines it.
+- **Candidates**: quads from contours and hulls, from pairs of near-parallel line pairs, and contour quads snapped to lines.
+- **Score**: one product of named terms, all visible in the debug grid:
+  - edge support per side: gradient *across* the side, not along it, so texture does not count;
+  - the 63:88 ratio after perspective (focal length estimated from the quad, limited to a plausible range);
+  - background outside and foreground inside, colour contrast across the side, area, corner angles;
+  - overhang: an edge that continues beyond the corners is a stand, table or box edge, not the card.
+- **Occlusion**: if one side is hidden (stand, finger), it is completed from the other three sides and the card ratio using vanishing-point geometry.
+- **Nested rectangles**: inner border lines, art boxes and text boxes often score as well as the outline. The winner is replaced by "the same rectangle, larger": a candidate that contains it, has parallel sides, keeps the ratio and has all four sides observed.
+- **Two cards side by side** form a 126:88 rectangle, which turned by 90° has nearly the card ratio. If the winner is landscape and contains a fully outlined portrait card of half its area, that card wins (usually the one in front) and `multiple_cards` is reported.
+
+## 2. Refine to sub-pixel edges (`refine.py`)
+
+Each side is searched along its normal at full resolution, skipping the rounded-corner zones. Several peak hypotheses (strongest, outermost, nearest) are fitted with a robust (Tukey) line, and the best supported one is kept. The search reaches further outwards than inwards, because candidates tend to sit on inner lines. A ratio referee undoes outward moves that break 63:88 (sleeves, top-loaders, window sills). A rotation guard stops sides from turning onto unrelated lines.
+
+## 3. Rectify (`warp.py`, `pipeline.py`)
+
+- **Border as a ruler**: most cards have a border of about equal width on all sides. On the rectified card, the edge profile across each side shows the border's inner line one border width inside a correctly placed side. A side without it, but with an edge one border width outside, sat on the inner line (weak real edge: holo foil on skin, grey on grey) and is moved out. The outer edge must stop at the corners (sleeves, top-loaders, stands and tables run on) and the combination of moves must keep the 63:88 ratio.
+
+- A homography maps the quad to 750 × 1048 (63:88).
+- **Bending**: on the rectified card each side is measured again and its edge described by a smooth profile (cubic when the side is well supported along its whole length, else quadratic, because a cubic on a partly hidden side oscillates into an S-shape) relative to the card rectangle, extrapolated into the rounded-corner zone. This covers bulges and curled corners. The four profiles are blended across the card (Coons patch; the sides move along perpendicular normals, so corners stay consistent) and removed by a remap. The correction is iterated until the edges are straight and on the rectangle. `--stress` visualises the displacement field.
+- **Content alignment**: the print of metal or proxy cards is often slightly rotated relative to the cut. Long horizontal lines inside the card (attack bars, weakness row) measure this skew separately in the top and bottom half. If they disagree and the top or bottom side is weakly supported (stand, finger), that side is re-tilted until its half of the print is as level as the other (a keystone error of the outline). If they agree, `--align auto` rotates the whole card.
+- **Output**: optional margin filled with the real surroundings, or transparency with rounded corners (radius 4.7 % of the width, measured on official scans).
+- Already-cropped inputs (transparent corners, or a digital render with uniformly filled corner pockets) are passed through flat.
+
+## 4. Check the corners (`corners.py`)
+
+Each corner is examined in the rectified canvas (only local context, no distractions from the rest of the photo): edge evidence along a rounded-corner template, searched over radius (custom cards are not always cut like official ones) and over small shifts, plus visibility. Verdicts: `ok`, `cut` (outside the photo), `hidden` (finger, stand), `off` (the outline fits clearly better a few px away: curled or chipped corner). When three corners agree on a radius, it is used for the rounded transparent output. A "pocket" score (does the area outside the arc look like background) is reported but not used, because dark backgrounds and black card borders make it unreliable.
+
+## 5. Analyse (`analysis.py`, `layout.py`, `geometry.py`)
+
+- Pose: 2D rotation and 3D tilt from the homography; measured ratio vs 63:88.
+- Edges: cut-off at the image border, occluded sides, bent edges, extra content (stand, finger), missing background.
+- Lighting: brightness, contrast, clipped highlights (glare), sharpness, uneven illumination.
+- Layout: the PP-OCR text detector counts text lines; few lines means a painted / art-only card, and a missing title line means a non-standard layout.
+
+## 6. Review
+
+The debug grid's first tiles show the photo with the final quad, and a *fit check*: the exact output area (rounded corners and de-bending included) mapped back onto the photo, whitened to 70 % with the rest tinted red. Missing card border shows as an unwhitened strip, included background as whitened background. The optional depth map (`--depth`, Depth Anything V2) separates the card from hands and stands well, but is not used for decisions yet; it is a candidate signal for low-contrast cases.
+
+## 7. Measure (`synth.py`, `scripts/benchmark.py`, `feedback.py`)
+
+- Synthetic scenes place official card scans in 3D (realistic tilt, stands, fingers, shadows, glare, blur, bending, JPEG) with exact corners.
+- The benchmark reports corner error (largest corner distance / card diagonal) on synthetic scenes and on annotated real photos, stores each run with a label, and lists per-image changes against the previous run.
+- User verdicts (`scripts/feedback.py add`) store a snapshot of the result. `feedback.py check` re-runs rated images and shows whether they changed.
+
+## Known limits
+
+- Overlapping cards: a low-contrast edge against the card behind (grey on grey) may be missed, so the result can sit on the inner border line (image24).
+- Strongly curled or folded cards: only a quadratic bulge per side is modelled.
+- Very low contrast between card border and background (grey border on a grey table, black border on a dark background as in image26) relies on the line evidence alone; the inner frame can win.
+- The corner evaluator is diagnostic: it does not move the outline yet.
