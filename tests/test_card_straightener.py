@@ -1,0 +1,116 @@
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from card_straightener.geometry import edge_lengths, order_quad
+from card_straightener.extract import extract_card, rounded_card_alpha
+from card_straightener.sources import (
+    canonical_ebay_image_url,
+    extract_image_urls,
+    read_listing_or_jsonl,
+    read_reference_jsonl,
+)
+
+
+def test_order_quad():
+    points = np.array([[500, 500], [100, 100], [500, 100], [100, 500]], dtype=np.float32)
+    ordered = order_quad(points)
+    assert np.allclose(ordered, [[100, 100], [500, 100], [500, 500], [100, 500]])
+
+
+def test_edge_lengths():
+    quad = np.array([[0, 0], [100, 0], [100, 140], [0, 140]], dtype=np.float32)
+    assert edge_lengths(quad) == (100.0, 140.0)
+
+
+def test_rounded_alpha_has_transparent_margin_and_corners():
+    alpha = rounded_card_alpha(400, 600, 30)
+    assert alpha.shape == (600, 400)
+    assert alpha[0, 0] == 0
+    assert alpha[30, 30] == 0
+    assert alpha[300, 200] == 255
+
+
+def test_transparent_alpha_corner_radius_is_clamped():
+    alpha = rounded_card_alpha(300, 400, 20, corner_radius=1000)
+    assert alpha.dtype == np.uint8
+    assert alpha[20, 20] == 0
+
+
+def test_canonical_ebay_url():
+    url = "https://i.ebayimg.com/images/g/abc123/s-l960.jpg"
+    assert canonical_ebay_image_url(url) == "https://i.ebayimg.com/images/g/abc123/s-l1600.jpg"
+
+
+def test_extract_image_urls_deduplicates_assets():
+    html = """
+    <img src="https://i.ebayimg.com/images/g/abc123/s-l960.jpg">
+    <img src="https://i.ebayimg.com/images/g/abc123/s-l1600.jpg">
+    <img src="//i.ebayimg.com/images/g/def456/s-l500.jpg">
+    """
+    urls = extract_image_urls(html)
+    assert len(urls) == 2
+    assert all(url.endswith("s-l1600.jpg") for url in urls)
+
+
+def test_extract_card_applies_margin_and_reports_square_ratio():
+    image = np.full((1600, 1200, 3), 20, dtype=np.uint8)
+    cv2.rectangle(image, (200, 200), (1000, 1000), (180, 100, 220), -1)
+
+    extracted, result = extract_card(
+        image,
+        width=500,
+        margin=25,
+        transparent=True,
+        ratio_tolerance=0.05,
+    )
+
+    assert result.output_size == [550, 748]
+    assert result.card_size == [500, 698]
+    assert result.margin == 25
+    assert extracted.shape == (748, 550, 4)
+    assert result.ratio_warning
+
+
+def test_extract_card_defaults_to_planar_homography():
+    image = np.full((1600, 1200, 3), 40, dtype=np.uint8)
+    cv2.rectangle(image, (216, 269), (1016, 1407), (180, 100, 220), -1)
+
+    _, result = extract_card(image, width=500)
+
+    assert result.curved is False
+
+
+def test_jsonl_comments_and_empty_lines_are_ignored(tmp_path):
+    jsonl = tmp_path / "links.jsonl"
+    jsonl.write_text(
+        '# comment\n\n'
+        '{"name":"SVP_EN_75.png","url":"https://example.test/SVP_EN_75.png","official":true}\n',
+        encoding="utf-8",
+    )
+    references = read_reference_jsonl(jsonl)
+    listings = read_listing_or_jsonl(jsonl)
+
+    assert len(references) == 1
+    assert listings == [
+        ("https://example.test/SVP_EN_75.png", "SVP_EN_75.png")
+    ]
+
+
+def test_official_reference_images_are_available_and_readable():
+    references = read_reference_jsonl(ROOT / "examples" / "links.jsonl")
+    official = [item for item in references if item.get("official") is True]
+
+    assert len(official) >= 10
+    for item in official:
+        source = ROOT / "examples" / str(item["name"])
+        assert source.is_file(), source
+        image = cv2.imread(str(source), cv2.IMREAD_UNCHANGED)
+        assert image is not None

@@ -1,0 +1,27 @@
+# example real world images
+{"name": "s-l1600.jpg",   "url": "https://i.ebayimg.com/images/g/iWgAAeSwh~Bn6-g6/s-l1600.jpg", "page": "https://www.ebay.de/itm/205390944395"}
+{"name": "s-l1600-2.jpg", "url": "https://i.ebayimg.com/images/g/SrgAAeSwRMRn6-g6/s-l1600.jpg", "page": "https://www.ebay.de/itm/205390944395"}
+{"name": "s-l1600-3.jpg", "url": "https://i.ebayimg.com/images/g/90cAAeSw1CBq94lS/s-l1600.jpg", "page": "https://www.ebay.de/itm/820485129408"}
+{"name": "s-l1600-4.jpg", "url": "https://i.ebayimg.com/images/g/hQYAAeSwgRBqoLOH/s-l1600.jpg", "page": "https://www.ebay.de/itm/277706769244"}
+{"name": "s-l1600-5.jpg", "url": "https://i.ebayimg.com/images/g/BaoAAeSw3h9ql0Co/s-l1600.jpg", "page": "https://www.ebay.de/itm/277416962631"}
+{"name": "s-l1600-6.jpg", "url": "https://i.ebayimg.com/images/g/6uYAAeSwwelqzhoP/s-l1600.jpg", "page": "https://www.ebay.de/itm/407287147658"}
+{"name": "s-l1600-7.jpg", "url": "https://i.ebayimg.com/images/g/LH8AAeSwWYRqzheQ/s-l1600.jpg", "page": "https://www.ebay.de/itm/407287124328"}
+{"name": "s-l960.jpg",    "url": "https://i.ebayimg.com/images/g/dfQAAeSwQ4lq2h5S/s-l960.jpg",  "page": "https://www.ebay.de/itm/377654191523"}
+
+# official card images
+{"name": "SVP_EN_75.png",   "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SVP/SVP_EN_75.png",   "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/svp/75",   "official": true}
+{"name": "SVP_EN_4.png",    "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SVP/SVP_EN_4.png",    "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/svp/4",    "official": true}
+{"name": "SMP_EN_SM29.png", "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SMP/SMP_EN_SM29.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/smp/SM29", "official": true}
+{"name": "ME02_EN_42.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/ME02/ME02_EN_42.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/me02/42",  "official": true}
+{"name": "SWSH5_EN_62.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SWSH5/SWSH5_EN_62.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/swsh5/62",  "official": true}
+{"name": "SM8_EN_149.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SM8/SM8_EN_149.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sm8/149",  "official": true}
+{"name": "SM8_EN_226.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SM8/SM8_EN_226.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sm8/226",  "official": true}
+{"name": "SM8_EN_206.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SM8/SM8_EN_206.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sm8/206",  "official": true}
+{"name": "SM9_EN_164.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SM9/SM9_EN_164.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sm9/164",  "official": true}
+{"name": "SM9_EN_53.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SM9/SM9_EN_53.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sm9/53",  "official": true}
+{"name": "SM9_EN_186.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SM9/SM9_EN_186.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/sm9/186",  "official": true}
+{"name": "SWSH9_EN_68.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SWSH9/SWSH9_EN_68.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/swsh9/68",  "official": true}
+{"name": "SWSH9_EN_69.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SWSH9/SWSH9_EN_69.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/swsh9/69",  "official": true}
+{"name": "SWSH9_EN_TG17.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/SWSH9/SWSH9_EN_TG17.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/swsh9tg/TG17",  "official": true}
+{"name": "EX6_EN_63.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/EX6/EX6_EN_63.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/ex6/63",  "official": true}
+{"name": "HGSS4_EN_63.png",  "url": "https://assets.pokemon.com/static-assets/content-assets/cms2/img/cards/web/HGSS4/HGSS4_EN_63.png", "page": "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards/series/hgss4/63",  "official": true}

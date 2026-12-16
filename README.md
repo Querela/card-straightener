@@ -1,0 +1,40 @@
+# Card Straightener
+
+Local tools for detecting, perspective-correcting, and extracting Pokemon cards from photographs.
+
+## Run
+
+`uv` reads dependencies directly from each script:
+
+```bash
+# Extract one image or every image in a directory
+uv run --script scripts/extract_card.py examples -o out/cards
+
+# Add a 20 px margin and PNG transparency
+uv run --script scripts/extract_card.py examples/s-l1600.jpg \
+  --margin 20 --transparent -o out/cards
+
+# Optional title OCR (downloads EasyOCR models once into .models/ocr/)
+uv run --script scripts/extract_title.py out/cards --json
+
+# Find eBay images from a listing or the existing JSONL file
+uv run --script scripts/find_images.py "https://www.ebay.de/itm/205390944395" --download
+uv run --script scripts/find_images.py examples/links.jsonl --download -o out/images
+```
+
+## Outputs
+
+- `extract_card.py` writes PNG for `--transparent`, JPEG otherwise, plus `manifest.jsonl`.
+- Default card content size is `750x1048` pixels, matching a `63:88` ratio.
+- `--margin` adds pixels around the card before output.
+- Ratio warnings are printed for content ratios outside `--ratio-tolerance` (default 5%).
+- `--json` prints one JSON record per successful input.
+- `--debug` writes a green detected-quadrilateral overlay beside each card.
+- `--curved-remap` enables optional edge-curve correction for visibly bent cards; default output uses a stable four-point homography.
+- JSONL entries with `official: true` are detected from `examples/links.jsonl`; default extraction copies those already-flat PNGs unchanged.
+
+## Models
+
+No model is required for card extraction. Optional EasyOCR assets are stored under `.models/ocr/`; no model path outside the project is used.
+
+See [approach](docs/approach.md) and [implementation plan](docs/plan.md) for design details.

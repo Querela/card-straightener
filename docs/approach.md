@@ -1,0 +1,45 @@
+# Implementation approach
+
+## Detection
+
+The extraction CLI uses a deterministic OpenCV pipeline. It downscales large inputs to a bounded working size, then combines Canny edge contours, Otsu threshold contours, and adaptive threshold contours. Every contour is approximated to a convex four-point quadrilateral or replaced with a minimum-area rectangle.
+
+Candidates are ranked by:
+
+- area as a fraction of the working image,
+- deviation from the `63:88` card ratio,
+- edge filling,
+- frame/boundary penalties,
+- distance from the image center.
+
+The first run is intentionally conservative: partial off-frame cards are allowed when plausible, but candidate quads with two or more vertices clearly outside the image are rejected.
+
+## Perspective and curved sides
+
+The normal path is a four-corner `cv2` homography. Card output dimensions default to `750x1048`; the source-to-output scale is inferred from the detected quad and standard card ratio.
+
+For mildly bent cards, `--curved-remap` can split contour points into top/right/bottom/left boundary sets. Quadratic polynomial fits estimate normal-to-edge displacement and Coons interpolation blends the edge corrections. It is opt-in because contour noise can visibly damage otherwise planar cards. The default is a four-point homography and JSON reports `"curved": false`.
+
+This is a local, low-cost approximation for concave/convex warping. Severe folds or crossed surfaces should be handled through an optional ML segmentation remap in a later pass.
+
+## Transparency
+
+Transparency describes the detected card silhouette, not the card's artwork interior. The outside margin and rounded corner mask are alpha-zero. A curved card is still mapped into the rectangular card output before the silhouette mask is applied.
+
+## Ratio warnings
+
+The warning is based on corrected card content size, excluding margin. A corrected width/height ratio is considered standard when relative deviation from `63/88` is within `--ratio-tolerance`, default 5%. Warnings go to stderr; JSON includes exact deviation for automation.
+
+## OCR
+
+OCR is isolated in `extract_title.py` to keep extraction lightweight. EasyOCR reads the upper 7.5%-20.5% title band. Model assets default to `.models/ocr/` and may be downloaded once. OCR text and confidence are written to JSON.
+
+## eBay discovery
+
+eBay listing HTML is parsed with `BeautifulSoup` plus regular-expression fallbacks for CDN URLs. JSON-LD image fields and image/tag source attributes are accepted. `s-l...jpg` variants are canonicalized to `s-l1600.jpg` and asset IDs are deduplicated.
+
+Direct downloads validate that the response content type is an image before streaming to disk.
+
+## Official references
+
+Entries in `examples/links.jsonl` with `"official": true` are treated as already-flat reference scans. In default extraction mode, the script copies those files unchanged and records `preserved: true`. `--margin` or `--transparent` intentionally opts into normal processing. JSONL comment lines beginning with `#` and blank lines are ignored.
