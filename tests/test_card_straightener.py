@@ -22,6 +22,9 @@ from card_straightener.sources import (
     read_listing_or_jsonl,
     read_reference_jsonl,
 )
+from card_straightener.debug import build_debug_grid
+from card_straightener.feedback import append_feedback, summarize_feedback
+from card_straightener.quality import analyze_quality
 
 
 def test_order_quad():
@@ -194,3 +197,62 @@ def test_official_reference_images_are_available_and_readable():
         assert source.is_file(), source
         image = cv2.imread(str(source), cv2.IMREAD_UNCHANGED)
         assert image is not None
+
+
+def test_quality_report_for_standard_card(tmp_path):
+    image = np.full((1600, 1200, 3), 160, dtype=np.uint8)
+    quad = np.array(
+        [[216, 269], [1016, 285], [1006, 1407], [211, 1396]],
+        dtype=np.float32,
+    )
+
+    report = analyze_quality(image, quad)
+
+    assert abs(report.card_ratio - (63.0 / 88.0)) < 0.02
+    assert len(report.border_margins) == 4
+    assert isinstance(report.warning_categories, list)
+
+
+def test_debug_grid_writes_grid_and_analysis(tmp_path):
+    image = np.full((1600, 1200, 3), 40, dtype=np.uint8)
+    cv2.rectangle(image, (200, 200), (1000, 1318), (180, 100, 220), -1)
+    extracted, result = extract_card(image, width=500)
+    debug_dir = tmp_path / "debug"
+
+    analysis = build_debug_grid(
+        tmp_path / "synthetic.jpg",
+        image,
+        extracted,
+        result,
+        debug_dir,
+    )
+
+    assert (debug_dir / "grid.jpg").is_file()
+    assert (debug_dir / "analysis.json").is_file()
+    assert analysis["candidate_count"] >= 0
+
+
+def test_feedback_append_and_summary(tmp_path):
+    feedback_path = tmp_path / "feedback.jsonl"
+    append_feedback(
+        feedback_path,
+        source="examples/s-l1600-6.jpg",
+        output="out/cards/s-l1600-6-card.jpg",
+        rating=4,
+        category="border",
+        notes="Full border recovered",
+        detector="opencv",
+    )
+    append_feedback(
+        feedback_path,
+        source="examples/s-l1600-7.jpg",
+        output="out/cards/s-l1600-7-card.jpg",
+        rating=3,
+        category="tilt",
+        detector="opencv",
+    )
+
+    summary = summarize_feedback(feedback_path)
+
+    assert summary["count"] == 2
+    assert summary["average_rating"] == 3.5

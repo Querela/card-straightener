@@ -31,6 +31,7 @@ from card_straightener.extract import (  # noqa: E402
 from card_straightener.extract import extract_card  # noqa: E402
 from card_straightener.sources import read_reference_jsonl  # noqa: E402
 from card_straightener.masking import VisualCardSegmenter  # noqa: E402
+from card_straightener.debug import build_debug_grid  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -92,6 +93,17 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--json", action="store_true", help="Write one JSON result line to stdout")
     parser.add_argument("--debug", action="store_true", help="Write detected quad overlays")
+    parser.add_argument(
+        "--debug-grid",
+        action="store_true",
+        help="Write edge, Hough, hull, mask, lighting, and quality panels",
+    )
+    parser.add_argument(
+        "--debug-dir",
+        type=Path,
+        default=PROJECT_ROOT / "out" / "debug",
+        help="Directory for debug-grid and analysis.json outputs",
+    )
     parser.add_argument(
         "--reference-jsonl",
         type=Path,
@@ -190,6 +202,22 @@ def main() -> int:
             )
             target = args.output / f"{source.stem}-card{suffix}"
             save_extraction(extracted, target)
+            debug_result: dict[str, object] | None = None
+            if args.debug_grid:
+                try:
+                    debug_result = build_debug_grid(
+                        source,
+                        image,
+                        extracted,
+                        result,
+                        args.debug_dir / source.stem,
+                        mask_segmenter=mask_segmenter,
+                    )
+                except Exception as exc:
+                    print(
+                        f"WARNING: debug grid failed for {source.name}: {exc}",
+                        file=sys.stderr,
+                    )
 
             record: dict[str, object] = {
                 "source": str(source),
@@ -197,6 +225,11 @@ def main() -> int:
                 "official": official,
                 **json.loads(result.to_json()),
             }
+            if debug_result is not None:
+                record["debug"] = {
+                    "grid": str(debug_result["grid"]),
+                    "analysis": str((args.debug_dir / source.stem / "analysis.json").resolve()),
+                }
             manifest.append(record)
             print(str(target))
 

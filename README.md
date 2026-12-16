@@ -30,6 +30,8 @@ uv run --script scripts/find_images.py examples/links.jsonl --download -o out/im
 - Ratio warnings are printed for content ratios outside `--ratio-tolerance` (default 5%).
 - `--json` prints one JSON record per successful input.
 - `--debug` writes a green detected-quadrilateral overlay beside each card.
+- `--debug-grid` writes edge, Hough, candidate, hull, mask, lighting, quality, and final-card panels.
+- `--debug-dir` changes the default `out/debug/` grid directory.
 - `--curved-remap` enables optional edge-curve correction for visibly bent cards; default output uses a stable four-point homography.
 - `--border-expand` overrides automatic full-card border expansion; useful for difficult scenes.
 - `--mask-model .models/card-mask.onnx` enables optional ONNX visual segmentation.
@@ -64,6 +66,27 @@ The ONNX model must accept RGB float input in NCHW layout and expose a per-pixel
 ```bash
 uv run --script scripts/extract_card.py examples/s-l1600-6.jpg \
   --mask-model .models/card-mask.onnx --mask-mode fallback -o out/cards
+```
+
+## Debug grids and synthetic tests
+
+```bash
+# One row of intermediate analysis for a non-official input
+uv run --script scripts/extract_card.py examples/s-l1600-6.jpg \
+  --debug-grid --debug-dir out/debug -o out/cards
+
+# Generate official-card perspective/lighting/holder variants
+uv run --script scripts/generate_test_images.py \
+  --count-per-card 5 --seed 20261216 -o out/test-images
+
+# Store a human evaluation
+uv run --script scripts/evaluate.py \
+  --source examples/s-l1600-6.jpg \
+  --output out/cards/s-l1600-6-card.jpg \
+  --rating 4 --category border --notes "Top border held correctly"
+
+# Summarize evaluations
+uv run --script scripts/evaluate.py --summary
 ```
 
 See [approach](docs/approach.md) and [implementation plan](docs/plan.md) for design details.

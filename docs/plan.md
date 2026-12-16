@@ -69,3 +69,11 @@ With `--transparent`, output is BGRA:
 ## Visual masking
 
 The extraction CLI may use an optional ONNX segmentation model through `--mask-model`. Relative paths resolve under the project root, normally as `.models/*.onnx`. `fallback` mode activates it for weak or distorted OpenCV detections; `primary` mode prefers it for every image. The model remains optional and no model is downloaded automatically.
+
+## Debug analysis and evaluation
+
+`--debug-grid` writes one stitched comparison grid per non-official source, plus original/corrected images and `analysis.json`. Candidate, edge, Hough, hull, GrabCut, visual-mask, lighting, quality, and depth-status panels use original source coordinates.
+
+Quality measurements include blur, brightness, contrast, clipping, border margins, card ratio, rotation/skew, curvature, cutoff, and exterior background support. Synthetic tests transform official references onto random backgrounds with known corners and lighting/occlusion variants.
+
+Human results are appended to project-local `out/evaluations/feedback.jsonl` by `scripts/evaluate.py`; summaries aggregate rating, category, and detector values for later comparison.

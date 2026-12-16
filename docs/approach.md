@@ -53,6 +53,20 @@ The default OpenCV-only path has no model download or ONNX dependency requiremen
 
 A compatible ONNX visual-segmentation model should accept RGB float input in NCHW layout and return either a two-dimensional probability map or a C/H/W or H/W/C tensor. Channel `1` is used by default for multi-channel output. `scripts/download_model.py` stores downloaded bytes under project-relative `.models/` and optionally verifies SHA-256.
 
+## Debug grids and measurements
+
+`--debug-grid` writes a stitched comparison image plus `analysis.json` under `out/debug/<source>/`. Coordinates in every panel stay in the original source image space. Panels show the original/selected quad, multiple Canny thresholds, Hough segments, ranked four-point candidates, convex hulls, GrabCut, optional visual-mask probability, lighting measurements, quality warnings, and the final corrected card.
+
+The quality module reports Laplacian blur variance, mean brightness, contrast, highlight/shadow clipping, card ratio, rotation/skew, edge curvature, border-cutoff score, side margins, and exterior-background support. Warnings describe missing border margin, cutoff, tilt, curvature, poor lighting, and low ratio confidence.
+
+Depth is intentionally not a required panel. A future depth ONNX adapter can be added as an optional, clearly labeled tile without changing the default OpenCV pipeline.
+
+## Synthetic and feedback workflows
+
+`generate_test_images.py` uses official PNG references to produce rotated, perspective-distorted, brightness-varied, blurred, and holder-occluded scenes. It writes `ground-truth.jsonl` with exact destination corners and standard card ratio.
+
+`evaluate.py --source ... --output ... --rating 1-5` appends human feedback to `out/evaluations/feedback.jsonl`. `evaluate.py --summary` reports average rating, rating distribution, categories, and detector usage.
+
 ## eBay discovery
 
 eBay listing HTML is parsed with `BeautifulSoup` plus regular-expression fallbacks for CDN URLs. JSON-LD image fields and image/tag source attributes are accepted. `s-l...jpg` variants are canonicalized to `s-l1600.jpg` and asset IDs are deduplicated.
