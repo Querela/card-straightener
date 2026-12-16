@@ -73,16 +73,22 @@ def add_feedback(source: str | Path, rating: str, record: dict[str, Any], notes:
 
 
 def upsert_annotation(source: str | Path, quad: list[list[float]], note: str = "",
-                      path: Path = ANNOTATIONS_FILE) -> None:
-    """Replace (or add) the reference corners of an image, keeping comment lines."""
+                      path: Path = ANNOTATIONS_FILE, checked_by: str = "user feedback",
+                      extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Replace (or add) the reference corners of an image, keeping comment lines.
+
+    `extra` adds fields to the record (the web picker stores its edge points, pinned
+    corners, the image's sha256 and a timestamp); readers that only need `quad` ignore them.
+    """
     key = rel_path(source)
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
     out = [ln for ln in lines if not ln.strip() or ln.lstrip().startswith("#")
            or json.loads(ln).get("path") != key]
-    out.append(json.dumps({"path": key, "quad": quad, "checked_by": "user feedback",
-                           "note": note}, default=to_jsonable))
+    record = {"path": key, "quad": quad, "checked_by": checked_by, "note": note} | (extra or {})
+    out.append(json.dumps(record, ensure_ascii=False, default=to_jsonable))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    return record
 
 
 def load_feedback(path: Path = FEEDBACK_FILE) -> list[dict[str, Any]]:

@@ -1,0 +1,204 @@
+// Tests for the pure parts of the web picker: node --test web/tests/
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const path = require('node:path');
+
+const G = require('../geometry.js');
+const P = require('../picker.js');
+const S = require('../storage.js');
+const fixtures = require('./fixtures.json');
+
+const close = (a, b, tol = 1e-6, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
+const pt = (x, y) => ({ x, y });
+
+// ---------------------------------------------------------------- geometry
+
+test('fitLine: exact for 2 points, least squares for more', () => {
+  const two = G.fitLine([pt(0, 0), pt(10, 10)]);
+  close(G.signedDistance(two.line, pt(5, 5)), 0);
+  close(Math.hypot(two.line[0], two.line[1]), 1);
+  // horizontal line y = 3 with symmetric noise: TLS gives exactly y = 3
+  const many = G.fitLine([pt(0, 2), pt(10, 4), pt(20, 2), pt(30, 4)]);
+  close(Math.abs(G.signedDistance(many.line, pt(15, 3))), 0, 1e-9);
+  // vertical line (would break y = ax + b regression)
+  const vert = G.fitLine([pt(7, 0), pt(7, 50), pt(7, 100)]);
+  close(Math.abs(vert.line[0]), 1);
+  close(G.signedDistance(vert.line, pt(7, 1234)), 0);
+  assert.equal(G.fitLine([pt(1, 1)]), null);
+  assert.equal(G.fitLine([pt(1, 1), pt(1, 1)]), null);
+});
+
+test('intersect and clipLine', () => {
+  const h = G.lineThrough(pt(0, 5), pt(10, 5));
+  const v = G.lineThrough(pt(3, 0), pt(3, 10));
+  const x = G.intersect(h, v);
+  close(x.x, 3); close(x.y, 5);
+  assert.equal(G.intersect(h, G.lineThrough(pt(0, 8), pt(10, 8))), null); // parallel
+  const seg = G.clipLine(G.lineThrough(pt(0, 0), pt(1, 1)), { x0: 0, y0: 0, x1: 100, y1: 50 });
+  const xs = seg.map((p) => p.x).sort((a, b) => a - b);
+  close(xs[0], 0); close(xs[1], 50);
+  assert.equal(G.clipLine(h, { x0: 0, y0: 10, x1: 10, y1: 20 }), null); // outside
+});
+
+test('neighbour segments follow the point order along the edge', () => {
+  // points given out of order on a bent edge: segments must join neighbours (0-5, 5-10)
+  const pts = [pt(10, 0), pt(0, 0), pt(5, 1)];
+  const sorted = G.sortAlong(pts);
+  const xs = sorted.map((p) => p.x);
+  assert.ok(JSON.stringify(xs) === '[0,5,10]' || JSON.stringify(xs) === '[10,5,0]', `order ${xs}`);
+  const lines = G.neighbourLines(pts);
+  assert.equal(lines.length, 2);
+  for (const l of lines) close(G.signedDistance(l, pt(5, 1)), 0); // both segments pass through the middle point
+});
+
+test('orderCorners and isConvex', () => {
+  const quad = [pt(100, 300), pt(10, 10), pt(210, 300), pt(120, 10)];
+  const o = G.orderCorners(quad);
+  assert.deepEqual(o, [pt(10, 10), pt(120, 10), pt(210, 300), pt(100, 300)]);
+  assert.ok(G.isConvex(o));
+  assert.ok(!G.isConvex([pt(0, 0), pt(10, 0), pt(2, 2), pt(0, 10)])); // dent
+  assert.ok(!G.isConvex([pt(0, 0), pt(10, 10), pt(10, 0), pt(0, 10)])); // bow tie
+});
+
+test('homography matches cv2.getPerspectiveTransform', () => {
+  for (const c of fixtures.homographies) {
+    const src = c.src.map(([x, y]) => pt(x, y)), dst = c.dst.map(([x, y]) => pt(x, y));
+    const H = G.homography(src, dst);
+    H.forEach((v, i) => close(v, c.H[i], 1e-6 * Math.max(1, Math.abs(c.H[i])), `H[${i}]`));
+    c.points.forEach(([x, y], i) => {
+      const m = G.applyH(H, pt(x, y));
+      close(m.x, c.mapped[i][0], 1e-3); close(m.y, c.mapped[i][1], 1e-3);
+    });
+    const back = G.applyH(G.invert3(H), G.applyH(H, pt(123, 456)));
+    close(back.x, 123, 1e-6); close(back.y, 456, 1e-6);
+  }
+});
+
+// ---------------------------------------------------------------- model
+
+function storeWithImage() {
+  const store = P.createStore();
+  store.dispatch({ type: 'loadImage', image: { name: 'x.jpg', sha256: 'abc', width: 1000, height: 1000, source: 'file', path: null, orientation: 'browser' } });
+  return store;
+}
+
+/** 2 points on each side of the axis-aligned rectangle (100,100)-(700,900). */
+function pickRectangle(store) {
+  for (const [x, y] of [[200, 100], [600, 100], [700, 200], [700, 800], [600, 900], [200, 900], [100, 800], [100, 200]]) {
+    store.dispatch({ type: 'addPoint', x, y });
+  }
+}
+
+test('adding points advances the active edge after two points', () => {
+  const store = storeWithImage();
+  assert.equal(store.getState().activeEdge, 'top');
+  store.dispatch({ type: 'addPoint', x: 1, y: 1 });
+  assert.equal(store.getState().activeEdge, 'top');
+  store.dispatch({ type: 'addPoint', x: 2, y: 1 });
+  assert.equal(store.getState().activeEdge, 'right');
+  // a third point on an edge that is already done does not jump around
+  store.dispatch({ type: 'setActiveEdge', edge: 'top' });
+  store.dispatch({ type: 'addPoint', x: 3, y: 1 });
+  assert.equal(store.getState().activeEdge, 'top');
+  assert.equal(store.getState().points.top.length, 3);
+});
+
+test('corners are the intersections of the edge lines', () => {
+  const store = storeWithImage();
+  pickRectangle(store);
+  const d = P.derive(store.getState());
+  const expect = { TL: [100, 100], TR: [700, 100], BR: [700, 900], BL: [100, 900] };
+  for (const c of P.CORNERS) { close(d.corners[c].x, expect[c][0], 1e-9); close(d.corners[c].y, expect[c][1], 1e-9); }
+  assert.ok(d.quad && d.convex);
+  close(d.diagonal, Math.hypot(600, 800), 1e-9);
+});
+
+test('pinning a corner reports its distance to the intersection', () => {
+  const store = storeWithImage();
+  pickRectangle(store);
+  store.dispatch({ type: 'pinCorner', name: 'TL', x: 103, y: 104 });
+  const d = P.derive(store.getState());
+  close(d.corners.TL.x, 103); close(d.pinDistance.TL, 5);
+  assert.equal(d.pinDistance.TR, null);
+  store.dispatch({ type: 'unpinCorner', name: 'TL' });
+  close(P.derive(store.getState()).corners.TL.x, 100, 1e-9);
+});
+
+test('undo/redo; a drag (checkpoint + transient moves) is one undo step', () => {
+  const store = storeWithImage();
+  pickRectangle(store);
+  const id = store.getState().points.top[0].id;
+  store.dispatch({ type: 'checkpoint' });
+  for (let i = 1; i <= 5; i++) store.dispatch({ type: 'movePoint', edge: 'top', id, x: 200 + i, y: 100, transient: true });
+  assert.equal(store.getState().points.top[0].x, 205);
+  store.dispatch({ type: 'undo' });
+  assert.equal(store.getState().points.top[0].x, 200);
+  store.dispatch({ type: 'redo' });
+  assert.equal(store.getState().points.top[0].x, 205);
+  // undo everything: back to no points; loading an image clears the history
+  while (store.history.canUndo) store.dispatch({ type: 'undo' });
+  assert.equal(P.EDGES.reduce((n, e) => n + store.getState().points[e].length, 0), 0);
+  store.dispatch({ type: 'redo' });
+  store.dispatch({ type: 'loadImage', image: store.getState().image });
+  assert.ok(!store.history.canUndo);
+});
+
+test('delete and move points between edges', () => {
+  const store = storeWithImage();
+  pickRectangle(store);
+  const p = store.getState().points.left[0];
+  store.dispatch({ type: 'setPointEdge', edge: 'left', id: p.id, to: 'top' });
+  assert.equal(store.getState().points.left.length, 1);
+  assert.equal(store.getState().points.top.length, 3);
+  store.dispatch({ type: 'deletePoint', edge: 'top', id: p.id });
+  assert.equal(store.getState().points.top.length, 2);
+  assert.equal(P.derive(store.getState()).quad, null); // left has only one point now
+});
+
+test('adoptQuad places 2 points per side; picks round-trip', () => {
+  const store = storeWithImage();
+  const quad = [pt(100, 100), pt(700, 120), pt(690, 900), pt(110, 880)];
+  store.dispatch({ type: 'adoptQuad', quad });
+  const d = P.derive(store.getState());
+  quad.forEach((q, i) => { close(d.quad[i].x, q.x, 1e-6); close(d.quad[i].y, q.y, 1e-6); });
+  const picks = P.picks(store.getState());
+  const store2 = storeWithImage();
+  store2.dispatch({ type: 'restorePicks', picks: JSON.parse(JSON.stringify(picks)) });
+  assert.deepEqual(P.picks(store2.getState()), picks);
+});
+
+test('derive is memoised by state identity', () => {
+  const store = storeWithImage();
+  pickRectangle(store);
+  const a = P.derive(store.getState());
+  store.dispatch({ type: 'setAid', aid: 'off' }); // does not touch points
+  assert.equal(P.derive(store.getState()), a);
+  store.dispatch({ type: 'addPoint', x: 400, y: 100, edge: 'top' });
+  assert.notEqual(P.derive(store.getState()), a);
+});
+
+// ---------------------------------------------------------------- storage
+
+test('reconnect back-off: fast retries, then every 5 minutes', () => {
+  assert.equal(S.nextDelay(0), S.HEARTBEAT);
+  assert.deepEqual([1, 2, 3, 4, 5].map(S.nextDelay), [1000, 2000, 5000, 10000, 20000]);
+  assert.equal(S.nextDelay(6), 5 * 60 * 1000);
+  assert.equal(S.nextDelay(100), 5 * 60 * 1000);
+  assert.deepEqual([0, 1, 5, 6].map(S.statusFor), ['connected', 'reconnecting', 'reconnecting', 'offline']);
+});
+
+test('SHA-256 fallback matches node crypto', () => {
+  for (const n of [0, 1, 55, 56, 63, 64, 65, 1000, 100003]) {
+    const bytes = crypto.randomBytes(n);
+    assert.equal(S.sha256Fallback(new Uint8Array(bytes)), crypto.createHash('sha256').update(bytes).digest('hex'), `length ${n}`);
+  }
+});
+
+test('countPoints', () => {
+  assert.equal(S.countPoints({ points: { top: [[1, 2], [3, 4]], left: [[0, 0]] } }), 3);
+  assert.equal(S.countPoints(null), 0);
+  assert.ok(path.basename(__filename).endsWith('.test.js'));
+});

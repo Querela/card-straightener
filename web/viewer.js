@@ -1,0 +1,697 @@
+// @ts-check
+/* The image canvas: view transform, scene drawing, gestures, loupe, trash zone, minimap.
+ * Image coordinates follow the pipeline (OpenCV): pixel i has its centre at coordinate i,
+ * so the bitmap is drawn at (-0.5, -0.5).
+ */
+(function (CS) {
+  'use strict';
+
+  const G = CS.geometry;
+  const P = CS.picker;
+
+  /** @typedef {{x: number, y: number}} Point */
+  /** @typedef {{scale: number, tx: number, ty: number}} View  screen = image * scale + t (CSS px) */
+  /** @typedef {{kind: 'point', edge: string, id: number, x: number, y: number} | {kind: 'corner', name: string, x: number, y: number}} Hit */
+
+  const MIN_SCALE = 0.02, MAX_SCALE = 40;
+  const DRAG_SLOP = { mouse: 4, pen: 6, touch: 8 };
+  const HIT_RADIUS = { mouse: 10, pen: 14, touch: 22 };
+
+  // ==========================================================================
+  // Section: view math
+  // ==========================================================================
+
+  /** @param {View} v @param {Point} p @returns {Point} */
+  const toScreen = (v, p) => ({ x: p.x * v.scale + v.tx, y: p.y * v.scale + v.ty });
+  /** @param {View} v @param {Point} s @returns {Point} */
+  const toImage = (v, s) => ({ x: (s.x - v.tx) / v.scale, y: (s.y - v.ty) / v.scale });
+
+  /** View that fits the image into a box with some padding. @returns {View} */
+  function fitView(/** @type {number} */ iw, /** @type {number} */ ih, /** @type {number} */ bw, /** @type {number} */ bh, pad = 16) {
+    const scale = Math.max(MIN_SCALE, Math.min((bw - 2 * pad) / iw, (bh - 2 * pad) / ih));
+    return { scale, tx: (bw - iw * scale) / 2 + 0.5 * scale, ty: (bh - ih * scale) / 2 + 0.5 * scale };
+  }
+
+  /** Zoom by `factor` keeping the screen point `s` fixed. @param {View} v @param {number} factor @param {Point} s @returns {View} */
+  function zoomAt(v, factor, s) {
+    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, v.scale * factor));
+    const f = scale / v.scale;
+    return { scale, tx: s.x - (s.x - v.tx) * f, ty: s.y - (s.y - v.ty) * f };
+  }
+
+  // ==========================================================================
+  // Section: scene — everything drawn on the canvas (also used by the loupe)
+  // ==========================================================================
+
+  /** Edge and UI colours from the CSS custom properties (one palette for CSS and canvas). */
+  function readColors() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = (/** @type {string} */ name, /** @type {string} */ dflt) => cs.getPropertyValue(name).trim() || dflt;
+    return {
+      top: v('--edge-top', '#ff5d5d'), right: v('--edge-right', '#4fc3f7'),
+      bottom: v('--edge-bottom', '#ffd54f'), left: v('--edge-left', '#81c784'),
+      quad: v('--color-quad', '#ffffff'), bad: v('--color-bad', '#ff4d4d'),
+      hint: v('--color-hint', '#e0e0ff'), text: v('--color-text', '#f2f2f2'),
+    };
+  }
+
+  /**
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {View} v
+   * @param {{w: number, h: number, dpr: number}} box CSS size of the target
+   * @param {any} env {state, derived, image, overlays, colors, loupe?, drag?}
+   */
+  function drawScene(ctx, v, box, env) {
+    const { state: s, derived: d, image, colors: C } = env;
+    ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
+    ctx.clearRect(0, 0, box.w, box.h);
+    if (!image || !s.image) return;
+    const W = s.image.width, H = s.image.height;
+
+    // image and layers, in image space
+    ctx.save();
+    ctx.setTransform(box.dpr * v.scale, 0, 0, box.dpr * v.scale, box.dpr * v.tx, box.dpr * v.ty);
+    ctx.imageSmoothingEnabled = v.scale < 2; // show real pixels when zoomed in
+    ctx.drawImage(image, -0.5, -0.5, W, H);
+    for (const o of env.overlays || []) {
+      ctx.globalAlpha = o.opacity;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(o.img, -0.5, -0.5, W, H);
+    }
+    ctx.restore();
+
+    // visible part of the image plane, for clipping infinite lines
+    const a = toImage(v, { x: -20, y: -20 }), b = toImage(v, { x: box.w + 20, y: box.h + 20 });
+    const vis = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    /** @param {[number, number, number]} l @param {string} color @param {number} width @param {number[]} [dash] */
+    const drawLine = (l, color, width, dash) => {
+      const seg = G.clipLine(l, vis);
+      if (!seg) return;
+      const p = toScreen(v, seg[0]), q = toScreen(v, seg[1]);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke();
+    };
+    /** @param {Point[]} quad */
+    const quadPath = (quad) => {
+      ctx.beginPath();
+      quad.forEach((p, i) => { const q = toScreen(v, p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+      ctx.closePath();
+    };
+
+    // fade outside the current quad
+    if (d.quad && (s.aid === 'fade' || s.aid === 'both')) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, box.w, box.h);
+      d.quad.forEach((/** @type {Point} */ p, /** @type {number} */ i) => { const q = toScreen(v, p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fill('evenodd');
+      ctx.restore();
+    }
+
+    // auto-detect hint: refined side lines and the detected quad, dashed
+    if (s.showHint && s.hint && s.hint.quad) {
+      for (const side of s.hint.sides || []) drawLine(side.line, C.hint, 1, [6, 6]);
+      ctx.save();
+      quadPath(s.hint.quad.map((/** @type {number[]} */ xy) => ({ x: xy[0], y: xy[1] })));
+      ctx.strokeStyle = C.hint; ctx.lineWidth = 1.5; ctx.setLineDash([3, 5]); ctx.stroke();
+      ctx.restore();
+    }
+
+    // help lines
+    for (const e of P.EDGES) {
+      if (s.lineMode === 'fitted') {
+        const fit = d.lines[e];
+        if (fit) drawLine(fit.line, C[e], e === s.activeEdge ? 2 : 1.5);
+      } else {
+        for (const l of d.segments[e]) drawLine(l, C[e], 1.25);
+      }
+    }
+    ctx.setLineDash([]);
+
+    // quad outline
+    if (d.quad) {
+      quadPath(d.quad);
+      ctx.strokeStyle = d.convex ? C.quad : C.bad;
+      ctx.lineWidth = d.convex ? 1 : 2;
+      ctx.setLineDash(d.convex ? [] : [8, 4]);
+      ctx.globalAlpha = 0.8;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+    }
+
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textBaseline = 'middle';
+    /** @param {string} text @param {number} x @param {number} y @param {string} color */
+    const label = (text, x, y, color) => {
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(text, x, y);
+      ctx.fillStyle = color; ctx.fillText(text, x, y);
+    };
+
+    // pinned corners: dashed connector to the intersection of the edge lines, with the distance
+    for (const c of P.CORNERS) {
+      const pin = s.pinned[c], x = d.intersections[c];
+      if (!pin || !x || d.pinDistance[c] < 0.05) continue;
+      const p = toScreen(v, pin), q = toScreen(v, x);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+      ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(q.x, q.y, 3, 0, 2 * Math.PI); ctx.strokeStyle = C.text; ctx.stroke();
+      if (!env.loupe) {
+        const pct = d.diagonal ? ` · ${(100 * d.pinDistance[c] / d.diagonal).toFixed(2)} %` : '';
+        label(`${d.pinDistance[c].toFixed(1)} px${pct}`, (p.x + q.x) / 2 + 6, (p.y + q.y) / 2, C.text);
+      }
+    }
+
+    // edge points (residual to the fitted line with ≥3 points)
+    const sel = s.selected;
+    for (const e of P.EDGES) {
+      const fit = d.lines[e];
+      s.points[e].forEach((/** @type {any} */ pt, /** @type {number} */ i) => {
+        const q = toScreen(v, pt);
+        const isSel = sel && sel.kind === 'point' && sel.id === pt.id;
+        ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 6.5 : 5, 0, 2 * Math.PI);
+        ctx.fillStyle = C[e]; ctx.fill();
+        ctx.lineWidth = isSel ? 2.5 : 1.5; ctx.strokeStyle = isSel ? '#fff' : 'rgba(0,0,0,0.85)'; ctx.stroke();
+        if (env.loupe) { // centre dot for exact placement
+          ctx.beginPath(); ctx.arc(q.x, q.y, 1, 0, 2 * Math.PI); ctx.fillStyle = '#000'; ctx.fill();
+        }
+        if (!env.loupe && s.lineMode === 'fitted' && fit && s.points[e].length >= 3) {
+          const r = fit.residuals[i];
+          label(`${r >= 0 ? '+' : ''}${r.toFixed(1)}`, q.x + 8, q.y - 9, C[e]);
+        }
+      });
+    }
+
+    // corners
+    for (const c of P.CORNERS) {
+      const p = d.corners[c];
+      if (!p) continue;
+      const q = toScreen(v, p);
+      const pinned = !!s.pinned[c];
+      const isSel = sel && sel.kind === 'corner' && sel.name === c;
+      ctx.lineWidth = isSel ? 2.5 : 1.5;
+      ctx.strokeStyle = '#fff';
+      if (pinned) { // diamond = pinned by hand
+        ctx.beginPath(); ctx.moveTo(q.x, q.y - 8); ctx.lineTo(q.x + 8, q.y); ctx.lineTo(q.x, q.y + 8); ctx.lineTo(q.x - 8, q.y); ctx.closePath();
+        ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fill(); ctx.stroke();
+      } else { // ring with cross = intersection of the edge lines
+        ctx.beginPath(); ctx.arc(q.x, q.y, 7, 0, 2 * Math.PI); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.moveTo(q.x - 3, q.y); ctx.lineTo(q.x + 3, q.y); ctx.moveTo(q.x, q.y - 3); ctx.lineTo(q.x, q.y + 3); ctx.stroke();
+      if (!env.loupe) {
+        const out = { TL: [-1, -1], TR: [1, -1], BR: [1, 1], BL: [-1, 1] }[c];
+        ctx.textAlign = 'center';
+        label(c + (pinned ? ' (pinned)' : ''), q.x + out[0] * 22, q.y + out[1] * 14, C.text);
+        ctx.textAlign = 'start';
+      }
+    }
+  }
+
+  // ==========================================================================
+  // Section: viewer — canvas, render loop, gestures
+  // ==========================================================================
+
+  /**
+   * @param {HTMLElement} root container (the canvas fills it)
+   * @param {any} store
+   * @param {{
+   *   getImage: () => CanvasImageSource | null,
+   *   getOverlays: () => {img: CanvasImageSource, opacity: number}[],
+   *   onTapHit: (hit: Hit, screen: Point) => void,
+   *   onMenu: (hit: Hit, screen: Point) => void,
+   *   onTapEmpty: () => boolean,
+   *   onViewChange?: () => void,
+   * }} env
+   */
+  function createViewer(root, store, env) {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'viewer__canvas';
+    root.appendChild(canvas);
+    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    const loupe = createLoupe(root);
+    const trash = createTrashZone(root);
+    let colors = readColors();
+    /** @type {View} */
+    let view = { scale: 1, tx: 0, ty: 0 };
+    let box = { w: 1, h: 1, dpr: 1 };
+    let frame = 0;
+    let hasFitted = false;
+
+    // ---------------------------------------------------------------- drawing
+    function requestDraw() {
+      if (!frame) frame = requestAnimationFrame(draw);
+    }
+
+    function sceneEnv(extra = {}) {
+      const s = store.getState();
+      return { state: s, derived: P.derive(s), image: env.getImage(), overlays: env.getOverlays(), colors, ...extra };
+    }
+
+    function draw() {
+      frame = 0;
+      drawScene(ctx, view, box, sceneEnv());
+      if (gesture && gesture.mode === 'drag') loupe.draw(view, sceneEnv({ loupe: true }), gesture.target);
+      if (env.onViewChange) env.onViewChange();
+    }
+
+    function resize() {
+      const r = root.getBoundingClientRect();
+      box = { w: Math.max(1, r.width), h: Math.max(1, r.height), dpr: window.devicePixelRatio || 1 };
+      canvas.width = Math.round(box.w * box.dpr);
+      canvas.height = Math.round(box.h * box.dpr);
+      canvas.style.width = `${box.w}px`;
+      canvas.style.height = `${box.h}px`;
+      if (!hasFitted) fit();
+      requestDraw();
+    }
+
+    function fit() {
+      const s = store.getState();
+      if (!s.image) return;
+      view = fitView(s.image.width, s.image.height, box.w, box.h);
+      hasFitted = true;
+      requestDraw();
+    }
+
+    /** Fit scale for the current image (used by the zoom presets). */
+    function fitScale() {
+      const s = store.getState();
+      return s.image ? fitView(s.image.width, s.image.height, box.w, box.h).scale : 1;
+    }
+
+    /** @param {number} scale @param {Point} [center] image point to keep at the viewport centre */
+    function zoomTo(scale, center) {
+      const c = center || toImage(view, { x: box.w / 2, y: box.h / 2 });
+      const sc = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+      view = { scale: sc, tx: box.w / 2 - c.x * sc, ty: box.h / 2 - c.y * sc };
+      requestDraw();
+    }
+
+    /** @param {Point} p image point to centre */
+    function centerOn(p) {
+      view = { ...view, tx: box.w / 2 - p.x * view.scale, ty: box.h / 2 - p.y * view.scale };
+      requestDraw();
+    }
+
+    // ---------------------------------------------------------------- hit testing
+    /** @param {Point} sp screen point @param {string} pointerType @returns {Hit | null} */
+    function hitTest(sp, pointerType) {
+      const s = store.getState();
+      const d = P.derive(s);
+      const r = HIT_RADIUS[/** @type {'mouse'} */ (pointerType)] || HIT_RADIUS.mouse;
+      /** @type {Hit | null} */
+      let best = null;
+      let bestD = r;
+      for (const e of P.EDGES) {
+        for (const pt of s.points[e]) {
+          const q = toScreen(view, pt);
+          const dd = Math.hypot(q.x - sp.x, q.y - sp.y);
+          if (dd <= bestD) { bestD = dd; best = { kind: 'point', edge: e, id: pt.id, x: pt.x, y: pt.y }; }
+        }
+      }
+      if (best) return best;
+      bestD = r;
+      for (const c of P.CORNERS) {
+        const p = d.corners[c];
+        if (!p) continue;
+        const q = toScreen(view, p);
+        const dd = Math.hypot(q.x - sp.x, q.y - sp.y);
+        if (dd <= bestD) { bestD = dd; best = { kind: 'corner', name: c, x: p.x, y: p.y }; }
+      }
+      return best;
+    }
+
+    // ---------------------------------------------------------------- gestures
+    /** @type {Map<number, Point>} */
+    const pointers = new Map();
+    /**
+     * @type {null | {
+     *   mode: 'pending' | 'drag' | 'pan' | 'pinch', id: number, type: string, button: number,
+     *   start: Point, last: Point, hit: Hit | null, offset: Point, target: Point, moved: boolean,
+     *   pinch?: {dist: number, mid: Point, view: View}
+     * }}
+     */
+    let gesture = null;
+
+    /** @param {PointerEvent} e @returns {Point} */
+    const local = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+
+    function startPinch() {
+      const [a, b] = [...pointers.values()];
+      if (gesture && gesture.mode === 'drag') endDrag(gesture, false);
+      gesture = { mode: 'pinch', id: -1, type: 'touch', button: 0, start: a, last: a, hit: null, offset: { x: 0, y: 0 },
+        target: a, moved: true,
+        pinch: { dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, view } };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!store.getState().image) return;
+      canvas.setPointerCapture(e.pointerId);
+      const p = local(e);
+      pointers.set(e.pointerId, p);
+      if (pointers.size === 2) { startPinch(); return; }
+      if (pointers.size > 2 || e.button === 2) return;
+      const hit = e.button === 0 ? hitTest(p, e.pointerType) : null;
+      const at = hit ? { x: hit.x, y: hit.y } : toImage(view, p);
+      const ip = toImage(view, p);
+      gesture = { mode: e.button === 1 ? 'pan' : 'pending', id: e.pointerId, type: e.pointerType, button: e.button,
+        start: p, last: p, hit, offset: { x: at.x - ip.x, y: at.y - ip.y }, target: at, moved: false };
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const p = local(e);
+      if (pointers.has(e.pointerId)) pointers.set(e.pointerId, p);
+      if (!gesture) { // hover feedback (mouse)
+        if (e.pointerType === 'mouse' && store.getState().image) canvas.style.cursor = hitTest(p, 'mouse') ? 'grab' : 'crosshair';
+        return;
+      }
+      if (gesture.mode === 'pinch' && gesture.pinch && pointers.size >= 2) {
+        const [a, b] = [...pointers.values()];
+        const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const pv = gesture.pinch.view, f = dist / gesture.pinch.dist;
+        const z = zoomAt(pv, f, gesture.pinch.mid);
+        view = { ...z, tx: z.tx + mid.x - gesture.pinch.mid.x, ty: z.ty + mid.y - gesture.pinch.mid.y };
+        requestDraw();
+        return;
+      }
+      if (e.pointerId !== gesture.id) return;
+      if (gesture.mode === 'pending') {
+        const slop = DRAG_SLOP[/** @type {'mouse'} */ (gesture.type)] || 4;
+        if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) < slop) return;
+        gesture.mode = gesture.hit ? 'drag' : 'pan';
+        if (gesture.mode === 'drag') beginDrag();
+      }
+      if (gesture.mode === 'pan') {
+        view = { ...view, tx: view.tx + p.x - gesture.last.x, ty: view.ty + p.y - gesture.last.y };
+        gesture.last = p;
+        requestDraw();
+      } else if (gesture.mode === 'drag' && gesture.hit) {
+        const ip = toImage(view, p);
+        const target = { x: ip.x + gesture.offset.x, y: ip.y + gesture.offset.y };
+        gesture.target = target;
+        gesture.last = p;
+        const h = gesture.hit;
+        if (h.kind === 'point') store.dispatch({ type: 'movePoint', edge: h.edge, id: h.id, x: target.x, y: target.y, transient: true });
+        else store.dispatch({ type: 'pinCorner', name: h.name, x: target.x, y: target.y, transient: true });
+        trash.hover(e.clientX, e.clientY);
+        loupe.place(p, gesture.type, box);
+        requestDraw();
+      }
+    });
+
+    function beginDrag() {
+      if (!gesture || !gesture.hit) return;
+      store.dispatch({ type: 'checkpoint' }); // one undo step for the whole drag
+      const h = gesture.hit;
+      store.dispatch({ type: 'select', selection: h.kind === 'point' ? { kind: 'point', edge: h.edge, id: h.id } : { kind: 'corner', name: h.name } });
+      trash.show(h.kind === 'point' || !!store.getState().pinned[/** @type {any} */ (h).name]);
+      loupe.place(gesture.last, gesture.type, box);
+      loupe.show(true);
+      canvas.style.cursor = 'grabbing';
+    }
+
+    /** @param {NonNullable<typeof gesture>} g the finished drag @param {boolean} allowTrash */
+    function endDrag(g, allowTrash) {
+      if (!g.hit) return;
+      const h = g.hit;
+      if (allowTrash && trash.isHover()) {
+        if (h.kind === 'point') store.dispatch({ type: 'deletePoint', edge: h.edge, id: h.id, transient: true });
+        else store.dispatch({ type: 'unpinCorner', name: h.name, transient: true });
+      }
+      trash.show(false);
+      loupe.show(false);
+      canvas.style.cursor = '';
+    }
+
+    /** @param {PointerEvent} e */
+    function onUp(e) {
+      pointers.delete(e.pointerId);
+      if (!gesture) return;
+      if (gesture.mode === 'pinch') {
+        if (pointers.size === 0) gesture = null;
+        return;
+      }
+      if (e.pointerId !== gesture.id) return;
+      const g = gesture;
+      gesture = null;
+      if (e.type === 'pointercancel') { if (g.mode === 'drag') endDrag(g, false); requestDraw(); return; }
+      if (g.mode === 'drag') { endDrag(g, true); requestDraw(); return; }
+      if (g.mode !== 'pending' || g.button !== 0) return;
+      if (g.hit) { env.onTapHit(g.hit, g.start); return; }
+      if (env.onTapEmpty()) return; // e.g. a menu was closed by this tap
+      const ip = toImage(view, g.start);
+      const s = store.getState();
+      if (s.image && ip.x >= -0.5 && ip.y >= -0.5 && ip.x <= s.image.width - 0.5 && ip.y <= s.image.height - 0.5) {
+        store.dispatch({ type: 'addPoint', x: ip.x, y: ip.y });
+      }
+    }
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onUp);
+
+    // Wheel: trackpad pinch (ctrl+wheel) zooms, two-finger swipes pan, a mouse wheel zooms.
+    let trackpadUntil = 0; // a running trackpad gesture keeps panning
+    canvas.addEventListener('wheel', (e) => {
+      if (!store.getState().image) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
+      const at = local(/** @type {any} */ (e));
+      if (e.ctrlKey) {
+        view = zoomAt(view, Math.exp(-e.deltaY * unit * 0.01), at);
+      } else if (isTrackpadSwipe(e) || e.timeStamp < trackpadUntil) {
+        trackpadUntil = e.timeStamp + 250;
+        view = { ...view, tx: view.tx - e.deltaX * unit, ty: view.ty - e.deltaY * unit };
+      } else {
+        view = zoomAt(view, Math.exp(-e.deltaY * unit * 0.0015), at);
+      }
+      requestDraw();
+    }, { passive: false });
+
+    /** Mouse wheels scroll in whole notches (lines in Firefox; >= ~50 px and multiples of 120
+     * in wheelDelta elsewhere) and never sideways; anything else is a trackpad swipe.
+     * @param {WheelEvent} e */
+    function isTrackpadSwipe(e) {
+      if (e.deltaMode === 1 || e.deltaMode === 2) return false;
+      if (e.deltaX !== 0 || Math.abs(e.deltaY) < 50) return true;
+      const wd = /** @type {any} */ (e).wheelDeltaY;
+      return typeof wd === 'number' && wd !== 0 && Math.abs(wd) % 120 !== 0;
+    }
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const p = local(/** @type {any} */ (e));
+      const hit = hitTest(p, 'mouse');
+      if (hit) env.onMenu(hit, p);
+    });
+
+    const ro = new ResizeObserver(resize);
+    ro.observe(root);
+    const unsubscribe = store.subscribe((/** @type {any} */ s, /** @type {any} */ prev) => {
+      if (s.image !== prev.image) { hasFitted = false; fit(); }
+      requestDraw();
+    });
+    resize();
+
+    return {
+      element: canvas,
+      requestDraw,
+      fit,
+      fitScale,
+      zoomTo,
+      centerOn,
+      refreshColors() { colors = readColors(); requestDraw(); },
+      getView: () => view,
+      getBox: () => box,
+      toImage: (/** @type {Point} */ s) => toImage(view, s),
+      toScreen: (/** @type {Point} */ p) => toScreen(view, p),
+      get dragging() { return !!gesture && gesture.mode === 'drag'; },
+      destroy() { ro.disconnect(); unsubscribe(); canvas.remove(); },
+    };
+  }
+
+  // ==========================================================================
+  // Section: loupe — magnified view while dragging a point
+  // ==========================================================================
+
+  /** @param {HTMLElement} root */
+  function createLoupe(root) {
+    const SIZE = 140;
+    const el = document.createElement('canvas');
+    el.className = 'loupe';
+    root.appendChild(el);
+    const ctx = /** @type {CanvasRenderingContext2D} */ (el.getContext('2d'));
+    const dpr = () => window.devicePixelRatio || 1;
+
+    return {
+      /** @param {boolean} on */
+      show(on) { el.classList.toggle('loupe--visible', on); },
+      /** Next to the cursor; above the finger on touch, so the finger does not hide it.
+       * @param {Point} p @param {string} type @param {{w: number, h: number}} box */
+      place(p, type, box) {
+        let x = type === 'touch' ? p.x - SIZE / 2 : p.x + 28;
+        let y = type === 'touch' ? p.y - SIZE - 70 : p.y - SIZE - 28;
+        if (x + SIZE > box.w - 4) x = p.x - SIZE - 28;
+        if (y < 4) y = type === 'touch' ? p.y + 70 : p.y + 28;
+        el.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
+      },
+      /** @param {View} v @param {any} sceneEnv @param {Point} center image point */
+      draw(v, sceneEnv, center) {
+        const r = dpr();
+        if (el.width !== SIZE * r) { el.width = SIZE * r; el.height = SIZE * r; }
+        const scale = Math.min(32, Math.max(2, v.scale * 4));
+        const lv = { scale, tx: SIZE / 2 - center.x * scale, ty: SIZE / 2 - center.y * scale };
+        drawScene(ctx, lv, { w: SIZE, h: SIZE, dpr: r }, sceneEnv);
+        ctx.setTransform(r, 0, 0, r, 0, 0);
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(SIZE / 2, 0); ctx.lineTo(SIZE / 2, SIZE / 2 - 8); ctx.moveTo(SIZE / 2, SIZE / 2 + 8); ctx.lineTo(SIZE / 2, SIZE);
+        ctx.moveTo(0, SIZE / 2); ctx.lineTo(SIZE / 2 - 8, SIZE / 2); ctx.moveTo(SIZE / 2 + 8, SIZE / 2); ctx.lineTo(SIZE, SIZE / 2);
+        ctx.stroke();
+      },
+    };
+  }
+
+  // ==========================================================================
+  // Section: trash-zone — drop a dragged point here to delete it
+  // ==========================================================================
+
+  /** @param {HTMLElement} root */
+  function createTrashZone(root) {
+    const el = document.createElement('div');
+    el.className = 'trash-zone';
+    el.innerHTML = '<span class="trash-zone__icon" aria-hidden="true">🗑</span><span class="trash-zone__label">drop to delete</span>';
+    root.appendChild(el);
+    let hovering = false;
+    return {
+      /** @param {boolean} on */
+      show(on) {
+        el.classList.toggle('trash-zone--visible', on);
+        if (!on) { hovering = false; el.classList.remove('trash-zone--hover'); }
+      },
+      /** @param {number} clientX @param {number} clientY */
+      hover(clientX, clientY) {
+        if (!el.classList.contains('trash-zone--visible')) return;
+        const r = el.getBoundingClientRect();
+        const pad = 12;
+        hovering = clientX >= r.left - pad && clientX <= r.right + pad && clientY >= r.top - pad && clientY <= r.bottom + pad;
+        el.classList.toggle('trash-zone--hover', hovering);
+      },
+      isHover: () => hovering,
+    };
+  }
+
+  // ==========================================================================
+  // Section: minimap — overview with the visible area and the zoom factor
+  // ==========================================================================
+
+  /**
+   * @param {HTMLElement} root
+   * @param {any} store
+   * @param {ReturnType<typeof createViewer>} viewer
+   * @param {() => CanvasImageSource | null} getImage
+   */
+  function createMinimap(root, store, viewer, getImage) {
+    const MAX = 160;
+    const el = document.createElement('div');
+    el.className = 'minimap';
+    el.innerHTML = `
+      <canvas class="minimap__canvas"></canvas>
+      <div class="minimap__bar">
+        <button type="button" class="minimap__zoom" data-action="zoom-preset" title="Zoom: fit / 100 % / 400 %">100 %</button>
+        <button type="button" class="minimap__toggle" data-action="minimap-toggle" title="Collapse the overview">▾</button>
+      </div>`;
+    root.appendChild(el);
+    const canvas = /** @type {HTMLCanvasElement} */ (el.querySelector('canvas'));
+    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    const zoomBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="zoom-preset"]'));
+    const toggleBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="minimap-toggle"]'));
+    /** @type {HTMLCanvasElement | null} */
+    let thumb = null;
+    /** @type {any} */
+    let thumbFor = null;
+    let collapsed = false;
+    let size = { w: MAX, h: MAX, s: 1 };
+
+    function ensureThumb() {
+      const s = store.getState(), img = getImage();
+      if (!s.image || !img) return false;
+      if (thumbFor === img && thumb) return true;
+      const k = Math.min(MAX / s.image.width, MAX / s.image.height);
+      size = { w: Math.max(1, Math.round(s.image.width * k)), h: Math.max(1, Math.round(s.image.height * k)), s: k };
+      thumb = document.createElement('canvas');
+      thumb.width = size.w; thumb.height = size.h;
+      /** @type {CanvasRenderingContext2D} */ (thumb.getContext('2d')).drawImage(img, 0, 0, size.w, size.h);
+      thumbFor = img;
+      return true;
+    }
+
+    function update() {
+      const s = store.getState();
+      if (!ensureThumb() || !thumb) { el.classList.add('minimap--hidden'); return; }
+      const v = viewer.getView(), box = viewer.getBox();
+      const W = s.image.width, H = s.image.height;
+      const tl = viewer.toImage({ x: 0, y: 0 }), br = viewer.toImage({ x: box.w, y: box.h });
+      const all = tl.x <= -0.5 && tl.y <= -0.5 && br.x >= W - 0.5 && br.y >= H - 0.5;
+      el.classList.remove('minimap--hidden');
+      el.classList.toggle('minimap--fit', all); // overview not needed: only the zoom factor shows
+      el.classList.toggle('minimap--collapsed', collapsed);
+      toggleBtn.hidden = all;
+      zoomBtn.textContent = `${Math.round(v.scale * 100)} %`;
+      if (collapsed || all) return;
+      const r = window.devicePixelRatio || 1;
+      if (canvas.width !== size.w * r) { canvas.width = size.w * r; canvas.height = size.h * r; }
+      canvas.style.width = `${size.w}px`; canvas.style.height = `${size.h}px`;
+      ctx.setTransform(r, 0, 0, r, 0, 0);
+      ctx.drawImage(thumb, 0, 0, size.w, size.h);
+      const k = size.s;
+      const d = P.derive(s);
+      if (d.quad) {
+        ctx.beginPath();
+        d.quad.forEach((/** @type {Point} */ p, /** @type {number} */ i) => { if (i) ctx.lineTo((p.x + 0.5) * k, (p.y + 0.5) * k); else ctx.moveTo((p.x + 0.5) * k, (p.y + 0.5) * k); });
+        ctx.closePath(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.fillStyle = '#fff';
+      for (const e of P.EDGES) for (const p of s.points[e]) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
+      const x0 = (tl.x + 0.5) * k, y0 = (tl.y + 0.5) * k, x1 = (br.x + 0.5) * k, y1 = (br.y + 0.5) * k;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath(); ctx.rect(0, 0, size.w, size.h); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
+      ctx.strokeStyle = '#ffeb3b'; ctx.lineWidth = 1.5; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    // click or drag in the overview: centre the view there
+    let dragging = false;
+    /** @param {PointerEvent} e */
+    const centerAt = (e) => {
+      const r = canvas.getBoundingClientRect();
+      viewer.centerOn({ x: (e.clientX - r.left) / size.s - 0.5, y: (e.clientY - r.top) / size.s - 0.5 });
+    };
+    canvas.addEventListener('pointerdown', (e) => { dragging = true; canvas.setPointerCapture(e.pointerId); centerAt(e); });
+    canvas.addEventListener('pointermove', (e) => { if (dragging) centerAt(e); });
+    canvas.addEventListener('pointerup', () => { dragging = false; });
+    canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+    zoomBtn.addEventListener('click', () => {
+      const fit = viewer.fitScale(), cur = viewer.getView().scale;
+      const presets = [fit, 1, 4].sort((a, b) => a - b);
+      const next = presets.find((p) => p > cur * 1.01);
+      if (next === undefined || Math.abs(next - fit) < 1e-6) viewer.fit();
+      else viewer.zoomTo(next);
+    });
+    toggleBtn.addEventListener('click', () => {
+      collapsed = !collapsed;
+      toggleBtn.textContent = collapsed ? '▴' : '▾';
+      toggleBtn.title = collapsed ? 'Show the overview' : 'Collapse the overview';
+      update();
+    });
+
+    return { update, element: el };
+  }
+
+  CS.viewer = { createViewer, createMinimap, drawScene, fitView, zoomAt, toScreen, toImage };
+})(/** @type {any} */ (globalThis).CS ??= {});

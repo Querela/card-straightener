@@ -35,6 +35,7 @@ uv run scripts/download_models.py depth   # depth map in the debug grid (~27 MB)
 | `scripts/make_synthetic.py` | Render synthetic photos from official scans with ground-truth corners. |
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run. |
 | `scripts/download_models.py` | Download the optional ONNX models into `.models/`. |
+| `scripts/serve_picker.py` | Serve the manual corner picker (`web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
 | `scripts/run_tests.py` | Run the test suite. |
 
 Every script has `--help` with examples.
@@ -51,6 +52,27 @@ Every script has `--help` with examples.
 - `--ratio-tolerance 0.04` warn when the measured ratio deviates more than this from 63:88.
 - `--debug`, `--debug-dir`, `--depth`, `--json`. The debug grid starts with a *fit check*: the photo with the extracted card area whitened (70 %) and the rest tinted red, so missed card border or included background stands out.
 - `--stress` add a bend-stress heat map to the debug grid (how far each part of the card is displaced by bending; implies `--debug`).
+
+## Manual corner picker (`web/`)
+
+A browser tool for marking a card by hand when the detector fails, or for creating and correcting reference corners. Click twice on each edge of the card (top, right, bottom, left); each edge becomes an extended line, and the corners are where the lines meet, so rounded or hidden corners do not matter. Design: [docs/picker-plan.md](docs/picker-plan.md).
+
+```bash
+uv run scripts/serve_picker.py            # http://127.0.0.1:8765, images from examples/
+uv run scripts/serve_picker.py --host 0.0.0.0   # also reachable from a phone in the same network
+```
+
+`web/index.html` also works on its own, opened from disk, without the server; then the hint, debug layers and saving are unavailable.
+
+- **Points**: tap or click to add a point to the active edge (the next edge becomes active after two points; keys `1`–`4` choose one). Drag a point to move it (a loupe magnifies), drop it on the trash to delete it, or tap it for a menu (delete, move to another edge). Arrow keys nudge the selection by 1 px (`Shift`: 0.1 px). Undo/redo with `Ctrl+Z` / `Ctrl+Y`.
+- **Corners**: drag a corner to pin it by hand; the distance to the intersection of the edge lines is shown. `L` switches between one fitted line per edge and lines through neighbouring points (shows bent edges and outliers).
+- **View**: drag, swipe or use the minimap to pan; mouse wheel, pinch or the zoom factor below the minimap to zoom; `F` fits the image.
+- **Context**: darken the outside of the quad, and/or a small live preview of the straightened card.
+- **Backend** (with `serve_picker.py`): the detected outline as a hint (`Adopt` turns it into points to correct), the pipeline's intermediate steps as map-style layers with opacity, detection warnings, and `Save` to `data/annotations.jsonl` (with the picked points). The status chip shows the connection; it retries quickly after a loss, then every 5 minutes, and a click checks immediately.
+- **Output**: the straightened card as PNG (width, margin, transparent rounded corners) and the corners plus points as JSON (`quad` in the TL, TR, BR, BL order of `data/annotations.jsonl`).
+- Picks are autosaved in the browser per image content (SHA-256), so reopening the same photo under any name offers to restore them.
+
+Tests: `node --test web/tests/` (geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end check `uv run tests/e2e_picker.py` (needs `uv run --with playwright playwright install --only-shell chromium` once).
 
 ## Warnings
 
@@ -75,9 +97,10 @@ uv run scripts/feedback.py check
 
 ```
 src/card_straightener/   library (imageio, signals, candidates, refine, geometry, warp, pipeline,
-                         analysis, layout, ocr, depth, debug, synth, sources, feedback, models)
+                         analysis, layout, ocr, depth, debug, layers, synth, sources, feedback, models)
 scripts/                 command-line tools (uv inline metadata)
-tests/                   pytest suite (synthetic scenes, no network)
+web/                     manual corner picker (plain JS, no build step; node tests in web/tests/)
+tests/                   pytest suite (synthetic scenes, no network), e2e_picker.py (browser check)
 data/                    annotations, feedback, benchmark history (tracked)
 examples/                example photos (not committed) and links.jsonl
 .models/                 optional ONNX models (not committed)

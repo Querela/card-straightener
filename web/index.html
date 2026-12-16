@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Card corner picker</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="app">
+  <!-- ======================================================================
+       Toolbar
+       ====================================================================== -->
+  <header class="toolbar" data-role="toolbar">
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open-file" title="Open an image (or drop / paste one)">Open…</button>
+      <select class="toolbar__select" data-role="images" aria-label="Images from the backend" hidden></select>
+      <button type="button" class="status-chip status-chip--offline" data-action="bridge-check">
+        <span class="status-chip__dot" aria-hidden="true"></span><span class="status-chip__label">offline</span>
+      </button>
+    </div>
+
+    <div class="toolbar__group" role="group" aria-label="Active edge">
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--top" data-action="edge" data-edge="top" title="Top edge (1)">Top <span class="toolbar__count" data-role="count">0</span></button>
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--right" data-action="edge" data-edge="right" title="Right edge (2)">Right <span class="toolbar__count" data-role="count">0</span></button>
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--bottom" data-action="edge" data-edge="bottom" title="Bottom edge (3)">Bottom <span class="toolbar__count" data-role="count">0</span></button>
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--left" data-action="edge" data-edge="left" title="Left edge (4)">Left <span class="toolbar__count" data-role="count">0</span></button>
+    </div>
+
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button" data-action="line-mode" title="Help lines: one fitted line per edge, or lines through neighbouring points (L)">Lines: <span data-role="value">fitted</span></button>
+      <div class="toolbar__segmented" role="group" aria-label="Context aid">
+        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="off" title="No context aid">Off</button>
+        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="fade" title="Darken outside the quad">Fade</button>
+        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="preview" title="Small live preview of the card">Preview</button>
+        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="both" title="Fade and preview">Both</button>
+      </div>
+    </div>
+
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button" data-action="undo" title="Undo (Ctrl+Z)">↶</button>
+      <button type="button" class="toolbar__button" data-action="redo" title="Redo (Ctrl+Y)">↷</button>
+      <button type="button" class="toolbar__button" data-action="clear" data-needs="image" title="Remove all points and pins">Clear</button>
+      <button type="button" class="toolbar__button" data-action="fit" data-needs="image" title="Fit the image (F)">Fit</button>
+    </div>
+
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button" data-action="hint-toggle" data-bridge data-needs="image" data-title="Show the detected outline as a hint">Hint</button>
+      <button type="button" class="toolbar__button" data-action="hint-adopt" data-bridge data-needs="image" data-title="Use the detected outline: 2 points per edge to correct">Adopt</button>
+      <button type="button" class="toolbar__button" data-action="save" data-bridge data-needs="quad" data-title="Save the corners to data/annotations.jsonl">Save</button>
+    </div>
+
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button" data-action="export-png" data-needs="quad" title="Download the straightened card (PNG)">PNG</button>
+      <button type="button" class="toolbar__button" data-action="export-json" data-needs="quad" title="Download corners and points (JSON)">JSON</button>
+      <button type="button" class="toolbar__button" data-action="panel-toggle" title="Show or hide the side panel">Panel</button>
+    </div>
+  </header>
+
+  <main class="app__main">
+    <!-- ====================================================================
+         Viewer (canvas, minimap, loupe and trash zone are added by viewer.js)
+         ==================================================================== -->
+    <div class="viewer" data-role="viewer">
+      <div class="viewer__empty" data-role="empty">
+        <p class="viewer__empty-title">Open, drop or paste a photo of a card</p>
+        <p class="viewer__empty-text">Click on each edge of the card twice (top, right, bottom, left). The edge lines meet in the corners, even when the card's corners are rounded or hidden.</p>
+      </div>
+
+      <section class="mini-preview" aria-label="Live preview">
+        <header class="mini-preview__header">
+          <span class="mini-preview__title">Preview</span>
+          <button type="button" class="mini-preview__toggle" data-action="mini-toggle" title="Collapse">▾</button>
+        </header>
+        <canvas class="mini-preview__canvas" data-role="mini"></canvas>
+        <p class="mini-preview__empty">needs 4 edges</p>
+      </section>
+    </div>
+
+    <!-- ====================================================================
+         Side panel: output, info, layers
+         ==================================================================== -->
+    <aside class="side-panel" data-role="side">
+      <nav class="side-panel__tabs" role="tablist">
+        <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="output">Output</button>
+        <button type="button" class="side-panel__tab" data-tab-button="info">Info</button>
+        <button type="button" class="side-panel__tab" data-tab-button="layers">Layers</button>
+      </nav>
+
+      <section class="side-panel__section preview-panel" data-tab="output">
+        <form class="preview-panel__options" onsubmit="return false">
+          <label class="preview-panel__field">Width <input class="preview-panel__input" name="width" type="number" min="50" max="3000" step="1" value="750"></label>
+          <label class="preview-panel__field">Margin <input class="preview-panel__input" name="margin" type="number" min="0" max="500" step="1" value="0"></label>
+          <label class="preview-panel__field preview-panel__field--check"><input name="transparent" type="checkbox"> Transparent, rounded corners</label>
+        </form>
+        <div class="preview-panel__stage">
+          <canvas class="preview-panel__canvas" data-role="output" hidden></canvas>
+          <p class="preview-panel__empty" data-role="empty">Open an image to start.</p>
+        </div>
+      </section>
+
+      <section class="side-panel__section info-panel" data-tab="info" hidden></section>
+
+      <section class="side-panel__section layer-panel" data-tab="layers" hidden></section>
+    </aside>
+  </main>
+
+  <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
+  <dialog class="dialog" data-role="dialog"></dialog>
+  <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
+
+  <!-- classic scripts in dependency order (ES modules do not load from file://) -->
+  <script src="geometry.js"></script>
+  <script src="picker.js"></script>
+  <script src="storage.js"></script>
+  <script src="warp.js"></script>
+  <script src="viewer.js"></script>
+  <script src="ui.js"></script>
+  <script src="layers.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
