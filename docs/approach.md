@@ -9,10 +9,13 @@ Candidates are ranked by:
 - area as a fraction of the working image,
 - deviation from the `63:88` card ratio,
 - edge filling,
-- frame/boundary penalties,
-- distance from the image center.
+- frame/boundary penalties.
 
 The first run is intentionally conservative: partial off-frame cards are allowed when plausible, but candidate quads with two or more vertices clearly outside the image are rejected.
+
+After selecting a quad, `expand_card_quad()` expands the convex candidate conservatively to recover missing border pixels. Very small enclosed candidates receive a stronger expansion because they often represent the card artwork rather than the full border. `--border-expand` overrides this automatically.
+
+For a card partly hidden by a stand or holder, edge candidates may reflect the visible border rather than the full rectangle. The selector keeps the full card-like ratio, rejects frame-touching false contours, and expands the shorter edge toward the `63:88` portrait ratio. When ratio deviation is substantial, GrabCut foreground/background refinement can pull a distorted border back toward the card while excluding holder pixels.
 
 ## Perspective and curved sides
 

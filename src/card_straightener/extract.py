@@ -224,7 +224,6 @@ def rounded_card_alpha(
     alpha = np.zeros((height, width), dtype=np.uint8)
     if margin >= width // 2 or margin >= height // 2:
         return alpha
-
     card_width = width - 2 * margin
     card_height = height - 2 * margin
     if card_width <= 0 or card_height <= 0:
@@ -246,6 +245,151 @@ def rounded_card_alpha(
     return alpha
 
 
+def expand_card_quad(
+    quad: np.ndarray,
+    candidate_area: float,
+    candidate_ratio: float,
+    source_width: int,
+    source_height: int,
+    border_expand: float = 0.0,
+) -> np.ndarray:
+    """Expand a selected card hull slightly to recover border pixels."""
+    quad = order_quad(quad)
+    image_area = float(source_width * source_height)
+    filling = max(0.0, candidate_area / image_area)
+    ratio_deviation = abs(candidate_ratio - STANDARD_CARD_RATIO) / STANDARD_CARD_RATIO
+    center = quad.mean(axis=0)
+
+    raw_width, raw_height = edge_lengths(quad)
+
+    if border_expand > 1.0:
+        vertical_factor = border_expand
+        horizontal_factor = border_expand
+    elif raw_width > raw_height:
+        target_height = raw_width / STANDARD_CARD_RATIO
+        vertical_factor = min(2.0, max(1.0, target_height / raw_height))
+        horizontal_factor = 1.06
+    elif filling < 0.20:
+        vertical_factor = 1.18 if ratio_deviation > 0.04 else 1.10
+        horizontal_factor = vertical_factor
+    elif filling < 0.35:
+        vertical_factor = 1.12
+        horizontal_factor = 1.12
+    elif filling < 0.50:
+        vertical_factor = 1.06
+        horizontal_factor = 1.06
+    else:
+        vertical_factor = 1.03
+        horizontal_factor = 1.03
+
+    for vertical_factor, horizontal_factor in (
+        (vertical_factor, horizontal_factor),
+        (1.12, 1.12),
+        (1.08, 1.08),
+        (1.05, 1.05),
+        (1.03, 1.03),
+        (1.0, 1.0),
+    ):
+        expanded = np.zeros_like(quad)
+        expanded[:, 0] = center[0] + (quad[:, 0] - center[0]) * horizontal_factor
+        expanded[:, 1] = center[1] + (quad[:, 1] - center[1]) * vertical_factor
+        outside_count = sum(
+            1
+            for x, y in expanded
+            if x < -source_width * 0.03
+            or x > source_width * 1.03
+            or y < -source_height * 0.03
+            or y > source_height * 1.03
+        )
+        if outside_count <= 1:
+            return expanded.astype(np.float32)
+    return quad
+
+
+def refine_quad_for_occlusion(
+    image: np.ndarray,
+    quad: np.ndarray,
+    candidate_ratio: float,
+) -> np.ndarray:
+    """Use foreground/background fitting to recover a border hidden by a holder."""
+    height, width = image.shape[:2]
+    quad = order_quad(quad)
+    xs = np.clip(quad[:, 0].astype(np.int32), 0, width - 1)
+    ys = np.clip(quad[:, 1].astype(np.int32), 0, height - 1)
+    x0 = max(0, int(xs.min()) - 24)
+    y0 = max(0, int(ys.min()) - 24)
+    x1 = min(width, int(xs.max()) + 25)
+    y1 = min(height, int(ys.max()) + 25)
+    if x1 - x0 < 40 or y1 - y0 < 40:
+        return quad
+
+    roi = image[y0:y1, x0:x1]
+    mask = np.full((roi.shape[0], roi.shape[1]), cv2.GC_PR_BGD, dtype=np.uint8)
+    local = quad - np.array([x0, y0], dtype=np.float32)
+    cv2.fillPoly(mask, [local.astype(np.int32)], cv2.GC_PR_FGD)
+
+    center = local.mean(axis=0)
+    inner = center + (local - center) * 0.72
+    cv2.fillPoly(mask, [inner.astype(np.int32)], cv2.GC_FGD)
+    cv2.rectangle(
+        mask,
+        (0, 0),
+        (roi.shape[1] - 1, roi.shape[0] - 1),
+        cv2.GC_BGD,
+        20,
+    )
+
+    background_model = np.zeros((1, 65), dtype=np.float64)
+    foreground_model = np.zeros((1, 65), dtype=np.float64)
+    cv2.grabCut(
+        roi,
+        mask,
+        None,
+        background_model,
+        foreground_model,
+        3,
+        cv2.GC_INIT_WITH_MASK,
+    )
+    foreground = np.where(
+        (mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD),
+        255,
+        0,
+    ).astype(np.uint8)
+    contours, _ = cv2.findContours(
+        foreground,
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_SIMPLE,
+    )
+    if not contours:
+        return quad
+
+    hull = cv2.convexHull(max(contours, key=cv2.contourArea))
+    perimeter = cv2.arcLength(hull, True)
+    refined = None
+    for epsilon in (0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05):
+        approximation = cv2.approxPolyDP(hull, epsilon * perimeter, True)
+        if len(approximation) == 4:
+            refined = approximation.reshape(-1, 2).astype(np.float32)
+            break
+    if refined is None:
+        rect = cv2.minAreaRect(hull)
+        refined = cv2.boxPoints(rect)
+
+    refined = order_quad(refined + np.array([x0, y0], dtype=np.float32))
+    width_value, height_value = edge_lengths(refined)
+    if width_value <= 0 or height_value <= 0:
+        return quad
+    refined_ratio = width_value / height_value
+    if refined_ratio > 1:
+        refined_ratio = 1.0 / refined_ratio
+
+    original_deviation = abs(candidate_ratio - STANDARD_CARD_RATIO) / STANDARD_CARD_RATIO
+    refined_deviation = abs(refined_ratio - STANDARD_CARD_RATIO) / STANDARD_CARD_RATIO
+    if refined_deviation + 0.02 >= original_deviation:
+        return quad
+    return refined
+
+
 def extract_card(
     image: np.ndarray,
     *,
@@ -255,6 +399,7 @@ def extract_card(
     ratio_tolerance: float = 0.05,
     corner_radius: int | None = None,
     curved_remap: bool = False,
+    border_expand: float = 0.0,
 ) -> tuple[np.ndarray, ExtractionResult]:
     if width < 100:
         raise ValueError("Output width must be at least 100 pixels")
@@ -264,7 +409,27 @@ def extract_card(
         raise ValueError("Ratio tolerance cannot be negative")
 
     candidate = detect_card_quad(image)
-    quad = order_quad(candidate.quad)
+    quad = expand_card_quad(
+        order_quad(candidate.quad),
+        candidate.area,
+        candidate.ratio,
+        int(image.shape[1]),
+        int(image.shape[0]),
+        border_expand,
+    )
+    ratio_deviation = abs(candidate.ratio - STANDARD_CARD_RATIO) / STANDARD_CARD_RATIO
+    if border_expand <= 0 and ratio_deviation > 0.06:
+        refined = refine_quad_for_occlusion(image, quad, candidate.ratio)
+        if not np.allclose(refined, quad):
+            quad = refined
+            measured_width, measured_height = edge_lengths(quad)
+            source_ratio = measured_width / measured_height
+            if source_ratio > 1:
+                source_ratio = 1.0 / source_ratio
+        else:
+            source_ratio = candidate.ratio
+    else:
+        source_ratio = candidate.ratio
     card_width = int(width)
     card_height = int(round(card_width / STANDARD_CARD_RATIO))
     output_width = card_width + 2 * margin
@@ -313,10 +478,7 @@ def extract_card(
         extracted = cv2.cvtColor(extracted, cv2.COLOR_BGR2BGRA)
         extracted[..., 3] = alpha
 
-    source_width, source_height = edge_lengths(quad)
-    ratio = source_width / source_height
-    if ratio > 1:
-        ratio = 1.0 / ratio
+    ratio = source_ratio
     deviation = abs(ratio - STANDARD_CARD_RATIO) / STANDARD_CARD_RATIO
     warning = deviation > ratio_tolerance
     confidence = float(np.clip(candidate.score, 0.0, 1.0))

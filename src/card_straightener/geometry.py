@@ -110,9 +110,23 @@ def find_quad_candidates(image: np.ndarray, working_max_dimension: int = 1600) -
         ratio = width / height
         if ratio > 1:
             ratio = 1.0 / ratio
+        if ratio < 0.62 or ratio > 0.82:
+            continue
 
         short_side = min(width, height)
         if short_side < min(working.shape[:2]) * 0.12:
+            continue
+
+        height_px, width_px = working.shape[:2]
+        outside_count = sum(
+            1
+            for x, y in quad
+            if x < -width_px * 0.03
+            or x > width_px * 1.03
+            or y < -height_px * 0.03
+            or y > height_px * 1.03
+        )
+        if outside_count >= 1:
             continue
 
         key = tuple(sorted((int(round(x)), int(round(y))) for x, y in quad))
@@ -121,48 +135,27 @@ def find_quad_candidates(image: np.ndarray, working_max_dimension: int = 1600) -
             continue
         seen_quads.add(flat_key)
 
-        area_score = min(1.0, area / (image_area * 0.55))
-        ratio_score = max(0.0, 1.0 - abs(ratio - standard_ratio) / 0.25)
         filling = area / image_area
+        area_score = min(1.0, filling / 0.55)
+        ratio_score = max(0.0, 1.0 - abs(ratio - standard_ratio) / 0.12)
         edge_score = min(1.0, filling * 1.8)
-        score = 0.48 * area_score + 0.42 * ratio_score + 0.10 * edge_score
+        score = 0.75 * area_score + 0.20 * ratio_score + 0.05 * edge_score
 
-        height, width = working.shape[:2]
-        boundary_margin_x = max(2.0, width * 0.02)
-        boundary_margin_y = max(2.0, height * 0.02)
+        boundary_margin_x = max(2.0, width_px * 0.02)
+        boundary_margin_y = max(2.0, height_px * 0.02)
         boundary_count = sum(
             1
             for x, y in quad
             if x <= boundary_margin_x
-            or x >= width - boundary_margin_x
+            or x >= width_px - boundary_margin_x
             or y <= boundary_margin_y
-            or y >= height - boundary_margin_y
+            or y >= height_px - boundary_margin_y
         )
-        outside_count = sum(
-            1
-            for x, y in quad
-            if x < -width * 0.03
-            or x > width * 1.03
-            or y < -height * 0.03
-            or y > height * 1.03
-        )
-        if outside_count >= 2:
+        if boundary_count >= 2 and filling > 0.10:
             continue
-        if filling > 0.65 and boundary_count >= 3:
-            score -= 0.65
-        elif filling > 0.35 and boundary_count >= 3:
-            score -= 0.50
-        center_x = float(np.mean(quad[:, 0]))
-        center_y = float(np.mean(quad[:, 1]))
-        normalized_distance = np.hypot(
-            (center_x - width / 2) / (width / 2),
-            (center_y - height / 2) / (height / 2),
-        )
-        if normalized_distance < 0.14:
-            score += 0.08
 
         original_quad = quad / scale
-        original_contour = contour.astype(np.float32) / scale
+        original_contour = cv2.convexHull(contour).astype(np.float32) / scale
         result.append(
             QuadCandidate(
                 quad=original_quad.astype(np.float32),

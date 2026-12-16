@@ -10,7 +10,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from card_straightener.geometry import edge_lengths, order_quad
-from card_straightener.extract import extract_card, rounded_card_alpha
+from card_straightener.extract import (
+    expand_card_quad,
+    extract_card,
+    rounded_card_alpha,
+)
 from card_straightener.sources import (
     canonical_ebay_image_url,
     extract_image_urls,
@@ -60,9 +64,9 @@ def test_extract_image_urls_deduplicates_assets():
     assert all(url.endswith("s-l1600.jpg") for url in urls)
 
 
-def test_extract_card_applies_margin_and_reports_square_ratio():
+def test_extract_card_applies_margin_and_accepts_standard_ratio():
     image = np.full((1600, 1200, 3), 20, dtype=np.uint8)
-    cv2.rectangle(image, (200, 200), (1000, 1000), (180, 100, 220), -1)
+    cv2.rectangle(image, (200, 200), (1000, 1318), (180, 100, 220), -1)
 
     extracted, result = extract_card(
         image,
@@ -76,7 +80,7 @@ def test_extract_card_applies_margin_and_reports_square_ratio():
     assert result.card_size == [500, 698]
     assert result.margin == 25
     assert extracted.shape == (748, 550, 4)
-    assert result.ratio_warning
+    assert result.ratio_warning is False
 
 
 def test_extract_card_defaults_to_planar_homography():
@@ -86,6 +90,43 @@ def test_extract_card_defaults_to_planar_homography():
     _, result = extract_card(image, width=500)
 
     assert result.curved is False
+
+
+def test_expand_card_quad_recovers_small_candidate_border():
+    quad = np.array(
+        [[373, 537], [813, 537], [813, 859], [373, 859]],
+        dtype=np.float32,
+    )
+    expanded = expand_card_quad(
+        quad,
+        candidate_area=70494,
+        candidate_ratio=0.732,
+        source_width=1200,
+        source_height=1600,
+    )
+
+    assert expanded[0, 0] < quad[0, 0]
+    assert expanded[0, 1] < quad[0, 1]
+    assert expanded[2, 0] > quad[2, 0]
+    assert expanded[2, 1] > quad[2, 1]
+
+
+def test_expand_card_quad_targets_portrait_ratio_for_holder_sample():
+    quad = np.array(
+        [[373, 537], [813, 537], [813, 859], [373, 859]],
+        dtype=np.float32,
+    )
+    expanded = expand_card_quad(
+        quad,
+        candidate_area=70494,
+        candidate_ratio=0.732,
+        source_width=1200,
+        source_height=1600,
+    )
+    width, height = edge_lengths(expanded)
+    ratio = width / height
+
+    assert abs(ratio - (63.0 / 88.0)) < 0.05
 
 
 def test_jsonl_comments_and_empty_lines_are_ignored(tmp_path):

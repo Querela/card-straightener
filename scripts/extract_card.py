@@ -52,6 +52,12 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Apply experimental edge-curve remapping for visibly bent cards",
     )
+    parser.add_argument(
+        "--border-expand",
+        type=float,
+        default=0.0,
+        help="Override automatic border expansion with a scale factor, for example 1.10",
+    )
     parser.add_argument("--json", action="store_true", help="Write one JSON result line to stdout")
     parser.add_argument("--debug", action="store_true", help="Write detected quad overlays")
     parser.add_argument(
@@ -120,6 +126,7 @@ def main() -> int:
                 ratio_tolerance=args.ratio_tolerance,
                 corner_radius=args.corner_radius,
                 curved_remap=args.curved_remap,
+                border_expand=args.border_expand,
             )
             suffix = (
                 ".png"

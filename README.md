@@ -31,6 +31,8 @@ uv run --script scripts/find_images.py examples/links.jsonl --download -o out/im
 - `--json` prints one JSON record per successful input.
 - `--debug` writes a green detected-quadrilateral overlay beside each card.
 - `--curved-remap` enables optional edge-curve correction for visibly bent cards; default output uses a stable four-point homography.
+- `--border-expand` overrides automatic full-card border expansion; useful for difficult scenes.
+- Holder occlusions are tolerated with convex border extrapolation and optional foreground/background refinement.
 - JSONL entries with `official: true` are detected from `examples/links.jsonl`; default extraction copies those already-flat PNGs unchanged.
 
 ## Models
