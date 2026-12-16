@@ -26,6 +26,9 @@ class ExtractionResult:
     ratio_warning: bool
     curved: bool
     confidence: float
+    detector: str = "opencv"
+    mask_confidence: float = 0.0
+    mask_error: str = ""
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -400,6 +403,8 @@ def extract_card(
     corner_radius: int | None = None,
     curved_remap: bool = False,
     border_expand: float = 0.0,
+    mask_segmenter: object | None = None,
+    mask_mode: str = "fallback",
 ) -> tuple[np.ndarray, ExtractionResult]:
     if width < 100:
         raise ValueError("Output width must be at least 100 pixels")
@@ -409,6 +414,35 @@ def extract_card(
         raise ValueError("Ratio tolerance cannot be negative")
 
     candidate = detect_card_quad(image)
+    detector = "opencv"
+    mask_confidence = 0.0
+    mask_result = None
+    mask_error = ""
+
+    if mask_segmenter is not None:
+        if mask_mode not in {"fallback", "primary"}:
+            raise ValueError("Mask mode must be 'fallback' or 'primary'")
+        try:
+            mask_result = mask_segmenter.segment(image)
+        except (RuntimeError, ValueError, cv2.error) as exc:
+            # OpenCV remains a usable fallback if a model cannot produce a valid mask.
+            mask_result = None
+            mask_error = str(exc)
+
+        candidate_ratio_deviation = (
+            abs(candidate.ratio - STANDARD_CARD_RATIO) / STANDARD_CARD_RATIO
+        )
+        use_mask = mask_mode == "primary" or (
+            mask_result is not None
+            and (
+                candidate.score < 0.65
+                or candidate_ratio_deviation > 0.05
+            )
+        )
+        if use_mask and mask_result is not None:
+            candidate = mask_result.candidate
+            detector = "visual-mask"
+            mask_confidence = mask_result.confidence
     quad = expand_card_quad(
         order_quad(candidate.quad),
         candidate.area,
@@ -493,6 +527,9 @@ def extract_card(
         ratio_warning=warning,
         curved=curved,
         confidence=confidence,
+        detector=detector,
+        mask_confidence=mask_confidence,
+        mask_error=mask_error,
     )
     return extracted, result
 

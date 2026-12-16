@@ -15,6 +15,7 @@ from card_straightener.extract import (
     extract_card,
     rounded_card_alpha,
 )
+from card_straightener.masking import quad_from_mask
 from card_straightener.sources import (
     canonical_ebay_image_url,
     extract_image_urls,
@@ -127,6 +128,44 @@ def test_expand_card_quad_targets_portrait_ratio_for_holder_sample():
     ratio = width / height
 
     assert abs(ratio - (63.0 / 88.0)) < 0.05
+
+
+def test_quad_from_mask_recovers_card_ratio():
+    mask = np.zeros((1600, 1200), dtype=np.uint8)
+    cv2.rectangle(mask, (200, 200), (1000, 1318), 255, -1)
+
+    result = quad_from_mask(mask, (1600, 1200, 3))
+
+    assert result is not None
+    _, candidate, confidence = result
+    assert abs(candidate.ratio - (63.0 / 88.0)) < 0.02
+    assert confidence > 0.0
+
+
+def test_extract_card_can_use_visual_mask_primary():
+    image = np.full((1600, 1200, 3), 40, dtype=np.uint8)
+    cv2.rectangle(image, (200, 200), (1000, 1318), (180, 100, 220), -1)
+    mask = np.zeros((1600, 1200), dtype=np.uint8)
+    cv2.rectangle(mask, (200, 200), (1000, 1318), 255, -1)
+    _, candidate, _ = quad_from_mask(mask, image.shape)
+    mask_result = type("MaskResult", (), {})()
+    mask_result.candidate = candidate
+    mask_result.confidence = 0.91
+    mask_segmenter = type(
+        "Segmenter",
+        (),
+        {"segment": lambda self, source: mask_result},
+    )()
+
+    _, result = extract_card(
+        image,
+        width=500,
+        mask_segmenter=mask_segmenter,
+        mask_mode="primary",
+    )
+
+    assert result.detector == "visual-mask"
+    assert result.mask_confidence == 0.91
 
 
 def test_jsonl_comments_and_empty_lines_are_ignored(tmp_path):

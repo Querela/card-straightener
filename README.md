@@ -32,11 +32,38 @@ uv run --script scripts/find_images.py examples/links.jsonl --download -o out/im
 - `--debug` writes a green detected-quadrilateral overlay beside each card.
 - `--curved-remap` enables optional edge-curve correction for visibly bent cards; default output uses a stable four-point homography.
 - `--border-expand` overrides automatic full-card border expansion; useful for difficult scenes.
+- `--mask-model .models/card-mask.onnx` enables optional ONNX visual segmentation.
+- `--mask-mode fallback` uses the mask only for weak or ratio-distorted OpenCV detections; `primary` prefers the mask.
+- In `fallback` mode, a missing or unreadable model warns and continues with OpenCV. In `primary` mode, loading it is required.
+- `--mask-threshold`, `--mask-class`, and `--mask-input-size` tune compatible segmentation ONNX models.
 - Holder occlusions are tolerated with convex border extrapolation and optional foreground/background refinement.
 - JSONL entries with `official: true` are detected from `examples/links.jsonl`; default extraction copies those already-flat PNGs unchanged.
 
 ## Models
 
 No model is required for card extraction. Optional EasyOCR assets are stored under `.models/ocr/`; no model path outside the project is used.
+
+No card-specific visual segmentation model is bundled. Download a compatible ONNX model to `.models/card-mask.onnx`:
+
+```bash
+# Direct URL
+uv run --script scripts/download_model.py \
+  "https://example.org/card-mask.onnx" \
+  -o .models/card-mask.onnx
+
+# Hugging Face repository
+uv run --script scripts/download_model.py \
+  --repo owner/repository \
+  --hf-file path/card-mask.onnx \
+  --revision main \
+  -o .models/card-mask.onnx
+```
+
+The ONNX model must accept RGB float input in NCHW layout and expose a per-pixel card probability mask. Then run:
+
+```bash
+uv run --script scripts/extract_card.py examples/s-l1600-6.jpg \
+  --mask-model .models/card-mask.onnx --mask-mode fallback -o out/cards
+```
 
 See [approach](docs/approach.md) and [implementation plan](docs/plan.md) for design details.

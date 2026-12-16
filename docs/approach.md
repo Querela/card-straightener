@@ -37,6 +37,22 @@ The warning is based on corrected card content size, excluding margin. A correct
 
 OCR is isolated in `extract_title.py` to keep extraction lightweight. EasyOCR reads the upper 7.5%-20.5% title band. Model assets default to `.models/ocr/` and may be downloaded once. OCR text and confidence are written to JSON.
 
+## Visual masking
+
+An optional ONNX segmentation model can provide an additional card-mask detector. Relative model paths are resolved from the project root, so `.models/card-mask.onnx` and `.models/segmentation/` remain project-local. The extractor supports:
+
+- `fallback`: use the mask when the OpenCV card confidence is low or the detected ratio is unusually distorted.
+- `primary`: prefer the mask for every image.
+- `threshold`: replace the probability threshold (default `0.5`).
+- `mask-class`: select a channel for multi-class ONNX output.
+- `mask-input-size`: set the square model input (dynamic model input shapes are also read).
+
+If `fallback` mode is requested without an existing model, the CLI prints a warning and continues with the OpenCV detector. `primary` mode is strict and exits with an error because its result requires the model.
+
+The default OpenCV-only path has no model download or ONNX dependency requirement. JSON records include `detector`, `mask_confidence`, and `mask_error` for fallback diagnostics.
+
+A compatible ONNX visual-segmentation model should accept RGB float input in NCHW layout and return either a two-dimensional probability map or a C/H/W or H/W/C tensor. Channel `1` is used by default for multi-channel output. `scripts/download_model.py` stores downloaded bytes under project-relative `.models/` and optionally verifies SHA-256.
+
 ## eBay discovery
 
 eBay listing HTML is parsed with `BeautifulSoup` plus regular-expression fallbacks for CDN URLs. JSON-LD image fields and image/tag source attributes are accepted. `s-l...jpg` variants are canonicalized to `s-l1600.jpg` and asset IDs are deduplicated.

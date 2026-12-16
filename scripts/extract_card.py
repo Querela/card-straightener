@@ -5,6 +5,7 @@
 #   "beautifulsoup4>=4.12",
 #   "numpy>=1.26",
 #   "opencv-python-headless>=4.10",
+#   "onnxruntime>=1.18",
 #   "pillow>=10.4",
 #   "requests>=2.32",
 # ]
@@ -29,6 +30,7 @@ from card_straightener.extract import (  # noqa: E402
 )
 from card_straightener.extract import extract_card  # noqa: E402
 from card_straightener.sources import read_reference_jsonl  # noqa: E402
+from card_straightener.masking import VisualCardSegmenter  # noqa: E402
 
 
 def parse_args() -> argparse.Namespace:
@@ -57,6 +59,36 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=0.0,
         help="Override automatic border expansion with a scale factor, for example 1.10",
+    )
+    parser.add_argument(
+        "--mask-model",
+        type=Path,
+        default=None,
+        help="ONNX card segmentation model, normally under .models/",
+    )
+    parser.add_argument(
+        "--mask-mode",
+        choices=("fallback", "primary"),
+        default="fallback",
+        help="Use the visual mask when OpenCV is weak or for every extraction",
+    )
+    parser.add_argument(
+        "--mask-threshold",
+        type=float,
+        default=0.5,
+        help="Card probability threshold for the visual mask",
+    )
+    parser.add_argument(
+        "--mask-class",
+        type=int,
+        default=1,
+        help="Output channel/index for a multi-class segmentation model",
+    )
+    parser.add_argument(
+        "--mask-input-size",
+        type=int,
+        default=512,
+        help="Square input size for the ONNX segmentation model",
     )
     parser.add_argument("--json", action="store_true", help="Write one JSON result line to stdout")
     parser.add_argument("--debug", action="store_true", help="Write detected quad overlays")
@@ -90,6 +122,25 @@ def main() -> int:
             for item in read_reference_jsonl(args.reference_jsonl)
             if item.get("official") is True and item.get("name")
         }
+    mask_segmenter = None
+    if args.mask_model is not None:
+        try:
+            mask_segmenter = VisualCardSegmenter(
+                args.mask_model,
+                PROJECT_ROOT,
+                threshold=args.mask_threshold,
+                mask_class=args.mask_class,
+                input_size=args.mask_input_size,
+            )
+        except (RuntimeError, ValueError, FileNotFoundError) as exc:
+            if args.mask_mode == "primary":
+                print(f"ERROR: visual mask model could not be loaded: {exc}", file=sys.stderr)
+                return 2
+            print(
+                f"WARNING: visual mask model could not be loaded; "
+                f"continuing with OpenCV: {exc}",
+                file=sys.stderr,
+            )
 
     for source in input_images(args.input):
         try:
@@ -127,6 +178,8 @@ def main() -> int:
                 corner_radius=args.corner_radius,
                 curved_remap=args.curved_remap,
                 border_expand=args.border_expand,
+                mask_segmenter=mask_segmenter,
+                mask_mode=args.mask_mode,
             )
             suffix = (
                 ".png"
@@ -151,6 +204,11 @@ def main() -> int:
                 print(
                     f"WARNING: {source.name} ratio {result.ratio:.4f} differs by "
                     f"{result.ratio_deviation:.1%} from 63:88",
+                    file=sys.stderr,
+                )
+            if result.mask_error:
+                print(
+                    f"WARNING: visual mask fallback failed for {source.name}: {result.mask_error}",
                     file=sys.stderr,
                 )
 

@@ -20,6 +20,7 @@ Build local, on-device Python CLIs that:
 - `scripts/extract_card.py`: extraction CLI.
 - `scripts/extract_title.py`: optional title/OCR CLI.
 - `scripts/find_images.py`: URL and JSONL image discovery CLI.
+- `scripts/download_model.py`: verified project-local model downloader.
 - `src/card_straightener/geometry.py`: contour, corner, and resizing helpers.
 - `src/card_straightener/extract.py`: detection, warping, margins, alpha masks, and ratio checks.
 - `src/card_straightener/ocr.py`: title-region OCR integration.
@@ -64,3 +65,7 @@ With `--transparent`, output is BGRA:
 ## eBay discovery
 
 `find_images.py` accepts a listing URL or JSONL with `name`, `url`, or `page` fields. It parses HTML/meta/JSON-LD images, canonicalizes eBay CDN URLs to `s-l1600`, deduplicates assets, optionally downloads them, and writes `manifest.jsonl`.
+
+## Visual masking
+
+The extraction CLI may use an optional ONNX segmentation model through `--mask-model`. Relative paths resolve under the project root, normally as `.models/*.onnx`. `fallback` mode activates it for weak or distorted OpenCV detections; `primary` mode prefers it for every image. The model remains optional and no model is downloaded automatically.
