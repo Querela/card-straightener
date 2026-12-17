@@ -78,6 +78,19 @@ def _support(field_: GradientField, pts: np.ndarray, normals: np.ndarray, shifts
     return np.clip(val / EDGE_UNIT, 0, 1).mean(axis=1)
 
 
+def _search(field_: GradientField, pts: np.ndarray, normals: np.ndarray, shifts: np.ndarray,
+            pen: np.ndarray) -> np.ndarray:
+    """Coarse-to-fine support search: every second shift, then the neighbours of the best
+    one. Shifts that were not evaluated get support 0 (they never win)."""
+    sup = np.zeros(len(shifts))
+    coarse = np.all(np.mod(shifts, 2) == 0, axis=1)
+    sup[coarse] = _support(field_, pts, normals, shifts[coarse])
+    best = shifts[coarse][int(np.argmax(sup[coarse] - pen[coarse]))]
+    near = np.all(np.abs(shifts - best) <= 1, axis=1) & ~coarse
+    sup[near] = _support(field_, pts, normals, shifts[near])
+    return sup
+
+
 def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int, int],
                      margin: int) -> list[CornerCheck]:
     """Check the four corners of the card rectangle in a rectified canvas with context."""
@@ -96,9 +109,9 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
         fits = []
         for ratio in RADII:
             pts, normals = _template(c, sx, sy, ratio * w)
-            sup = _support(field_, pts, normals, shifts)
             # prefer small shifts and the official radius on ties
             pen = 0.002 * np.abs(shifts).sum(1) + 0.3 * abs(ratio - CORNER_RADIUS_RATIO)
+            sup = _search(field_, pts, normals, shifts, pen)
             fits.append((ratio, pts, sup, pen))
         ratio0, pts0, sup0, _ = max(fits, key=lambda f: f[2][zero] - 0.3 * abs(f[0] - CORNER_RADIUS_RATIO))
         k_best, i_best = max(((k, int(np.argmax(f[2] - f[3]))) for k, f in enumerate(fits)),

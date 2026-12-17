@@ -21,7 +21,7 @@ Optional models (checksums are verified):
 
 ```bash
 uv run scripts/download_models.py ocr     # title OCR + layout classification (~16 MB)
-uv run scripts/download_models.py depth   # depth map in the debug grid (~27 MB)
+uv run scripts/download_models.py depth   # depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image)
 ```
 
 ## Scripts
@@ -34,6 +34,7 @@ uv run scripts/download_models.py depth   # depth map in the debug grid (~27 MB)
 | `scripts/feedback.py` | Record your verdict on a result (`add`, `list`) and re-check rated images after code changes (`check`). |
 | `scripts/make_synthetic.py` | Render synthetic photos from official scans with ground-truth corners. |
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run. |
+| `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off ([docs/ablation.md](docs/ablation.md)). |
 | `scripts/download_models.py` | Download the optional ONNX models into `.models/`. |
 | `scripts/serve_picker.py` | Serve the manual corner picker (`web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
 | `scripts/run_tests.py` | Run the test suite. |
@@ -50,7 +51,8 @@ Every script has `--help` with examples.
 - `--rotate 0|90|180|270` rotate the result (e.g. landscape cards).
 - `--flat auto|yes|no` treat the input as an already-cropped scan (auto: card ratio and transparent or uniformly filled corners).
 - `--ratio-tolerance 0.04` warn when the measured ratio deviates more than this from 63:88.
-- `--debug`, `--debug-dir`, `--depth`, `--json`. The debug grid starts with a *fit check*: the photo with the extracted card area whitened (70 %) and the rest tinted red, so missed card border or included background stands out.
+- `--depth` use a depth map as extra outline evidence (helps a dark border on a dark background; needs the depth model, adds ~0.7 s).
+- `--debug`, `--debug-dir`, `--json`. The debug grid starts with a *fit check*: the photo with the extracted card area whitened (70 %) and the rest tinted red, so missed card border or included background stands out.
 - `--stress` add a bend-stress heat map to the debug grid (how far each part of the card is displaced by bending; implies `--debug`).
 
 ## Manual corner picker (`web/`)

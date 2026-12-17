@@ -32,6 +32,20 @@ class DetectionError(RuntimeError):
     pass
 
 
+# Steps that Options.skip can switch off (ablation study, scripts/ablation.py).
+STEPS = {
+    "completion": "re-place a hidden side by the card ratio (candidate generation)",
+    "promote_outer": "prefer a slightly larger candidate with the same shape (outer border)",
+    "single_card": "pick one card from a side-by-side pair",
+    "refine": "snap the sides to straight edges at full resolution",
+    "bend": "correct bulging and curled sides",
+    "border_snap": "move sides out by one border width (border as a ruler)",
+    "level": "level a weakly supported top/bottom side by the printed layout",
+    "content_align": "rotate to level the printed layout",
+    "corners": "evaluate the rounded corners (card radius for the transparent cut-out)",
+}
+
+
 @dataclass
 class Options:
     width: int = 750  # output card width in px; height follows 63:88
@@ -41,9 +55,10 @@ class Options:
     dewarp: str = "auto"  # auto | on | off: correct bulging (bent) card edges
     rotate: int = 0  # extra clockwise quarter turns of the output
     flat: str = "auto"  # auto | yes | no: treat the input as an already-flat scan
-    depth: bool = False  # compute a depth map (needs the optional model)
+    depth: bool = False  # depth map as extra outline evidence (needs the optional model, ~1 s)
     align: str = "auto"  # edges | content | auto: level the outline, the printed layout, or the layout if clearly skewed
     classify: bool = True  # layout classification (needs the optional OCR models; skipped if missing)
+    skip: frozenset[str] = frozenset()  # ablation: steps to switch off, see STEPS
     work_size: int = 1024  # long side of the detection working image
 
 
@@ -438,12 +453,20 @@ def process(path: str | Path, options: Options | None = None) -> Result:
 
     flat = opts.flat == "yes" or (opts.flat == "auto" and looks_flat(image))
     signals, candidates = None, []
+    depth_map = None
+    if opts.depth and not flat:
+        from . import depth as depth_mod
+
+        if depth_mod.available():
+            t = time.perf_counter()
+            depth_map = depth_mod.estimate_depth(image.work)
+            timings["depth"] = time.perf_counter() - t
     if not flat:
         t = time.perf_counter()
-        signals = compute_signals(image.work)
+        signals = compute_signals(image.work, depth_map)
         timings["signals"] = time.perf_counter() - t
         t = time.perf_counter()
-        candidates = generate_candidates(signals)
+        candidates = generate_candidates(signals, opts.skip)
         timings["candidates"] = time.perf_counter() - t
         if not candidates:
             if not card_shaped(image):
@@ -452,6 +475,10 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     if flat:
         quad = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float64)
         refinement = Refinement(quad, [], quad, True, "flat input")
+    elif "refine" in opts.skip:
+        initial = image.to_original(candidates[0].quad)
+        refinement = Refinement(initial, [], initial, True, "refinement skipped")
+        quad = initial
     else:
         t = time.perf_counter()
         initial = image.to_original(candidates[0].quad)
@@ -464,42 +491,58 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     # Residual bending, measured on a rectified copy with some context around the card.
     t = time.perf_counter()
     dbg_margin = max(8, round(0.05 * size[0]))
+    dewarp = "off" if "bend" in opts.skip else opts.dewarp
     bend, bend_sides, border_notes = Bend(), [], []
     if not flat:
         straight, _ = rectify(image.bgr, quad, size, dbg_margin)
         bend_sides = measure_bend(straight, size, dbg_margin)
-        bend = choose_bend(bend_sides, size, dbg_margin, opts.dewarp)
+        bend = choose_bend(bend_sides, size, dbg_margin, dewarp)
         bend = settle_bend(image.bgr, quad, size, dbg_margin, bend)
-        quad, border_notes = snap_to_border(image.bgr, quad, size, dbg_margin, bend)
+        timings["bend"] = time.perf_counter() - t
+        t = time.perf_counter()
+        if "border_snap" not in opts.skip:
+            quad, border_notes = snap_to_border(image.bgr, quad, size, dbg_margin, bend)
         if border_notes:  # sides moved: measure the bend again for the new outline
             straight, _ = rectify(image.bgr, quad, size, dbg_margin)
             bend_sides = measure_bend(straight, size, dbg_margin)
-            bend = settle_bend(image.bgr, quad, size, dbg_margin, choose_bend(bend_sides, size, dbg_margin, opts.dewarp))
+            bend = settle_bend(image.bgr, quad, size, dbg_margin, choose_bend(bend_sides, size, dbg_margin, dewarp))
             pose = estimate_pose(quad, (w, h))
+        timings["border_snap"] = time.perf_counter() - t
         # Report the bend of the rectified sides (more meaningful than the photo-space fit).
         for src, measured in zip(refinement.sides, bend_sides):
             src.bend = measured.bend
     content_rotation = 0.0
     keystone_note = ""
     if opts.align in ("content", "auto") and not flat:
-        quad, keystone_note = level_weak_side(image.bgr, quad, size, bend, refinement)
-        quad, content_rotation = align_to_content(image.bgr, quad, size, bend, strict=opts.align == "auto")
+        t = time.perf_counter()
+        if "level" not in opts.skip:
+            quad, keystone_note = level_weak_side(image.bgr, quad, size, bend, refinement)
+        if "content_align" not in opts.skip:
+            quad, content_rotation = align_to_content(image.bgr, quad, size, bend, strict=opts.align == "auto")
         pose = estimate_pose(quad, (w, h))
+        timings["align"] = time.perf_counter() - t
+    t = time.perf_counter()
     rectified_dbg, dbg_coverage = rectify(image.bgr, quad, size, dbg_margin, bend)
     card_img, coverage = rectify(image.bgr, quad, size, opts.margin, bend)
-    corner_checks = [] if flat else evaluate_corners(rectified_dbg, dbg_coverage, size, dbg_margin)
+    timings["output"] = time.perf_counter() - t
+    t = time.perf_counter()
+    corner_checks = [] if flat or "corners" in opts.skip else evaluate_corners(rectified_dbg, dbg_coverage, size, dbg_margin)
+    timings["corners"] = time.perf_counter() - t
+    t = time.perf_counter()
     radius = card_radius(corner_checks)  # custom cards may be cut rounder or sharper
     output = compose_output(card_img, coverage, size, opts.margin, opts.transparent,
                             radius if radius is not None else CORNER_RADIUS_RATIO)
     if flat and image.alpha is not None and opts.transparent:
         output[..., 3] = np.minimum(output[..., 3], rectify(image.alpha, quad, size, opts.margin)[0])
-    timings["rectify"] = time.perf_counter() - t
+    timings["output"] += time.perf_counter() - t
 
+    t = time.perf_counter()
     m = opts.margin
     card_only = card_img[m:m + size[1], m:m + size[0]]
     analysis = analyze(image_size=(w, h), quad=quad, pose=pose, refinement=refinement, candidates=candidates,
                        card_bgr=card_only, rectified_dbg=rectified_dbg, dbg_margin=dbg_margin, card_size=size,
                        ratio_tolerance=opts.ratio_tolerance, bend_applied=bend.active, flat=flat)
+    timings["analyze"] = time.perf_counter() - t
 
     if border_notes:
         analysis.warn("border_snap", "moved onto the card edge outside the inner border line: " + ", ".join(border_notes), "info")
@@ -538,14 +581,10 @@ def process(path: str | Path, options: Options | None = None) -> Result:
         timings["layout"] = time.perf_counter() - t
 
     depth_info: dict[str, float] = {}
-    if opts.depth and signals is not None:
+    if depth_map is not None:
         from . import depth as depth_mod
 
-        if depth_mod.available():
-            t = time.perf_counter()
-            signals.depth = depth_mod.estimate_depth(image.work)
-            depth_info = depth_mod.depth_metrics(signals.depth, image.to_work(quad))
-            timings["depth"] = time.perf_counter() - t
+        depth_info = depth_mod.depth_metrics(depth_map, image.to_work(quad))
     timings["total"] = time.perf_counter() - t0
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,
                   output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings)
@@ -559,4 +598,4 @@ def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:
     return float(best / max(diag, 1e-9))
 
 
-__all__ = ["Options", "Result", "DetectionError", "process", "corner_error", "side_lengths"]
+__all__ = ["Options", "STEPS", "Result", "DetectionError", "process", "corner_error", "side_lengths"]

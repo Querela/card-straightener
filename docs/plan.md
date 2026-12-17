@@ -21,7 +21,7 @@ A card is a rectangle with four long, straight, high-contrast edges. Detect *lin
    - LSD line segments merged into *major lines* (collinear clustering, support length),
    - background model from the image border ring (k-means in Lab) → foreground probability, refined by GrabCut,
    - contours and convex hulls of the edge and foreground masks,
-   - optional depth map (Depth Anything V2 small, ONNX, `.models/`).
+   - optional depth map (Depth Anything V2 small, ONNX, `.models/`): silhouette candidates and depth-step edge support with `--depth`.
 3. **Candidates** (`candidates.py`): quads from contour/hull approximation, from pairs of near-parallel major lines, and from contour quads snapped to nearby major lines. Sides hidden by a stand or finger are completed from the 63:88 ratio (vanishing-point geometry). Nested rectangles (inner border, art box) are resolved by promoting "the same rectangle, larger" (parallel sides, same ratio, all sides observed).
 4. **Scoring** (`candidates.py`): one transparent score per candidate with named terms: per-side edge support (gradient magnitude *and* direction), perspective-corrected aspect ratio vs 63:88, foreground inside versus outside, outer-ring background similarity (penalises inner artwork frames), area, corner angles, out-of-frame penalty. All terms are stored for the debug grid.
 5. **Refinement** (`refine.py`): per side, search along the normal for the strongest directional gradient and skip the rounded-corner zones. Robust line fit, then intersection gives sub-pixel corners. Per-side residuals give curvature (bend) and the missing-support fraction (occlusion). The search reaches further outwards than inwards; the card ratio referees it, so sleeve, top-loader or sill edges are rejected.

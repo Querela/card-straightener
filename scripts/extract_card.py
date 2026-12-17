@@ -50,7 +50,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--debug-dir", type=Path, default=Path("out/debug"))
     p.add_argument("--stress", action="store_true",
                    help="add a bend-stress heat map to the debug grid (implies --debug)")
-    p.add_argument("--depth", action="store_true", help="add a depth map (needs: download_models.py depth)")
+    p.add_argument("--depth", action="store_true", help="use a depth map as extra outline evidence, shown in the debug grid (needs: download_models.py depth; ~0.7 s)")
     p.add_argument("--json", action="store_true", help="print one JSON record per image to stdout")
     args = p.parse_args()
     args.debug = args.debug or args.stress

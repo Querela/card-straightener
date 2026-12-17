@@ -15,6 +15,7 @@ A card is a rectangle with four long, straight edges. Corners are rounded and of
   - overhang: an edge that continues beyond the corners is a stand, table or box edge, not the card.
 - **Occlusion**: if one side is hidden (stand, finger), it is completed from the other three sides and the card ratio using vanishing-point geometry.
 - **Nested rectangles**: inner border lines, art boxes and text boxes often score as well as the outline. The winner is replaced by "the same rectangle, larger": a candidate that contains it, has parallel sides, keeps the ratio and has all four sides observed.
+- **Depth (optional, `--depth`)**: a monocular depth model (Depth Anything V2 small, ~0.7 s) sees the card as a near plateau even where its border has the background's colour. Its posterized silhouettes (Otsu and k-means levels) add candidates, and the depth step across each side (inside nearer than outside) counts as edge support. It is a veto, not a ranking: quads without a step on three sides lose up to 60 % of their score (an inner frame line has no depth step), while quads that step are left to the sharper colour evidence. The weakest side is ignored because a holding hand or stand can be as near as the card. Depth is used only when the map shows a plateau with a clear step at its boundary; a smooth slope (a table receding from the camera) has none, and its threshold slices would only add noise.
 - **Two cards side by side** form a 126:88 rectangle, which turned by 90° has nearly the card ratio. If the winner is landscape and contains a fully outlined portrait card of half its area, that card wins (usually the one in front) and `multiple_cards` is reported.
 
 ## 2. Refine to sub-pixel edges (`refine.py`)
@@ -44,11 +45,12 @@ Each corner is examined in the rectified canvas (only local context, no distract
 
 ## 6. Review
 
-The debug grid's first tiles show the photo with the final quad, and a *fit check*: the exact output area (rounded corners and de-bending included) mapped back onto the photo, whitened to 70 % with the rest tinted red. Missing card border shows as an unwhitened strip, included background as whitened background. The optional depth map (`--depth`, Depth Anything V2) separates the card from hands and stands well, but is not used for decisions yet; it is a candidate signal for low-contrast cases.
+The debug grid's first tiles show the photo with the final quad, and a *fit check*: the exact output area (rounded corners and de-bending included) mapped back onto the photo, whitened to 70 % with the rest tinted red. Missing card border shows as an unwhitened strip, included background as whitened background. With `--depth` the grid also shows the depth map (see section 1 for how it is used).
 
 ## 7. Measure (`synth.py`, `scripts/benchmark.py`, `feedback.py`)
 
 - Synthetic scenes place official card scans in 3D (realistic tilt, stands, fingers, shadows, glare, blur, bending, JPEG) with exact corners.
+- The ablation study (`scripts/ablation.py`, report in [ablation.md](ablation.md)) switches each step off in turn (`Options.skip`) and reports error, edge residual (remaining curvature of the output's sides) and time per step.
 - The benchmark reports corner error (largest corner distance / card diagonal) on synthetic scenes and on annotated real photos, stores each run with a label, and lists per-image changes against the previous run.
 - User verdicts (`scripts/feedback.py add`) store a snapshot of the result. `feedback.py check` re-runs rated images and shows whether they changed.
 
@@ -56,5 +58,5 @@ The debug grid's first tiles show the photo with the final quad, and a *fit chec
 
 - Overlapping cards: a low-contrast edge against the card behind (grey on grey) may be missed, so the result can sit on the inner border line (image24).
 - Strongly curled or folded cards: only a quadratic bulge per side is modelled.
-- Very low contrast between card border and background (grey border on a grey table, black border on a dark background as in image26) relies on the line evidence alone; the inner frame can win.
+- Very low contrast between card border and background (grey border on a grey table, black border on a dark background as in image26) relies on the line evidence alone; the inner frame can win. `--depth` fixes image26.
 - The corner evaluator is diagnostic: it does not move the outline yet.

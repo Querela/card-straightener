@@ -21,6 +21,7 @@ from .geometry import angle_diff, line_angle
 
 # Gradient magnitude (Lab units per pixel) that counts as a clearly visible edge.
 EDGE_UNIT = 3.0
+DEPTH_PLATEAU = 0.08  # depth step at a silhouette's boundary for it to count as an object
 
 
 @dataclass
@@ -53,6 +54,7 @@ class Signals:
     grabcut: np.ndarray  # uint8 0/255 foreground mask
     contours: list[dict] = field(default_factory=list)  # {"source", "contour", "hull"}
     depth: np.ndarray | None = None  # optional relative depth 0..1 (near = 1)
+    depth_plateau: bool = False  # the depth map shows an object (else it is not used for scoring)
 
     @property
     def fields(self) -> np.ndarray:
@@ -241,8 +243,45 @@ def large_contours(mask: np.ndarray, source: str, min_area_frac: float = 0.03, l
     return out
 
 
-def compute_signals(work_bgr: np.ndarray) -> Signals:
-    """Run every signal on the working image."""
+def depth_levels(depth: np.ndarray, k: int = 4) -> list[float]:
+    """Posterize thresholds: Otsu plus the midpoints between k-means depth levels."""
+    u8 = (np.clip(depth, 0, 1) * 255).astype(np.uint8)
+    otsu, _ = cv2.threshold(u8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    small = cv2.resize(depth, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA).reshape(-1, 1).astype(np.float32)
+    crit = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 20, 1e-3)
+    cv2.setRNGSeed(0)
+    _, _, centers = cv2.kmeans(small, k, None, crit, 3, cv2.KMEANS_PP_CENTERS)
+    c = np.sort(centers.ravel())
+    levels = [otsu / 255.0] + list((c[:-1] + c[1:]) / 2)
+    return sorted({round(float(x), 3) for x in levels})
+
+
+def depth_contours(depth: np.ndarray) -> list[dict]:
+    """Silhouettes of the posterized depth map: a card stands out as a flat near plateau,
+    even where its colour matches the background (dark border on a dark table)."""
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    k = max(5, round(0.02 * max(depth.shape)))
+    ring_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
+    out = []
+    for j, level in enumerate(depth_levels(depth)):
+        mask = cv2.morphologyEx(((depth > level) * 255).astype(np.uint8), cv2.MORPH_OPEN, kernel)
+        for item in large_contours(mask, f"depth{j}", min_area_frac=0.05, limit=2):
+            # Keep plateaus only: a threshold through a smooth slope (a table receding from
+            # the camera) also gives a large region, but without a step at its boundary.
+            region = np.zeros_like(mask)
+            cv2.drawContours(region, [item["contour"].astype(np.int32)], -1, 255, -1)
+            inner = cv2.erode(region, ring_kernel) > 0
+            outer = (cv2.dilate(region, ring_kernel) > 0) & (region == 0)
+            if inner.any() and outer.any():
+                near_in = float(np.median(depth[(cv2.dilate(inner.astype(np.uint8), ring_kernel) > 0) & ~inner & (region > 0)]))
+                near_out = float(np.median(depth[outer]))
+                if near_in - near_out >= DEPTH_PLATEAU:
+                    out.append(item)
+    return out
+
+
+def compute_signals(work_bgr: np.ndarray, depth: np.ndarray | None = None) -> Signals:
+    """Run every signal on the working image (depth: optional relative depth, same size)."""
     h, w = work_bgr.shape[:2]
     diag = math.hypot(w, h)
     lab = lab_float(work_bgr)
@@ -266,4 +305,6 @@ def compute_signals(work_bgr: np.ndarray) -> Signals:
     contours = (large_contours(closed, "edges")
                 + large_contours(grab, "grabcut")
                 + large_contours(((fg_prob > 0.5) * 255).astype(np.uint8), "fg"))
-    return Signals(lab, gx, gy, mag, canny, segments, lines, centers, fg_prob, grab, contours)
+    plateaus = depth_contours(depth) if depth is not None else []
+    return Signals(lab, gx, gy, mag, canny, segments, lines, centers, fg_prob, grab, contours + plateaus, depth,
+                   bool(plateaus))

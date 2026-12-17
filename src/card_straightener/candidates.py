@@ -5,7 +5,11 @@ Candidates come from three generators, all in working-image coordinates:
 * ``contour``: convex hulls of edge/foreground masks approximated to four points,
 * ``lines``: two pairs of roughly parallel major lines intersected into a quad
   (corners from line intersections are immune to the card's rounded corners),
-* ``snapped``: contour quads whose sides were replaced by a nearby major line.
+* ``snapped``: contour quads whose sides were replaced by a nearby major line,
+* ``depthN`` (only with a depth map): silhouettes of the posterized depth map.
+
+With a depth map, a side's edge support is the larger of its colour edge and its depth
+step (inside nearer than outside), so a dark border on a dark table still counts.
 
 Each candidate gets one score built from named terms so the debug grid can explain
 why it won or lost.
@@ -21,9 +25,14 @@ import cv2
 import numpy as np
 
 from . import CARD_RATIO
-from .geometry import (angle_diff, corner_angles, default_focal, estimate_focal_and_ratio, intersect, is_convex,
+from .geometry import (_cross3, angle_diff, corner_angles, default_focal, estimate_focal_and_ratio, intersect, is_convex,
                        line_through, order_corners, quad_area, quad_from_lines, ratio_deviation, side_lengths, sides)
 from .signals import EDGE_UNIT, MajorLine, Signals
+
+DEPTH_STEP = 0.12  # relative depth step across a side that counts as full support
+DEPTH_WEIGHT = 0.6  # depth support counts less than a colour edge: the depth map is blurry, so a side a few px off still steps
+DEPTH_ENOUGH = 0.6  # depth support of the third-best side above which a quad is not penalised
+DEPTH_FLOOR = 0.4  # score factor of a quad without any depth step (1.0 with a full step)
 
 
 @dataclass
@@ -102,6 +111,16 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
     val = np.where(across > along, across, 0.0).max(axis=2)  # (4, T)
     valid = inside_image(base[..., 0], base[..., 1], sig.mag.shape)
     supports = list((np.clip(val / EDGE_UNIT, 0, 1) * valid).mean(axis=1))
+    depth_sup = None
+    if sig.depth is not None and sig.depth_plateau:
+        # Depth step across the side: the card is a near plateau, so its inside is nearer
+        # (larger) than its outside. The depth map is blurry, so compare a few px apart.
+        k = max(5.0, 0.012 * diag)
+        din = sample(sig.depth, base[..., 0] - k * n[:, None, 0], base[..., 1] - k * n[:, None, 1])
+        dout = sample(sig.depth, base[..., 0] + k * n[:, None, 0], base[..., 1] + k * n[:, None, 1])
+        depth_sup = (np.clip((din - dout) / DEPTH_STEP, 0, 1) * valid).mean(axis=1)
+        # A side with a clear depth step counts as supported even with weak colour contrast.
+        supports = [max(c, DEPTH_WEIGHT * float(dz)) for c, dz in zip(supports, depth_sup)]
     outside_frac = list(1.0 - valid.mean(axis=1))
 
     # Overhang: a card edge stops at the (rounded) corner. Edge evidence that continues
@@ -163,6 +182,18 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
                   "area": area_frac, "min_angle": min_angle, "frame": frame_term,
                   "outside": float(np.mean(outside_frac)),
                   "overhang": over}
+    if depth_sup is not None:
+        cand.terms["depth_support"] = [round(float(x), 3) for x in depth_sup]
+    if depth_sup is not None:
+        # The card's outline is where the near plateau ends; an inner frame line or a print
+        # edge has no depth step. A veto, not a ranking: the term saturates, so quads that
+        # step on three sides are left to the colour evidence (the depth map is coarse). The
+        # weakest side is ignored: behind it may be something as near as the card (the
+        # holding hand, a stand).
+        dz = np.sort(np.delete(depth_sup, completed) if completed is not None else depth_sup)[::-1]
+        depth_term = float(min(1.0, dz[2] / DEPTH_ENOUGH))
+        cand.terms["depth"] = depth_term
+        score *= DEPTH_FLOOR + (1 - DEPTH_FLOOR) * depth_term
     cand.score = float(score)
     return cand
 
@@ -219,12 +250,12 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
         quad = quad_from_lines(use[a1].line, use[a2].line, use[b1].line, use[b2].line)
         if not _valid_quad(quad, shape):
             continue
-        quad = order_corners(quad)
-        # Cheap pre-score: how much of the perimeter is covered by the line support.
+        # Cheap pre-score: how much of the perimeter is covered by the line support
+        # (the corners are already in cyclic order; sorted to TL TR BR BL only if kept).
         cover = sum(min(use[i].coverage, 1e9) for i in (a1, b1, a2, b2)) / side_lengths(quad).sum()
         scored.append((min(cover, 1.0) * math.sqrt(quad_area(quad)), quad))
     scored.sort(key=lambda s: -s[0])
-    return [(q, "lines") for _, q in scored[:limit]]
+    return [(order_corners(q), "lines") for _, q in scored[:limit]]
 
 
 def snap_to_lines(quad: np.ndarray, lines: list[MajorLine], diag: float,
@@ -279,7 +310,7 @@ def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> n
 
     def quad_at(f: float) -> np.ndarray | None:
         p = opp_mid + f * span
-        new_line = np.cross([p[0], p[1], 1.0], vanish)
+        new_line = _cross3([p[0], p[1], 1.0], vanish)
         pa, pb = intersect(new_line, adj_a), intersect(new_line, adj_b)
         if pa is None or pb is None:
             return None
@@ -402,8 +433,11 @@ def promote_outer(cands: list[Candidate], diag: float, rel_score: float = 0.75) 
     return [outer] + [c for c in cands if c is not outer]
 
 
-def generate_candidates(sig: Signals) -> list[Candidate]:
-    """All candidate generators, scored and sorted best first."""
+def generate_candidates(sig: Signals, skip: frozenset[str] | set[str] = frozenset()) -> list[Candidate]:
+    """All candidate generators, scored and sorted best first.
+
+    skip (ablation): "completion", "promote_outer", "single_card".
+    """
     h, w = sig.mag.shape
     diag = math.hypot(w, h)
     raw = contour_quads(sig)
@@ -417,14 +451,18 @@ def generate_candidates(sig: Signals) -> list[Candidate]:
 
     # Occlusion completion: for the best hypotheses, re-place each side by the card ratio.
     completed = []
-    for c in cands[:20]:
+    for c in ([] if "completion" in skip else cands[:20]):
         for side in range(4):
             q = complete_side(c.quad, side, (w, h))
             if q is not None and _valid_quad(q, (h, w), 0.02):
                 completed.append(score_quad(q, sig, f"{c.source}+complete:{('top', 'right', 'bottom', 'left')[side]}", side))
     cands += completed
     cands.sort(key=lambda c: -c.score)
-    return prefer_single_card(promote_outer(cands, diag), diag)
+    if "promote_outer" not in skip:
+        cands = promote_outer(cands, diag)
+    if "single_card" not in skip:
+        cands = prefer_single_card(cands, diag)
+    return cands
 
 
 def card_ratio_ok(ratio: float, tolerance: float) -> bool:

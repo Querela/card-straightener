@@ -119,6 +119,37 @@ def test_pipeline_outputs(scenes):
     assert {"quad", "warnings", "metrics"} <= rec.keys()
 
 
+def test_every_step_can_be_skipped(scenes):
+    from card_straightener.pipeline import STEPS
+
+    path, quad = scenes[0]
+    r = process(path, Options(align="edges", classify=False, skip=frozenset(STEPS)))
+    assert corner_error(r.quad, quad) < 0.05  # the bare candidate is still roughly right
+    assert not r.bend.active and not r.corners
+
+
+def test_depth_silhouette_beats_inner_frame():
+    """A dark card border on a dark table: colour edges only show the inner frame, but the
+    depth map has a plateau over the whole card. With depth, the outer quad wins."""
+    from card_straightener.candidates import generate_candidates
+    from card_straightener.signals import compute_signals, depth_contours
+
+    h, w = 800, 700
+    img = np.full((h, w, 3), 30, np.uint8)
+    outer = np.array([[150, 100], [550, 100], [550, 660], [150, 660]])
+    inner = outer + np.array([[25, 25], [-25, 25], [-25, -25], [25, -25]])
+    cv2.fillConvexPoly(img, outer.astype(np.int32), (34, 34, 34))  # border: nearly the table colour
+    cv2.fillConvexPoly(img, inner.astype(np.int32), (60, 160, 230))
+    depth = np.full((h, w), 0.2, np.float32)
+    cv2.fillConvexPoly(depth, outer.astype(np.int32), 0.9)
+    depth = cv2.GaussianBlur(depth, (0, 0), 3)
+    assert any(abs(cv2.contourArea(c["contour"].astype(np.float32)) - 400 * 560) < 0.05 * 400 * 560
+               for c in depth_contours(depth))
+    best = generate_candidates(compute_signals(img, depth))[0]
+    assert corner_error(best.quad, outer) < 0.02, best.quad
+    assert corner_error(generate_candidates(compute_signals(img))[0].quad, inner) < 0.02  # without depth: inner
+
+
 def test_flat_png_is_kept(tmp_path):
     p = tmp_path / "flat.png"
     cv2.imwrite(str(p), fake_card(245))

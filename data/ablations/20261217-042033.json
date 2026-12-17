@@ -1,0 +1,7314 @@
+{
+ "date": "2026-12-17T04:20:33",
+ "commit": "3ba96e4+dirty",
+ "jobs": 3,
+ "groups": {
+  "real": {
+   "full": {
+    "n": 10,
+    "mean": 0.0014815523778581425,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.6561237299044186,
+    "time": 5.70111473270008
+   },
+   "full+depth": {
+    "n": 10,
+    "mean": 0.00020953761864546833,
+    "median": 0.0001008570460022146,
+    "ok@1%": 1.0,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 1,
+    "residual_px": 0.676105685789122,
+    "time": 9.229604457900132
+   },
+   "full+layout": {
+    "n": 10,
+    "mean": 0.0014815523778581425,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.6561237299044186,
+    "time": 5.873843749700609
+   },
+   "-completion": {
+    "n": 10,
+    "mean": 0.0014815523778581425,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.6561237299044186,
+    "time": 4.8736008802003195
+   },
+   "-promote_outer": {
+    "n": 10,
+    "mean": 0.0020239963841085055,
+    "median": 0.0001883921988495409,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 1,
+    "better": 0,
+    "residual_px": 0.6164439219687997,
+    "time": 5.58166407189965
+   },
+   "-single_card": {
+    "n": 10,
+    "mean": 0.0014815523778581425,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.6561237299044186,
+    "time": 6.4325942609993945
+   },
+   "-refine": {
+    "n": 10,
+    "mean": 0.005886678341032228,
+    "median": 0.0038992159498270466,
+    "ok@1%": 0.8,
+    "ok@2%": 1.0,
+    "worse": 3,
+    "better": 0,
+    "residual_px": 0.37945825200835837,
+    "time": 4.973641268999927
+   },
+   "-bend": {
+    "n": 10,
+    "mean": 0.001955444128213487,
+    "median": 0.0001883921988495409,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 2.431126610033011,
+    "time": 4.24613513070035
+   },
+   "-border_snap": {
+    "n": 10,
+    "mean": 0.003094038099781557,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 0.9,
+    "worse": 1,
+    "better": 0,
+    "residual_px": 0.6660730633183881,
+    "time": 4.306316193500242
+   },
+   "-level": {
+    "n": 10,
+    "mean": 0.0014815523778581425,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.6561237299044186,
+    "time": 5.33344564509971
+   },
+   "-content_align": {
+    "n": 10,
+    "mean": 0.0014815523778581425,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.6561237299044186,
+    "time": 4.424096217799888
+   },
+   "-corners": {
+    "n": 10,
+    "mean": 0.0014815523778581425,
+    "median": 0.00013210959912916538,
+    "ok@1%": 0.9,
+    "ok@2%": 1.0,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.6561237299044186,
+    "time": 4.358314966600301
+   },
+   "minimal": {
+    "n": 10,
+    "mean": 0.010148110918004775,
+    "median": 0.005675720021474802,
+    "ok@1%": 0.7,
+    "ok@2%": 0.8,
+    "worse": 5,
+    "better": 0,
+    "residual_px": 3.203597553527402,
+    "time": 2.263426402500045
+   }
+  },
+  "synthetic": {
+   "full": {
+    "n": 64,
+    "mean": 0.00879064481798225,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5845431926455473,
+    "time": 4.6929338323749334
+   },
+   "full+depth": {
+    "n": 64,
+    "mean": 0.00879064481798225,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5845431926455473,
+    "time": 7.693128008796577
+   },
+   "full+layout": {
+    "n": 64,
+    "mean": 0.00879064481798225,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5845431926455473,
+    "time": 5.235216147109611
+   },
+   "-completion": {
+    "n": 64,
+    "mean": 0.00879064481798225,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5845431926455473,
+    "time": 4.292474652093517
+   },
+   "-promote_outer": {
+    "n": 64,
+    "mean": 0.009221929654038556,
+    "median": 0.0016823582849647956,
+    "ok@1%": 0.765625,
+    "ok@2%": 0.84375,
+    "worse": 2,
+    "better": 0,
+    "residual_px": 0.5742827369536356,
+    "time": 4.510901078031452
+   },
+   "-single_card": {
+    "n": 64,
+    "mean": 0.00879064481798225,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5845431926455473,
+    "time": 4.348136613656152
+   },
+   "-refine": {
+    "n": 64,
+    "mean": 0.011205947936639236,
+    "median": 0.0036917108558780958,
+    "ok@1%": 0.703125,
+    "ok@2%": 0.8125,
+    "worse": 11,
+    "better": 2,
+    "residual_px": 0.6569356357570537,
+    "time": 4.229485966140771
+   },
+   "-bend": {
+    "n": 64,
+    "mean": 0.00938317809483374,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.828125,
+    "worse": 2,
+    "better": 0,
+    "residual_px": 1.4046018234000859,
+    "time": 3.720459291515567
+   },
+   "-border_snap": {
+    "n": 64,
+    "mean": 0.00879064481798225,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5845431926455473,
+    "time": 3.6416492644371488
+   },
+   "-level": {
+    "n": 64,
+    "mean": 0.008996224540187236,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.828125,
+    "worse": 1,
+    "better": 0,
+    "residual_px": 0.5380341340986123,
+    "time": 3.96827519087509
+   },
+   "-content_align": {
+    "n": 64,
+    "mean": 0.00881836143989537,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5443401640408143,
+    "time": 3.8536375746562612
+   },
+   "-corners": {
+    "n": 64,
+    "mean": 0.00879064481798225,
+    "median": 0.001653380892085555,
+    "ok@1%": 0.796875,
+    "ok@2%": 0.84375,
+    "worse": 0,
+    "better": 0,
+    "residual_px": 0.5845431926455473,
+    "time": 3.427272699000241
+   },
+   "minimal": {
+    "n": 64,
+    "mean": 0.011884850070708584,
+    "median": 0.003865931051157759,
+    "ok@1%": 0.65625,
+    "ok@2%": 0.796875,
+    "worse": 13,
+    "better": 2,
+    "residual_px": 3.877079421458619,
+    "time": 1.9272112624216788
+   }
+  }
+ },
+ "step_times": {
+  "bend": 0.2950305254005798,
+  "signals": 0.9611323158002051,
+  "border_snap": 0.34983708690051574,
+  "refine": 0.19280923630067265,
+  "load": 0.05624787800006743,
+  "total": 4.6486768314000075,
+  "output": 0.1479421537002054,
+  "layout": 0.12025877300038701,
+  "depth": 0.6296837296995363,
+  "corners": 0.29948479190024957,
+  "align": 0.22240325869970548,
+  "analyze": 0.25632406109943984,
+  "candidates": 1.0520617689995562
+ },
+ "changes": [
+  [
+   "-bend",
+   "synthetic/SM8_EN_226_02.jpg",
+   0.0680431812645075,
+   0.09200051677766678
+  ],
+  [
+   "-bend",
+   "synthetic/SWSH9_EN_TG17_00.jpg",
+   0.010600574278631722,
+   0.024537366537234418
+  ],
+  [
+   "-border_snap",
+   "real/image10.jpg",
+   0.012764147712331596,
+   0.028889004931565744
+  ],
+  [
+   "-level",
+   "synthetic/SWSH9_EN_TG17_00.jpg",
+   0.010600574278631722,
+   0.023757676499750847
+  ],
+  [
+   "-promote_outer",
+   "real/image13.jpg",
+   6.047060079215058e-05,
+   0.005484910663295779
+  ],
+  [
+   "-promote_outer",
+   "synthetic/SM9_EN_53_00.jpg",
+   0.0031874087587166044,
+   0.013845826970302615
+  ],
+  [
+   "-promote_outer",
+   "synthetic/SM9_EN_53_03.jpg",
+   0.001313937286713554,
+   0.018240184912381382
+  ],
+  [
+   "-refine",
+   "real/image01.webp",
+   0.00024263178969899222,
+   0.010085640172775828
+  ],
+  [
+   "-refine",
+   "real/image12.jpg",
+   3.313611943635218e-05,
+   0.008112016528858837
+  ],
+  [
+   "-refine",
+   "real/image15.jpg",
+   0.0001341526080000896,
+   0.009833126668882843
+  ],
+  [
+   "-refine",
+   "synthetic/EX6_EN_63_02.jpg",
+   0.004192851638268099,
+   0.01114155709331042
+  ],
+  [
+   "-refine",
+   "synthetic/HGSS4_EN_63_03.jpg",
+   0.000926367131955783,
+   0.008340214662790335
+  ],
+  [
+   "-refine",
+   "synthetic/SM8_EN_206_03.jpg",
+   0.018518125403012526,
+   0.0020018881636060257
+  ],
+  [
+   "-refine",
+   "synthetic/SM8_EN_226_01.jpg",
+   0.0012246960424960435,
+   0.014056697968261781
+  ],
+  [
+   "-refine",
+   "synthetic/SM8_EN_226_03.jpg",
+   0.0016743848914851658,
+   0.013528317074615989
+  ],
+  [
+   "-refine",
+   "synthetic/SM9_EN_164_00.jpg",
+   0.0014034114755376306,
+   0.025771590833770817
+  ],
+  [
+   "-refine",
+   "synthetic/SM9_EN_164_01.jpg",
+   0.015660299219445065,
+   0.00289736045667164
+  ],
+  [
+   "-refine",
+   "synthetic/SMP_EN_SM29_03.jpg",
+   0.0009582729977790699,
+   0.0132391102500635
+  ],
+  [
+   "-refine",
+   "synthetic/SVP_EN_75_01.jpg",
+   0.0016916375269063835,
+   0.01304994044636661
+  ],
+  [
+   "-refine",
+   "synthetic/SVP_EN_75_03.jpg",
+   0.0013024337224097392,
+   0.012635419803930813
+  ],
+  [
+   "-refine",
+   "synthetic/SWSH9_EN_68_00.jpg",
+   0.0034398637062641583,
+   0.008935325715137417
+  ],
+  [
+   "-refine",
+   "synthetic/SWSH9_EN_TG17_00.jpg",
+   0.010600574278631722,
+   0.02044342594670131
+  ],
+  [
+   "-refine",
+   "synthetic/SWSH9_EN_TG17_02.jpg",
+   0.002184378004216792,
+   0.013919422932076634
+  ],
+  [
+   "full+depth",
+   "real/image10.jpg",
+   0.012764147712331596,
+   4.40001202048547e-05
+  ],
+  [
+   "minimal",
+   "real/image01.webp",
+   0.00024263178969899222,
+   0.010085640172775828
+  ],
+  [
+   "minimal",
+   "real/image10.jpg",
+   0.012764147712331596,
+   0.028445302580208196
+  ],
+  [
+   "minimal",
+   "real/image12.jpg",
+   3.313611943635218e-05,
+   0.008112016528858837
+  ],
+  [
+   "minimal",
+   "real/image13.jpg",
+   6.047060079215058e-05,
+   0.03298010071833151
+  ],
+  [
+   "minimal",
+   "real/image15.jpg",
+   0.0001341526080000896,
+   0.009833126668882843
+  ],
+  [
+   "minimal",
+   "synthetic/EX6_EN_63_02.jpg",
+   0.004192851638268099,
+   0.01114155709331042
+  ],
+  [
+   "minimal",
+   "synthetic/HGSS4_EN_63_03.jpg",
+   0.000926367131955783,
+   0.008340214662790335
+  ],
+  [
+   "minimal",
+   "synthetic/SM8_EN_206_03.jpg",
+   0.018518125403012526,
+   0.0020018881636060257
+  ],
+  [
+   "minimal",
+   "synthetic/SM8_EN_226_01.jpg",
+   0.0012246960424960435,
+   0.014056697968261781
+  ],
+  [
+   "minimal",
+   "synthetic/SM8_EN_226_03.jpg",
+   0.0016743848914851658,
+   0.013528317074615989
+  ],
+  [
+   "minimal",
+   "synthetic/SM9_EN_164_00.jpg",
+   0.0014034114755376306,
+   0.025771590833770817
+  ],
+  [
+   "minimal",
+   "synthetic/SM9_EN_164_01.jpg",
+   0.015660299219445065,
+   0.00289736045667164
+  ],
+  [
+   "minimal",
+   "synthetic/SM9_EN_53_00.jpg",
+   0.0031874087587166044,
+   0.017697717051566933
+  ],
+  [
+   "minimal",
+   "synthetic/SM9_EN_53_03.jpg",
+   0.001313937286713554,
+   0.019157020150414223
+  ],
+  [
+   "minimal",
+   "synthetic/SVP_EN_75_01.jpg",
+   0.0016916375269063835,
+   0.01304994044636661
+  ],
+  [
+   "minimal",
+   "synthetic/SVP_EN_75_03.jpg",
+   0.0013024337224097392,
+   0.012635419803930813
+  ],
+  [
+   "minimal",
+   "synthetic/SWSH9_EN_68_00.jpg",
+   0.0034398637062641583,
+   0.01585986706250453
+  ],
+  [
+   "minimal",
+   "synthetic/SWSH9_EN_68_02.jpg",
+   0.003962862031601386,
+   0.021607562350002562
+  ],
+  [
+   "minimal",
+   "synthetic/SWSH9_EN_TG17_00.jpg",
+   0.010600574278631722,
+   0.02044342594670131
+  ],
+  [
+   "minimal",
+   "synthetic/SWSH9_EN_TG17_02.jpg",
+   0.002184378004216792,
+   0.013919422932076634
+  ]
+ ],
+ "results": [
+  {
+   "variant": "full",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 8.090190585000528
+  },
+  {
+   "variant": "full",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.714380208999501
+  },
+  {
+   "variant": "full",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 4.972583381000732
+  },
+  {
+   "variant": "full",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 5.545017271000688
+  },
+  {
+   "variant": "full",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 7.729437540001527
+  },
+  {
+   "variant": "full",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 4.759205188998749
+  },
+  {
+   "variant": "full",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 4.574662979997811
+  },
+  {
+   "variant": "full",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 5.920599861001392
+  },
+  {
+   "variant": "full",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 5.2140706879981735
+  },
+  {
+   "variant": "full",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 5.490999623001699
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 4.479358295000566
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 6.30858230299782
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 5.341819065997697
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 4.061265338998055
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 3.9750045289983973
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 4.866715588999796
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 3.816460746998928
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 4.56157820700173
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 4.666436542000156
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 5.630654781998601
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 5.130838123997819
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 4.250615905999439
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 4.858236281001155
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 3.892424696001399
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 3.462885521003045
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 4.095209451999835
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 3.2901353529996413
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 4.344809010999597
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 3.4140318839999964
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 4.949694779999845
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 6.093939754999155
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 4.233902328000113
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 6.542185499998595
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 4.1612383089996
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 5.094397369000944
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 5.002250692999951
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 3.4901832700015802
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 3.9626082550021238
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 3.3688930759999494
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 5.196358768000209
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 3.195060239999293
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 4.015317192999646
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 5.6060219279970624
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 4.812487916999089
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 5.8845017080020625
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 4.071462989999418
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 5.299100717998954
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 3.939411994000693
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 4.3005685770003765
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 4.073123185000441
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 4.057589554002334
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 5.450020420001238
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 4.4668073169996205
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 3.9385011550002673
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 5.981517173000611
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 3.892278950999753
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 5.587220338002226
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 4.379300071999751
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 6.71520774199962
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 3.8912818819990207
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 5.06382947900056
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 3.975964782999654
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 4.699800781996601
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 5.856742684998608
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 4.743422887000634
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 5.601797891002207
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 5.706204811998759
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 4.025820287999522
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 6.09380582799713
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 3.461668260002625
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 6.041386525001144
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 5.24983564500144
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 5.146348988000682
+  },
+  {
+   "variant": "full",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 4.5816416349989595
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 12.518225078998512
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 6.583306666998396
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 6.335433292999369
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 9.024815642998874
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image10.jpg",
+   "error": 4.40001202048547e-05,
+   "residual": 0.25734623945570545,
+   "time": 12.030790195000009
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 10.700428256001032
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 8.035524082002667
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 10.103583850002906
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 9.781074226000783
+  },
+  {
+   "variant": "full+depth",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 7.182863287998771
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 5.791647284000646
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 10.009172735997709
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 9.114369135000743
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 8.745265489000303
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 8.538405247996707
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 10.157454316999065
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 7.036627155001042
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 7.775348216997372
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 6.501100719000533
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 8.493660300999181
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 9.169641185999353
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 6.7439342939978815
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 7.388648272000864
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 7.047816703001445
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 6.811339447998762
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 9.123475006999797
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 5.9840522300000885
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 10.438603771999624
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 8.186608207000972
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 8.0970072980017
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 6.277211583997996
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 6.640285979003238
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 9.129755848000059
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 7.394489156999043
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 8.583766387997457
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 7.186731934998534
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 5.327271371999814
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 6.089019073002419
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 6.234694930000842
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 8.237651862000348
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 6.487236244996893
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 8.106302809999761
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 7.626252687998203
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 6.307611858999735
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 8.452683960000286
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 5.582853153999167
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 6.302560957999958
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 6.844373330000963
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 5.837204658997507
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 7.58002801800103
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 7.864339100000507
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 9.708136897999793
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 8.869301079001161
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 9.18649810399802
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 7.895827244003158
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 8.130058538998128
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 9.300247330000275
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 7.124743631000456
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 8.825916525998764
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 6.021993517999363
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 9.173295937001967
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 6.876677317999565
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 8.848522787997354
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 8.146901683001488
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 9.02742356499948
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 5.610203256001114
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 9.094163571997342
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 6.9100773070022115
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 8.011103872999229
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 5.816675859998213
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 10.064652233999368
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 6.894769327998802
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 8.402158373999555
+  },
+  {
+   "variant": "full+depth",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 5.174342671998602
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 7.385986788001901
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 6.416128781002044
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 4.784670618999371
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 7.7318325209998875
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 8.432316002003063
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 5.502908447000664
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 4.991503872999601
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 4.594717866999417
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 4.823098830001982
+  },
+  {
+   "variant": "full+layout",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 4.075273768998159
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 3.7347399259997474
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 5.099344815000222
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 5.08587989499938
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 5.0184429440014355
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 5.090633457999502
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 5.136003751002136
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 5.645048990998475
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 4.455789436000487
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 4.189487600000575
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 6.125810479999927
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 5.0012704269975075
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 6.365253629999643
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 5.295512063999922
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 6.904126999001164
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 8.131475248999777
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 5.566264152999793
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 8.780600198002503
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 5.046679061000759
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 7.379729222000606
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 5.8731770619997405
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 6.023728902997391
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 5.129519726000581
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 6.364147109001351
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 4.744601610000245
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 5.072409303000313
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 5.879683596001996
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 4.371136896999815
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 4.617745904000913
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 4.317660895001609
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 6.4878231969996705
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 3.6055331399984425
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 4.533288759001152
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 6.429511734000698
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 4.79402035000021
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 5.818043357998249
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 3.568774335002672
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 5.161862531000224
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 4.04397517000325
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 4.330138825000176
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 4.502899115999753
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.756042520999472
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 5.343259391000174
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 3.932141856999806
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 4.564794491001521
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 5.1770877440030745
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 5.053010329000244
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 5.6994404930010205
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 4.844078692000039
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 6.206788866998977
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 4.169573057999514
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 4.982197998000629
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 3.928576983998937
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 4.899362995001866
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 6.141038304998801
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 5.111492025000189
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 5.387284997999814
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 6.070055019001302
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 4.6855751639996015
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 5.711329563997424
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 4.839638338999066
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 5.927403190002224
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 5.199722074001329
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 5.282259125000564
+  },
+  {
+   "variant": "full+layout",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 4.419906372997502
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 7.2526631290020305
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.551739212998655
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 3.8548138859987375
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 6.522255457999563
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 6.932919095997931
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 3.9900775589994737
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 3.565601926002273
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 4.397182331002114
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 4.359706602001097
+  },
+  {
+   "variant": "-completion",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 3.3090496020013234
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 3.236094199000945
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 5.236087802000839
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 4.01316052400216
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 4.119595820000541
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 3.380228747999354
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 4.820769248999568
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 3.8278063199977623
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 3.6129261770001904
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 3.591723525998532
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 4.489049146999605
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 3.616411816001346
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 3.9338289240004087
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 3.360854794998886
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 3.347126772001502
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 3.4238743019996036
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 4.027730103996873
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 3.1293421059999673
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 4.041667004003102
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 3.9384033819987962
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 4.918506777001312
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 4.718553574999532
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 3.1788446309983556
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 5.7594212039984995
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 3.3284286509988306
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 3.3133854000006977
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 4.318340742000146
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 3.388631326997711
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 4.612300017997768
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 3.472210758001893
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 5.594963587998791
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 4.178036435998365
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 4.227153967000049
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 5.049174154999491
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 4.85327202299959
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 5.0415961899998365
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 5.619028711997089
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 4.697248454998771
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 5.773267136999493
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 6.017855605001387
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 3.82142395000119
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.9403091309977754
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 4.817417776001093
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 3.935209721999854
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 4.028555228000187
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 3.916898833002051
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 3.357972642999812
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 3.8837174129985215
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 4.234220860998903
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 4.9699565670016455
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 4.504959559999406
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 4.8039801029990485
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 3.246958095998707
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 4.821150280000438
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 5.688381005002157
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 4.7660687749994395
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 4.52870804900158
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 5.111816185999487
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 3.926580504998128
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 5.2342628769984
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 3.569809937998798
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 5.761675483001454
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 4.59823601899916
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 4.506386650999048
+  },
+  {
+   "variant": "-completion",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 3.536822015001235
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 7.642257396000787
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 5.194164410000667
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 4.686093084997992
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 6.18313027199838
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 7.523547305998363
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 4.820094683000207
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 4.873286712998379
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image13.jpg",
+   "error": 0.005484910663295779,
+   "residual": 0.05364874774812664,
+   "time": 5.502745710000454
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 4.868389600000228
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 4.52293154400104
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 3.8969668469981116
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 6.099471837998863
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 5.403824507000536
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 3.841442881999683
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 4.753760531999433
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 4.595204091001506
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 4.082135600998299
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 3.941257055001188
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 3.7131435590017645
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 5.95315531900269
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 4.032301854000252
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 4.981394348000322
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 3.7885756629984826
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 4.951130049998028
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 4.009420550999494
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 4.305786896999052
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 3.8111286940002174
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 4.657821306998812
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 4.09815327799879
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 5.281842189000599
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 4.758191581000574
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 3.39606361800179
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 5.6423868890015
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 4.159510690002207
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 4.129175664998911
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 4.7412642240014975
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 4.09848046299885
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 4.076074177999544
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 4.112891128999763
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 4.886787495001045
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 4.02333361500132
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 4.01151585000116
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.013845826970302615,
+   "residual": 0.40549710361519486,
+   "time": 4.366428754998196
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 4.218204782999237
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 4.93628911000269
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.018240184912381382,
+   "residual": 0.19304244543808738,
+   "time": 5.219505817000027
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 4.308299665000959
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 3.812993521998578
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 4.301124339002854
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009583260998758294,
+   "residual": 0.08994778569491399,
+   "time": 4.496600092003064
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.9444459440019273
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 5.143914025000413
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 4.539285644001211
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 4.397630710998783
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 4.330390200997499
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 4.010479818000022
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 3.762444272000721
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 4.095444094000413
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 4.867984563999926
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 4.032812302000821
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 4.679072963997896
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 4.314253265998559
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034363588737384453,
+   "residual": 0.3596423757589093,
+   "time": 5.474480213000788
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 5.910972233999928
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003983877432380225,
+   "residual": 0.37812968350366516,
+   "time": 6.657535131998884
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 4.00128784700064
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 5.044997820001299
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 3.959642633999465
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 5.032736614000896
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 3.7871049040004436
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 5.231204232000891
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 5.262516375001724
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 4.396441444001539
+  },
+  {
+   "variant": "-promote_outer",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 3.92755319799835
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 7.755931616997259
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.568499654000334
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 4.85332171600021
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 6.152963903001364
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 7.416089242000453
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 5.212480774996948
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 5.30709110799944
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 7.142654424998909
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 6.430313422999461
+  },
+  {
+   "variant": "-single_card",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 9.486596746999567
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 5.653195537997817
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 11.542560728998069
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 9.385792062999826
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 3.400658188998932
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 4.588824014001148
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 4.2288041900028475
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 3.5987515400011034
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 4.472656608999387
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 4.279936060000182
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 5.146515320000617
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 3.9969636229980097
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 4.17922041699785
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 3.9611651909981447
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 3.2931397710017336
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 3.340356567001436
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 3.5073640139999043
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 3.1877600049992907
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 3.7261359240001184
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 3.206535149998672
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 4.032452116000059
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 3.962729225997464
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 4.035622078998131
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 4.977848269998503
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 4.568090441000095
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 3.6301009909984714
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 5.838223375998496
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 4.185141766000015
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 3.575966229000187
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 3.733302207001543
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 4.598903502999747
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 3.3006433930022467
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 3.777219955001783
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 4.322187493999081
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 3.765117724000447
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 4.4663713539994205
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 3.7564585209984216
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 3.4776557620025415
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 3.4485018550003588
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 3.5551301350024005
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 4.191066622999642
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.4915687430002436
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 4.996118785998988
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 4.111849360997439
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 3.9745349250006257
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 3.912823914997716
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 3.8706062999990536
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 3.997764689996984
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 4.045172520000051
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 4.854004370001348
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 3.8566425160024664
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 4.57944935300111
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 4.14025677200334
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 4.152971270999842
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 5.440464667000924
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 4.9100440309994156
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 4.92350946499937
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 5.057773776999966
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 3.9004321149986936
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 5.143275459002325
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 3.5936784260011336
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 5.33237305700095
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 4.654057879997708
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 4.165055204000964
+  },
+  {
+   "variant": "-single_card",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 3.281247736998921
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image01.webp",
+   "error": 0.010085640172775828,
+   "residual": 0.8214465020591424,
+   "time": 5.978190386998904
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image06.webp",
+   "error": 0.0030961124337929107,
+   "residual": 0.4504646205686507,
+   "time": 5.053606924000633
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image07.jpg",
+   "error": 0.0014450571464529412,
+   "residual": 0.4342078861676467,
+   "time": 3.846727029002068
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image09.jpg",
+   "error": 0.0027659782189122313,
+   "residual": 0.15058116059299187,
+   "time": 5.7197065750006
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image10.jpg",
+   "error": 0.014252069143250922,
+   "residual": 0.1160681520333669,
+   "time": 6.791188584000338
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image11.jpg",
+   "error": 0.003239423514090768,
+   "residual": 0.07350156293000248,
+   "time": 4.591042488998937
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image12.jpg",
+   "error": 0.008112016528858837,
+   "residual": 0.04221348076500537,
+   "time": 4.59256657700098
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image13.jpg",
+   "error": 0.004559008385563325,
+   "residual": 0.5553215902171819,
+   "time": 4.337785036001151
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image14.jpg",
+   "error": 0.001478351197741672,
+   "residual": 0.7175817995648011,
+   "time": 4.499730953997641
+  },
+  {
+   "variant": "-refine",
+   "key": "real/image15.jpg",
+   "error": 0.009833126668882843,
+   "residual": 0.4331957651847946,
+   "time": 4.325868134998018
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.0007470830418489323,
+   "residual": 0.5477582082159069,
+   "time": 3.726154701998894
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04734770039356694,
+   "residual": 0.3756392999695228,
+   "time": 4.578544171999965
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.01114155709331042,
+   "residual": 0.09463119374954505,
+   "time": 4.098268683999777
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.002257313167876107,
+   "residual": 0.7962570228726213,
+   "time": 4.1582992850017035
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0021003811621138064,
+   "residual": 0.5146526976998756,
+   "time": 4.058215433000441
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0028824442032191326,
+   "residual": 0.31129755022993966,
+   "time": 4.5420804750028765
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.003260035035677711,
+   "residual": 0.6660389390102002,
+   "time": 4.485358126999927
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.008340214662790335,
+   "residual": 2.546665323666234,
+   "time": 5.1102563019994705
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.002077620143732294,
+   "residual": 0.6597741735311431,
+   "time": 3.9757927669998026
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.006522520594220642,
+   "residual": 0.27731164140873665,
+   "time": 4.495292794999841
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0026495823844031375,
+   "residual": 1.1928910591251687,
+   "time": 4.204005490999407
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0020636761858630315,
+   "residual": 0.6993868851051416,
+   "time": 4.70846989400161
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.004314078263345044,
+   "residual": 0.8479584868001543,
+   "time": 4.142548230996908
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0032596040390646744,
+   "residual": 0.3780755670905984,
+   "time": 3.881552308001119
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.004597443447651586,
+   "residual": 0.3465513918385232,
+   "time": 4.095976798002084
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0028626505786637953,
+   "residual": 0.4872323019852841,
+   "time": 4.018754058000923
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.003204813819855974,
+   "residual": 0.9628215639565562,
+   "time": 3.7341563800000586
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.00118317117015286,
+   "residual": 0.4147177032562483,
+   "time": 4.004074067001056
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.002565889801844018,
+   "residual": 0.6299053697780309,
+   "time": 4.0261863699997775
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.0020018881636060257,
+   "residual": 1.041773356351562,
+   "time": 3.1460691079992102
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.025819368067258843,
+   "residual": 1.4365432835179546,
+   "time": 4.513092524997774
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.014056697968261781,
+   "residual": 0.07903648615159348,
+   "time": 4.179585803998634
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.06777306323224477,
+   "residual": 5.1833165690128284,
+   "time": 4.603694950001227
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.013528317074615989,
+   "residual": 0.7441254883508849,
+   "time": 4.2286308440016
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.025771590833770817,
+   "residual": 0.38727209471720575,
+   "time": 4.2686717539982055
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.00289736045667164,
+   "residual": 0.7673906560575237,
+   "time": 4.773744597001496
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041129208313169165,
+   "residual": 0.45285344412704337,
+   "time": 4.492078208000748
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.0026657847954163977,
+   "residual": 0.6670965776693631,
+   "time": 4.208093206001649
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.003612726771128967,
+   "residual": 0.3530441110446942,
+   "time": 4.545138318997488
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.0263916977260981,
+   "residual": 0.9744588259964345,
+   "time": 3.9413892720003787
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.002939953039943183,
+   "residual": 0.2821119523162168,
+   "time": 3.8411758709989954
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.0032268462692014,
+   "residual": 0.6634661159512177,
+   "time": 3.7338298260001466
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.002265183589910858,
+   "residual": 1.2691005198845868,
+   "time": 3.9003798220001045
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03132444899437394,
+   "residual": 0.9838895187586073,
+   "time": 3.7080545329990855
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034400545537511484,
+   "residual": 0.86963604999981,
+   "time": 4.342012391000026
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.0031413705447958296,
+   "residual": 0.6331932426500929,
+   "time": 4.003765626999666
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0025873277363307064,
+   "residual": 0.4114308247185394,
+   "time": 3.72539311500077
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0024487207729166813,
+   "residual": 0.7313433075637742,
+   "time": 3.6628985200004536
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.005666138798685586,
+   "residual": 0.3054297157652872,
+   "time": 4.15033318100177
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0132391102500635,
+   "residual": 0.0789771072821863,
+   "time": 4.617824297001789
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.0042312016141059176,
+   "residual": 0.6333111855787883,
+   "time": 3.568057129999943
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.04226116953242822,
+   "residual": 0.9243692115468677,
+   "time": 4.861086228000204
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.0033976946761885497,
+   "residual": 0.028960867281494274,
+   "time": 4.1455782240009285
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0036195244160318156,
+   "residual": 0.4996289881248857,
+   "time": 5.3687126059994625
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.004097784900979526,
+   "residual": 0.286861888587292,
+   "time": 4.598335017999489
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.01304994044636661,
+   "residual": 0.20924980485977418,
+   "time": 4.555926815999555
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.003236507118691117,
+   "residual": 1.0493049891905457,
+   "time": 4.190342420999514
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.012635419803930813,
+   "residual": 0.2685514035320996,
+   "time": 4.9787237259988615
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.00209136136582588,
+   "residual": 0.14215190781443007,
+   "time": 4.573037746999034
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.005934956682204394,
+   "residual": 0.6347431391603007,
+   "time": 4.025186101000145
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.002427812372655009,
+   "residual": 0.7696104033476783,
+   "time": 3.8732220199999574
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.004412959264357,
+   "residual": 0.7651794225033929,
+   "time": 4.020949058001861
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.008935325715137417,
+   "residual": 0.5441733455671007,
+   "time": 3.886827368001832
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0022904849954251995,
+   "residual": 0.6652259163377243,
+   "time": 4.769762374999118
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.0051227079366134975,
+   "residual": 0.211083201122784,
+   "time": 4.774809525999444
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032790257311231434,
+   "residual": 0.2550572571497634,
+   "time": 4.26495961800174
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.003763897295724376,
+   "residual": 0.3499867207386416,
+   "time": 4.54730389299948
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.002818101666717189,
+   "residual": 0.4095862272745631,
+   "time": 4.219408494001982
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0026848330413982366,
+   "residual": 0.619466433104676,
+   "time": 4.862335002999316
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.003967964806591142,
+   "residual": 0.22385313093202758,
+   "time": 3.803345561998867
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.02044342594670131,
+   "residual": 0.2720567566952248,
+   "time": 4.825209886999801
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.02017317058671311,
+   "residual": 0.6284597403927434,
+   "time": 3.7030644190017483
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.013919422932076634,
+   "residual": 0.1698693449137103,
+   "time": 4.165294861999428
+  },
+  {
+   "variant": "-refine",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08812084697174875,
+   "residual": 0.41808377551808695,
+   "time": 3.4757816220007953
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.5110959072228036,
+   "time": 5.824947321998479
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.088843642002757
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.8887636998382047,
+   "time": 3.0961964830021316
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 2.6435673859866933,
+   "time": 4.126790469999833
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image10.jpg",
+   "error": 0.012688123110357665,
+   "residual": 6.802608070495407,
+   "time": 4.5455839080023
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.8956659125332928,
+   "time": 4.032882063998841
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 1.4878415628332617,
+   "time": 3.7057387240020034
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image13.jpg",
+   "error": 0.004875412706319525,
+   "residual": 5.758808121982019,
+   "time": 4.549839316998259
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 1.8447387109263187,
+   "time": 4.357748181999341
+  },
+  {
+   "variant": "-bend",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 4.132781194999552
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 3.7794422000006307
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 7.221951081477827,
+   "time": 3.9317540819974965
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 2.4306548590383477,
+   "time": 3.562480967000738
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 3.2024575010000262
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 3.7238022620003903
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 1.243601766161463,
+   "time": 3.535300493997056
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 3.601944835998438
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 3.578452591998939
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 3.5047836119993008
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 3.5933715163314672,
+   "time": 3.6691080819982744
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 3.4605506959997
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 3.871422537999024
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 3.1352003760002845
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 3.451247868997598
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 3.3666752350000024
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 3.362326098998892
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 3.02628849300163
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 3.787546037998254
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 3.2531437929974345
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 8.113770544058426,
+   "time": 4.0742158249995555
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 2.2635829601707838,
+   "time": 3.8047117050009547
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 3.7571749399976397
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.09200051677766678,
+   "residual": 7.303155154720391,
+   "time": 4.69281090000004
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 4.0928786379990925
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 3.9319887130004645
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 2.406388891781917,
+   "time": 3.654253938002512
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 3.7138592160008557
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 3.875885940000444
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 3.3846036530012498
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025491063326876597,
+   "residual": 6.756712620417062,
+   "time": 3.391753055002482
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 3.2562475449994963
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 3.3253376400025445
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 1.4769237012012921,
+   "time": 3.4988297160016373
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 3.5716300230014895
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 3.587816697655011,
+   "time": 3.362953298998036
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 3.4623895340009767
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 3.5217935790024057
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 3.2978163360021426
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 3.5923811989996466
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 3.8958321969985263
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.4213741189996654
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 2.0588034256415835,
+   "time": 4.065553315998841
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 3.825573856000119
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 4.421200648001104
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 4.490595475999726
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 4.118267268997442
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 4.969285522001883
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 4.405029624002054
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7538455275564877,
+   "time": 4.365300351000769
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 3.6550384840011247
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 2.163417897431729,
+   "time": 3.7780358210002305
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 3.2531840299998294
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 1.2963545392789408,
+   "time": 3.535316007997608
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 1.8858756452207732,
+   "time": 3.7756398240017006
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 1.5848432357769524,
+   "time": 3.428544870002952
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.7824540335068209,
+   "time": 3.4101259319977544
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 2.5725660140537174,
+   "time": 3.5195563660017797
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 3.5895071669983736
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 2.000069748191241,
+   "time": 3.6553221909998683
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 4.1422152150007605
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.024537366537234418,
+   "residual": 2.6480320585144135,
+   "time": 4.598593650996918
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 6.801774185307032,
+   "time": 4.009138281999185
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 1.732654379815351,
+   "time": 4.6555413650021364
+  },
+  {
+   "variant": "-bend",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 1.2486788691838782,
+   "time": 3.058179913998174
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 5.897007011000824
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.081031828001869
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 3.3907459219990415
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 4.648794269000064
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image10.jpg",
+   "error": 0.028889004931565744,
+   "residual": 0.157020014748366,
+   "time": 4.6975929669970355
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 4.026126862001547
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 4.128508967001835
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 4.304969124998024
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 4.178470947001188
+  },
+  {
+   "variant": "-border_snap",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 3.709914037000999
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 2.915806495002471
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 4.95749731700198
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 4.292982431001292
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 3.133648153001559
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 3.9492220829997677
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 3.5550044889969286
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 3.2705988380002964
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 3.0672742610004207
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 3.113795500998094
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 3.7811988450011995
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 3.2383437199969194
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 3.460394734996953
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 2.9256344200002786
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 2.999530549001065
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 2.942269987997861
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 3.2553530229997705
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 2.819967600997188
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 3.556735400001344
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 3.1039465779977036
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 4.029774246999295
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 4.473446607000369
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 2.8315334529979737
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 4.928503920997173
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 3.0486272719972476
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 3.480029700000159
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 3.771278418997099
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 2.9960888309979055
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 4.119294207997882
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 3.1904565959994216
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 4.4464129010011675
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 2.8184863659989787
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 3.7130557039999985
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 3.9671211170025344
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 3.6072282819986867
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 3.9325673210005334
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 3.1371764249997796
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 3.2676217620028183
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 3.19639110999924
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 3.497272692999104
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 3.4103671880002366
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.1893985879978572
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 4.343821233000199
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 3.599510675001511
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 3.4446837220020825
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 3.8993264689997886
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 3.1451334789999237
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 3.9473840849968838
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 3.6840227540014894
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 4.611229812002421
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 3.2983716489979997
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 4.254416939998919
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 2.686720757999865
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 3.926400525997451
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 4.213324339998508
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 3.8231917429984605
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 3.5828023300018685
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 3.6615926710001077
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 3.5024341540010937
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 4.58155320899823
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 3.330874455998128
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 4.52332116800244
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 4.9269825750016025
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 4.6762376240003505
+  },
+  {
+   "variant": "-border_snap",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 4.010879413999646
+  },
+  {
+   "variant": "-level",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 7.184507325000595
+  },
+  {
+   "variant": "-level",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.838374431001284
+  },
+  {
+   "variant": "-level",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 4.697661397000047
+  },
+  {
+   "variant": "-level",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 6.138141301002179
+  },
+  {
+   "variant": "-level",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 7.048986435998813
+  },
+  {
+   "variant": "-level",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 4.738569524997729
+  },
+  {
+   "variant": "-level",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 4.164501596998889
+  },
+  {
+   "variant": "-level",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 5.251649385001656
+  },
+  {
+   "variant": "-level",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 4.830090923998796
+  },
+  {
+   "variant": "-level",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 4.4419741299971065
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 4.432740642998397
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 5.507465983999282
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 5.53601616800006
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 3.794792665998102
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 4.474896589999844
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 4.457059950000257
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 3.6225915320028435
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 3.4734465699984867
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 3.4287451099989994
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 4.501118362000852
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 3.353988472998026
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 3.9562147520009603
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 3.7499391789970105
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 3.397080704999098
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 3.4591881890009972
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 3.339879885999835
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 3.189672476997657
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 3.666181297998264
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 3.4571279830015555
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 4.580063948000316
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 4.486385953001445
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 4.251451440002711
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 5.3071316679997835
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 4.108299644001818
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 4.252050413000688
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 4.2712298600017675
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 3.6153555659984704
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 3.6609520870006236
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 3.5046654530015076
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 4.290528476001782
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 3.2394337699988682
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 3.74524785900212
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 4.147639619000984
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 3.3868002889976196
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 4.17821468600232
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 3.154837697002222
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 3.4144790899990767
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 3.691460958998505
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 3.6308120520006923
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 3.366870967001887
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.2757332430010138
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 4.274415392999799
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 3.237543236999045
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 3.6741157029973692
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 3.567780938999931
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 3.5648565129995404
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 3.6548998649996065
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 4.533241208002437
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 4.986546055999497
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 4.611807582001347
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 5.0854354740004055
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 3.333505103000789
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 4.690336832998582
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 4.744729305002693
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 4.108149679002963
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 3.7606578659979277
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 4.061220995001349
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 3.5236946279983385
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 4.3488199610001175
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 3.361938662998
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.023757676499750847,
+   "residual": 0.6847844119557165,
+   "time": 4.795171433001087
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 4.1143993379992025
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 4.220812589999696
+  },
+  {
+   "variant": "-level",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 3.357742595999298
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 5.886596671000007
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.241346982998948
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 3.5106662520011014
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 4.869905065999774
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 5.662212643001112
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 3.8976058940024814
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 4.231933234997996
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 4.0057969730005425
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 4.120070368997403
+  },
+  {
+   "variant": "-content_align",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 3.814828091999516
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 3.0977389520012366
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 4.918827814999531
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 4.871928467000544
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 3.885756757998024
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 4.331604265000351
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 4.317839843999536
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 4.250731347998226
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 3.4492429419988184
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 3.0889396490019863
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 4.447155916001066
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 3.575100257003214
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 3.88008190400069
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 3.2214362919985433
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 3.1167030399992655
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 3.248279420000472
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 3.2489733699985663
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 3.0570091340014187
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 3.660746998997638
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 3.116364755998802
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 3.7855513719987357
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 4.068661699002405
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 2.976108478000242
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 4.613152234000154
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 3.2485042750013235
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 3.5308147210016614
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 3.906601396000042
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 3.0496598230020027
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 3.8554463549990032
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 3.4609318250004435
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.027236925182583013,
+   "residual": 0.6271755024159907,
+   "time": 4.552104055997916
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 3.298098728999321
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 3.7671079130013823
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 4.224518610000814
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 4.203883591999329
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 4.6944224830003805
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 4.175605603999429
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 3.8263985809971928
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 4.3024697069995455
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 3.6302586609999707
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 3.3892087810017983
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 3.015812179000932
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 3.9057181799980754
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 3.367155408999679
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 3.558551969999826
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 3.4722233320026135
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 3.374283809996996
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 3.7095772409993515
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 3.807367196000996
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 4.36043819599945
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 3.553366983996966
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 4.254969245001121
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 3.368911850000586
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 4.041488883001875
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 4.721140879999439
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 4.123644905001129
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 3.9249011399988376
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 4.255540225000004
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 4.445393835001596
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 5.342574805999902
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 3.3873656630021287
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 5.717325634999725
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 4.521049551000033
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 4.149251394999737
+  },
+  {
+   "variant": "-content_align",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 2.9107822449986998
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image01.webp",
+   "error": 0.00024263178969899222,
+   "residual": 1.0050258083112604,
+   "time": 5.710876130000543
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image06.webp",
+   "error": 3.6654279061513886e-05,
+   "residual": 0.3852655465735786,
+   "time": 4.0222314999991795
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image07.jpg",
+   "error": 7.164750174618807e-05,
+   "residual": 1.2774171829006855,
+   "time": 3.413323370001308
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image09.jpg",
+   "error": 0.0009978718304207359,
+   "residual": 0.29749209562478035,
+   "time": 5.166638619000878
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image10.jpg",
+   "error": 0.012764147712331596,
+   "residual": 0.05752668060867117,
+   "time": 5.84741479999866
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image11.jpg",
+   "error": 0.00034474474683556514,
+   "residual": 0.48807493463934665,
+   "time": 4.176865847002773
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image12.jpg",
+   "error": 3.313611943635218e-05,
+   "residual": 0.8154609368083331,
+   "time": 3.620964562000154
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image13.jpg",
+   "error": 6.047060079215058e-05,
+   "residual": 0.45044682710431605,
+   "time": 4.121646568997676
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image14.jpg",
+   "error": 0.00013006659025824113,
+   "residual": 0.691616104534683,
+   "time": 4.306521768001403
+  },
+  {
+   "variant": "-corners",
+   "key": "real/image15.jpg",
+   "error": 0.0001341526080000896,
+   "residual": 1.0929111819385315,
+   "time": 3.1966665010004363
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.001026711925043852,
+   "residual": 0.378023360030755,
+   "time": 2.8088007619990094
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04703562160075681,
+   "residual": 0.06705797813622436,
+   "time": 4.864278679997369
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.004192851638268099,
+   "residual": 0.09789609074667613,
+   "time": 4.843800198999816
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.0009621237534979939,
+   "residual": 0.1687377135278868,
+   "time": 3.3179138480008987
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0010430976439953616,
+   "residual": 0.06745365105341217,
+   "time": 4.25504106399967
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0008814068470137581,
+   "residual": 0.587476334437332,
+   "time": 3.8159589179995237
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.0011096073574347783,
+   "residual": 0.08581858650595522,
+   "time": 3.2551046820008196
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.000926367131955783,
+   "residual": 0.7811327728278112,
+   "time": 2.969243720999657
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.0013842643856993141,
+   "residual": 0.16480664751571877,
+   "time": 3.0044949149996683
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.0061505401314029306,
+   "residual": 0.17114925183768426,
+   "time": 3.9649827080029354
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0013502704547736675,
+   "residual": 0.3651630377100202,
+   "time": 3.181617060003191
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0016323768926859445,
+   "residual": 0.3158054488408393,
+   "time": 3.0995220900003915
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.0010022942288640054,
+   "residual": 0.17066889256618692,
+   "time": 2.819898956000543
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0016903316784444254,
+   "residual": 0.40309156926522577,
+   "time": 3.056604724002682
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.0007353833754341984,
+   "residual": 0.38164441296832613,
+   "time": 2.7555472280000686
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0011385818750885431,
+   "residual": 0.166626284140589,
+   "time": 2.9135104099987075
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.0006365129574519318,
+   "residual": 0.38749649008619647,
+   "time": 2.526790064002853
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.0010799687885689325,
+   "residual": 0.3946200070153548,
+   "time": 2.83589127400046
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.000759006227180548,
+   "residual": 0.7429613097911624,
+   "time": 2.7552497219985526
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.018518125403012526,
+   "residual": 0.40929254220374206,
+   "time": 3.3778245450012037
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.023692428131282584,
+   "residual": 0.9080740905616127,
+   "time": 3.6195252050019917
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.0012246960424960435,
+   "residual": 0.24001025206441645,
+   "time": 2.8464006290014368
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.0680431812645075,
+   "residual": 5.446353457552541,
+   "time": 4.326956265002082
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.0016743848914851658,
+   "residual": 0.32669148920129004,
+   "time": 2.6072029399983876
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.0014034114755376306,
+   "residual": 0.25374582820895814,
+   "time": 3.229758793997462
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.015660299219445065,
+   "residual": 0.28434467518094186,
+   "time": 3.521285677998094
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041687447438517794,
+   "residual": 0.2540910987979571,
+   "time": 3.038130281998747
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.001033451978057357,
+   "residual": 0.1841794849386092,
+   "time": 3.241258645997732
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.001191678685804454,
+   "residual": 0.4395544139715752,
+   "time": 2.8963351960010186
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.025463061380143207,
+   "residual": 3.200169333118898,
+   "time": 4.901692562998505
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.001114024827763714,
+   "residual": 0.5692148714359035,
+   "time": 2.648167955001554
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.001182490714096678,
+   "residual": 0.5675075380492506,
+   "time": 4.082551127001352
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.0031874087587166044,
+   "residual": 0.6105715140670497,
+   "time": 4.479484768002294
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03027602023836646,
+   "residual": 0.22770355646935206,
+   "time": 3.169975731001614
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034522287166953096,
+   "residual": 0.751607591879988,
+   "time": 4.135519234001549
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.001313937286713554,
+   "residual": 0.27184776836428715,
+   "time": 2.9110671620001085
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0011319120967963278,
+   "residual": 0.3578262147928518,
+   "time": 3.6675145009976404
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0012703176235885297,
+   "residual": 0.23570747520661478,
+   "time": 2.893834736001736
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.0008631418356068224,
+   "residual": 0.043674932139706336,
+   "time": 2.936976690998563
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0009582729977790699,
+   "residual": 0.09018249586896743,
+   "time": 2.9591207900011796
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.001787361348048478,
+   "residual": 0.45035588679656563,
+   "time": 2.957994754000538
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.045813378460672294,
+   "residual": 0.42179537507273424,
+   "time": 3.8623179089991027
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.001833604050910259,
+   "residual": 0.5195299133679324,
+   "time": 3.060074925000663
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0018649455869572584,
+   "residual": 0.6673884886605207,
+   "time": 3.102455183998245
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.0014549976511427682,
+   "residual": 0.1824416950713922,
+   "time": 3.133792774999165
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.0016916375269063835,
+   "residual": 0.7499975959708248,
+   "time": 3.1331498729996383
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.001819655961762847,
+   "residual": 0.6849221503209028,
+   "time": 3.229332527000224
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.0013024337224097392,
+   "residual": 0.6438277261443017,
+   "time": 3.2817736659999355
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.003963240209122275,
+   "residual": 1.7388682996425184,
+   "time": 4.222102733998327
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.0019062068208409346,
+   "residual": 0.6644390219640713,
+   "time": 3.2922348730025988
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.004324135066691511,
+   "residual": 0.5701427620501722,
+   "time": 4.077440732999094
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.003452138789062208,
+   "residual": 0.567807461633431,
+   "time": 2.938310370002
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.0034398637062641583,
+   "residual": 0.35948077572651455,
+   "time": 3.504364541000541
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0019629327705334544,
+   "residual": 0.19259971480408233,
+   "time": 4.191079027001251
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.003962862031601386,
+   "residual": 0.7508460042662971,
+   "time": 3.735939727997902
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032913390191745516,
+   "residual": 0.1395952507719897,
+   "time": 3.6905330620029417
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.001070479114921099,
+   "residual": 0.16569343537606088,
+   "time": 3.9129213160013023
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.0008838724230518377,
+   "residual": 0.2719673614573992,
+   "time": 3.0061745019993396
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0015221931846359283,
+   "residual": 0.8290164381153696,
+   "time": 4.353193948001717
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.0012543604375049868,
+   "residual": 0.5285524403700624,
+   "time": 2.9078775950001727
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.010600574278631722,
+   "residual": 3.6613641589595463,
+   "time": 4.645673008999438
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.021331445821590845,
+   "residual": 0.10121557318126327,
+   "time": 4.062482312001521
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.002184378004216792,
+   "residual": 0.6746583569282543,
+   "time": 3.563310695997643
+  },
+  {
+   "variant": "-corners",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08973393401397915,
+   "residual": 0.3042779795849471,
+   "time": 2.9460882140010654
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image01.webp",
+   "error": 0.010085640172775828,
+   "residual": 3.962749322707015,
+   "time": 3.97782799199922
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image06.webp",
+   "error": 0.0030961124337929107,
+   "residual": 2.638351653186639,
+   "time": 2.0749068950026412
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image07.jpg",
+   "error": 0.0014450571464529412,
+   "residual": 1.9095958538409854,
+   "time": 1.8396953029987344
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image09.jpg",
+   "error": 0.0027659782189122313,
+   "residual": 2.971071336702227,
+   "time": 2.3180090639980335
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image10.jpg",
+   "error": 0.028445302580208196,
+   "residual": 7.602397169927628,
+   "time": 2.4688700560000143
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image11.jpg",
+   "error": 0.003239423514090768,
+   "residual": 2.726816442072821,
+   "time": 1.828001308000239
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image12.jpg",
+   "error": 0.008112016528858837,
+   "residual": 4.332944181779237,
+   "time": 1.9624391600009403
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image13.jpg",
+   "error": 0.03298010071833151,
+   "residual": 2.47862081463841,
+   "time": 1.8661306440008048
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image14.jpg",
+   "error": 0.001478351197741672,
+   "residual": 2.0977946520708186,
+   "time": 1.8364121439990413
+  },
+  {
+   "variant": "minimal",
+   "key": "real/image15.jpg",
+   "error": 0.009833126668882843,
+   "residual": 1.3156341083482386,
+   "time": 2.461971459000779
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/EX6_EN_63_00.jpg",
+   "error": 0.0007470830418489323,
+   "residual": 1.0172716433002922,
+   "time": 1.833493317997636
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/EX6_EN_63_01.jpg",
+   "error": 0.04734770039356694,
+   "residual": 9.233450801505038,
+   "time": 2.2122473390008963
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/EX6_EN_63_02.jpg",
+   "error": 0.01114155709331042,
+   "residual": 9.535770190429364,
+   "time": 2.0583138580004743
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/EX6_EN_63_03.jpg",
+   "error": 0.002257313167876107,
+   "residual": 1.4373756787954128,
+   "time": 1.7160389970013057
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/HGSS4_EN_63_00.jpg",
+   "error": 0.0021003811621138064,
+   "residual": 0.979592705660056,
+   "time": 1.9476042129972484
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/HGSS4_EN_63_01.jpg",
+   "error": 0.0028824442032191326,
+   "residual": 3.3424595598163416,
+   "time": 1.8207915070015588
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/HGSS4_EN_63_02.jpg",
+   "error": 0.003260035035677711,
+   "residual": 2.2303278235566344,
+   "time": 1.7507756539998809
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/HGSS4_EN_63_03.jpg",
+   "error": 0.008340214662790335,
+   "residual": 3.8516803387889498,
+   "time": 1.9138464930001646
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/ME02_EN_42_00.jpg",
+   "error": 0.002077620143732294,
+   "residual": 0.6597741735311431,
+   "time": 1.789148699001089
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/ME02_EN_42_01.jpg",
+   "error": 0.006522520594220642,
+   "residual": 3.1426253486514835,
+   "time": 2.0799433379979746
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/ME02_EN_42_02.jpg",
+   "error": 0.0026495823844031375,
+   "residual": 1.1928910591251687,
+   "time": 1.9162402999972983
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/ME02_EN_42_03.jpg",
+   "error": 0.0020636761858630315,
+   "residual": 1.8913409919305302,
+   "time": 2.090101580000919
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_149_00.jpg",
+   "error": 0.004314078263345044,
+   "residual": 3.12023705338728,
+   "time": 1.7187871429996449
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_149_01.jpg",
+   "error": 0.0032596040390646744,
+   "residual": 2.7561362274299324,
+   "time": 1.7942466319982486
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_149_02.jpg",
+   "error": 0.004597443447651586,
+   "residual": 3.212592331110116,
+   "time": 1.7789791239993065
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_149_03.jpg",
+   "error": 0.0028626505786637953,
+   "residual": 2.3213556077639383,
+   "time": 1.7241087740003422
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_206_00.jpg",
+   "error": 0.003204813819855974,
+   "residual": 2.317526770136322,
+   "time": 1.4182546119991457
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_206_01.jpg",
+   "error": 0.00118317117015286,
+   "residual": 0.9369191558577364,
+   "time": 1.8530100759999186
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_206_02.jpg",
+   "error": 0.002565889801844018,
+   "residual": 1.9641828800145142,
+   "time": 1.721795817000384
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_206_03.jpg",
+   "error": 0.0020018881636060257,
+   "residual": 1.041773356351562,
+   "time": 1.8045601300000271
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_226_00.jpg",
+   "error": 0.025819368067258843,
+   "residual": 1.5689316453146587,
+   "time": 1.892666111998551
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_226_01.jpg",
+   "error": 0.014056697968261781,
+   "residual": 13.319666186212778,
+   "time": 1.8125250630000664
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_226_02.jpg",
+   "error": 0.06777306323224477,
+   "residual": 5.178630945234649,
+   "time": 1.9229026159991918
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM8_EN_226_03.jpg",
+   "error": 0.013528317074615989,
+   "residual": 4.708313905862111,
+   "time": 1.8496198969987745
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_164_00.jpg",
+   "error": 0.025771590833770817,
+   "residual": 3.637353480483006,
+   "time": 1.9491270120015542
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_164_01.jpg",
+   "error": 0.00289736045667164,
+   "residual": 7.871846429965007,
+   "time": 2.030933931000618
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_164_02.jpg",
+   "error": 0.041129208313169165,
+   "residual": 5.559523102600428,
+   "time": 1.5986418429965852
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_164_03.jpg",
+   "error": 0.0026657847954163977,
+   "residual": 1.6788506102044576,
+   "time": 2.206051319000835
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_186_00.jpg",
+   "error": 0.003612726771128967,
+   "residual": 2.5233232935777163,
+   "time": 1.7106857959988702
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_186_01.jpg",
+   "error": 0.0263916977260981,
+   "residual": 4.563343023013973,
+   "time": 1.9012823099983507
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_186_02.jpg",
+   "error": 0.002939953039943183,
+   "residual": 2.1008409889628545,
+   "time": 1.6729248560004635
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_186_03.jpg",
+   "error": 0.0032268462692014,
+   "residual": 2.0205088804389906,
+   "time": 1.9796201460012526
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_53_00.jpg",
+   "error": 0.017697717051566933,
+   "residual": 10.194589443102778,
+   "time": 1.823909906001063
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_53_01.jpg",
+   "error": 0.03132444899437394,
+   "residual": 1.560978695438529,
+   "time": 1.8305612269978155
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_53_02.jpg",
+   "error": 0.034400545537511484,
+   "residual": 4.094022255713319,
+   "time": 1.778693824999209
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SM9_EN_53_03.jpg",
+   "error": 0.019157020150414223,
+   "residual": 14.648281731569092,
+   "time": 1.6773315439968428
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SMP_EN_SM29_00.jpg",
+   "error": 0.0025873277363307064,
+   "residual": 1.4981730961046138,
+   "time": 1.823087304001092
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SMP_EN_SM29_01.jpg",
+   "error": 0.0024487207729166813,
+   "residual": 1.334653635053973,
+   "time": 1.949769885999558
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SMP_EN_SM29_02.jpg",
+   "error": 0.005666138798685586,
+   "residual": 4.753951479892162,
+   "time": 1.9985047709997161
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SMP_EN_SM29_03.jpg",
+   "error": 0.0018312680024711514,
+   "residual": 0.5252459791408934,
+   "time": 1.908555564998096
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_4_00.jpg",
+   "error": 0.0042312016141059176,
+   "residual": 1.2069810661611888,
+   "time": 1.594341882999288
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_4_01.jpg",
+   "error": 0.04226116953242822,
+   "residual": 1.9553372675079463,
+   "time": 2.3486809010028082
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_4_02.jpg",
+   "error": 0.0033976946761885497,
+   "residual": 3.3663306751208877,
+   "time": 1.915731095999945
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_4_03.jpg",
+   "error": 0.0036195244160318156,
+   "residual": 2.7251255087412005,
+   "time": 2.396694118000596
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_75_00.jpg",
+   "error": 0.004097784900979526,
+   "residual": 2.442330195594137,
+   "time": 2.647558205000678
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_75_01.jpg",
+   "error": 0.01304994044636661,
+   "residual": 8.840154157054483,
+   "time": 2.2249145610003325
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_75_02.jpg",
+   "error": 0.003236507118691117,
+   "residual": 1.541259005659951,
+   "time": 2.5705274809988623
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SVP_EN_75_03.jpg",
+   "error": 0.012635419803930813,
+   "residual": 11.502496732438097,
+   "time": 2.6676734230022703
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH5_EN_62_00.jpg",
+   "error": 0.00209136136582588,
+   "residual": 4.9585089046002935,
+   "time": 2.4265709449973656
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH5_EN_62_01.jpg",
+   "error": 0.005934956682204394,
+   "residual": 3.503555529705372,
+   "time": 2.149523506002879
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH5_EN_62_02.jpg",
+   "error": 0.002427812372655009,
+   "residual": 1.247793663822643,
+   "time": 1.9446712019998813
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH5_EN_62_03.jpg",
+   "error": 0.004412959264357,
+   "residual": 2.0946145358580597,
+   "time": 1.6433831100002863
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_68_00.jpg",
+   "error": 0.01585986706250453,
+   "residual": 12.741166647007482,
+   "time": 1.864215631998377
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_68_01.jpg",
+   "error": 0.0022904849954251995,
+   "residual": 1.7422752615471377,
+   "time": 2.2007447329997376
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_68_02.jpg",
+   "error": 0.021607562350002562,
+   "residual": 2.734123161278357,
+   "time": 2.0538734770016163
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_68_03.jpg",
+   "error": 0.0032790257311231434,
+   "residual": 1.1425012163818893,
+   "time": 1.699227974000678
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_69_00.jpg",
+   "error": 0.003763897295724376,
+   "residual": 2.7179422397453266,
+   "time": 1.8687787620001473
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_69_01.jpg",
+   "error": 0.002818101666717189,
+   "residual": 1.3634159446721124,
+   "time": 1.9160079870016489
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_69_02.jpg",
+   "error": 0.0026848330413982366,
+   "residual": 2.494000136196185,
+   "time": 2.137143913998443
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_69_03.jpg",
+   "error": 0.003967964806591142,
+   "residual": 2.483726594517694,
+   "time": 1.711154271997657
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_TG17_00.jpg",
+   "error": 0.02044342594670131,
+   "residual": 4.43098834379796,
+   "time": 2.459759405999648
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_TG17_01.jpg",
+   "error": 0.02017317058671311,
+   "residual": 7.9354993048245985,
+   "time": 1.5798639120002917
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_TG17_02.jpg",
+   "error": 0.013919422932076634,
+   "residual": 11.749968815274718,
+   "time": 1.7668308950014762
+  },
+  {
+   "variant": "minimal",
+   "key": "synthetic/SWSH9_EN_TG17_03.jpg",
+   "error": 0.08812084697174875,
+   "residual": 1.686675560816096,
+   "time": 1.293966867000563
+  }
+ ]
+}

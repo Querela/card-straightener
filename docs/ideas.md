@@ -35,3 +35,22 @@ Usability:
 Implementation: webapp (javascript), real mobile phone app?
 
 Uses: perspective correction based on corner points (or optionally edge points)
+
+## Bleed border for printers
+
+Background: some printing services need some safe area (where colors bleed outwards) since printing is not always exact and having margin for cutting is sometimes required
+
+Goal: some script (and also an interactive web app) that for a given input image (pokemon cards primarily) adds a configurable bleed margin
+  - configurable via pixels (`px`), points (`pt`, likely dependent on DPI) or percentage (`%`) as unit symbol for a given unit
+  - by default uniform for all sides
+  - might be configurable how much image context from the border is used (unsure)
+
+Task:
+- investigate what bleeding strategies exist and how they work
+- create a cli tool to create a processed output image for a given input image and config params
+  - maybe add a debug grid to show different parameter settings
+- create a webapp to play around with the options and immediately see the differences
+
+Examples:
+- https://proxxied.com/app has an processing/output option
+- ...?

@@ -33,21 +33,25 @@ def order_corners(pts: np.ndarray, portrait: bool = True) -> np.ndarray:
     return pts
 
 
+_NEXT = [1, 2, 3, 0]  # index of the following corner (np.roll is slow for 4 points)
+_PREV = [3, 0, 1, 2]
+
+
 def side_lengths(quad: np.ndarray) -> np.ndarray:
     """Lengths of top, right, bottom, left sides."""
     q = np.asarray(quad, dtype=np.float64)
-    return np.linalg.norm(np.roll(q, -1, axis=0) - q, axis=1)
+    return np.linalg.norm(q[_NEXT] - q, axis=1)
 
 
 def quad_area(quad: np.ndarray) -> float:
     x, y = np.asarray(quad, dtype=np.float64).T
-    return 0.5 * abs(float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))))
+    return 0.5 * abs(float(np.dot(x, y[_NEXT]) - np.dot(y, x[_NEXT])))
 
 
 def is_convex(quad: np.ndarray) -> bool:
     q = np.asarray(quad, dtype=np.float64)
-    d1 = np.roll(q, -1, axis=0) - q
-    d2 = np.roll(d1, -1, axis=0)
+    d1 = q[_NEXT] - q
+    d2 = d1[_NEXT]
     cross = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
     return bool(np.all(cross > 0) or np.all(cross < 0))
 
@@ -55,8 +59,8 @@ def is_convex(quad: np.ndarray) -> bool:
 def corner_angles(quad: np.ndarray) -> np.ndarray:
     """Interior angles in degrees at TL, TR, BR, BL."""
     q = np.asarray(quad, dtype=np.float64)
-    prev = np.roll(q, 1, axis=0) - q
-    nxt = np.roll(q, -1, axis=0) - q
+    prev = q[_PREV] - q
+    nxt = q[_NEXT] - q
     cos = (prev * nxt).sum(1) / (np.linalg.norm(prev, axis=1) * np.linalg.norm(nxt, axis=1) + 1e-9)
     return np.degrees(np.arccos(np.clip(cos, -1, 1)))
 
@@ -70,7 +74,7 @@ def sides(quad: np.ndarray) -> list[tuple[np.ndarray, np.ndarray]]:
 # --------------------------------------------------------------------------- lines
 
 def line_through(p: np.ndarray, q: np.ndarray) -> np.ndarray:
-    l = np.cross([p[0], p[1], 1.0], [q[0], q[1], 1.0])
+    l = _cross3([p[0], p[1], 1.0], [q[0], q[1], 1.0])
     return l / (math.hypot(l[0], l[1]) + 1e-12)
 
 
@@ -78,11 +82,20 @@ def line_from_point_dir(p: np.ndarray, d: np.ndarray) -> np.ndarray:
     return line_through(p, np.asarray(p) + np.asarray(d))
 
 
+def _cross3(a, b) -> np.ndarray:
+    """Cross product of two 3-vectors (scalar math: np.cross is slow for single vectors)."""
+    a0, a1, a2 = float(a[0]), float(a[1]), float(a[2])
+    b0, b1, b2 = float(b[0]), float(b[1]), float(b[2])
+    return np.array([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0])
+
+
 def intersect(l1: np.ndarray, l2: np.ndarray) -> np.ndarray | None:
-    p = np.cross(l1, l2)
-    if abs(p[2]) < 1e-9:
+    a0, a1, a2 = float(l1[0]), float(l1[1]), float(l1[2])
+    b0, b1, b2 = float(l2[0]), float(l2[1]), float(l2[2])
+    z = a0 * b1 - a1 * b0
+    if abs(z) < 1e-9:
         return None
-    return p[:2] / p[2]
+    return np.array([(a1 * b2 - a2 * b1) / z, (a2 * b0 - a0 * b2) / z])
 
 
 def line_angle(l: np.ndarray) -> float:
@@ -149,8 +162,9 @@ def estimate_focal_and_ratio(quad: np.ndarray, image_size: tuple[int, int]) -> t
     u0, v0 = w / 2.0, h / 2.0
     tl, tr, br, bl = np.asarray(quad, dtype=np.float64)
     m1, m2, m3, m4 = (np.array([p[0], p[1], 1.0]) for p in (tl, tr, bl, br))
-    k2 = np.dot(np.cross(m1, m4), m3) / np.dot(np.cross(m2, m4), m3)
-    k3 = np.dot(np.cross(m1, m4), m2) / np.dot(np.cross(m3, m4), m2)
+    c14 = _cross3(m1, m4)
+    k2 = np.dot(c14, m3) / np.dot(_cross3(m2, m4), m3)
+    k3 = np.dot(c14, m2) / np.dot(_cross3(m3, m4), m2)
     n2 = k2 * m2 - m1
     n3 = k3 * m3 - m1
     focal = None
