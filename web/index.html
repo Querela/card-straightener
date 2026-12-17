@@ -14,17 +14,17 @@
     <div class="toolbar__group">
       <button type="button" class="toolbar__button toolbar__button--primary" data-action="open-file" title="Open an image (or drop / paste one)">Open…</button>
       <select class="toolbar__select" data-role="images" aria-label="Images from the backend" hidden></select>
-      <button type="button" class="toolbar__button" data-action="undo" title="Nothing to undo">↶</button>
-      <button type="button" class="toolbar__button" data-action="redo" title="Nothing to redo">↷</button>
+      <div class="combo-button" data-history="undo" role="group" aria-label="Undo"></div>
+      <div class="combo-button" data-history="redo" role="group" aria-label="Redo"></div>
     </div>
 
     <div class="toolbar__group" role="group" aria-label="Active edge">
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="picks-toggle" data-needs="image" aria-pressed="false" title="Hide points and lines (H)"><svg class="toolbar__icon toolbar__icon--shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg></button>
       <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--top" data-action="edge" data-edge="top" title="Top edge (1)"><span class="toolbar__edge-name">Top</span><span class="toolbar__edge-short">T</span> <span class="toolbar__count" data-role="count">0</span></button>
       <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--right" data-action="edge" data-edge="right" title="Right edge (2)"><span class="toolbar__edge-name">Right</span><span class="toolbar__edge-short">R</span> <span class="toolbar__count" data-role="count">0</span></button>
       <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--bottom" data-action="edge" data-edge="bottom" title="Bottom edge (3)"><span class="toolbar__edge-name">Bottom</span><span class="toolbar__edge-short">B</span> <span class="toolbar__count" data-role="count">0</span></button>
       <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--left" data-action="edge" data-edge="left" title="Left edge (4)"><span class="toolbar__edge-name">Left</span><span class="toolbar__edge-short">L</span> <span class="toolbar__count" data-role="count">0</span></button>
       <button type="button" class="toolbar__button" data-action="clear" data-needs="image" title="Remove all points and pins">Clear</button>
-      <button type="button" class="toolbar__button" data-action="fit" data-needs="image" title="Fit the image (F)">Fit</button>
     </div>
 
     <div class="toolbar__group">
@@ -39,7 +39,7 @@
       </button>
       <button type="button" class="toolbar__button" data-action="hint-toggle" data-bridge data-needs="image" data-title="Show the detected outline as a hint">Hint</button>
       <button type="button" class="toolbar__button" data-action="hint-adopt" data-bridge data-needs="image" data-title="Use the detected outline: 2 points per edge to correct">Adopt</button>
-      <button type="button" class="toolbar__button" data-action="save" data-bridge data-needs="quad" data-title="Save the corners as reference annotation in data/annotations.jsonl">Annotate</button>
+      <button type="button" class="toolbar__button" data-action="save" data-bridge data-needs="quad" data-title="Save the corners as annotation: data/annotations.jsonl, or for kept uploads the annotations.jsonl next to them">Annotate</button>
     </div>
 
     <div class="toolbar__group">
@@ -53,6 +53,7 @@
          Viewer (canvas, minimap, loupe and trash zone are added by viewer.js)
          ==================================================================== -->
     <div class="viewer" data-role="viewer">
+      <button type="button" class="viewer__badge" data-role="hidden-badge" title="Show points and lines again (H)" hidden>Points and lines hidden · <kbd>H</kbd></button>
       <div class="viewer__empty" data-role="empty">
         <p class="viewer__empty-title">Open, drop or paste a photo of a card</p>
         <p class="viewer__empty-text">Click on each edge of the card twice (top, right, bottom, left). The edge lines meet in the corners, even when the card's corners are rounded or hidden.</p>

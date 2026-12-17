@@ -14,10 +14,16 @@ The picker also works without this server (open web/index.html directly). The br
 an image list, the detected quad as a hint, debug layers as map-style overlays, and saving
 corners (plus the picked edge points) to data/annotations.jsonl.
 
+Pictures opened in the browser (file, drop, paste) are uploaded to the bridge for detection.
+They go to a temporary folder that is removed when the server stops, unless --uploads names
+a folder to keep them in (then they can be annotated and appear in the image list). Their
+annotations are kept next to them, in <uploads>/annotations.jsonl, apart from the reference set.
+
 Examples:
   uv run scripts/serve_picker.py                       # serves examples/ on http://127.0.0.1:8765
   uv run scripts/serve_picker.py examples out/synthetic --port 9000
   uv run scripts/serve_picker.py --host 0.0.0.0        # reachable from a phone in the same network
+  uv run scripts/serve_picker.py --uploads data/uploads  # keep uploaded pictures (and allow annotating them)
 """
 
 from __future__ import annotations
@@ -25,15 +31,19 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import io
 import json
+import re
+import shutil
 import sys
+import tempfile
 import threading
 from collections import OrderedDict
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import cv2
 import numpy as np
@@ -43,12 +53,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from card_straightener.feedback import ANNOTATIONS_FILE, rel_path, upsert_annotation  # noqa: E402
-from card_straightener.imageio import iter_images, load_image, read_jsonl, to_jsonable  # noqa: E402
+from card_straightener.imageio import IMAGE_SUFFIXES, iter_images, load_image, read_jsonl, to_jsonable  # noqa: E402
 from card_straightener.layers import LAYER_INFO, available_layers, candidates_legend, render_layer  # noqa: E402
 from card_straightener.pipeline import DetectionError, Options, Result, process  # noqa: E402
 
 WEB_DIR = ROOT / "web"
 EDGES = ("top", "right", "bottom", "left")
+MAX_UPLOAD = 64 * 1024 * 1024
+UPLOAD_SUFFIX = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp", "AVIF": ".avif", "BMP": ".bmp", "TIFF": ".tif"}
 CORNERS = ("TL", "TR", "BR", "BL")
 
 
@@ -75,6 +87,36 @@ def oriented_size(path: Path) -> tuple[int, int]:
     return w, h
 
 
+def line_through(a, b) -> list[float]:
+    """Homogeneous line [a, b, c] (a² + b² = 1) through two points."""
+    ln = np.cross([a[0], a[1], 1.0], [b[0], b[1], 1.0])
+    return [float(v) for v in ln / (np.hypot(ln[0], ln[1]) or 1.0)]
+
+
+def hint_sides(quad, refined) -> list[dict[str, Any]]:
+    """The sides of the final quad as lines, with the refinement's support and bend.
+
+    The refined side lines can differ from the final quad: a later step may move a side, e.g.
+    from the card's inner border line out onto its edge (warning "border_snap"). The hint shows
+    what the quad really uses; `offset` says how far (px, at the side's middle) the refined line
+    was, which the "refined" debug layer still shows.
+    """
+    q = np.asarray(quad, dtype=float)
+    by_name = {s.name: s for s in refined}
+    out = []
+    for i, name in enumerate(EDGES):  # top = TL-TR, right = TR-BR, bottom = BR-BL, left = BL-TL
+        a, b = q[i], q[(i + 1) % 4]
+        side = {"name": name, "line": line_through(a, b)}
+        r = by_name.get(name)
+        if r is not None:
+            mid = (a + b) / 2
+            ln = np.asarray(r.line, dtype=float)
+            side.update(support=round(float(r.support), 3), bend=round(float(r.bend), 4),
+                        offset=round(float(abs(ln[0] * mid[0] + ln[1] * mid[1] + ln[2]) / (np.hypot(ln[0], ln[1]) or 1.0)), 1))
+        out.append(side)
+    return out
+
+
 def encode_png(img: np.ndarray) -> bytes:
     ok, buf = cv2.imencode(".png", img, [cv2.IMWRITE_PNG_COMPRESSION, 3])
     if not ok:
@@ -86,8 +128,17 @@ class Bridge:
     """The API behind the HTTP handler (kept separate so it can be tested without a server)."""
 
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
-                 cache_size: int = 6):
+                 cache_size: int = 6, uploads: Path | None = None):
         self.dirs = [d.resolve() for d in dirs]
+        # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
+        self.keep_uploads = uploads is not None
+        if uploads is not None:
+            uploads.mkdir(parents=True, exist_ok=True)
+            self.uploads = uploads.resolve()
+            if self.uploads not in self.dirs:
+                self.dirs.append(self.uploads)
+        else:
+            self.uploads = Path(tempfile.mkdtemp(prefix="card-picker-uploads-")).resolve()
         self.annotations = annotations
         self.options = Options(depth=depth)
         self.cache_size = cache_size
@@ -103,7 +154,7 @@ class Bridge:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "missing path")
         p = Path(path)
         p = (p if p.is_absolute() else ROOT / p).resolve()
-        if not any(p == d or d in p.parents for d in self.dirs):
+        if not any(p == d or d in p.parents for d in [*self.dirs, self.uploads]):
             raise BridgeError(HTTPStatus.FORBIDDEN, "path outside the served directories")
         if not p.is_file():
             raise BridgeError(HTTPStatus.NOT_FOUND, "no such image")
@@ -118,8 +169,22 @@ class Bridge:
         self._sha[key] = (mtime, sha)
         return sha
 
+    @property
+    def upload_annotations(self) -> Path | None:
+        """Annotations of kept uploads live next to them, apart from the reference set."""
+        return self.uploads / "annotations.jsonl" if self.keep_uploads else None
+
+    def annotations_for(self, p: Path) -> Path:
+        if self.upload_annotations and self.uploads in p.parents:
+            return self.upload_annotations
+        return self.annotations
+
     def annotation_rows(self) -> list[dict[str, Any]]:
-        return read_jsonl(self.annotations)
+        rows = read_jsonl(self.annotations) if self.annotations.exists() else []
+        extra = self.upload_annotations
+        if extra and extra.exists() and extra.resolve() != self.annotations.resolve():
+            rows += read_jsonl(extra)
+        return rows
 
     def result(self, p: Path) -> Result:
         key = str(p)
@@ -135,8 +200,41 @@ class Bridge:
 
     # ------------------------------------------------------------------ endpoints
 
+    def is_temporary_upload(self, p: Path) -> bool:
+        return not self.keep_uploads and self.uploads in p.parents
+
+    def cleanup(self) -> None:
+        """Remove the temporary upload folder (never a kept --uploads folder)."""
+        if not self.keep_uploads:
+            shutil.rmtree(self.uploads, ignore_errors=True)
+
     def ping(self) -> dict[str, Any]:
-        return {"ok": True, "dirs": [rel_path(d) for d in self.dirs]}
+        return {"ok": True, "dirs": [rel_path(d) for d in self.dirs], "keep_uploads": self.keep_uploads}
+
+    def upload(self, data: bytes, filename: str = "") -> dict[str, Any]:
+        """Store a picture sent by the browser, so detect/layers/save can use it by path."""
+        if not data:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "empty upload")
+        try:
+            with Image.open(io.BytesIO(data)) as im:
+                fmt = im.format or ""
+                im.verify()
+        except Exception:
+            raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "not a readable image") from None
+        suffix = Path(filename).suffix.lower()
+        if suffix not in IMAGE_SUFFIXES:
+            suffix = UPLOAD_SUFFIX.get(fmt, "")
+        if not suffix:
+            raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, f"unsupported image format: {fmt or 'unknown'}")
+        sha = hashlib.sha256(data).hexdigest()
+        stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename).stem)[:60].strip("._") or "upload"
+        existing = sorted(self.uploads.glob(f"*{sha[:12]}*"))
+        p = existing[0] if existing else self.uploads / f"{stem}-{sha[:12]}{suffix}"
+        if not existing:
+            tmp = p.with_name(p.name + ".part")
+            tmp.write_bytes(data)
+            tmp.replace(p)
+        return {"path": rel_path(p), "name": p.name, "sha256": sha, "kept": self.keep_uploads}
 
     def images(self) -> dict[str, Any]:
         rows = {r["path"]: r for r in self.annotation_rows()}
@@ -174,8 +272,7 @@ class Bridge:
             "path": rel_path(p),
             "quad": rec["quad"],
             "flat": r.flat,
-            "sides": [{"name": s.name, "line": [float(v) for v in s.line], "support": round(float(s.support), 3),
-                       "bend": round(float(s.bend), 4)} for s in r.refinement.sides],
+            "sides": hint_sides(rec["quad"], r.refinement.sides),
             "candidates": candidates_legend(r) if "candidates" in names else [],
             "warnings": rec["warnings"],
             "metrics": rec["metrics"],
@@ -192,6 +289,9 @@ class Bridge:
 
     def save(self, payload: dict[str, Any]) -> dict[str, Any]:
         p = self.resolve(payload.get("path"))
+        if self.is_temporary_upload(p):
+            raise BridgeError(HTTPStatus.CONFLICT, "uploaded pictures are only kept while the server runs; "
+                              "start it with --uploads DIR (e.g. data/uploads) to annotate them")
         quad = payload.get("quad")
         try:
             quad = [[round(float(x), 2), round(float(y), 2)] for x, y in quad]
@@ -205,9 +305,9 @@ class Bridge:
         pinned = {c: [round(float(pinned[c][0]), 2), round(float(pinned[c][1]), 2)] for c in CORNERS if pinned.get(c)}
         extra = {"sha256": self.sha256(p), "points": points, "pinned": pinned,
                  "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
-        record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations,
+        record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations_for(p),
                                    checked_by="manual (web picker)", extra=extra)
-        return {"ok": True, "annotation": record}
+        return {"ok": True, "annotation": record, "file": rel_path(self.annotations_for(p))}
 
 
 def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
@@ -259,6 +359,15 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._json(bridge.detect(q.get("path")))
                 if route == ("GET", "/api/layer"):
                     return self._send(HTTPStatus.OK, bridge.layer_png(q.get("path"), q.get("name")), "image/png")
+                if route == ("POST", "/api/upload"):
+                    ctype = self.headers.get("Content-Type") or ""
+                    if not (ctype.startswith("application/octet-stream") or ctype.startswith("image/")):
+                        raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected the image bytes")
+                    length = int(self.headers.get("Content-Length") or 0)
+                    if length > MAX_UPLOAD:
+                        raise BridgeError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "image too large")
+                    name = unquote(self.headers.get("X-Filename") or "")
+                    return self._json(bridge.upload(self.rfile.read(length), name))
                 if route == ("POST", "/api/save"):
                     if not (self.headers.get("Content-Type") or "").startswith("application/json"):
                         raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
@@ -294,24 +403,29 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--depth", action="store_true", help="compute depth maps (needs the optional model)")
     p.add_argument("--annotations", type=Path, default=ANNOTATIONS_FILE, help="where saved corners go")
+    p.add_argument("--uploads", type=Path, help="keep pictures uploaded from the browser in this folder "
+                   "(default: a temporary folder, removed on exit; uploads cannot be annotated then)")
     args = p.parse_args(argv)
 
     dirs = [d for d in args.dirs if d.is_dir()]
     if not dirs:
         p.error("no existing image folder given")
-    bridge = Bridge(dirs, args.annotations, args.depth)
+    bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))
     shown = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
     print(f"Corner picker: http://{shown}:{server.server_address[1]}/  (folders: {', '.join(map(str, dirs))})")
-    print(f"Saving to {args.annotations}. Ctrl+C to stop.")
+    uploads = (f"kept in {bridge.uploads} (annotations in {bridge.upload_annotations})" if bridge.keep_uploads
+               else "temporary")
+    print(f"Saving to {args.annotations}; uploads {uploads}. Ctrl+C to stop.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        bridge.cleanup()
     return 0
 
 

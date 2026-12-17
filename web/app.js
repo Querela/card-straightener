@@ -22,6 +22,15 @@
   /** @type {any[]} */
   let bridgeImages = [];
   let loadToken = 0; // ignores results of loads that were superseded
+  /** @type {Blob | null} the picture opened from disk (uploaded to the bridge on demand) */
+  let currentFile = null;
+  /** @type {{sha: string, promise: Promise<string>} | null} */
+  let uploading = null;
+  /** @type {{path: string, promise: Promise<void>} | null} */
+  let detecting = null;
+  const NUDGE_GROUP_MS = 1000;
+  /** @type {{target: string, at: number} | null} the arrow-key nudges being grouped into one undo step */
+  let nudgeGroup = null;
 
   const getImage = () => bitmap;
   const getSource = () => (bitmap ? (sourcePx ||= W.sourcePixels(bitmap)) : null);
@@ -70,6 +79,7 @@
       if (menu.isOpen) { menu.close(); return true; }
       return false;
     },
+    onHiddenTap: () => toasts.show('Points and lines are hidden: press H or the eye to edit them again.', 'info'),
     onViewChange: () => { if (minimap) minimap.update(); },
   });
   minimap = CS.viewer.createMinimap(viewerRoot, store, viewer, getImage);
@@ -102,9 +112,12 @@
     if (side.current === 'info') info.update(s);
     if (side.current === 'layers') layerPanel.update(s);
     $('[data-role="empty"]').hidden = !!s.image;
+    $('[data-role="hidden-badge"]').hidden = !s.image || s.showPicks;
+    $('[data-tab-button="layers"]').hidden = s.bridge.status === 'unavailable'; // no backend from file://
   }
 
-  store.subscribe((/** @type {any} */ s, /** @type {any} */ prev) => {
+  store.subscribe((/** @type {any} */ s, /** @type {any} */ prev, /** @type {any} */ action) => {
+    if (!action || !action.nudge) nudgeGroup = null; // anything else (an undo too) ends the group
     scheduleUI();
     mini.update();
     if (s.points !== prev.points || s.pinned !== prev.pinned || s.image !== prev.image) preview.update();
@@ -132,7 +145,9 @@
       const [sha, img] = await Promise.all([S.sha256(buf), decode(file)]);
       if (token !== loadToken) return;
       const { w, h } = dims(img);
+      currentFile = file;
       setImage({ name: file.name || 'pasted image', sha256: sha, width: w, height: h, source: 'file', path: null, orientation: 'browser' }, img);
+      if (bridge.connected) sendToBridge(); // detection runs on the server, like for listed images
       let annotation = null;
       if (bridge.connected) annotation = (await bridge.picks(sha).catch(() => ({ annotation: null }))).annotation;
       if (token === loadToken) await offerRestore(sha, annotation);
@@ -151,6 +166,7 @@
       const img = await decode(await bridge.image(path));
       if (token !== loadToken) return;
       const { w, h } = dims(img);
+      currentFile = null;
       setImage({ name: entry.name, sha256: entry.sha256, width: w, height: h, source: 'bridge', path, orientation: 'pipeline' }, img);
       toolbar.select.value = path;
       history.replaceState(null, '', `?image=${encodeURIComponent(path)}`);
@@ -161,17 +177,60 @@
     }
   }
 
-  /** Ask the pipeline for the detected quad, sides, warnings and layers. @param {string} path */
-  async function detect(path) {
+  /** Ask the pipeline for the detected quad, sides, warnings and layers (one request per path at a time). @param {string} path */
+  function detect(path) {
+    if (detecting && detecting.path === path) return detecting.promise;
     store.dispatch({ type: 'setHint', hint: null });
-    try {
-      const hint = await bridge.detect(path);
-      const s = store.getState();
-      if (s.image && s.image.path === path) store.dispatch({ type: 'setHint', hint });
-    } catch (err) {
-      const s = store.getState();
-      if (s.image && s.image.path === path) store.dispatch({ type: 'setHint', hint: { error: /** @type {Error} */ (err).message, layers: [] } });
+    const promise = (async () => {
+      try {
+        const hint = await bridge.detect(path);
+        const s = store.getState();
+        if (s.image && s.image.path === path) store.dispatch({ type: 'setHint', hint });
+      } catch (err) {
+        const s = store.getState();
+        if (s.image && s.image.path === path) store.dispatch({ type: 'setHint', hint: { error: /** @type {Error} */ (err).message, layers: [] } });
+      } finally {
+        if (detecting && detecting.promise === promise) detecting = null;
+      }
+    })();
+    detecting = { path, promise };
+    return promise;
+  }
+
+  /**
+   * The current image's path on the bridge; a picture opened from disk is uploaded first.
+   * @returns {Promise<string | null>} null without an image or backend
+   */
+  async function ensureOnBridge() {
+    const s = store.getState();
+    if (!s.image) return null;
+    if (s.image.path) return s.image.path;
+    if (!currentFile || !(await requireBridge())) return null;
+    const sha = s.image.sha256;
+    if (!uploading || uploading.sha !== sha) {
+      const file = currentFile;
+      const promise = bridge.upload(file, s.image.name).then((r) => {
+        const now = store.getState();
+        if (now.image && now.image.sha256 === sha && !now.image.path) {
+          store.dispatch({ type: 'setImagePath', path: r.path, uploaded: r.kept ? 'kept' : 'temporary' });
+          if (r.kept) refreshImages();
+        }
+        return /** @type {string} */ (r.path);
+      }).finally(() => { if (uploading && uploading.promise === promise) uploading = null; });
+      uploading = { sha, promise };
     }
+    try {
+      return await uploading.promise;
+    } catch (err) {
+      toasts.show(`Could not send the picture to the backend: ${/** @type {Error} */ (err).message}`, 'error', 6000);
+      return null;
+    }
+  }
+
+  /** Upload a picture opened from disk and run the detection on it. */
+  async function sendToBridge() {
+    const path = await ensureOnBridge();
+    if (path) await detect(path);
   }
 
   /** @param {string} iso */
@@ -265,12 +324,13 @@
     const wanted = new URLSearchParams(location.search).get('image');
     if (!s.image && wanted) openBridgeImage(wanted);
     else if (s.image && s.image.path && (!s.hint || s.hint.error)) detect(s.image.path);
+    else if (s.image && !s.image.path && currentFile) sendToBridge();
   }
 
   /** Manual check (status chip). @param {boolean} verbose */
   async function checkBridge(verbose) {
     if (!bridge.available) {
-      toasts.show('Opened as a file: start `uv run scripts/serve_picker.py` and open its URL to use the backend.', 'info', 7000);
+      if (verbose) fileModeHelp();
       return false;
     }
     const ok = await bridge.check();
@@ -290,27 +350,83 @@
     const s = store.getState();
     const d = P.derive(s);
     if (!s.image || !d.quad) return;
-    if (!s.image.path) {
-      toasts.show('Saving to annotations needs an image from the backend list; use JSON to download the corners.', 'error', 6000);
+    const path = await ensureOnBridge();
+    if (!path) return;
+    if (store.getState().image.uploaded === 'temporary') {
+      toasts.show('The backend keeps uploaded pictures only while it runs, so they cannot be annotated. '
+        + 'Start it with `--uploads data/uploads` to keep them, or use Save: JSON.', 'error', 9000);
       return;
     }
     if (!d.convex && (await dialog.ask({ title: 'Save a non-convex quad?', message: 'The corners do not form a convex quadrilateral.',
       buttons: [{ label: 'Save anyway', value: 'yes' }, { label: 'Cancel', value: 'no', primary: true }] })) !== 'yes') return;
     try {
       const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
-      const res = await bridge.save({ path: s.image.path, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...P.picks(s), note: '' });
+      const res = await bridge.save({ path, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...P.picks(s), note: '' });
       store.dispatch({ type: 'markSaved' });
-      const entry = bridgeImages.find((im) => im.path === s.image.path);
-      if (entry) { entry.annotation = res.annotation; toolbar.setImages(bridgeImages, s.image.path); }
-      toasts.show('Saved to data/annotations.jsonl.', 'ok');
+      const entry = bridgeImages.find((im) => im.path === path);
+      if (entry) { entry.annotation = res.annotation; toolbar.setImages(bridgeImages, path); }
+      toasts.show(`Saved to ${res.file || 'the annotations'}.`, 'ok');
     } catch (err) {
       toasts.show(`Save failed: ${/** @type {Error} */ (err).message}`, 'error', 6000);
     }
   }
 
   // ==========================================================================
+  // Section: file:// mode — explain, and hand over to a running backend
+  // ==========================================================================
+
+  /** Opened from disk: say what is off, and offer a backend that is running at the default address. */
+  async function fileModeHelp() {
+    const found = await S.probe();
+    chip.setLocalFound(found);
+    scheduleUI();
+    const url = S.LOCAL_BRIDGE;
+    if (!found) {
+      await dialog.ask({ title: 'Opened from disk (file://)', buttons: [{ label: 'OK', value: '', primary: true }],
+        message: `Picking, the output and downloads work here. The backend features (detection hint, debug layers, saving annotations) `
+          + `need the picker served by the backend: run \`uv run scripts/serve_picker.py\` and open ${url}.` });
+      return;
+    }
+    const s = store.getState();
+    const has = s.image && (S.countPoints(P.picks(s)) > 0 || Object.keys(s.pinned).length > 0);
+    const choice = await dialog.ask({ title: 'A backend is running', buttons: [
+      { label: 'Open the picker there', value: 'open', primary: true }, { label: 'Stay here', value: '' }],
+      message: `The backend answers at ${url}. The browser keeps this page's data separate from that address, so `
+        + (has ? 'your points for this picture are handed over; open the picture again there to continue.' : 'open your picture again there.') });
+    if (choice !== 'open') return;
+    let hash = '';
+    if (has) {
+      const transfer = { sha256: s.image.sha256, name: s.image.name, picks: P.picks(s), savedAt: new Date().toISOString() };
+      hash = `#transfer=${encodeURIComponent(JSON.stringify(transfer))}`;
+    }
+    location.href = url + hash;
+  }
+
+  /** Points handed over from a file:// page: store them like an autosave, so opening the picture offers them. */
+  function receiveTransfer() {
+    const m = /^#transfer=(.+)$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const t = JSON.parse(decodeURIComponent(m[1]));
+      if (typeof t.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(t.sha256) || !t.picks) throw new Error('bad data');
+      const picks = P.picks({ ...P.initialState(), ...P.fromPicks(t.picks, 1) }); // normalised through the model
+      S.saveLocal(t.sha256, String(t.name || ''), picks, t.savedAt);
+      toasts.show(`Points for ${t.name || 'your picture'} were handed over: open the picture to continue.`, 'ok', 7000);
+    } catch {
+      toasts.show('Could not take over the points from the file:// page.', 'error');
+    }
+  }
+
+  // ==========================================================================
   // Section: actions — toolbar buttons
   // ==========================================================================
+
+  function togglePicks() {
+    menu.close();
+    store.dispatch({ type: 'setShowPicks', show: !store.getState().showPicks });
+  }
+  $('[data-role="hidden-badge"]').addEventListener('click', togglePicks);
 
   /** Set the context aid by its combo value; without one, step to the next. @param {string} [value] */
   function setAid(value) {
@@ -330,21 +446,32 @@
       case 'line-mode': store.dispatch(value ? { type: 'setLineMode', mode: value } : { type: 'toggleLineMode' }); break;
       case 'aid': setAid(value); break;
       case 'help': dialog.info('Help', UI.helpHTML()); break;
+      case 'picks-toggle': togglePicks(); break;
       case 'export': onAction(`export-${value}`, el); break;
-      case 'undo': store.dispatch({ type: 'undo' }); break;
-      case 'redo': store.dispatch({ type: 'redo' }); break;
+      case 'undo': case 'redo': // value from the ▾ list: number of steps or "all"
+        store.dispatch({ type: action, steps: value === 'all' ? Infinity : Number(value) || 1 });
+        break;
       case 'clear': store.dispatch({ type: 'clearPoints' }); break;
-      case 'fit': viewer.fit(); break;
       case 'hint-toggle':
         if (!s.image) break;
-        if (!s.image.path) { toasts.show('The hint needs an image from the backend list.', 'info'); break; }
-        if (!s.hint || s.hint.error) { store.dispatch({ type: 'setShowHint', show: true }); detect(s.image.path); }
-        else store.dispatch({ type: 'setShowHint', show: !s.showHint });
+        {
+          const path = await ensureOnBridge();
+          if (!path) break;
+          const now = store.getState();
+          if (!now.hint || now.hint.error) { store.dispatch({ type: 'setShowHint', show: true }); detect(path); }
+          else store.dispatch({ type: 'setShowHint', show: !now.showHint });
+        }
         break;
       case 'hint-adopt':
-        if (!s.image || !s.image.path) { toasts.show('Adopting needs an image from the backend list.', 'info'); break; }
-        if (!s.hint || !s.hint.quad) { toasts.show(s.hint && s.hint.error ? `No detection: ${s.hint.error}` : 'The detection is still running…', 'info'); break; }
-        store.dispatch({ type: 'adoptQuad', quad: s.hint.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
+        if (!s.image) break;
+        {
+          const path = await ensureOnBridge();
+          if (!path) break;
+          if (!store.getState().hint) { toasts.show('Detecting the card…', 'info'); await detect(path); }
+          const hint = store.getState().hint;
+          if (!hint || !hint.quad) { toasts.show(hint && hint.error ? `No detection: ${hint.error}` : 'No detection.', 'info'); break; }
+          store.dispatch({ type: 'adoptQuad', quad: hint.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
+        }
         toasts.show('Detected outline adopted: 2 points per edge. Undo with Ctrl+Z.', 'ok');
         break;
       case 'save': save(); break;
@@ -391,13 +518,20 @@
     const s = store.getState();
     const sel = s.selected;
     if (!sel) return false;
+    // nudges of the same point within a second (a held key, or quick taps) are one undo step
+    const target = sel.kind === 'point' ? `point ${sel.id}` : `corner ${sel.name}`;
+    const now = performance.now();
+    if (!nudgeGroup || nudgeGroup.target !== target || now - nudgeGroup.at > NUDGE_GROUP_MS) {
+      store.dispatch({ type: 'checkpoint', label: sel.kind === 'point' ? `nudge point (${sel.edge})` : `nudge corner ${sel.name}` });
+    }
     if (sel.kind === 'point') {
       const p = s.points[sel.edge].find((/** @type {any} */ q) => q.id === sel.id);
-      if (p) store.dispatch({ type: 'movePoint', edge: sel.edge, id: sel.id, x: p.x + dx, y: p.y + dy });
+      if (p) store.dispatch({ type: 'movePoint', edge: sel.edge, id: sel.id, x: p.x + dx, y: p.y + dy, transient: true, nudge: true });
     } else {
       const c = P.derive(s).corners[sel.name];
-      if (c) store.dispatch({ type: 'pinCorner', name: sel.name, x: c.x + dx, y: c.y + dy });
+      if (c) store.dispatch({ type: 'pinCorner', name: sel.name, x: c.x + dx, y: c.y + dy, transient: true, nudge: true });
     }
+    nudgeGroup = { target, at: now };
     return true;
   }
 
@@ -415,6 +549,7 @@
     else if (k === 'l' || k === 'L') store.dispatch({ type: 'toggleLineMode' });
     else if (k === 'a' || k === 'A') setAid();
     else if (k === 'p' || k === 'P') side.toggle();
+    else if ((k === 'h' || k === 'H') && s.image) togglePicks();
     else if (k === '?') dialog.info('Help', UI.helpHTML());
     else if (k === 'f' || k === 'F') viewer.fit();
     else if (k === '+' || k === '=') viewer.zoomTo(viewer.getView().scale * 1.5);
@@ -441,5 +576,7 @@
   if (window.innerWidth < 800) side.toggle(false); // after scheduleUI's state exists
   scheduleUI();
   bridge.start();
+  receiveTransfer();
+  if (!bridge.available) S.probe().then((found) => { chip.setLocalFound(found); scheduleUI(); });
   CS.app = { store, viewer, bridge, openFile, openBridgeImage }; // handy in the console and for tests
 })(/** @type {any} */ (globalThis).CS ??= {});

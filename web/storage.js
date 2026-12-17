@@ -84,10 +84,10 @@
     }
   }
 
-  /** @param {string} sha @param {string} name @param {{points: any, pinned: any}} picks */
-  function saveLocal(sha, name, picks) {
+  /** @param {string} sha @param {string} name @param {{points: any, pinned: any}} picks @param {string} [savedAt] */
+  function saveLocal(sha, name, picks, savedAt) {
     try {
-      localStorage.setItem(PREFIX + sha, JSON.stringify({ ...picks, name, savedAt: new Date().toISOString() }));
+      localStorage.setItem(PREFIX + sha, JSON.stringify({ ...picks, name, savedAt: savedAt || new Date().toISOString() }));
     } catch {
       /* storage full or disabled: autosave is best effort */
     }
@@ -208,6 +208,15 @@
       return res.blob();
     }
 
+    /** Send a picture's bytes; the bridge stores it for detection. @param {Blob} blob @param {string} name */
+    async function upload(blob, name) {
+      const res = await request('/api/upload', { method: 'POST', body: blob,
+        headers: { 'Content-Type': 'application/octet-stream', 'X-Filename': encodeURIComponent(name || '') } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
     /** @param {string} path @param {any} body @returns {Promise<any>} */
     async function postJSON(path, body) {
       const res = await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -240,12 +249,34 @@
       layerURL: (/** @type {string} */ path, /** @type {string} */ name) => `${base}/api/layer?path=${q(path)}&name=${q(name)}`,
       layer: (/** @type {string} */ path, /** @type {string} */ name) => getBlob(`/api/layer?path=${q(path)}&name=${q(name)}`),
       save: (/** @type {any} */ payload) => postJSON('/api/save', payload),
+      upload,
     };
+  }
+
+  /** Default address of scripts/serve_picker.py. */
+  const LOCAL_BRIDGE = 'http://127.0.0.1:8765/';
+
+  /**
+   * Is something answering at the bridge's address? Used from file:// pages, which cannot use
+   * the bridge (no CORS): an opaque no-cors request only tells whether a server is listening.
+   * @param {string} [url] @returns {Promise<boolean>}
+   */
+  async function probe(url = LOCAL_BRIDGE) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 1500);
+    try {
+      await fetch(url + 'api/ping', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
+      return true;
+    } catch {
+      return false;
+    } finally {
+      clearTimeout(t);
+    }
   }
 
   const api = {
     sha256, sha256Fallback, loadLocal, saveLocal, removeLocal, countPoints,
-    FAST_RETRIES, SLOW_RETRY, HEARTBEAT, nextDelay, statusFor, createBridge,
+    FAST_RETRIES, SLOW_RETRY, HEARTBEAT, nextDelay, statusFor, createBridge, probe, LOCAL_BRIDGE,
   };
   CS.storage = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

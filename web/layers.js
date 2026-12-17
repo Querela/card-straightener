@@ -65,7 +65,9 @@
       const path = s.image && s.image.path;
       if (!s.image) { root.innerHTML = '<p class="layer-panel__empty">No image loaded.</p>'; return; }
       if (!path) {
-        root.innerHTML = '<p class="layer-panel__empty">Debug layers need an image from the backend list (the pipeline runs on the server).</p>';
+        root.innerHTML = s.bridge.status === 'connected'
+          ? '<p class="layer-panel__empty">Sending the picture to the backend…</p>'
+          : '<p class="layer-panel__empty">Debug layers need the backend (the pipeline runs on the server).</p>';
         return;
       }
       if (!s.hint) { root.innerHTML = '<p class="layer-panel__empty">Waiting for the detection…</p>'; return; }
@@ -87,8 +89,12 @@
     /** @param {any} hint */
     function legend(hint) {
       if (!hint.candidates || !hint.candidates.length) return '';
-      return `<ul class="layer-panel__legend">${hint.candidates.map((/** @type {any} */ c) =>
-        `<li class="layer-panel__legend-item"><span class="layer-panel__swatch" style="background:${esc(c.color)}"></span>
+      const note = CS.ui.candidateNote(hint.candidates);
+      return `<h4 class="layer-panel__heading">Candidate outlines</h4>
+        <p class="layer-panel__hint">The detector's best guesses, drawn by the <b>candidates</b> layer: rank · score (higher = better) · generator. #0 is the outline that was refined into the result. Hover a row for its score parts.</p>
+        ${note ? `<p class="layer-panel__hint layer-panel__hint--note">${esc(note)}</p>` : ''}
+        <ul class="layer-panel__legend">${hint.candidates.map((/** @type {any} */ c) =>
+        `<li class="layer-panel__legend-item" title="${esc(CS.ui.candidateTitle(c))}"><span class="layer-panel__swatch" style="background:${esc(c.color)}"></span>
           #${c.rank} ${c.score.toFixed(3)} ${esc(c.source)}</li>`).join('')}</ul>`;
     }
 

@@ -44,36 +44,70 @@
   ];
 
   // ==========================================================================
+  // Section: candidates — explaining the detector's candidate outlines (info panel, layer legend)
+  // ==========================================================================
+
+  const GENERATORS = {
+    lines: 'two pairs of long straight lines, intersected',
+    contour: 'a four-cornered shape traced from edge and foreground masks',
+    snapped: 'a traced shape whose sides were moved onto nearby straight lines',
+  };
+
+  /** Tooltip of a candidate: generator and the parts of its score. @param {any} c */
+  function candidateTitle(c) {
+    const t = c.terms || {};
+    const [gen, ...rest] = String(c.source).split('+');
+    const parts = [`#${c.rank}: score ${fmt(c.score, 3)} (higher = better)`,
+      `from ${GENERATORS[/** @type {keyof GENERATORS} */ (gen)] || gen}`];
+    const hidden = rest.find((r) => r.startsWith('complete:'));
+    if (hidden) parts.push(`${hidden.slice(9)} side not visible: inferred`);
+    const term = (/** @type {string} */ k, /** @type {string} */ label, d = 2) => (k in t ? `${label} ${fmt(t[k], d)}` : '');
+    parts.push([term('edge', 'edges'), term('min_side', 'weakest side'), term('overhang', 'edge past corners'),
+      term('contrast', 'contrast'), term('fg_in', 'card inside'), term('bg_out', 'background outside')].filter(Boolean).join(' · '));
+    if ('ratio_dev' in t) parts.push(`shape vs 63:88 ${t.ratio_dev >= 0 ? '+' : ''}${fmt(100 * t.ratio_dev, 1)} % · size ${fmt(100 * (t.area || 0), 0)} % of the photo`);
+    return parts.join('\n');
+  }
+
+  /** Why #0 won although it may not have the best score, or ''. @param {any[]} cands */
+  function candidateNote(cands) {
+    const t = (cands[0] && cands[0].terms) || {};
+    if ('promoted_over' in t) {
+      return `#0 was promoted over an inner outline with a higher score (${fmt(t.promoted_over, 3)}): cards contain nested rectangles `
+        + '(border line, art box), so a larger card-shaped outline with parallel sides wins.';
+    }
+    if ('split_from' in t) return `#0 replaced a landscape outline (score ${fmt(t.split_from, 3)}) that held two cards side by side.`;
+    return '';
+  }
+
+  // ==========================================================================
   // Section: combo-button — click cycles through options, ▾ opens the list (block: combo-button)
   // ==========================================================================
 
   /**
-   * Two kinds: a cycling toggle (click = next option) and, with `split`, a split button
-   * (click = run the shown option; choosing one in the list runs it and makes it the default).
-   * @param {HTMLElement} root an empty .combo-button element
-   * @param {{label: string, options: {value: string, label: string, title?: string}[], onSelect: (value: string) => void, key?: string, split?: boolean}} opts
+   * The ▾ list of a combo button. It lives in <body>: the toolbar scrolls horizontally on
+   * phones and would clip it.
+   * @param {HTMLElement} root the .combo-button (anchor) @param {HTMLElement} toggle the ▾ button
+   * @param {string} label @param {(value: string) => void} onPick
+   * @param {() => {value: string, label: string, text?: string, mod?: string}[]} [itemsOnOpen] rebuild the items when opening
    */
-  function createComboButton(root, opts) {
-    const keyHint = opts.key ? ` (${opts.key})` : '';
-    if (opts.split) root.classList.add('combo-button--split');
-    root.innerHTML = `<button type="button" class="combo-button__main" data-role="main"></button>`
-      + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${esc(opts.label)}: all options">▾</button>`;
-    const main = $(root, '[data-role="main"]');
-    const toggle = $(root, '[data-role="toggle"]');
-    // the menu lives in <body>: the toolbar scrolls horizontally and would clip it
+  function createPopupMenu(root, toggle, label, onPick, itemsOnOpen) {
     const menu = document.createElement('div');
     menu.className = 'combo-button__menu';
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', opts.label);
+    menu.setAttribute('aria-label', label);
     menu.dataset.combo = root.dataset.combo || '';
     menu.hidden = true;
-    menu.innerHTML = opts.options.map((o) => `<button type="button" class="combo-button__option" role="menuitemradio" aria-checked="false" data-value="${esc(o.value)}">`
-      + `<span class="combo-button__option-label">${esc(o.label)}</span>${o.title ? `<span class="combo-button__option-text">${esc(o.title)}</span>` : ''}</button>`).join('');
     document.body.appendChild(menu);
-    let value = opts.options[0].value;
+
+    /** @param {{value: string, label: string, text?: string, mod?: string}[]} items */
+    function setItems(items) {
+      menu.innerHTML = items.map((o) => `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}" role="menuitemradio" aria-checked="false" data-value="${esc(o.value)}">`
+        + `<span class="combo-button__option-label">${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
+    }
 
     /** @param {boolean} on */
     function open(on) {
+      if (on && itemsOnOpen) setItems(itemsOnOpen());
       menu.hidden = !on;
       toggle.setAttribute('aria-expanded', String(on));
       root.classList.toggle('combo-button--open', on);
@@ -81,23 +115,16 @@
       const r = root.getBoundingClientRect();
       menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4))}px`;
       menu.style.top = `${r.bottom + 4}px`;
-      const sel = /** @type {HTMLElement | null} */ (menu.querySelector('.combo-button__option--selected'));
+      const sel = /** @type {HTMLElement | null} */ (menu.querySelector('.combo-button__option--selected') || menu.querySelector('[data-value]'));
       if (sel) sel.focus();
     }
 
-    main.addEventListener('click', () => {
-      if (opts.split) { opts.onSelect(value); return; }
-      const i = opts.options.findIndex((o) => o.value === value);
-      opts.onSelect(opts.options[(i + 1) % opts.options.length].value);
-    });
     toggle.addEventListener('click', () => open(menu.hidden));
     menu.addEventListener('click', (e) => {
       const el = /** @type {HTMLElement} */ (e.target).closest('[data-value]');
       if (!el) return;
       open(false);
-      const v = /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value);
-      if (opts.split) set(v);
-      opts.onSelect(v);
+      onPick(/** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value));
     });
     menu.addEventListener('keydown', (e) => {
       const items = $$(menu, '[data-value]');
@@ -113,6 +140,71 @@
       if (!menu.hidden && !menu.contains(/** @type {Node} */ (e.target)) && !root.contains(/** @type {Node} */ (e.target))) open(false);
     });
     addEventListener('resize', () => open(false));
+    return { menu, open, setItems };
+  }
+
+  /**
+   * Undo or redo as a split button: the icon steps once (its data-action reaches the toolbar
+   * handler), ▾ lists the history to jump several steps at once, or to either end.
+   * @param {HTMLElement} root an empty .combo-button element with data-history="undo" | "redo"
+   * @param {() => string[]} getLabels steps in order (the next one first)
+   * @param {(steps: string) => void} onJump number of steps, or "all"
+   */
+  function createHistoryButton(root, getLabels, onJump) {
+    const undo = root.dataset.history === 'undo';
+    const verb = undo ? 'Undo' : 'Redo';
+    root.innerHTML = `<button type="button" class="combo-button__main combo-button__main--icon" data-role="main" data-action="${undo ? 'undo' : 'redo'}">${undo ? '↶' : '↷'}</button>`
+      + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${verb} several steps">▾</button>`;
+    const main = $(root, '[data-role="main"]');
+    const toggle = $(root, '[data-role="toggle"]');
+    const LIST = 25;
+    const popup = createPopupMenu(root, toggle, `${verb} history`, onJump, () => {
+      const labels = getLabels();
+      const items = labels.slice(0, LIST).map((label, i) => ({ value: String(i + 1), label, text: i ? `${i + 1} steps` : '1 step' }));
+      if (labels.length > LIST) items.push({ value: 'none', label: `… ${labels.length - LIST} older`, mod: 'muted' });
+      items.push({ value: 'all', label: undo ? 'Back to the start' : 'Redo all', text: `all ${labels.length} steps`, mod: 'end' });
+      return items;
+    });
+
+    /** @param {string[]} labels the next step first */
+    function update(labels) {
+      const n = labels.length;
+      main.disabled = !n;
+      toggle.disabled = !n;
+      root.classList.toggle('combo-button--disabled', !n);
+      main.title = n ? `${verb}: ${labels[0]} (${undo ? 'Ctrl+Z' : 'Ctrl+Y'})` : `Nothing to ${verb.toLowerCase()}`;
+      main.setAttribute('aria-label', main.title);
+      if (!n) popup.open(false);
+    }
+    return { update, open: popup.open, menu: popup.menu };
+  }
+
+  /**
+   * Two kinds: a cycling toggle (click = next option) and, with `split`, a split button
+   * (click = run the shown option; choosing one in the list runs it and makes it the default).
+   * @param {HTMLElement} root an empty .combo-button element
+   * @param {{label: string, options: {value: string, label: string, title?: string}[], onSelect: (value: string) => void, key?: string, split?: boolean}} opts
+   */
+  function createComboButton(root, opts) {
+    const keyHint = opts.key ? ` (${opts.key})` : '';
+    if (opts.split) root.classList.add('combo-button--split');
+    root.innerHTML = `<button type="button" class="combo-button__main" data-role="main"></button>`
+      + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${esc(opts.label)}: all options">▾</button>`;
+    const main = $(root, '[data-role="main"]');
+    const toggle = $(root, '[data-role="toggle"]');
+    let value = opts.options[0].value;
+    const popup = createPopupMenu(root, toggle, opts.label, (v) => {
+      if (opts.split) set(v);
+      opts.onSelect(v);
+    });
+    const { menu, open } = popup;
+    popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title })));
+
+    main.addEventListener('click', () => {
+      if (opts.split) { opts.onSelect(value); return; }
+      const i = opts.options.findIndex((o) => o.value === value);
+      opts.onSelect(opts.options[(i + 1) % opts.options.length].value);
+    });
 
     /** @param {string} v */
     function set(v) {
@@ -159,7 +251,9 @@
     const aidCombo = createComboButton(aidEl, { label: 'Aid', key: 'A', options: AIDS, onSelect: (v) => onAction('aid', aidEl, v) });
     const exportEl = $(root, '[data-combo="export"]');
     const exportCombo = createComboButton(exportEl, { label: 'Save', split: true, options: EXPORTS, onSelect: (v) => onAction('export', exportEl, v) });
-    const undo = $(root, '[data-action="undo"]'), redo = $(root, '[data-action="redo"]');
+    const jump = (/** @type {string} */ action) => (/** @type {string} */ v) => { if (v !== 'none') onAction(action, root, v); };
+    const undoBtn = createHistoryButton($(root, '[data-history="undo"]'), () => store.history.pastLabels, jump('undo'));
+    const redoBtn = createHistoryButton($(root, '[data-history="redo"]'), () => store.history.futureLabels, jump('redo'));
 
     /** @param {any} s */
     function update(s) {
@@ -171,21 +265,22 @@
         btn.classList.toggle('toolbar__button--done', n >= P.MIN_POINTS);
         $(btn, '[data-role="count"]').textContent = String(n);
       }
+      const eye = $(root, '[data-action="picks-toggle"]');
+      eye.setAttribute('aria-pressed', String(!s.showPicks));
+      eye.classList.toggle('toolbar__button--active', !s.showPicks);
+      eye.title = s.showPicks ? 'Hide points and lines, to look at the photo or the layers alone (H)' : 'Show points and lines (H)';
       lineCombo.set(s.lineMode);
       aidCombo.set(aidValue(s));
-      const h = store.history;
-      undo.disabled = !h.canUndo;
-      redo.disabled = !h.canRedo;
-      undo.title = h.canUndo ? `Undo: ${h.undoLabel} (Ctrl+Z)` : 'Nothing to undo';
-      redo.title = h.canRedo ? `Redo: ${h.redoLabel} (Ctrl+Y)` : 'Nothing to redo';
-      undo.setAttribute('aria-label', undo.title);
-      redo.setAttribute('aria-label', redo.title);
+      undoBtn.update(store.history.pastLabels);
+      redoBtn.update(store.history.futureLabels);
       const hasImage = !!s.image, hasQuad = !!d.quad;
       for (const btn of $$(root, '[data-needs="image"]')) btn.disabled = !hasImage;
       for (const btn of $$(root, '[data-needs="quad"]')) btn.disabled = !hasQuad;
       exportCombo.setDisabled(!hasQuad);
       const connected = s.bridge.status === 'connected';
+      const fileMode = s.bridge.status === 'unavailable';
       for (const btn of $$(root, '[data-bridge]')) {
+        btn.hidden = fileMode; // opened from disk: the backend cannot be used at all
         btn.classList.toggle('toolbar__button--unavailable', !connected);
         btn.title = connected ? btn.dataset.title || '' : 'Backend not connected (click to check)';
       }
@@ -212,18 +307,24 @@
     const button = $(el, '[data-action="bridge-check"]');
     button.addEventListener('click', onCheck);
     const label = $(el, '.backend-group__label');
-    const TEXT = { connected: 'backend', reconnecting: 'reconnecting…', offline: 'offline', unavailable: 'no backend' };
+    const TEXT = { connected: 'backend', reconnecting: 'reconnecting…', offline: 'offline', unavailable: 'file:// (no backend)' };
+    let localFound = false;
     /** @param {any} s */
     function update(s) {
       const b = s.bridge;
       for (const k of Object.keys(TEXT)) el.classList.toggle(`backend-group--${k}`, b.status === k);
-      label.textContent = TEXT[/** @type {keyof TEXT} */ (b.status)] || b.status;
+      label.textContent = b.status === 'unavailable' && localFound ? 'file:// · backend running ↗'
+        : TEXT[/** @type {keyof TEXT} */ (b.status)] || b.status;
       const when = b.lastCheck ? `last check ${new Date(b.lastCheck).toLocaleTimeString()}` : 'not checked yet';
       button.title = b.status === 'unavailable'
-        ? 'Opened as a file: start `uv run scripts/serve_picker.py` and open its URL for hints, layers and saving.'
+        ? 'Opened from disk (file://): the backend features (hint, layers, annotations) are off. Click for details.'
         : `Python backend: ${b.status} (${when}). Click to check now.`;
     }
-    return { update };
+    return {
+      update,
+      /** file:// page: a bridge answers at the default address. @param {boolean} on */
+      setLocalFound(on) { localFound = on; },
+    };
   }
 
   // ==========================================================================
@@ -345,11 +446,12 @@
       const m = hint.metrics || {};
       const warn = (hint.warnings || []).map((/** @type {any} */ w) => `<li class="info-panel__item"><code>${esc(w.code)}</code> ${esc(w.message || '')}</li>`).join('');
       const cand = (hint.candidates || []).map((/** @type {any} */ c) =>
-        `<li class="info-panel__item"><span class="info-panel__dot" style="background:${esc(c.color)}"></span>#${c.rank} ${fmt(c.score, 3)} ${esc(c.source)}</li>`).join('');
+        `<li class="info-panel__item" title="${esc(candidateTitle(c))}"><span class="info-panel__dot" style="background:${esc(c.color)}"></span>#${c.rank} ${fmt(c.score, 3)} ${esc(c.source)}</li>`).join('');
       return `<h4 class="info-panel__heading">Detection (pipeline)</h4>
         <p class="info-panel__meta">ratio ${fmt(m.ratio, 3)} · confidence ${fmt(m.confidence, 2)} · ${hint.timings ? `${fmt(hint.timings.total, 1)} s` : ''}</p>
         ${warn ? `<ul class="info-panel__list">${warn}</ul>` : '<p class="info-panel__meta">no warnings</p>'}
-        ${cand ? `<h4 class="info-panel__heading">Candidates</h4><ul class="info-panel__list">${cand}</ul>` : ''}`;
+        ${cand ? `<h4 class="info-panel__heading" title="rank · score (higher = better) · generator; hover a row for details">Candidate outlines</h4>
+          <ul class="info-panel__list">${cand}</ul>` : ''}`;
     }
 
     function shortcuts() {
@@ -361,7 +463,7 @@
         <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
         <li>Drag a corner to pin it; drag a point onto the trash to delete it; tap a point for its menu.</li>
-        <li><kbd>P</kbd> side panel · <kbd>?</kbd> help and legend of the drawing</li>
+        <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> help and legend</li>
       </ul></details>`;
     }
 
@@ -729,11 +831,11 @@
         <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
         <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
         <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
-        <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover the buttons to see what)</li>
-        <li><kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
+        <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
+        <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
       </ul></div></div>`;
   }
 
   CS.ui = { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-    createSidePanel, createToasts, createDialog, createComboButton, helpHTML, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, aidValue, esc };
+    createSidePanel, createToasts, createDialog, createComboButton, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, aidValue, esc };
 })(/** @type {any} */ (globalThis).CS ??= {});

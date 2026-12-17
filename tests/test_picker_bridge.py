@@ -99,6 +99,12 @@ def test_bridge_paths_detect_and_save(scene_dir, tmp_path):
     det = bridge.detect(path)
     assert np.abs(np.array(det["quad"]) - truth).max() < 0.05 * np.linalg.norm([900, 1200])
     assert {layer["name"] for layer in det["layers"]} >= {"edges", "fit"} and len(det["sides"]) == 4
+    # the hint's side lines go through the final quad's corners (not the pre-snap refined lines)
+    q = np.array(det["quad"])
+    for i, side in enumerate(det["sides"]):
+        a, b, c = side["line"]
+        for corner in (q[i], q[(i + 1) % 4]):
+            assert abs(a * corner[0] + b * corner[1] + c) < 1e-6, side["name"]
     layer = cv2.imdecode(np.frombuffer(bridge.layer_png(path, "fit"), np.uint8), cv2.IMREAD_UNCHANGED)
     assert layer.shape[2] == 4
 
@@ -113,6 +119,69 @@ def test_bridge_paths_detect_and_save(scene_dir, tmp_path):
     assert bridge.images()["images"][0]["annotation"] == row
     with pytest.raises(mod.BridgeError):
         bridge.save({"path": path, "quad": [[0, 0], [1, 1]]})
+    bridge.cleanup()
+
+
+def test_bridge_temporary_upload(scene_dir, tmp_path):
+    mod = load_server_module()
+    d, truth = scene_dir
+    bridge = mod.Bridge([d], tmp_path / "ann.jsonl")
+    data = (d / "scene.jpg").read_bytes()
+    up = bridge.upload(data, "my photo (1).JPG")
+    assert up["kept"] is False and up["name"].startswith("my_photo_1-") and up["name"].endswith(".jpg")
+    assert bridge.upload(data, "other name.jpg")["path"] == up["path"]  # same content: same file
+    det = bridge.detect(up["path"])  # the pipeline runs on the uploaded copy
+    assert np.abs(np.array(det["quad"]) - truth).max() < 0.05 * np.linalg.norm([900, 1200])
+    assert len(bridge.images()["images"]) == 1  # temporary uploads are not listed
+    with pytest.raises(mod.BridgeError) as exc:  # not kept: no annotation pointing at a vanishing file
+        bridge.save({"path": up["path"], "quad": [[100, 100], [700, 100], [700, 800], [100, 800]]})
+    assert exc.value.status == 409
+    for bad in (b"", b"not an image"):
+        with pytest.raises(mod.BridgeError) as exc:
+            bridge.upload(bad, "x.jpg")
+        assert exc.value.status in (400, 415)
+    folder = bridge.uploads
+    assert folder.is_dir()
+    bridge.cleanup()
+    assert not folder.exists()
+
+
+def test_bridge_kept_upload(scene_dir, tmp_path):
+    mod = load_server_module()
+    d, _ = scene_dir
+    keep = tmp_path / "uploads"
+    bridge = mod.Bridge([d], tmp_path / "ann.jsonl", uploads=keep)
+    up = bridge.upload((d / "scene.jpg").read_bytes(), "card.jpg")
+    assert up["kept"] is True and (keep / up["name"]).is_file()
+    assert any(im["name"] == up["name"] for im in bridge.images()["images"])  # listed like the served folders
+    quad = [[100, 100], [700, 100], [700, 800], [100, 800]]
+    row = bridge.save({"path": up["path"], "quad": quad})["annotation"]
+    assert row["quad"] == quad
+    # annotations of uploads stay next to them; the reference set is untouched
+    assert not (tmp_path / "ann.jsonl").exists()
+    assert json.loads((keep / "annotations.jsonl").read_text().splitlines()[-1])["quad"] == quad
+    assert bridge.picks(row["sha256"])["annotation"] == row
+    assert next(im for im in bridge.images()["images"] if im["name"] == up["name"])["annotation"] == row
+    bridge.save({"path": str(d / "scene.jpg"), "quad": quad})  # a served image still goes to the reference set
+    assert json.loads((tmp_path / "ann.jsonl").read_text().splitlines()[-1])["path"].endswith("scene.jpg")
+    bridge.cleanup()
+    assert (keep / up["name"]).is_file()  # a kept folder is never removed
+
+
+def test_hint_sides_follow_the_final_quad():
+    mod = load_server_module()
+
+    class Side:
+        def __init__(self, name, line):
+            self.name, self.line, self.support, self.bend = name, line, 0.9, 0.0
+
+    quad = [[100, 100], [500, 100], [500, 700], [100, 700]]
+    refined = [Side("top", [0, 1, -130]), Side("right", [1, 0, -500]), Side("bottom", [0, 1, -700]), Side("left", [1, 0, -100])]
+    sides = mod.hint_sides(quad, refined)  # the top was snapped 30 px outwards after refining
+    assert [s["name"] for s in sides] == ["top", "right", "bottom", "left"]
+    assert sides[0]["offset"] == 30.0 and sides[1]["offset"] == 0.0
+    a, b, c = sides[0]["line"]
+    assert abs(a) < 1e-9 and abs(abs(b) - 1) < 1e-9 and abs(c / b + 100) < 1e-9  # y = 100
 
 
 def test_bridge_http(scene_dir, tmp_path):
@@ -138,6 +207,19 @@ def test_bridge_http(scene_dir, tmp_path):
         with pytest.raises(urllib.error.HTTPError) as exc:
             urllib.request.urlopen(req)
         assert exc.value.code == 403
+        # upload: raw image bytes only (a form post is refused)
+        data = (d / "scene.jpg").read_bytes()
+        req = urllib.request.Request(base + "/api/upload", data=data, method="POST",
+                                     headers={"Content-Type": "application/octet-stream", "X-Filename": "scene%20copy.jpg"})
+        with urllib.request.urlopen(req) as r:
+            up = json.load(r)
+        assert up["name"].startswith("scene_copy-") and up["kept"] is False
+        req = urllib.request.Request(base + "/api/upload", data=data, method="POST",
+                                     headers={"Content-Type": "multipart/form-data; boundary=x"})
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(req)
+        assert exc.value.code == 415
     finally:
         server.shutdown()
         server.server_close()
+        bridge.cleanup()

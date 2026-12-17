@@ -99,7 +99,7 @@
     };
 
     // mask: darken outside the current quad (focus on the card) or inside it (focus on the background at the edges)
-    if (d.quad && s.mask !== 'off') {
+    if (d.quad && s.mask !== 'off' && s.showPicks) {
       ctx.save();
       ctx.beginPath();
       if (s.mask === 'outside') ctx.rect(0, 0, box.w, box.h);
@@ -118,6 +118,7 @@
       ctx.strokeStyle = C.hint; ctx.lineWidth = 1.5; ctx.setLineDash([3, 5]); ctx.stroke();
       ctx.restore();
     }
+    if (!s.showPicks) return; // hidden: only the photo, the layers and the hint
 
     // help lines
     for (const e of P.EDGES) {
@@ -222,6 +223,7 @@
    *   onTapHit: (hit: Hit, screen: Point) => void,
    *   onMenu: (hit: Hit, screen: Point) => void,
    *   onTapEmpty: () => boolean,
+   *   onHiddenTap?: () => void,
    *   onViewChange?: () => void,
    * }} env
    */
@@ -299,6 +301,7 @@
     /** @param {Point} sp screen point @param {string} pointerType @returns {Hit | null} */
     function hitTest(sp, pointerType) {
       const s = store.getState();
+      if (!s.showPicks) return null;
       const d = P.derive(s);
       const r = HIT_RADIUS[/** @type {'mouse'} */ (pointerType)] || HIT_RADIUS.mouse;
       /** @type {Hit | null} */
@@ -450,6 +453,7 @@
       if (env.onTapEmpty()) return; // e.g. a menu was closed by this tap
       const ip = toImage(view, g.start);
       const s = store.getState();
+      if (!s.showPicks) { if (s.image && env.onHiddenTap) env.onHiddenTap(); return; }
       if (s.image && ip.x >= -0.5 && ip.y >= -0.5 && ip.x <= s.image.width - 0.5 && ip.y <= s.image.height - 0.5) {
         store.dispatch({ type: 'addPoint', x: ip.x, y: ip.y });
       }
@@ -495,7 +499,7 @@
     const ro = new ResizeObserver(resize);
     ro.observe(root);
     const unsubscribe = store.subscribe((/** @type {any} */ s, /** @type {any} */ prev) => {
-      if (s.image !== prev.image) { hasFitted = false; fit(); }
+      if ((s.image && s.image.serial) !== (prev.image && prev.image.serial)) { hasFitted = false; fit(); }
       requestDraw();
     });
     resize();
@@ -606,6 +610,7 @@
     el.innerHTML = `
       <canvas class="minimap__canvas"></canvas>
       <div class="minimap__bar">
+        <button type="button" class="minimap__fit" data-action="fit" title="Fit the image (F)" aria-label="Fit the image"><svg class="minimap__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
         <button type="button" class="minimap__zoom" data-action="zoom-preset" title="Zoom: fit / 100 % / 400 %">100 %</button>
         <button type="button" class="minimap__toggle" data-action="minimap-toggle" title="Collapse the overview">▾</button>
       </div>`;
@@ -613,6 +618,7 @@
     const canvas = /** @type {HTMLCanvasElement} */ (el.querySelector('canvas'));
     const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     const zoomBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="zoom-preset"]'));
+    const fitBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="fit"]'));
     const toggleBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="minimap-toggle"]'));
     /** @type {HTMLCanvasElement | null} */
     let thumb = null;
@@ -646,6 +652,7 @@
       el.classList.toggle('minimap--collapsed', collapsed);
       toggleBtn.hidden = all;
       zoomBtn.textContent = `${Math.round(v.scale * 100)} %`;
+      fitBtn.disabled = all && Math.abs(v.scale / viewer.fitScale() - 1) < 1e-3; // already fitted
       if (collapsed || all) return;
       const r = window.devicePixelRatio || 1;
       if (canvas.width !== size.w * r) { canvas.width = size.w * r; canvas.height = size.h * r; }
@@ -654,13 +661,13 @@
       ctx.drawImage(thumb, 0, 0, size.w, size.h);
       const k = size.s;
       const d = P.derive(s);
-      if (d.quad) {
+      if (d.quad && s.showPicks) {
         ctx.beginPath();
         d.quad.forEach((/** @type {Point} */ p, /** @type {number} */ i) => { if (i) ctx.lineTo((p.x + 0.5) * k, (p.y + 0.5) * k); else ctx.moveTo((p.x + 0.5) * k, (p.y + 0.5) * k); });
         ctx.closePath(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
       }
       ctx.fillStyle = '#fff';
-      for (const e of P.EDGES) for (const p of s.points[e]) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
+      if (s.showPicks) for (const e of P.EDGES) for (const p of s.points[e]) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
       const x0 = (tl.x + 0.5) * k, y0 = (tl.y + 0.5) * k, x1 = (br.x + 0.5) * k, y1 = (br.y + 0.5) * k;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.rect(0, 0, size.w, size.h); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
@@ -679,6 +686,7 @@
     canvas.addEventListener('pointerup', () => { dragging = false; });
     canvas.addEventListener('pointercancel', () => { dragging = false; });
 
+    fitBtn.addEventListener('click', () => viewer.fit());
     zoomBtn.addEventListener('click', () => {
       const fit = viewer.fitScale(), cur = viewer.getView().scale;
       const presets = [fit, 1, 4].sort((a, b) => a - b);

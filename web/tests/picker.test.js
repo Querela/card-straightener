@@ -163,6 +163,21 @@ test('undo/redo labels name the action they revert', () => {
   assert.equal(store.history.undoLabel, 'add point (top)');
 });
 
+test('undo/redo several steps at once; label lists for the history menus', () => {
+  const store = storeWithImage();
+  for (let i = 0; i < 5; i++) store.dispatch({ type: 'addPoint', edge: 'top', x: 100 + 10 * i, y: 100 });
+  assert.deepEqual(store.history.pastLabels, Array(5).fill('add point (top)'));
+  store.dispatch({ type: 'undo', steps: 3 });
+  assert.equal(store.getState().points.top.length, 2);
+  assert.equal(store.history.futureLabels.length, 3);
+  store.dispatch({ type: 'undo', steps: Infinity }); // back to the start
+  assert.equal(store.getState().points.top.length, 0);
+  assert.ok(!store.history.canUndo);
+  store.dispatch({ type: 'redo', steps: Infinity }); // and all the way forward
+  assert.equal(store.getState().points.top.length, 5);
+  assert.ok(!store.history.canRedo);
+});
+
 test('residuals: + is outside the card, - is inside, on every edge', () => {
   const store = storeWithImage();
   // a 600×800 rectangle; the middle point of each edge is 3 px outside

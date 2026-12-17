@@ -15,7 +15,7 @@ Setup once:   uv run --with playwright playwright install --only-shell chromium
 Run:          uv run tests/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
-save, restore by content), standalone file:// mode, navigation (drag, touch, trackpad
+save, restore by content), upload of a picture opened from disk, standalone file:// mode, navigation (drag, touch, trackpad
 swipe and pinch, mouse wheel), laptop width (toolbar fits, combo buttons, help, negative
 margin), phone layout with touch, and the
 bridge reconnect schedule (~40 s; skip with --skip-reconnect).
@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
@@ -231,11 +232,57 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.click('[data-tab-button="info"]')
     page.wait_for_timeout(100)
     check("the info panel shows the offset", page.locator(".info-panel__offset").count() == 1)
+
+    # arrow-key nudges of one point are one undo step (held key or quick taps)
+    past = lambda: page.evaluate("() => CS.app.store.history.pastLabels.length")  # noqa: E731
+    sp = page.evaluate("() => CS.app.viewer.toScreen(CS.app.store.getState().points.bottom[0])")
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])  # select it (opens its menu)
+    page.keyboard.press("Escape")
+    page.evaluate("() => { const p = CS.app.store.getState().points.bottom[0]; CS.app.store.dispatch({ type: 'select', selection: { kind: 'point', edge: 'bottom', id: p.id } }); }")
+    n0, x0 = past(), page.evaluate("() => CS.app.store.getState().points.bottom[0].x")
+    for _ in range(12):
+        page.keyboard.press("ArrowRight")
+    x1 = page.evaluate("() => CS.app.store.getState().points.bottom[0].x")
+    check("12 arrow presses move the point 12 px in one undo step", abs(x1 - x0 - 12) < 1e-6 and past() == n0 + 1,
+          f"{x1 - x0:.1f} px, {past() - n0} steps")
+    check("the step is labelled as a nudge", page.get_attribute('[data-action="undo"]', "title") == "Undo: nudge point (bottom) (Ctrl+Z)",
+          page.get_attribute('[data-action="undo"]', "title") or "")
+    page.keyboard.press("Control+z")
+    check("one undo reverts the whole nudge", page.evaluate("() => CS.app.store.getState().points.bottom[0].x") == x0)
+
+    # the undo ▾ list jumps several steps, or back to the start
+    n = past()
+    total = n + page.evaluate("() => CS.app.store.history.futureLabels.length")  # the undone nudge can be redone too
+    page.click('[data-history="undo"] [data-role="toggle"]')
+    page.click('.combo-button__menu:not([hidden]) [data-value="3"]')
+    check("the undo list jumps 3 steps at once", past() == n - 3, f"{n} -> {past()}")
+    page.click('[data-history="redo"] [data-role="toggle"]')
+    page.click('.combo-button__menu:not([hidden]) [data-value="all"]')
+    check("Redo all restores them", past() == total, f"{past()} of {total}")
+    page.click('[data-history="undo"] [data-role="toggle"]')
+    page.click('.combo-button__menu:not([hidden]) [data-value="all"]')
+    check("Back to the start undoes everything", past() == 0 and counts(page) == [0, 0, 0, 0], str(counts(page)))
+    page.click('[data-history="redo"] [data-role="toggle"]')
+    page.click('.combo-button__menu:not([hidden]) [data-value="all"]')
+    check("and Redo all brings everything back", past() == total, f"{past()} of {total}")
     shot("06_pinned.png")
 
     page.keyboard.press("l")
     check("line mode toggles", page.evaluate("() => CS.app.store.getState().lineMode") == "segments")
     page.keyboard.press("l")
+
+    # the eye hides points and lines (e.g. to see the photo or the layers alone); editing pauses
+    pts = lambda: page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")  # noqa: E731
+    n0 = pts()
+    page.click('[data-action="picks-toggle"]')
+    check("the eye hides points and lines", page.evaluate("() => CS.app.store.getState().showPicks") is False
+          and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 1)
+    shot("06b_hidden.png")
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    check("no invisible points are added while hidden", pts() == n0, f"{n0} -> {pts()}")
+    page.keyboard.press("h")
+    check("H shows them again", page.evaluate("() => CS.app.store.getState().showPicks") is True
+          and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 0)
 
     page.click('[data-tab-button="layers"]')
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
@@ -245,11 +292,15 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.check('[data-layer="candidates"]')
     page.wait_for_timeout(1500)
     check("two layers enabled", page.locator(".layer-panel__row--on").count() == 2)
+    title = page.get_attribute(".layer-panel__legend-item", "title") or ""
+    check("the candidate legend has a heading and explains each row", page.locator(".layer-panel__heading").inner_text() == "Candidate outlines"
+          and "score" in title and "from " in title, title.replace("\n", " | "))
     shot("07_layers.png")
     page.uncheck('[data-layer="edges"]')
     page.uncheck('[data-layer="candidates"]')
 
     check("zoom factor shown at fit", page.locator(".minimap--fit .minimap__zoom").is_visible())
+    check("no toolbar Fit button any more", page.locator('.toolbar [data-action="fit"]').count() == 0)
     page.click(".minimap__zoom")
     page.wait_for_timeout(100)
     label = page.locator(".minimap__zoom").inner_text()
@@ -260,7 +311,10 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     v1 = page.evaluate("() => CS.app.viewer.getView()")
     check("clicking the overview pans", (v0["tx"], v0["ty"]) != (v1["tx"], v1["ty"]))
     shot("08_zoomed.png")
-    page.keyboard.press("f")
+    page.click(".minimap__fit")
+    page.wait_for_timeout(100)
+    check("the fit button next to the zoom factor fits the image", page.locator(".minimap--fit").count() == 1
+          and page.is_disabled(".minimap__fit"))
 
     with page.expect_download() as dl:
         page.click('[data-combo="export"] [data-role="main"]')
@@ -295,14 +349,59 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.close()
 
 
+def upload_mode(browser, base: str, image: Path) -> None:
+    """A picture opened from disk while the backend runs is uploaded and detected on the server."""
+    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    watch(page)
+    page.goto(base + "/")
+    page.wait_for_selector(".backend-group--connected", timeout=10000)
+    page.set_input_files('[data-role="file"]', str(image))
+    page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
+    page.wait_for_timeout(300)
+    if page.locator("dialog[open]").count():
+        page.click("dialog .dialog__button:has-text('Start fresh')")
+    page.wait_for_function("() => { const s = CS.app.store.getState(); return s.image.path && s.hint && (s.hint.quad || s.hint.error); }",
+                           timeout=90000)
+    img = page.evaluate("() => CS.app.store.getState().image")
+    check("an opened picture is uploaded and detected", img["uploaded"] == "temporary" and img["source"] == "file"
+          and page.evaluate("() => !!CS.app.store.getState().hint.quad"), img["path"])
+    page.click('[data-action="hint-adopt"]')
+    check("Adopt works for an uploaded picture", counts(page) == [2, 2, 2, 2], str(counts(page)))
+    page.click('[data-tab-button="layers"]')
+    page.wait_for_selector('[data-layer="edges"]', timeout=10000)
+    check("debug layers for an uploaded picture", page.locator("[data-layer]").count() >= 3)
+    page.click('[data-action="save"]')
+    page.wait_for_selector(".toast--error", timeout=5000)
+    check("Annotate explains that temporary uploads are not kept", "--uploads" in (page.text_content(".toast--error") or ""))
+    # the server path is added to the same image: the view must not jump back to fit
+    page.evaluate("() => CS.app.viewer.zoomTo(3)")
+    page.evaluate("() => { const s = CS.app.store.getState(); CS.app.store.dispatch({ type: 'setImagePath', path: s.image.path, uploaded: 'temporary' }); }")
+    page.wait_for_timeout(100)
+    scale = page.evaluate("() => CS.app.viewer.getView().scale")
+    check("adding the server path keeps the view", abs(scale - 3) < 1e-6, f"scale {scale}")
+
+    # points handed over from a file:// page land in this origin's autosave
+    sha = "ab" * 32
+    transfer = json.dumps({"sha256": sha, "name": "x.jpg", "picks": {"points": {"top": [[1, 2], [3, 4]]}, "pinned": {}}})
+    page.goto(base + "/?handover#transfer=" + urllib.parse.quote(transfer))  # a new load, like coming from file://
+    page.wait_for_timeout(300)
+    stored = page.evaluate(f"() => JSON.parse(localStorage.getItem('cs-picker:{sha}') || 'null')")
+    check("handed-over points are stored for the picture", bool(stored) and stored["points"]["top"] == [[1, 2], [3, 4]]
+          and page.evaluate("() => location.hash") == "", str(stored))
+    page.close()
+
+
 def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 1300, "height": 850}, accept_downloads=True)
     page = ctx.new_page()
-    watch(page)
+    watch(page, expect_network_errors=True)  # file:// probes the default backend address
     page.goto((ROOT / "web" / "index.html").as_uri())
     page.wait_for_timeout(300)
-    check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1)
-    check("bridge buttons marked unavailable", page.locator('[data-action="save"].toolbar__button--unavailable').count() == 1)
+    check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1
+          and (page.text_content(".backend-group__label") or "").startswith("file://"), page.text_content(".backend-group__label") or "")
+    hidden = page.evaluate("""() => ['hint-toggle', 'hint-adopt', 'save'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
+        .concat(document.querySelector('[data-tab-button="layers"]').hidden)""")
+    check("backend buttons and the Layers tab are hidden", hidden == [True] * 4, str(hidden))
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
     if page.locator("dialog[open]").count():
@@ -311,9 +410,11 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     check("image loads from a file", info["orientation"] == "browser", f'{info["width"]}x{info["height"]}')
     place(page, truth)
     check("corners from 8 clicks (file://)", quad(page) is not None)
-    page.click('[data-action="hint-adopt"]')
-    page.wait_for_timeout(200)
-    check("a bridge feature explains itself offline", page.locator(".toast").count() >= 1)
+    page.click('[data-action="bridge-check"]')
+    page.wait_for_selector("dialog[open]", timeout=5000)
+    title = page.text_content("dialog[open] .dialog__title") or ""
+    check("the file:// note explains itself", title in ("Opened from disk (file://)", "A backend is running"), title)
+    page.keyboard.press("Escape")
     with page.expect_download() as dl:
         page.click('[data-combo="export"] [data-role="main"]')
     out = tmp / "file_card.png"
@@ -330,6 +431,10 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     check("restore offered for the same content under another name", True,
           page.locator("dialog .dialog__button--primary").inner_text())
     page.click("dialog .dialog__button--primary")
+    try:
+        page.wait_for_function("() => Object.values(CS.app.store.getState().points).flat().length === 8", timeout=3000)
+    except Exception:
+        pass
     n = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")
     check("8 points restored", n == 8, str(n))
     ctx.close()
@@ -338,7 +443,7 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
 def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page = ctx.new_page()
-    watch(page)
+    watch(page, expect_network_errors=True)  # file:// probes the default backend address
     page.goto((ROOT / "web" / "index.html").as_uri())
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -363,7 +468,7 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
     """1280 px wide: no toolbar scrollbar; combo buttons, help, negative margin, card mask."""
     ctx = browser.new_context(viewport={"width": 1280, "height": 760})
     page = ctx.new_page()
-    watch(page)
+    watch(page, expect_network_errors=True)  # file:// probes the default backend address
     page.goto((ROOT / "web" / "index.html").as_uri())
     page.evaluate("() => localStorage.clear()")
     tb = page.evaluate("() => { const t = document.querySelector('.toolbar'); return [t.scrollWidth, t.clientWidth]; }")
@@ -463,7 +568,7 @@ def navigation(browser, image: Path) -> None:
         ctx = browser.new_context(viewport={"width": 390, "height": 844} if touch else {"width": 1200, "height": 800},
                                   has_touch=touch, is_mobile=touch)
         page = ctx.new_page()
-        watch(page)
+        watch(page, expect_network_errors=True)  # file:// probes the default backend address
         page.goto((ROOT / "web" / "index.html").as_uri())
         page.evaluate("() => localStorage.clear()")
         page.set_input_files('[data-role="file"]', str(image))
@@ -573,6 +678,8 @@ def main() -> int:
                 browser = pw.chromium.launch()
                 print("-- bridge mode")
                 bridge_mode(browser, f"http://127.0.0.1:{port}", args.image, truth, ann, args.shots)
+                print("-- upload of an opened picture")
+                upload_mode(browser, f"http://127.0.0.1:{port}", image)
                 print("-- standalone file:// mode")
                 file_mode(browser, image, truth, tmp, args.shots)
                 print("-- navigation")

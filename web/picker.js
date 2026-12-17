@@ -34,6 +34,7 @@
    *   preview: boolean,
    *   hint: any,
    *   showHint: boolean,
+   *   showPicks: boolean, // points, help lines, corners and masks drawn (off: look at the photo / layers alone)
    *   layers: Record<string, {on: boolean, opacity: number}>,
    *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'unavailable', lastCheck: number, failures: number},
    *   dirty: boolean,
@@ -76,6 +77,7 @@
       preview: false,
       hint: null,
       showHint: true,
+      showPicks: true,
       layers: {},
       bridge: { status: 'offline', lastCheck: 0, failures: 0 },
       dirty: false,
@@ -150,9 +152,11 @@
    */
   function reduce(s, a) {
     switch (a.type) {
-      case 'loadImage':
+      case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
         return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, bridge: s.bridge,
-          nextId: s.nextId, image: a.image };
+          nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
+      case 'setImagePath': // a picture opened from disk was uploaded to the bridge
+        return s.image ? { ...s, image: { ...s.image, path: a.path, uploaded: a.uploaded } } : s;
       case 'addPoint': {
         const edge = /** @type {Edge} */ (a.edge || s.activeEdge);
         const p = { id: s.nextId, x: a.x, y: a.y };
@@ -207,6 +211,8 @@
         return { ...s, hint: a.hint };
       case 'setShowHint':
         return { ...s, showHint: a.show };
+      case 'setShowPicks': // hiding also drops the selection: nothing invisible can be edited
+        return { ...s, showPicks: a.show, selected: a.show ? s.selected : null };
       case 'setLayer': {
         const cur = s.layers[a.name] || { on: false, opacity: 0.6 };
         return { ...s, layers: { ...s.layers, [a.name]: { ...cur, ...a.patch } } };
@@ -324,6 +330,10 @@
       get undoLabel() { return past.length ? past[past.length - 1].label : null; },
       /** What redo would repeat, or null. */
       get redoLabel() { return future.length ? future[future.length - 1].label : null; },
+      /** Labels of all undoable steps, the next one to undo first. */
+      get pastLabels() { return past.map((e) => e.label).reverse(); },
+      /** Labels of all redoable steps, the next one to redo first. */
+      get futureLabels() { return future.map((e) => e.label).reverse(); },
     };
   }
 
@@ -361,9 +371,14 @@
     /** @param {any} action */
     function dispatch(action) {
       const prev = state;
-      if (action.type === 'undo' || action.type === 'redo') {
-        const next = action.type === 'undo' ? history.undo(state) : history.redo(state);
-        if (!next) return;
+      if (action.type === 'undo' || action.type === 'redo') { // {steps}: how many (default 1, Infinity = all)
+        let next = state;
+        for (let i = 0; i < (action.steps ?? 1); i++) {
+          const n = action.type === 'undo' ? history.undo(next) : history.redo(next);
+          if (!n) break;
+          next = n;
+        }
+        if (next === state) return;
         state = next;
       } else if (action.type === 'checkpoint') { // before a gesture: {label}
         history.push(state, action.label);

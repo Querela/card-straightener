@@ -139,6 +139,22 @@ kbd {
   font-weight: 600;
 }
 
+.toolbar__icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  margin: auto;
+}
+
+.toolbar__icon--hidden,
+.toolbar__button[aria-pressed="true"] .toolbar__icon--shown {
+  display: none;
+}
+
+.toolbar__button[aria-pressed="true"] .toolbar__icon--hidden {
+  display: block;
+}
+
 .toolbar__button--primary {
   border-color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface-2));
@@ -228,6 +244,20 @@ kbd {
   color: var(--color-muted);
 }
 
+.combo-button__main--icon {
+  padding-inline: 8px 5px;
+}
+
+.combo-button__option--muted {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.combo-button__option--end {
+  border-top: 1px solid var(--color-border);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
 .combo-button--disabled {
   opacity: 0.4;
 }
@@ -312,7 +342,7 @@ kbd {
 .backend-group--connected { border-bottom-color: var(--color-ok); }
 .backend-group--reconnecting { border-bottom-color: var(--color-warn); }
 .backend-group--offline { border-bottom-color: var(--color-off); }
-.backend-group--unavailable { border-bottom-style: dashed; }
+.backend-group--unavailable { border-bottom-color: transparent; }
 
 .backend-group__status {
   display: inline-flex;
@@ -374,6 +404,25 @@ kbd {
   inset: 0;
   display: block;
   cursor: crosshair;
+}
+
+.viewer__badge {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  z-index: var(--z-panel);
+  padding: 4px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.7);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 12px;
+  transform: translateX(-50%);
+}
+
+.viewer__badge[hidden] {
+  display: none;
 }
 
 .viewer__empty {
@@ -439,6 +488,7 @@ kbd {
   justify-content: space-between;
 }
 
+.minimap__fit,
 .minimap__zoom,
 .minimap__toggle {
   padding: 2px 8px;
@@ -449,9 +499,26 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.minimap__fit:hover:not(:disabled),
 .minimap__zoom:hover,
 .minimap__toggle:hover {
   background: var(--color-surface-2);
+}
+
+.minimap__fit {
+  padding: 2px 6px;
+  border-right: 1px solid var(--color-border);
+}
+
+.minimap__fit:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.minimap__icon {
+  display: block;
+  width: 14px;
+  height: 14px;
 }
 
 /* ==========================================================================
@@ -740,6 +807,10 @@ kbd {
 
   .backend-group__label {
     display: none;
+  }
+
+  .backend-group--unavailable .backend-group__label {
+    display: inline; /* the only hint that the backend is off */
   }
 
   .toolbar__button,
@@ -1034,8 +1105,25 @@ kbd {
   font-size: 12px;
 }
 
+.layer-panel__heading {
+  margin: var(--space-4) 0 var(--space-1);
+  font-size: 13px;
+}
+
+.layer-panel__hint {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.layer-panel__hint--note {
+  padding-left: var(--space-2);
+  border-left: 3px solid var(--color-accent);
+  color: var(--color-text);
+}
+
 .layer-panel__legend {
-  margin: var(--space-3) 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   font-size: 12px;
@@ -1043,6 +1131,7 @@ kbd {
 
 .layer-panel__legend-item {
   margin: 2px 0;
+  cursor: help;
 }
 
 .layer-panel__swatch {
