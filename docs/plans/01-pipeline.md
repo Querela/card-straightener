@@ -50,7 +50,4 @@ A card is a rectangle with four long, straight, high-contrast edges. Detect *lin
 
 ## Out of scope / later
 
-- A learned card segmenter. The pipeline accepts extra candidate sources, so one can be added without touching scoring.
-- Multiple cards per photo: only one card is extracted (two side by side: the best outlined one, with a warning).
-- Using the corner evaluator to move the outline (e.g. outer black border on a dark background, image26).
-- Folded or creased cards: de-bending models one smooth (cubic) profile per side.
+Moved to [todo.md](todo.md#01--detection-pipeline-01-pipelinemd).

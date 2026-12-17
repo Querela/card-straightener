@@ -26,7 +26,7 @@ A card is a rectangle with four long, straight edges. Corners are rounded and of
 
 ![Normal search along a side, peak rules and robust line](img/pipeline-refine.svg)
 
-Each side is searched along its normal at full resolution, skipping the rounded-corner zones. Several peak hypotheses (strongest, outermost, nearest) are fitted with a robust (Tukey) line, and the best supported one is kept. The search reaches further outwards than inwards, because candidates tend to sit on inner lines. A ratio referee undoes outward moves that break 63:88 (sleeves, top-loaders, window sills). A rotation guard stops sides from turning onto unrelated lines.
+Each side is searched along its normal at full resolution, skipping the rounded-corner zones. Several peak hypotheses (strongest, outermost, nearest) are fitted with a robust (Tukey) line, and the best supported one is kept. The search reaches further outwards than inwards, because candidates tend to sit on inner lines. A ratio referee undoes outward moves that break 63:88 (sleeves, top-loaders, window sills). Its swaps are provisional: a wrong ratio can also come from sides that sit on the inner border line, which the border snap (section 3) moves out later. So the unswapped fit goes through the bend and border snap as well, and wins when its ratio is then fine (image10: the referee had kept the correct left side on the candidate to make up for top and right on the inner line, 20 px off at a corner). A rotation guard stops sides from turning onto unrelated lines.
 
 ## 3. Rectify (`warp.py`, `pipeline.py`)
 

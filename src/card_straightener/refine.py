@@ -50,6 +50,10 @@ class Refinement:
     initial: np.ndarray | None = None
     accepted: bool = True
     note: str = ""
+    # When the ratio referee swapped sides: the same refinement without the swaps. The border
+    # snap (pipeline) can explain a wrong ratio better (sides on the inner border line), and
+    # then this one is used instead.
+    alternative: "Refinement | None" = None
 
 
 class GradientField:
@@ -218,13 +222,16 @@ def _ratio_dev(fits: list[SideFit], image_size: tuple[int, int]) -> float:
 
 
 def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, int], passes: int = 2,
-                ratio_ok: float = 0.015) -> Refinement:
+                ratio_ok: float = 0.015, referee: bool = True) -> Refinement:
     """Iteratively snap the quad's sides to the strongest nearby straight edges.
 
     The first pass searches further outwards than inwards (candidates often sit on an
     inner frame line). The card ratio referees that: if the result is clearly not 63:88,
     sides are swapped back to a symmetric-window fit where that restores the ratio
-    (e.g. a top-loader or sleeve edge was taken for the card edge).
+    (e.g. a top-loader or sleeve edge was taken for the card edge). Its swaps are a guess:
+    a wrong ratio can also come from sides on the inner border line, which the pipeline's
+    border snap fixes later. So when it swaps, the result carries the refinement without the
+    swaps as `alternative` (`referee=False` computes that one).
     """
     initial = np.asarray(quad, dtype=np.float64)
     cur = initial.copy()
@@ -242,7 +249,7 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
         turn = 1.5 if it == 0 else 0.75  # max side rotation in degrees (see fit_side)
         fits = [fit_side(field, cur[i], cur[(i + 1) % 4], zones[i], search, SIDE_NAMES[i], outward, turn)
                 for i in range(4)]
-        if it == 0:
+        if it == 0 and referee:
             dev = _ratio_dev(fits, image_size)
             if dev > ratio_ok:
                 # Alternatives per side: a symmetric-window fit, and a tight fit on the candidate.
@@ -268,4 +275,7 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
     diag = float(np.linalg.norm(initial[2] - initial[0]))
     if moved > 0.06 * diag:
         return Refinement(initial, fits, initial, False, f"refinement moved corners by {moved:.0f}px")
-    return Refinement(cur, fits, initial, True, note.strip())
+    alternative = refine_quad(field, initial, image_size, passes, ratio_ok, referee=False) if note else None
+    if alternative is not None and not alternative.accepted:
+        alternative = None
+    return Refinement(cur, fits, initial, True, note.strip(), alternative)

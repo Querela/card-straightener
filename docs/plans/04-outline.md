@@ -68,7 +68,7 @@ The user wants:
   5. **Analysis**: ratio, tilt, glare, sharpness, layout, warnings.
 
   An overview diagram (`pipeline-overview.svg`) shows the steps as boxes, with the debug-grid tile number that shows each step (1, 1b, 2 … 11). The grid tiles and the doc then explain each other.
-- Not now, recorded under "Later": an editing mode in the web app for curves (Bézier handles, rounded corners); using guides for the browser output warp (a JS port of `output_maps` with Bend recommended; or Pyodide, which has opencv-python, heavy; or OpenCV.js); and a mesh warp.
+- Not now: curve editing, using guides for the browser output warp, and a mesh warp. Recorded in [todo.md](todo.md#04--card-outline-representations-04-outlinemd).
 
 ## 4. Bridge and picker
 
@@ -154,6 +154,6 @@ The user wants:
   - `refine.refine_quad`: the ratio note now says whether a side was searched symmetrically or kept on the candidate.
   - Bridge uploads: a leftover `.part` file is no longer taken for the stored picture (new test).
   - `orderCorners` in JS: gained the portrait option of the Python version.
-- **Found with the new debug image**: on image10 the detected left side (upper half) includes background; the measured outline shows it. To investigate separately.
+- **Found with the new debug image**: on image10 the detected left side (upper half) includes background; the measured outline shows it. To investigate separately (listed in [todo.md](todo.md#04--card-outline-representations-04-outlinemd)).
 
 Tests: `tests/test_outline.py` (15), `tests/test_picker_bridge.py` (guides, save format), `web/tests/picker.test.js` (24), `tests/e2e_picker.py` (120 checks). Full suite: 85 pytest, 43 node.

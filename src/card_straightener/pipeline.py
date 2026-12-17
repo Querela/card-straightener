@@ -469,6 +469,28 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
     return best[1], f"{weak} side turned {best[2]:+.2f} deg to level the print (side weakly supported)"
 
 
+def bend_and_snap(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, dewarp: str, snap: bool,
+                  timings: dict[str, float]) -> tuple[np.ndarray, Bend, list[SideFit], list[str]]:
+    """Measure and settle the bend of a quad's sides, then move sides that sit on the inner
+    border line out to the card edge (`snap_to_border`) and measure the bend again if any
+    moved. Returns (quad, bend, measured sides, notes of the moved sides)."""
+    t = time.perf_counter()
+    straight, _ = rectify(bgr, quad, size, margin)
+    bend_sides = measure_bend(straight, size, margin)
+    bend = settle_bend(bgr, quad, size, margin, choose_bend(bend_sides, size, margin, dewarp))
+    timings["bend"] = timings.get("bend", 0.0) + time.perf_counter() - t
+    t = time.perf_counter()
+    notes: list[str] = []
+    if snap:
+        quad, notes = snap_to_border(bgr, quad, size, margin, bend)
+    if notes:  # sides moved: measure the bend again for the new outline
+        straight, _ = rectify(bgr, quad, size, margin)
+        bend_sides = measure_bend(straight, size, margin)
+        bend = settle_bend(bgr, quad, size, margin, choose_bend(bend_sides, size, margin, dewarp))
+    timings["border_snap"] = timings.get("border_snap", 0.0) + time.perf_counter() - t
+    return quad, bend, bend_sides, notes
+
+
 def process(path: str | Path, options: Options | None = None) -> Result:
     """Find the card in the photo at `path`, straighten it and collect everything in a `Result`.
 
@@ -541,21 +563,25 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     dbg_margin = max(8, round(0.05 * size[0]))
     dewarp = "off" if "bend" in opts.skip else opts.dewarp
     bend, bend_sides, border_notes = Bend(), [], []
+    referee_undone = ""
     if not flat:
-        straight, _ = rectify(image.bgr, quad, size, dbg_margin)
-        bend_sides = measure_bend(straight, size, dbg_margin)
-        bend = choose_bend(bend_sides, size, dbg_margin, dewarp)
-        bend = settle_bend(image.bgr, quad, size, dbg_margin, bend)
-        timings["bend"] = time.perf_counter() - t
-        t = time.perf_counter()
-        if "border_snap" not in opts.skip:
-            quad, border_notes = snap_to_border(image.bgr, quad, size, dbg_margin, bend)
-        if border_notes:  # sides moved: measure the bend again for the new outline
-            straight, _ = rectify(image.bgr, quad, size, dbg_margin)
-            bend_sides = measure_bend(straight, size, dbg_margin)
-            bend = settle_bend(image.bgr, quad, size, dbg_margin, choose_bend(bend_sides, size, dbg_margin, dewarp))
-            pose = estimate_pose(quad, (w, h))
-        timings["border_snap"] = time.perf_counter() - t
+        snap = "border_snap" not in opts.skip
+        quad, bend, bend_sides, border_notes = bend_and_snap(image.bgr, quad, size, dbg_margin, dewarp, snap, timings)
+        # The ratio referee of the refinement swapped sides to fix the card ratio. If the border
+        # snap explains the wrong ratio instead (sides on the inner border line), the unswapped
+        # fit, snapped, is the better outline: use it when its ratio is fine.
+        alt = refinement.alternative
+        if alt is not None and snap:
+            a_quad, a_bend, a_sides, a_notes = bend_and_snap(image.bgr, rotate_quad(alt.quad, opts.rotate), size,
+                                                             dbg_margin, dewarp, snap, timings)
+            dev = ratio_deviation(estimate_focal_and_ratio(quad, (w, h))[1])
+            a_dev = ratio_deviation(estimate_focal_and_ratio(a_quad, (w, h))[1])
+            if a_notes and a_dev <= 0.015 and a_dev <= dev + 0.002:
+                referee_undone = refinement.note.rstrip("; ")
+                alt.note = f"ratio referee undone, the border snap explains the ratio (it had: {referee_undone})"
+                refinement = alt
+                quad, bend, bend_sides, border_notes = a_quad, a_bend, a_sides, a_notes
+        pose = estimate_pose(quad, (w, h))
         # Report the bend of the rectified sides (more meaningful than the photo-space fit).
         for src, measured in zip(refinement.sides, bend_sides):
             src.bend = measured.bend
@@ -596,7 +622,8 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     timings["analyze"] = time.perf_counter() - t
 
     if border_notes:
-        analysis.warn("border_snap", "moved onto the card edge outside the inner border line: " + ", ".join(border_notes), "info")
+        undone = f"; this explains the card ratio, so the refinement's ratio fix ({referee_undone}) was undone" if referee_undone else ""
+        analysis.warn("border_snap", "moved onto the card edge outside the inner border line: " + ", ".join(border_notes) + undone, "info")
     if keystone_note:
         analysis.warn("content_aligned", keystone_note, "info")
     if content_rotation:

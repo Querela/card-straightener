@@ -55,7 +55,7 @@ For comparison, `measured_outline()` measures the photo itself along the whole o
 
 ![Anchors and handles of one corner and the following side](img/outline-bezier.svg)
 
-`bezier_outline()` describes the model with 8 cubic Bézier segments (4 corner arcs, 4 sides), the form a vector editor would use. Anchors lie where an arc meets a side, and handles point along the outline there, so the segments join without a kink. Only the two handle lengths per segment are free; a least-squares fit to points on the true curve sets them (for a quarter circle they come out near 0.55·r). 24 control points describe the outline within 0.4 px on every example. This is a candidate for a later curve-editing mode in the picker.
+`bezier_outline()` describes the model with 8 cubic Bézier segments (4 corner arcs, 4 sides), the form a vector editor would use. Anchors lie where an arc meets a side, and handles point along the outline there, so the segments join without a kink. Only the two handle lengths per segment are free; a least-squares fit to points on the true curve sets them (for a quarter circle they come out near 0.55·r). 24 control points describe the outline within 0.5 px on every example. This is a candidate for a later curve-editing mode in the picker.
 
 ## Triangle mesh
 
@@ -74,11 +74,11 @@ Deviations are distances to the 1b outline in photo px (max / mean): both ways f
 | image05 (bent, perspective) | 23 (11) | 0.35 / 0.05 | 84 % | 110 (5) | 3.88 / 0.79 | 0.31 |
 | image06 (flat on a table) | 12 (0) | 0.00 / 0.00 | 93 % | 44 (4) | 1.41 / 0.27 | 0.19 |
 | image07 | 15 (3) | 0.34 / 0.05 | 99 % | 29 (1) | 2.08 / 0.41 | 0.13 |
-| image10 (held, curled) | 22 (10) | 0.42 / 0.07 | 77 % | 90 (9) | 4.11 / 0.83 | 0.22 |
+| image10 (held, curled) | 26 (14) | 0.39 / 0.07 | 89 % | 103 (5) | 3.19 / 0.66 | 0.41 |
 | image17 | 12 (0) | 0.00 / 0.00 | 100 % | 20 (1) | 2.40 / 0.20 | 0.17 |
 | image16 (flat scan) | 12 (0) | 0.00 / 0.00 | flat scan | 20 (1) | 0.79 / 0.02 | 0.10 |
 
-Over all 27 examples, key points need 12–26 points and rebuild the outline within 0.48 px (mean ≤ 0.14 px); 9 cards have no bend points at all. On photos the measured outline covers 76–100 % of it, and where it disagrees with the model by more than a few pixels it is worth a look. image10, for example, shows the detected left side (upper half) taking in background: the model is off there, not the measurement. All four representations take 0.04–0.5 s per photo together, most of it the measured outline.
+Over all 27 examples, key points need 12–26 points and rebuild the outline within 0.48 px (mean ≤ 0.14 px); 9 cards have no bend points at all. On photos the measured outline covers 76–100 % of it, and where it disagrees with the model by more than a few pixels it is worth a look. On image10 it showed the detected left side (upper half) taking in background: the model was off there, not the measurement. The cause was the refinement's ratio referee, now fixed ([approach.md](approach.md#2-refine-to-sub-pixel-edges-refinepy)); coverage rose from 77 % to 89 %. All four representations take 0.04–0.5 s per photo together, most of it the measured outline.
 
 ## What the picker uses
 
@@ -89,4 +89,4 @@ Over all 27 examples, key points need 12–26 points and rebuild the outline wit
 
 The edge points are not added again: *Adopt: corners* already places them. A straight card therefore gets 4 arc guides and no bend guides. The info panel shows "bend +x px" per side (the largest distance of its guides from the edge line) and "arc r ≈ n px" per corner.
 
-Guides are saved with the picks, as `guides: {bend: {edge: [[x, y]]}, arc: {corner: [x, y]}}` (older saves with `samples` load as bend guides). They are **hints only**: the quad, the output and the annotation quad come from the edge points and pins alone, exactly as before. A bend guide can be turned into an edge point (its menu: ●); arc guides cannot, because a point on the rounded corner does not lie on an edge line. Guides will matter for the output only with the curved-edges step: fit a `Bend` from the guides and warp with it in the browser (see [plans/02-picker.md](plans/02-picker.md), "Later").
+Guides are saved with the picks, as `guides: {bend: {edge: [[x, y]]}, arc: {corner: [x, y]}}` (older saves with `samples` load as bend guides). They are **hints only**: the quad, the output and the annotation quad come from the edge points and pins alone, exactly as before. A bend guide can be turned into an edge point (its menu: ●); arc guides cannot, because a point on the rounded corner does not lie on an edge line. Guides will matter for the output only with the curved-edges step: fit a `Bend` from the guides and warp with it in the browser (see [plans/todo.md](plans/todo.md#02--interactive-edgecorner-picker-02-pickermd)).
