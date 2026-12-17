@@ -1343,3 +1343,208 @@ kbd {
 }
 
 
+
+/* ==========================================================================
+   Page: bleed.html — print bleed (bleed-app, bleed-stage, bleed-compare, bleed-panel)
+   ========================================================================== */
+
+.bleed-app__file {
+  max-width: 36ch;
+  overflow: hidden;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bleed-app__check {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.bleed-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: auto;
+  user-select: auto;
+}
+
+/* zoomed in: scroll instead of centring (centred overflow would cut off the top left) */
+.bleed-stage--scroll {
+  display: block;
+  overflow: auto;
+}
+
+.bleed-stage__canvas {
+  display: block;
+  margin: auto;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.5);
+}
+
+.bleed-stage__busy {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: var(--z-panel);
+  margin: 0;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.7);
+  font-size: 12px;
+}
+
+.bleed-compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-content: flex-start;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: var(--space-3);
+}
+
+.bleed-compare__tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-2);
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.bleed-compare__tile:hover {
+  border-color: var(--color-muted);
+}
+
+.bleed-compare__tile--selected {
+  border-color: var(--color-accent);
+}
+
+.bleed-compare__label {
+  font-size: 13px;
+}
+
+.bleed-compare__canvas {
+  display: block;
+}
+
+.bleed-panel {
+  overflow: auto;
+}
+
+.bleed-panel__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.bleed-panel__legend {
+  padding: 0 var(--space-1);
+  font-weight: 600;
+}
+
+.bleed-panel__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.bleed-panel__preset {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.bleed-panel__preset:hover {
+  border-color: var(--color-muted);
+}
+
+.bleed-panel__sides {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: var(--space-2) var(--space-3);
+  justify-content: start;
+}
+
+.bleed-panel__field {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bleed-panel__field--check {
+  justify-content: flex-start;
+}
+
+.bleed-panel__input,
+.bleed-panel__select {
+  min-height: 26px;
+  padding: 2px 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
+}
+
+.bleed-panel__input {
+  width: 80px;
+}
+
+.bleed-panel__input--short {
+  width: 56px;
+}
+
+.bleed-panel__select {
+  flex: 1;
+  min-width: 0;
+  max-width: 200px;
+}
+
+.bleed-panel__control {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.bleed-panel__unit {
+  min-width: 2ch;
+  color: var(--color-muted);
+}
+
+.bleed-panel__hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.bleed-panel__hint--warn {
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 12%, transparent);
+  color: var(--color-text);
+}
+
+.bleed-panel__swatch {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  vertical-align: middle;
+  border-top: 2px solid #ff3df5;
+}
+
+.bleed-panel__swatch--safe {
+  border-top: 2px dashed #3df5ff;
+}

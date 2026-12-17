@@ -36,6 +36,7 @@ uv run scripts/download_models.py depth   # depth map: extra outline evidence wi
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run. |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off ([docs/ablation.md](docs/ablation.md)). |
 | `scripts/download_models.py` | Download the optional ONNX models into `.models/`. |
+| `scripts/bleed.py` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
 | `scripts/serve_picker.py` | Serve the manual corner picker (`web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
 | `scripts/run_tests.py` | Run the test suite. |
 
@@ -76,7 +77,24 @@ uv run scripts/serve_picker.py --uploads data/uploads   # keep pictures opened i
 - **Output**: `Save: PNG` downloads the straightened card, its ▾ also offers the corners plus points as JSON (`quad` in the TL, TR, BR, BL order of `data/annotations.jsonl`); the last choice stays the button's default. To restore the points later, drop that JSON on the image (or drop image and JSON together, or pick it with `Open…`): with points already placed you can replace them or add the imported ones (one undo step), and a warning appears when the file's image hash or size differs from the open picture. Rows of `data/annotations.jsonl` work too (matched by hash, else by file name; a quad without points becomes 2 points per edge). In the Output panel, *Resolution* defaults to *Original*, the card's own resolution in the photo, so nothing is upscaled; the dpi presets (96–600) size the card for printing at its real 63 mm width, and the PNG records that dpi. *Card width* sets the width directly (the height follows 63:88), *Margin* adds that many pixels of the photo around the card on every side (negative: crops into it), and *Transparent* makes the margin transparent and rounds the corners (*Corner radius* 0–100 % of a standard card's ~3 mm; 0 % is square). ↺ goes back to the original resolution or no margin. The panel shows the image size and dpi and warns when the card is upscaled; `P` or the arrow on the panel hides it.
 - Picks are autosaved in the browser per image content (SHA-256), so reopening the same photo under any name offers to restore them.
 
-Tests: `node --test web/tests/` (geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end check `uv run tests/e2e_picker.py` (needs `uv run --with playwright playwright install --only-shell chromium` once).
+## Print bleed (`scripts/bleed.py`, `web/bleed.html`)
+
+Print shops want image beyond the cut line, because cutting is never exact. Both tools take a flat card (official scan, `extract_card.py` output, a download from the picker), square its rounded corners and add a bleed generated from the card itself. Details, the methods compared and sources: [docs/bleed.md](docs/bleed.md). Design and decisions: [docs/bleed-plan.md](docs/bleed-plan.md).
+
+```bash
+uv run scripts/bleed.py examples/SM8_EN_149.png                 # 1/8 in, automatic method -> out/bleed/
+uv run scripts/bleed.py out/cards --dpi 300 --bleed 3mm         # resample to 300 dpi first, 3 mm on every side
+uv run scripts/bleed.py examples --grid                         # out/bleed/grid.jpg: every method side by side
+```
+
+- **Amount** (`--bleed`): `px`, `mm`, `in`, `pt` or `%` of the card width, fractions allowed (`1/8in`), 1–4 values in CSS order (top right bottom left), or a preset (`mpc` = 1/8 in, `3mm`). Physical units use the resolution at which the card is 63 mm wide, or `--dpi`; the output PNG records that dpi.
+- **Methods** (`--method`): `auto` (default: colour for plain borders, else mirror), `replicate`, `mirror`, `color` (`--color-mode uniform|sides|along`), `smear`, `inpaint`.
+- **Card edge**: `--corners auto|alpha|round|none` decides which pixels are card content; `--inset N` regenerates the outer N px (white scan edge, cut line) instead of extending them; `--band` sets how deep the border is sampled for colours.
+- `--guides` also writes the result with cut line and safe area drawn on.
+
+`web/bleed.html` does the same in the browser, offline (also from `file://`): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`C`), and download the PNG with its dpi. Its output is pixel-identical to the CLI (except inpaint, which is close).
+
+Tests: `node --test web/tests/` (geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run tests/e2e_picker.py` and `uv run tests/e2e_bleed.py` (needs `uv run --with playwright playwright install --only-shell chromium` once).
 
 ## Warnings
 

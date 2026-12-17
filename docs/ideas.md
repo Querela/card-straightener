@@ -38,6 +38,8 @@ Uses: perspective correction based on corner points (or optionally edge points)
 
 ## Bleed border for printers
 
+Status: implemented as `scripts/bleed.py` and `web/bleed.html`, see [bleed.md](bleed.md). The image's own pixels are used through the inset (*Ignore edge*) and the sampled border band.
+
 Background: some printing services need some safe area (where colors bleed outwards) since printing is not always exact and having margin for cutting is sometimes required
 
 Goal: some script (and also an interactive web app) that for a given input image (pokemon cards primarily) adds a configurable bleed margin

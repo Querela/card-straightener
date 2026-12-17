@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Card print bleed</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="app bleed-app">
+  <!-- ======================================================================
+       Toolbar
+       ====================================================================== -->
+  <header class="toolbar">
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open" title="Open a card image (or drop / paste one)">Open…</button>
+      <span class="bleed-app__file" data-role="file-name"></span>
+    </div>
+    <div class="toolbar__group" role="group" aria-label="View">
+      <button type="button" class="toolbar__button toolbar__button--active" data-view="single" data-needs="image" title="The result of the chosen method (C switches)">Result</button>
+      <button type="button" class="toolbar__button" data-view="compare" data-needs="image" title="All methods side by side with the current settings; click one to use it (C switches)">Compare methods</button>
+      <label class="toolbar__button bleed-app__check" title="Cut line (rounded like a real card) and safe area (G)"><input type="checkbox" data-role="guides" checked> Guides</label>
+      <select class="toolbar__select" data-role="zoom" aria-label="Zoom" data-needs="image">
+        <option value="fit">Fit</option>
+        <option value="1">100 %</option>
+        <option value="2">200 %</option>
+        <option value="4">400 %</option>
+      </select>
+    </div>
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="download" data-needs="image" title="Download the card with bleed as PNG (the file records the dpi)">Download PNG</button>
+    </div>
+  </header>
+
+  <main class="app__main">
+    <div class="viewer bleed-stage" data-role="stage">
+      <canvas class="bleed-stage__canvas" data-role="canvas" hidden></canvas>
+      <div class="bleed-compare" data-role="compare" hidden></div>
+      <div class="viewer__empty" data-role="empty">
+        <p class="viewer__empty-title">Open, drop or paste a card image</p>
+        <p class="viewer__empty-text">A flat card: an official scan, or a card straightened with the corner picker or <code>extract_card.py</code>. Its rounded corners are squared and it gets a bleed beyond the cut line, generated from the card itself, so a slightly off cut shows card instead of white stock.</p>
+      </div>
+      <p class="bleed-stage__busy" data-role="busy" hidden>Computing…</p>
+    </div>
+
+    <aside class="side-panel bleed-panel">
+      <form class="side-panel__section" data-role="form" onsubmit="return false">
+        <fieldset class="bleed-panel__group">
+          <legend class="bleed-panel__legend">Bleed</legend>
+          <div class="bleed-panel__presets">
+            <button type="button" class="bleed-panel__preset" data-preset="0.125 in" title="1/8 inch on every side: MakePlayingCards and most proxy printers">1/8 in (MakePlayingCards)</button>
+            <button type="button" class="bleed-panel__preset" data-preset="3 mm" title="3 mm on every side: common for European print shops">3 mm</button>
+            <button type="button" class="bleed-panel__preset" data-preset="0 mm" title="No bleed: only square the corners">None</button>
+          </div>
+          <label class="bleed-panel__field">Unit
+            <select class="bleed-panel__select" name="unit">
+              <option value="mm">millimetres</option>
+              <option value="in" selected>inches</option>
+              <option value="pt">points (1/72 in)</option>
+              <option value="px">pixels</option>
+              <option value="%">% of the card width</option>
+            </select></label>
+          <label class="bleed-panel__field bleed-panel__field--check"><input type="checkbox" name="perSide"> Different per side</label>
+          <div class="bleed-panel__sides" data-role="sides">
+            <label class="bleed-panel__field" data-side="all">All sides <span class="bleed-panel__control"><input class="bleed-panel__input" name="all" type="number" min="0" step="any" value="0.125"> <span class="bleed-panel__unit" data-role="unit">in</span></span></label>
+            <label class="bleed-panel__field" data-side="each" hidden>Top <span class="bleed-panel__control"><input class="bleed-panel__input" name="top" type="number" min="0" step="any"> <span class="bleed-panel__unit" data-role="unit">in</span></span></label>
+            <label class="bleed-panel__field" data-side="each" hidden>Right <span class="bleed-panel__control"><input class="bleed-panel__input" name="right" type="number" min="0" step="any"> <span class="bleed-panel__unit" data-role="unit">in</span></span></label>
+            <label class="bleed-panel__field" data-side="each" hidden>Bottom <span class="bleed-panel__control"><input class="bleed-panel__input" name="bottom" type="number" min="0" step="any"> <span class="bleed-panel__unit" data-role="unit">in</span></span></label>
+            <label class="bleed-panel__field" data-side="each" hidden>Left <span class="bleed-panel__control"><input class="bleed-panel__input" name="left" type="number" min="0" step="any"> <span class="bleed-panel__unit" data-role="unit">in</span></span></label>
+          </div>
+          <p class="bleed-panel__hint" data-role="bleed-px"></p>
+          <p class="bleed-panel__hint"><span class="bleed-panel__swatch bleed-panel__swatch--cut"></span> cut line (rounded like a card) · <span class="bleed-panel__swatch bleed-panel__swatch--safe"></span> safe area: keep text inside</p>
+        </fieldset>
+
+        <fieldset class="bleed-panel__group">
+          <legend class="bleed-panel__legend">Method</legend>
+          <label class="bleed-panel__field">Fill
+            <select class="bleed-panel__select" name="method">
+              <option value="auto">Automatic</option>
+              <option value="replicate">Replicate</option>
+              <option value="mirror">Mirror</option>
+              <option value="color">Colour</option>
+              <option value="smear">Smear</option>
+              <option value="inpaint">Inpaint</option>
+            </select></label>
+          <label class="bleed-panel__field" data-for="color">Colour
+            <select class="bleed-panel__select" name="color_mode">
+              <option value="along">following the edge</option>
+              <option value="sides">one per side</option>
+              <option value="uniform">one for the whole card</option>
+            </select></label>
+          <label class="bleed-panel__field" data-for="smear" title="Neighbourhood that is averaged; larger is softer">Softness <span class="bleed-panel__control"><input class="bleed-panel__input bleed-panel__input--short" name="smear_radius" type="number" min="1" max="8" step="1" value="2"></span></label>
+          <label class="bleed-panel__field" data-for="inpaint" title="Neighbourhood that is considered for each filled pixel">Radius <span class="bleed-panel__control"><input class="bleed-panel__input bleed-panel__input--short" name="inpaint_radius" type="number" min="1" max="15" step="1" value="5"> px</span></label>
+          <p class="bleed-panel__hint" data-role="method-about"></p>
+          <p class="bleed-panel__hint" data-role="method-info"></p>
+        </fieldset>
+
+        <fieldset class="bleed-panel__group">
+          <legend class="bleed-panel__legend">Card edge</legend>
+          <label class="bleed-panel__field" title="Which pixels are card content; the rest (rounded corners) is generated">Corners
+            <select class="bleed-panel__select" name="corners">
+              <option value="auto">automatic</option>
+              <option value="alpha">transparent pixels</option>
+              <option value="round">standard rounded shape</option>
+              <option value="none">already square</option>
+            </select></label>
+          <label class="bleed-panel__field" title="Pixels of the card edge to regenerate instead of keeping, e.g. a white scan edge or a dark cut line">Ignore edge <span class="bleed-panel__control"><input class="bleed-panel__input bleed-panel__input--short" name="inset" type="number" min="0" max="100" step="1" value="0"> px</span></label>
+          <label class="bleed-panel__field" title="Depth of the border sampled for colours and for the plain-border test; empty: 2 % of the card width">Sampled border <span class="bleed-panel__control"><input class="bleed-panel__input bleed-panel__input--short" name="band" type="number" min="1" max="200" step="1" placeholder="auto"> px</span></label>
+        </fieldset>
+
+        <fieldset class="bleed-panel__group">
+          <legend class="bleed-panel__legend">Resolution</legend>
+          <label class="bleed-panel__field" title="Original keeps the image's pixels. A dpi value resamples the card to its real 63 mm width at that resolution.">Card
+            <select class="bleed-panel__select" name="resolution">
+              <option value="original" data-role="original">Original</option>
+              <option value="300">300 dpi</option>
+              <option value="600">600 dpi</option>
+              <option value="1200">1200 dpi</option>
+            </select></label>
+          <p class="bleed-panel__hint" data-role="size"></p>
+        </fieldset>
+      </form>
+    </aside>
+  </main>
+
+  <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
+  <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
+
+  <!-- classic scripts (ES modules do not load from file://) -->
+  <script src="geometry.js"></script>
+  <script src="warp.js"></script>
+  <script src="bleed.js"></script>
+  <script src="bleed-app.js"></script>
+</body>
+</html>

@@ -53,12 +53,21 @@ def load_image(path: str | Path, work_size: int = 1024) -> LoadedImage:
     return LoadedImage(path=path, bgr=bgr, alpha=alpha, work=work, scale=scale)
 
 
-def save_image(path: str | Path, image: np.ndarray, jpeg_quality: int = 95) -> Path:
-    """Save BGR/BGRA; BGRA is forced to PNG so transparency is never lost."""
+def save_image(path: str | Path, image: np.ndarray, jpeg_quality: int = 95, dpi: float | None = None) -> Path:
+    """Save BGR/BGRA; BGRA is forced to PNG so transparency is never lost.
+
+    With `dpi`, the file records that print resolution (PNG pHYs, JPEG density; via Pillow).
+    """
     path = Path(path)
     if image.ndim == 3 and image.shape[2] == 4 and path.suffix.lower() not in {".png", ".webp", ".tif", ".tiff"}:
         path = path.with_suffix(".png")
     path.parent.mkdir(parents=True, exist_ok=True)
+    if dpi:
+        code = cv2.COLOR_BGRA2RGBA if image.ndim == 3 and image.shape[2] == 4 else cv2.COLOR_BGR2RGB
+        pil = Image.fromarray(cv2.cvtColor(image, code) if image.ndim == 3 else image)
+        extra = {"quality": jpeg_quality} if path.suffix.lower() in {".jpg", ".jpeg"} else {}
+        pil.save(path, dpi=(dpi, dpi), **extra)
+        return path
     params = [cv2.IMWRITE_JPEG_QUALITY, jpeg_quality] if path.suffix.lower() in {".jpg", ".jpeg"} else []
     if not cv2.imwrite(str(path), image, params):
         raise OSError(f"could not write {path}")
