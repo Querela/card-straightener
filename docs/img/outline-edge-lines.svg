@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 370" width="680" height="370">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="680" height="370" rx="8" fill="#fff"/>
+<path d="M190 63 L190.2 60.7 L190.8 58.6 L191.7 56.5 L193 54.6 L194.6 53 L196.5 51.7 L198.6 50.8 L200.7 50.2 L203 50 L367 50 L369.3 50.2 L371.4 50.8 L373.5 51.7 L375.4 53 L377 54.6 L378.3 56.5 L379.2 58.6 L379.8 60.7 L380 63 L380 302 L379.8 304.3 L379.2 306.4 L378.3 308.5 L377 310.4 L375.4 312 L373.5 313.3 L371.4 314.2 L369.3 314.8 L367 315 L203 315 L200.7 314.8 L198.6 314.2 L196.5 313.3 L194.6 312 L193 310.4 L191.7 308.5 L190.8 306.4 L190.2 304.3 L190 302Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<path d="M150 330 Q170 270 215 268 Q250 275 240 330 Z" fill="#d9b99b" stroke="#b08968"/>
+<text x="150" y="345" text-anchor="start" class="s">hidden corner</text>
+<line x1="145" y1="50" x2="425" y2="50" stroke="#e5484d" stroke-width="1.4" stroke-dasharray="6 4"/>
+<line x1="190" y1="50" x2="380" y2="50" stroke="#e5484d" stroke-width="1.6" />
+<circle cx="237.5" cy="50" r="6" fill="#e5484d" stroke="#000" stroke-width="1.2"/>
+<circle cx="332.5" cy="50" r="6" fill="#e5484d" stroke="#000" stroke-width="1.2"/>
+<line x1="380" y1="5" x2="380" y2="360" stroke="#3e8ed0" stroke-width="1.4" stroke-dasharray="6 4"/>
+<line x1="380" y1="50" x2="380" y2="315" stroke="#3e8ed0" stroke-width="1.6" />
+<circle cx="380" cy="116.2" r="6" fill="#3e8ed0" stroke="#000" stroke-width="1.2"/>
+<circle cx="380" cy="248.8" r="6" fill="#3e8ed0" stroke="#000" stroke-width="1.2"/>
+<line x1="425" y1="315" x2="145" y2="315" stroke="#d4a000" stroke-width="1.4" stroke-dasharray="6 4"/>
+<line x1="380" y1="315" x2="190" y2="315" stroke="#d4a000" stroke-width="1.6" />
+<circle cx="332.5" cy="315" r="6" fill="#d4a000" stroke="#000" stroke-width="1.2"/>
+<circle cx="237.5" cy="315" r="6" fill="#d4a000" stroke="#000" stroke-width="1.2"/>
+<line x1="190" y1="360" x2="190" y2="5" stroke="#30a46c" stroke-width="1.4" stroke-dasharray="6 4"/>
+<line x1="190" y1="315" x2="190" y2="50" stroke="#30a46c" stroke-width="1.6" />
+<circle cx="190" cy="248.8" r="6" fill="#30a46c" stroke="#000" stroke-width="1.2"/>
+<circle cx="190" cy="116.2" r="6" fill="#30a46c" stroke="#000" stroke-width="1.2"/>
+<circle cx="190" cy="50" r="7" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="380" cy="50" r="7" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="380" cy="315" r="7" fill="none" stroke="#222" stroke-width="1.5"/>
+<circle cx="190" cy="315" r="7" fill="none" stroke="#222" stroke-width="1.5"/>
+<text x="430" y="70" text-anchor="start"><tspan class='h'>Edge lines → corners</tspan></text>
+<text x="430" y="100" text-anchor="start" class="s">2 points on each straight edge</text>
+<text x="430" y="116" text-anchor="start" class="s">(more points: a least-squares line).</text>
+<text x="430" y="150" text-anchor="start" class="s">The lines are extended (dashed);</text>
+<text x="430" y="166" text-anchor="start" class="s">each corner is where two lines</text>
+<text x="430" y="182" text-anchor="start" class="s">cross (rings).</text>
+<text x="430" y="216" text-anchor="start" class="s">The rounded corner is never clicked,</text>
+<text x="430" y="232" text-anchor="start" class="s">so hidden or chipped corners</text>
+<text x="430" y="248" text-anchor="start" class="s">do not matter.</text>
+<line x1="425" y1="222" x2="388" y2="316" stroke="#666" stroke-width="1.3" marker-end="url(#arrow-muted)" />
+</svg>

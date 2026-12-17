@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 405" width="900" height="405">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="900" height="405" rx="8" fill="#fff"/>
+<text x="40" y="32" text-anchor="start" class="h">photo</text>
+<path d="M69.2 88.5 L69.5 87 L70.1 85.5 L71 84.1 L72.2 82.7 L73.6 81.5 L75.2 80.5 L77 79.7 L78.8 79.1 L80.7 78.8 L84.6 77.1 L88.5 76 L92.4 74.8 L96.3 73.6 L100.3 72.3 L104.3 71 L108.3 69.6 L112.3 68.3 L116.3 66.9 L120.3 65.6 L124.4 64.4 L128.5 63.2 L132.6 62 L136.7 61 L140.8 60 L144.9 59.1 L149.1 58.2 L153.3 57.5 L157.5 56.9 L161.7 56.4 L166 55.9 L170.2 55.6 L174.5 55.4 L178.9 55.3 L183.2 55.2 L187.6 55.3 L192.1 55.4 L196.5 55.6 L201.1 55.9 L205.6 56.2 L210.2 56.6 L214.8 56.9 L219.5 57.3 L224.2 57.7 L228.9 58.1 L233.7 58.4 L238.5 58.6 L243.3 58.8 L248.2 59.6 L250.6 59.4 L253 59.6 L255.2 60.1 L257.2 60.8 L259.1 61.7 L260.6 62.9 L261.7 64.3 L262.5 65.9 L262.9 67.5 L284.6 305.2 L284.6 307.7 L284 310.2 L283 312.4 L281.4 314.5 L279.4 316.2 L277 317.5 L274.3 318.4 L271.4 318.9 L268.4 319 L60.8 306.8 L58.6 306.4 L56.5 305.7 L54.5 304.7 L52.8 303.3 L51.4 301.7 L50.3 299.9 L49.6 297.9 L49.2 295.8 L49.2 293.6Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<path d="M70 80 L262 58 L286 320 L48 306Z" fill="none" stroke="#9a9a9a" stroke-width="1" stroke-linejoin="round" stroke-dasharray="4 3"/>
+<circle cx="70" cy="80" r="5" fill="none" stroke="#222" stroke-width="1.3"/>
+<text x="48" y="74" text-anchor="start" class="s">TL</text>
+<circle cx="262" cy="58" r="5" fill="none" stroke="#222" stroke-width="1.3"/>
+<text x="271" y="52" text-anchor="start" class="s">TR</text>
+<circle cx="286" cy="320" r="5" fill="none" stroke="#222" stroke-width="1.3"/>
+<text x="295" y="336" text-anchor="start" class="s">BR</text>
+<circle cx="48" cy="306" r="5" fill="none" stroke="#222" stroke-width="1.3"/>
+<text x="26" y="322" text-anchor="start" class="s">BL</text>
+<text x="40" y="350" text-anchor="start" class="s">quad: 4 corners (dashed);</text>
+<text x="40" y="366" text-anchor="start" class="s">the card bulges at the top</text>
+<line x1="310" y1="180" x2="400" y2="180" stroke="#222" stroke-width="1.3" marker-end="url(#arrow)" />
+<text x="355" y="166" text-anchor="middle" class="h">H</text>
+<text x="355" y="200" text-anchor="middle" class="s">homography:</text>
+<text x="355" y="216" text-anchor="middle" class="s">perspective removed</text>
+<text x="440" y="32" text-anchor="start" class="h">card space (rectified)</text>
+<path d="M440 82 L440.2 79.9 L440.7 77.9 L441.6 76 L442.8 74.3 L444.3 72.8 L446 71.6 L447.9 70.7 L449.9 70.2 L452 70 L456.3 68.2 L460.5 67.3 L464.8 66.3 L469 65.2 L473.3 64 L477.5 62.8 L481.8 61.5 L486.1 60.3 L490.3 59.1 L494.6 57.9 L498.8 56.8 L503.1 55.8 L507.3 54.9 L511.6 54.1 L515.8 53.4 L520.1 52.9 L524.4 52.4 L528.6 52.2 L532.9 52 L537.1 52 L541.4 52.2 L545.6 52.4 L549.9 52.9 L554.2 53.4 L558.4 54.1 L562.7 54.9 L566.9 55.8 L571.2 56.8 L575.4 57.9 L579.7 59.1 L583.9 60.3 L588.2 61.5 L592.5 62.8 L596.7 64 L601 65.2 L605.2 66.3 L609.5 67.3 L613.7 68.2 L618 70 L620.1 70.2 L622.1 70.7 L624 71.6 L625.7 72.8 L627.2 74.3 L628.4 76 L629.3 77.9 L629.8 79.9 L630 82 L630 323 L629.8 325.1 L629.3 327.1 L628.4 329 L627.2 330.7 L625.7 332.2 L624 333.4 L622.1 334.3 L620.1 334.8 L618 335 L452 335 L449.9 334.8 L447.9 334.3 L446 333.4 L444.3 332.2 L442.8 330.7 L441.6 329 L440.7 327.1 L440.2 325.1 L440 323Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<path d="M440 70 L630 70 L630 335 L440 335Z" fill="none" stroke="#9a9a9a" stroke-width="1" stroke-linejoin="round" stroke-dasharray="4 3"/>
+<line x1="535" y1="70" x2="535" y2="54" stroke="#f08c00" stroke-width="1.5" marker-end="url(#arrow)" />
+<text x="545" y="66" text-anchor="start" class="m">p(t)</text>
+<text x="436" y="64" text-anchor="end" class="s">t = 0</text>
+<text x="634" y="64" text-anchor="start" class="s">t = 1</text>
+<line x1="618" y1="323" x2="626.5" y2="331.5" stroke="#1971c2" stroke-width="1.3" />
+<circle cx="618" cy="323" r="2" fill="#1971c2" stroke="#1971c2" stroke-width="0"/>
+<text x="638" y="337" text-anchor="start" class="s">radius r</text>
+<text x="660" y="90" text-anchor="start"><tspan class='h'>The model of tile 1b</tspan></text>
+<text x="660" y="118" text-anchor="start" class="s">1. quad → homography H</text>
+<text x="660" y="134" text-anchor="start" class="s">2. per side a bend profile p(t):</text>
+<text x="670.2" y="150" text-anchor="start" class="s">the outward shift of the edge</text>
+<text x="670.2" y="166" text-anchor="start" class="s">over t ∈ [0, 1], clockwise</text>
+<text x="670.2" y="182" text-anchor="start" class="s">(a polynomial, at most cubic)</text>
+<text x="660" y="198" text-anchor="start" class="s">3. corner radius r</text>
+<text x="660" y="230" text-anchor="start" class="s">The output warp maps every card</text>
+<text x="660" y="246" text-anchor="start" class="s">pixel back to the photo: first the</text>
+<text x="660" y="262" text-anchor="start" class="s">bend shift (the 4 profiles blended</text>
+<text x="660" y="278" text-anchor="start" class="s">across the card), then H⁻¹.</text>
+<text x="660" y="294" text-anchor="start" class="s">The outline of tile 1b is that</text>
+<text x="660" y="310" text-anchor="start" class="s">mapping of the rounded rectangle.</text>
+<path d="M535 350 Q380 400 230 352" fill="none" stroke="#666" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#arrow-muted)"/>
+<text x="355" y="392" text-anchor="middle" class="s">bend shift, then H⁻¹: card pixel → photo</text>
+</svg>

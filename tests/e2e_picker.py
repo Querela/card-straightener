@@ -197,20 +197,27 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     check("adopted detection", q is not None, f"max corner distance to the annotation {maxdist(q, truth):.2f} px" if q else "")
     shot("02_hint_adopted.png")
 
-    # Adopt: outline adds the measured edge points as guides; the corners stay those of the detection
+    # Adopt: outline adds the detected outline as guides (line, arc and bend guides); the corners stay
     samples = lambda: page.evaluate("() => CS.picker.sampleCount(CS.app.store.getState().points)")  # noqa: E731
+    guides = lambda: page.evaluate("() => CS.picker.guideCount(CS.app.store.getState())")  # noqa: E731
     page.click('[data-combo="adopt"] [data-role="toggle"]')
     page.click('.combo-button__menu[data-combo="adopt"] [data-value="outline"]')
-    page.wait_for_function("() => CS.picker.sampleCount(CS.app.store.getState().points) > 0", timeout=60000)
+    page.wait_for_function("() => CS.app.store.getState().outline", timeout=60000)
     q2 = quad(page)
-    n_samples = samples()
-    check("Adopt: outline adds edge samples as guides, the corners stay", n_samples >= 40 and q2 is not None and maxdist(q, q2) < 1e-6
+    n_samples, n_guides = samples(), guides()
+    arcs = page.evaluate("() => Object.values(CS.app.store.getState().arcs).filter(Boolean).length")
+    n_line = page.evaluate("() => CS.app.store.getState().outline.length")
+    check("Adopt: outline adds the outline line, 4 arc guides and a few bend guides; the corners stay",
+          arcs == 4 and n_line > 100 and n_samples <= 16 and n_guides == n_samples + 4 and q2 is not None and maxdist(q, q2) < 1e-6
           and page.evaluate("() => CS.picker.EDGES.map(e => CS.picker.mainCount(CS.app.store.getState().points[e]))") == [2, 2, 2, 2],
-          f"{n_samples} samples")
+          f"{n_samples} bend guides, {arcs} arc guides, line of {n_line}")
     page.click('[data-combo="adopt"] [data-role="toggle"]')
     checked = page.locator('.combo-button__menu[data-combo="adopt"] .combo-button__option--selected').evaluate_all("els => els.map(e => e.dataset.value)")
     check("the Adopt list shows corners and outline checked", checked == ["corners", "outline"], str(checked))
     page.keyboard.press("Escape")
+    saved = page.evaluate("() => CS.picker.picks(CS.app.store.getState())")
+    check("the guides are saved apart from the points", len(saved.get("guides", {}).get("arc", {})) == 4 and "outline" not in saved
+          and sum(map(len, saved["points"].values())) == 8, str(saved.get("guides")))
     # outline on/off leaves the points alone, also moved ones
     page.evaluate("() => { const p = CS.app.store.getState().points.top.find(q => q.detected); CS.app.store.dispatch({ type: 'movePoint', edge: 'top', id: p.id, x: p.x + 3, y: p.y }); }")
     top0 = page.evaluate("() => CS.picker.picks(CS.app.store.getState()).points.top")
@@ -218,33 +225,44 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
         page.click('[data-combo="adopt"] [data-role="toggle"]')
         page.click('.combo-button__menu[data-combo="adopt"] [data-value="outline"]')
         page.wait_for_timeout(300)
-    check("unchecking and checking outline keeps moved points", samples() == n_samples
-          and page.evaluate("() => CS.picker.picks(CS.app.store.getState()).points.top") == top0, str(samples()))
+    check("unchecking and checking outline keeps moved points", guides() == n_guides
+          and page.evaluate("() => CS.picker.picks(CS.app.store.getState()).points.top") == top0, str(guides()))
     page.click('[data-combo="adopt"] [data-role="toggle"]')
     page.click('.combo-button__menu[data-combo="adopt"] [data-value="corners"]')
-    check("unchecking corners removes the adopted points, the guides stay", sum(counts(page)) == n_samples and samples() == n_samples)
+    check("unchecking corners removes the adopted points, the guides stay", sum(counts(page)) == n_samples and guides() == n_guides)
     page.click('[data-combo="adopt"] [data-role="main"]')
     page.wait_for_timeout(200)
-    check("the Adopt button brings the corners back", q is not None and maxdist(q, quad(page) or q) < 1e-6 and samples() == n_samples)
+    check("the Adopt button brings the corners back", q is not None and maxdist(q, quad(page) or q) < 1e-6 and guides() == n_guides)
     page.click('[data-tab-button="info"]')
-    settle(page, ".info-panel:has-text('samples')")
-    check("the info panel lists the samples", "samples" in (page.text_content(".info-panel") or ""))
+    settle(page, ".info-panel:has-text('arc r')")
+    info = page.text_content(".info-panel") or ""
+    check("the info panel lists the corner radius (and the bend)", "arc r ≈" in info and (n_samples == 0 or "bend" in info))
     page.click('[data-tab-button="output"]')
-    shot("02b_outline_samples.png")
-    box = page.locator(".viewer__canvas").bounding_box()
-    sp = page.evaluate("""() => { const pts = CS.app.store.getState().points.top.filter(p => p.sample);
-        return CS.app.viewer.toScreen(pts[Math.floor(pts.length / 2)]); }""")
-    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
-    check("a sample opens its own menu", page.locator('.radial-menu--open [data-action="menu-promote"]').count() == 1)
-    page.click('.radial-menu [data-action="menu-promote"]')
-    check("a promoted sample becomes a point of the line", samples() == n_samples - 1
-          and page.evaluate("() => CS.picker.mainCount(CS.app.store.getState().points.top)") == 3)
-    box = page.locator(".viewer__canvas").bounding_box()  # the toolbar may have changed height
-    sp = page.evaluate("""() => { const pts = CS.app.store.getState().points.left.filter(p => p.sample);
-        return CS.app.viewer.toScreen(pts[Math.floor(pts.length / 2)]); }""")
-    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
-    page.click('.radial-menu [data-action="menu-remove-samples"]', timeout=5000)
-    check("Remove all edge samples (sample menu) keeps the points", samples() == 0 and sum(counts(page)) == 9, str(counts(page)))
+    shot("02b_outline_guides.png")
+    if n_samples:
+        edge = page.evaluate("() => CS.picker.EDGES.find(e => CS.app.store.getState().points[e].some(p => p.sample))")
+        box = page.locator(".viewer__canvas").bounding_box()
+        sp = page.evaluate("""(e) => { const p = CS.app.store.getState().points[e].find(p => p.sample);
+            return CS.app.viewer.toScreen(p); }""", edge)
+        page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+        check("a bend guide opens its own menu", page.locator('.radial-menu--open [data-action="menu-promote"]').count() == 1)
+        page.click('.radial-menu [data-action="menu-promote"]')
+        check("a promoted guide becomes a point of the line", samples() == n_samples - 1
+              and page.evaluate("(e) => CS.picker.mainCount(CS.app.store.getState().points[e])", edge) == 3)
+    else:
+        print("  (no bend guides on this photo: promote not tested)")
+    if samples():
+        box = page.locator(".viewer__canvas").bounding_box()  # the toolbar may have changed height
+        sp = page.evaluate("""() => { const s = CS.app.store.getState();
+            const p = CS.picker.EDGES.flatMap(e => s.points[e]).find(p => p.sample); return CS.app.viewer.toScreen(p); }""")
+        page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+        page.click('.radial-menu [data-action="menu-remove-samples"]', timeout=5000)
+    else:
+        page.click('[data-combo="adopt"] [data-role="toggle"]')
+        page.click('.combo-button__menu[data-combo="adopt"] [data-value="outline"]')
+    expect = 8 + (1 if n_samples else 0)
+    check("removing all outline guides keeps the points", guides() == 0 and sum(counts(page)) == expect
+          and page.evaluate("() => CS.app.store.getState().outline") is None, str(counts(page)))
     check("the Adopt menu has no remove item", page.locator('.combo-button__menu[data-combo="adopt"] [data-value]').count() == 2)
 
     # long combo labels at a laptop width: the toolbar scrolls sideways instead of wrapping

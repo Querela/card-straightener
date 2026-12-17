@@ -61,6 +61,10 @@ test('orderCorners and isConvex', () => {
   assert.ok(G.isConvex(o));
   assert.ok(!G.isConvex([pt(0, 0), pt(10, 0), pt(2, 2), pt(0, 10)])); // dent
   assert.ok(!G.isConvex([pt(0, 0), pt(10, 10), pt(10, 0), pt(0, 10)])); // bow tie
+  // a card lying sideways: the short image-left side becomes the top (as order_corners in Python)
+  const side = [pt(0, 0), pt(300, 0), pt(300, 200), pt(0, 200)];
+  assert.deepEqual(G.orderCorners(side), [pt(0, 200), pt(0, 0), pt(300, 0), pt(300, 200)]);
+  assert.deepEqual(G.orderCorners(side, false), side);
 });
 
 test('homography matches cv2.getPerspectiveTransform', () => {
@@ -290,49 +294,73 @@ test('restorePicks with merge adds points and keeps existing pins', () => {
   assert.equal(store.history.undoLabel, 'add imported points');
 });
 
-// ---------------------------------------------------------------- edge samples (guides)
+// ---------------------------------------------------------------- outline guides (bend, arc, outline line)
 
-test('edge samples: guides outside the line fit, saved apart, promoted or removed', () => {
+test('outline guides: outside the line fit, saved apart as guides, promoted or removed', () => {
   const store = P.createStore();
   const quad = [pt(0, 0), pt(100, 0), pt(100, 140), pt(0, 140)];
-  // a bulging top edge in the samples must not move the corners
-  const samples = { top: [pt(20, -3), pt(50, -4), pt(80, -3)], left: [pt(0, 70)] };
+  // a bulging top edge in the bend guides must not move the corners
+  const bend = { top: [pt(20, -3), pt(50, -4), pt(80, -3)], left: [pt(0, 70)] };
+  const arc = { TL: pt(2, 2), BR: pt(98, 138) };
+  const outline = [pt(0, 5), pt(5, 0), pt(95, 0), pt(100, 5), pt(100, 135), pt(95, 140), pt(5, 140), pt(0, 135)];
   store.dispatch({ type: 'adoptQuad', quad });
-  store.dispatch({ type: 'setSamples', samples });
+  store.dispatch({ type: 'setGuides', bend, arc, outline });
   let s = store.getState();
   const d = P.derive(s);
   close(d.corners.TL.x, 0, 1e-9); close(d.corners.TL.y, 0, 1e-9);
   assert.equal(P.mainCount(s.points.top), 2);
   assert.equal(P.sampleCount(s.points), 4);
+  assert.equal(P.guideCount(s), 6);
+  assert.equal(s.outline.length, 8);
   assert.equal(d.lines.top.residuals.length, 5); // residuals for the guides too (+ = outside)
   close(d.lines.top.residuals[3], 4, 1e-9);
   assert.equal(s.activeEdge, 'top');
-  assert.equal(store.history.undoLabel, 'adopt the edge samples');
+  assert.equal(store.history.undoLabel, 'adopt the outline guides');
   const saved = P.picks(s);
   assert.deepEqual(saved.points.top, [[25, 0], [75, 0]]);
-  assert.deepEqual(saved.samples.top, [[20, -3], [50, -4], [80, -3]]);
+  assert.deepEqual(saved.guides.bend.top, [[20, -3], [50, -4], [80, -3]]);
+  assert.deepEqual(saved.guides.arc, { TL: [2, 2], BR: [98, 138] });
+  assert.equal(saved.guides.bend.right, undefined); // only edges with guides
+  assert.equal(saved.outline, undefined); // the outline line is display only
   const back = P.fromPicks(saved, 1);
   assert.equal(back.points.top.filter((p) => p.sample).length, 3);
-  assert.deepEqual(P.recordPicks(saved).samples.left, [[0, 70]]);
+  assert.deepEqual(back.arcs.BR, pt(98, 138));
+  assert.deepEqual(P.recordPicks(saved).guides.bend.left, [[0, 70]]);
+  assert.deepEqual(P.recordPicks(saved).guides.arc.TL, [2, 2]);
 
   const id = s.points.top.find((p) => p.sample).id;
   store.dispatch({ type: 'promoteSample', edge: 'top', id });
   s = store.getState();
   assert.equal(P.mainCount(s.points.top), 3);
-  assert.equal(store.history.undoLabel, 'use sample as point (top)');
-  store.dispatch({ type: 'removeSamples' });
+  assert.equal(store.history.undoLabel, 'use guide as point (top)');
+  store.dispatch({ type: 'removeGuides' });
   s = store.getState();
-  assert.equal(P.sampleCount(s.points), 0);
-  assert.equal(P.picks(s).samples, undefined);
+  assert.equal(P.guideCount(s), 0);
+  assert.equal(s.outline, null);
+  assert.equal(P.picks(s).guides, undefined);
   assert.equal(P.mainCount(s.points.top), 3);
-  store.dispatch({ type: 'undo' });
-  assert.equal(P.sampleCount(store.getState().points), 3);
+  store.dispatch({ type: 'undo' }); // undo brings back guides, arcs and the line
+  s = store.getState();
+  assert.equal(P.sampleCount(s.points), 3);
+  assert.deepEqual(s.arcs.TL, pt(2, 2));
+  assert.equal(s.outline.length, 8);
+});
+
+test('older saves: the samples key is read as bend guides', () => {
+  const old = { points: { top: [[0, 0], [10, 0]] }, pinned: {}, samples: { top: [[5, -1]], right: [[10, 5]] } };
+  const r = P.fromPicks(old, 1);
+  assert.equal(r.points.top.filter((p) => p.sample).length, 1);
+  assert.deepEqual(P.recordPicks(old).guides.bend, { top: [[5, -1]], right: [[10, 5]] });
+  const store = P.createStore();
+  store.dispatch({ type: 'restorePicks', picks: old });
+  assert.deepEqual(P.picks(store.getState()).guides, { bend: { top: [[5, -1]], right: [[10, 5]] } });
+  assert.equal(P.recordPicks({ guides: { arc: { TL: [1, 1] } } }).guides.arc.TL[0], 1); // a guide alone is a record
 });
 
 test('Adopt corners and outline are independent: re-adopting keeps guides, removing keeps own points', () => {
   const store = P.createStore();
   const quad = [pt(0, 0), pt(100, 0), pt(100, 140), pt(0, 140)];
-  store.dispatch({ type: 'setSamples', samples: { top: [pt(50, 0)] } });
+  store.dispatch({ type: 'setGuides', bend: { top: [pt(50, 0)] } });
   store.dispatch({ type: 'addPoint', x: 30, y: 1, edge: 'top' }); // an own point
   store.dispatch({ type: 'adoptQuad', quad }); // replaces the points, keeps the guides
   let s = store.getState();
@@ -342,7 +370,7 @@ test('Adopt corners and outline are independent: re-adopting keeps guides, remov
   const moved = s.points.top.find((p) => p.detected);
   store.dispatch({ type: 'movePoint', edge: 'top', id: moved.id, x: 20, y: 2 });
   store.dispatch({ type: 'addPoint', x: 60, y: 1, edge: 'top' });
-  store.dispatch({ type: 'setSamples', samples: { top: [pt(40, 0), pt(70, 0)] } }); // new guides, points untouched
+  store.dispatch({ type: 'setGuides', bend: { top: [pt(40, 0), pt(70, 0)] } }); // new guides, points untouched
   s = store.getState();
   assert.equal(P.sampleCount(s.points), 2);
   assert.deepEqual(P.picks(s).points.top, [[20, 2], [75, 0], [60, 1]]);

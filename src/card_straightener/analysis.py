@@ -67,8 +67,8 @@ def lighting_metrics(card_bgr: np.ndarray) -> dict[str, float]:
     # Glare: near-white, low saturation pixels (specular reflections on foil/sleeves).
     glare = (hsv[..., 2] >= 245) & (hsv[..., 1] < 40)
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-    low = cv2.GaussianBlur(l, (0, 0), img.shape[1] / 8)
+    sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())  # variance of the Laplacian: high = much fine detail
+    low = cv2.GaussianBlur(l, (0, 0), img.shape[1] / 8)  # only the low-frequency illumination remains
     return {
         "brightness": float(l.mean()),
         "contrast": float(l.std()),
@@ -157,6 +157,18 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
             candidates: list, card_bgr: np.ndarray, rectified_dbg: np.ndarray, dbg_margin: int,
             card_size: tuple[int, int], ratio_tolerance: float, bend_applied: bool,
             flat: bool = False) -> Analysis:
+    """Collect metrics and warnings (codes in the module docstring) for the extracted card.
+
+    Flow:
+    1. Shape: perspective-corrected ratio vs 63:88, focal length, rotation and tilt.
+    2. Confidence: winning candidate score, gap to the best clearly different runner-up and the
+       weakest refined side support.
+    3. Photo checks (skipped for flat scans): frame margins (cut-off, no background), occluded
+       and bent sides, heavy tilt or rotation, and the colour contrast across each side.
+    4. Card content: skew of long horizontal lines in the print.
+    5. Lighting: glare, exposure, contrast, sharpness and uneven illumination.
+    """
+    # 1. Shape and pose.
     a = Analysis()
     dev = ratio_deviation(pose.ratio)
     a.metrics.update({
@@ -167,7 +179,7 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
     if abs(dev) > ratio_tolerance:
         a.warn("ratio", f"card ratio {pose.ratio:.3f} deviates {dev:+.1%} from 63:88 ({CARD_RATIO:.3f})")
 
-    # Hypothesis confidence: winner score and gap to the best clearly different runner-up.
+    # 2. Hypothesis confidence: winner score and gap to the best clearly different runner-up.
     best = candidates[0] if candidates else None
     if best is not None:
         # Candidate quads live in working coordinates: compare relative to the card size.
@@ -178,6 +190,7 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
                           "candidate_gap": gap, "candidate_terms": best.terms})
     support = [s.support for s in refinement.sides] if refinement.sides else [0, 0, 0, 0]
     a.metrics["side_support"] = dict(zip(("top", "right", "bottom", "left"), support))
+    # Weakest side (x1.2, capped at 1) times the winner score relative to 0.5 (a solid score).
     conf = 1.0 if flat else float(np.clip(min(support) * 1.2, 0, 1) * np.clip((best.score if best else 0) / 0.5, 0, 1))
     a.metrics["confidence"] = conf
     if not flat and conf < 0.45:
@@ -185,6 +198,7 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
     if not refinement.accepted:
         a.warn("low_confidence", f"edge refinement rejected: {refinement.note}")
 
+    # 3. Photo checks: framing, sides, pose and boundary contrast.
     if not flat:
         margins = frame_margins(quad, image_size)
         a.metrics["frame_margins"] = margins
@@ -216,12 +230,14 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
         if weak:
             a.warn("extra_content", f"card and surroundings look alike at: {', '.join(weak)}")
 
+    # 4. Printed layout skew.
     skew = content_skew(card_bgr)
     a.metrics["content"] = skew
     if "content_skew_deg" in skew and skew["content_lines"] >= 3 and abs(skew["content_skew_deg"]) > 0.6:
         a.warn("content_skew", f"inner horizontal lines tilted {skew['content_skew_deg']:+.1f} deg "
                f"over {skew['content_lines']} lines (rectification or bend error?)")
 
+    # 5. Lighting.
     light = lighting_metrics(card_bgr)
     a.metrics["lighting"] = light
     if light["glare_frac"] > 0.03:

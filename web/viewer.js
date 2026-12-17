@@ -165,25 +165,34 @@
       }
     }
 
-    // sample guides: the detected edge as a thin curve through small dots (not part of the line fit)
+    // outline guides (Adopt: outline), not part of the line fit: the detected outline as a thin
+    // line, bend guides as small hollow dots, arc guides as small hollow squares
     const sel = s.selected;
-    for (const e of P.EDGES) {
-      const fit = d.lines[e];
-      const guides = s.points[e].filter((/** @type {any} */ p) => p.sample);
-      if (!guides.length) continue;
+    if (s.outline && s.outline.length > 2) {
       ctx.beginPath();
-      G.sortAlong(guides).forEach((/** @type {Point} */ p, /** @type {number} */ i) => {
+      s.outline.forEach((/** @type {Point} */ p, /** @type {number} */ i) => {
         const q = toScreen(v, p);
         if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
       });
-      ctx.strokeStyle = C[e]; ctx.lineWidth = 1; ctx.globalAlpha = 0.7; ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.closePath();
+      ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.globalAlpha = 0.55; ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    for (const c of P.CORNERS) {
+      const a = s.arcs && s.arcs[c];
+      if (!a) continue;
+      const q = toScreen(v, a);
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(q.x - 3, q.y - 3, 6, 6);
+      ctx.lineWidth = 1.25; ctx.strokeStyle = C.text; ctx.strokeRect(q.x - 3, q.y - 3, 6, 6);
+    }
+    for (const e of P.EDGES) {
+      const fit = d.lines[e];
       s.points[e].forEach((/** @type {any} */ pt, /** @type {number} */ i) => {
         if (!pt.sample) return;
         const q = toScreen(v, pt);
         const isSel = sel && sel.kind === 'point' && sel.id === pt.id;
-        ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 5 : 2.5, 0, 2 * Math.PI);
+        ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 5 : 3, 0, 2 * Math.PI);
         ctx.fillStyle = isSel ? C[e] : 'rgba(0,0,0,0.6)'; ctx.fill();
-        ctx.lineWidth = isSel ? 2 : 1.25; ctx.strokeStyle = isSel ? '#fff' : C[e]; ctx.stroke();
+        ctx.lineWidth = isSel ? 2 : 1.5; ctx.strokeStyle = isSel ? '#fff' : C[e]; ctx.stroke();
         if (isSel && !env.loupe && fit) {
           const r = fit.residuals[i];
           label(`${r >= 0 ? '+' : ''}${r.toFixed(1)}`, q.x + 8, q.y - 9, C[e]);

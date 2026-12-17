@@ -275,11 +275,12 @@
     }
   }
 
-  /** "8 points + 1 pinned + 120 samples" @param {any} p picks */
+  /** "8 points + 1 pinned + 7 guides" @param {any} p picks */
   function describePicks(p) {
     const pins = Object.values(p.pinned || {}).filter(Boolean).length;
-    const samples = S.countPoints({ points: p.samples });
-    return `${S.countPoints(p)} points${pins ? ` + ${pins} pinned` : ''}${samples ? ` + ${samples} samples` : ''}`;
+    const g = normalisePicks(p).guides;
+    const guides = S.countPoints({ points: g.bend }) + Object.keys(g.arc).length;
+    return `${S.countPoints(p)} points${pins ? ` + ${pins} pinned` : ''}${guides ? ` + ${guides} guides` : ''}`;
   }
 
   /**
@@ -354,14 +355,22 @@
     if (!image && !json && files.length) toasts.show(`Not an image or corner JSON: ${files[0].name}`, 'error');
   }
 
-  /** Points and pins only, rounded like the saved form (to compare autosave and annotation). @param {any} picks */
+  /** Points, pins and guides, rounded like the saved form (to compare autosave and annotation).
+   * The older `samples` key counts as bend guides. @param {any} picks */
   function normalisePicks(picks) {
     const r = (/** @type {number[]} */ xy) => [Math.round(xy[0] * 100) / 100, Math.round(xy[1] * 100) / 100];
-    const points = {}, pinned = {}, samples = {};
-    for (const e of P.EDGES) /** @type {any} */ (points)[e] = ((picks.points || {})[e] || []).map(r);
-    for (const e of P.EDGES) /** @type {any} */ (samples)[e] = ((picks.samples || {})[e] || []).map(r);
-    for (const c of P.CORNERS) if (picks.pinned && picks.pinned[c]) /** @type {any} */ (pinned)[c] = r(picks.pinned[c]);
-    return { points, pinned, samples };
+    /** @type {any} */
+    const points = {}, pinned = {}, bend = {}, arc = {};
+    const g = picks.guides || {};
+    for (const e of P.EDGES) {
+      points[e] = ((picks.points || {})[e] || []).map(r);
+      bend[e] = [...((g.bend || {})[e] || []), ...((picks.samples || {})[e] || [])].map(r);
+    }
+    for (const c of P.CORNERS) {
+      if (picks.pinned && picks.pinned[c]) pinned[c] = r(picks.pinned[c]);
+      if (g.arc && g.arc[c]) arc[c] = r(g.arc[c]);
+    }
+    return { points, pinned, guides: { bend, arc } };
   }
 
   let autosaveTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
@@ -515,14 +524,15 @@
 
   /**
    * The Adopt checklist. corners: 2 points per edge on the detected quad (they replace the
-   * points; off removes them again); outline: the edge the backend measures along each side,
-   * as guides (the points stay). The button itself is 'corners-on'.
+   * points; off removes them again); outline: the detected outline as guides (the points
+   * stay): bend guides where a side curves, an arc guide on each rounded corner, and the
+   * outline itself as a thin line (see docs/outline.md). The button itself is 'corners-on'.
    * @param {string} what 'corners' | 'outline' (toggle) or 'corners-on'
    */
   async function adopt(what) {
     const on = UI.adoptedState(store.getState());
     if (what === 'corners' && on.corners) { store.dispatch({ type: 'removeAdopted' }); return; }
-    if (what === 'outline' && on.outline) { store.dispatch({ type: 'removeSamples' }); return; }
+    if (what === 'outline' && on.outline) { store.dispatch({ type: 'removeGuides' }); return; }
     const found = await detection();
     if (!found) return;
     if (what !== 'outline') {
@@ -534,18 +544,28 @@
     try {
       res = await bridge.outline(found.path);
     } catch (err) {
-      toasts.show(`Edge samples failed: ${/** @type {Error} */ (err).message}`, 'error');
+      toasts.show(`Outline failed: ${/** @type {Error} */ (err).message}`, 'error');
       return;
     }
-    if (res.error) { toasts.show(`No edge samples: ${res.error}`, 'info'); return; }
+    if (res.error) { toasts.show(`No outline: ${res.error}`, 'info'); return; }
     const now = store.getState();
     if (!now.image || now.image.path !== found.path) return; // another image was opened meanwhile
+    /** @param {number[] | {x: number, y: number}} p */
+    const pt = (p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y });
     /** @type {Record<string, {x: number, y: number}[]>} */
-    const samples = {};
-    for (const side of res.sides) samples[side.name] = side.points.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] }));
-    store.dispatch({ type: 'setSamples', samples });
-    const n = Object.values(samples).reduce((a, l) => a + l.length, 0);
-    toasts.show(`Measured edge adopted: ${n} samples as guides. Undo with Ctrl+Z.`, 'ok');
+    const bend = {};
+    /** @type {Record<string, {x: number, y: number}>} */
+    const arc = {};
+    for (const k of res.key || []) {
+      if (k.kind === 'bend') (bend[k.where] = bend[k.where] || []).push(pt(k));
+      else if (k.kind === 'corner') arc[k.where] = pt(k);
+    }
+    store.dispatch({ type: 'setGuides', bend, arc, outline: (res.outline || []).map(pt) });
+    const nBend = Object.values(bend).reduce((a, l) => a + l.length, 0);
+    const curved = Object.keys(bend).length;
+    toasts.show(`Outline adopted: ${Object.keys(arc).length} corner guides`
+      + (nBend ? `, ${nBend} bend guides on ${curved} curved ${curved === 1 ? 'edge' : 'edges'}` : ', all edges straight')
+      + '. Undo with Ctrl+Z.', 'ok');
   }
 
   /** Set the context aid by its combo value; without one, step to the next. @param {string} [value] */

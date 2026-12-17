@@ -1,10 +1,14 @@
 # Approach
 
-How a photo becomes a flat card image, and which design choices matter. Module names refer to `src/card_straightener/`.
+How a photo becomes a flat card image, and which design choices matter. Module names refer to `src/card_straightener/`. The figures are schematic (drawn by [scripts/doc_figures.py](../scripts/doc_figures.py)); each names the debug-grid tiles that show the step on a real photo (`uv run scripts/extract_card.py PHOTO --debug`). How the final outline can be described by points, curves or a mesh is in [outline.md](outline.md).
+
+![The steps from photo to card and their debug-grid tiles](img/pipeline-overview.svg)
 
 ## 1. Find the card outline (`signals.py`, `candidates.py`)
 
 A card is a rectangle with four long, straight edges. Corners are rounded and often hidden, so the detector works with *lines*, and corners are intersections of lines.
+
+![Candidates and their score terms](img/pipeline-candidates.svg)
 
 - **Signals**: Lab colour gradients (strongest channel per pixel), Canny, LSD segments merged into long "major lines", and a background model learnt from the image border ring (k-means in Lab) giving a foreground probability. GrabCut refines it.
 - **Candidates**: quads from contours and hulls, from pairs of near-parallel line pairs, and contour quads snapped to lines.
@@ -20,23 +24,31 @@ A card is a rectangle with four long, straight edges. Corners are rounded and of
 
 ## 2. Refine to sub-pixel edges (`refine.py`)
 
+![Normal search along a side, peak rules and robust line](img/pipeline-refine.svg)
+
 Each side is searched along its normal at full resolution, skipping the rounded-corner zones. Several peak hypotheses (strongest, outermost, nearest) are fitted with a robust (Tukey) line, and the best supported one is kept. The search reaches further outwards than inwards, because candidates tend to sit on inner lines. A ratio referee undoes outward moves that break 63:88 (sleeves, top-loaders, window sills). A rotation guard stops sides from turning onto unrelated lines.
 
 ## 3. Rectify (`warp.py`, `pipeline.py`)
 
+![Homography, border as a ruler, bend profile](img/pipeline-rectify.svg)
+
 - **Border as a ruler**: most cards have a border of about equal width on all sides. On the rectified card, the edge profile across each side shows the border's inner line one border width inside a correctly placed side. A side without it, but with an edge one border width outside, sat on the inner line (weak real edge: holo foil on skin, grey on grey) and is moved out. The outer edge must stop at the corners (sleeves, top-loaders, stands and tables run on) and the combination of moves must keep the 63:88 ratio.
 
 - A homography maps the quad to 750 × 1048 (63:88).
-- **Bending**: on the rectified card each side is measured again and its edge described by a smooth profile (cubic when the side is well supported along its whole length, else quadratic, because a cubic on a partly hidden side oscillates into an S-shape) relative to the card rectangle, extrapolated into the rounded-corner zone. This covers bulges and curled corners. The four profiles are blended across the card (Coons patch; the sides move along perpendicular normals, so corners stay consistent) and removed by a remap. The correction is iterated until the edges are straight and on the rectangle. `--stress` visualises the displacement field.
+- **Bending** (the model is explained with figures in [outline.md](outline.md#the-outline-of-tile-1b-a-model-not-points)): on the rectified card each side is measured again and its edge described by a smooth profile (cubic when the side is well supported along its whole length, else quadratic, because a cubic on a partly hidden side oscillates into an S-shape) relative to the card rectangle, extrapolated into the rounded-corner zone. This covers bulges and curled corners. The four profiles are blended across the card (Coons patch; the sides move along perpendicular normals, so corners stay consistent) and removed by a remap. The correction is iterated until the edges are straight and on the rectangle. `--stress` visualises the displacement field.
 - **Content alignment**: the print of metal or proxy cards is often slightly rotated relative to the cut. Long horizontal lines inside the card (attack bars, weakness row) measure this skew separately in the top and bottom half. If they disagree and the top or bottom side is weakly supported (stand, finger), that side is re-tilted until its half of the print is as level as the other (a keystone error of the outline). If they agree, `--align auto` rotates the whole card.
 - **Output**: optional margin filled with the real surroundings, or transparency with rounded corners (radius 4.7 % of the width, measured on official scans).
 - Already-cropped inputs (transparent corners, or a digital render with uniformly filled corner pockets) are passed through flat.
 
 ## 4. Check the corners (`corners.py`)
 
+![Corner verdicts: ok, off, hidden, cut](img/pipeline-corners.svg)
+
 Each corner is examined in the rectified canvas (only local context, no distractions from the rest of the photo): edge evidence along a rounded-corner template, searched over radius (custom cards are not always cut like official ones) and over small shifts, plus visibility. Verdicts: `ok`, `cut` (outside the photo), `hidden` (finger, stand), `off` (the outline fits clearly better a few px away: curled or chipped corner). When three corners agree on a radius, it is used for the rounded transparent output. A "pocket" score (does the area outside the arc look like background) is reported but not used, because dark backgrounds and black card borders make it unreliable.
 
 ## 5. Analyse (`analysis.py`, `layout.py`, `geometry.py`)
+
+![What the analysis measures](img/pipeline-analyse.svg)
 
 - Pose: 2D rotation and 3D tilt from the homography; measured ratio vs 63:88.
 - Edges: cut-off at the image border, occluded sides, bent edges, extra content (stand, finger), missing background.
@@ -45,7 +57,7 @@ Each corner is examined in the rectified canvas (only local context, no distract
 
 ## 6. Review
 
-The debug grid's first tiles show the photo with the final quad, and a *fit check*: the exact output area (rounded corners and de-bending included) mapped back onto the photo, whitened to 70 % with the rest tinted red. Missing card border shows as an unwhitened strip, included background as whitened background. With `--depth` the grid also shows the depth map (see section 1 for how it is used).
+The debug grid's first tiles show the photo with the final quad, and a *fit check*: the exact output area (rounded corners and de-bending included) mapped back onto the photo, whitened to 70 % with the rest tinted red. Missing card border shows as an unwhitened strip, included background as whitened background. Tile 1c shows the outline's key points, and `outline_points.jpg` compares four point descriptions of the outline with the photo measured along it ([outline.md](outline.md)); where the measured edge leaves the outline by more than a few pixels, the detection is worth a look. With `--depth` the grid also shows the depth map (see section 1 for how it is used).
 
 ## 7. Measure (`synth.py`, `scripts/benchmark.py`, `feedback.py`)
 
@@ -57,6 +69,6 @@ The debug grid's first tiles show the photo with the final quad, and a *fit chec
 ## Known limits
 
 - Overlapping cards: a low-contrast edge against the card behind (grey on grey) may be missed, so the result can sit on the inner border line (image24).
-- Strongly curled or folded cards: only a quadratic bulge per side is modelled.
+- Strongly curled or folded cards: each side is modelled by one smooth profile (at most cubic), blended across the card; a fold or a wave along a side is not.
 - Very low contrast between card border and background (grey border on a grey table, black border on a dark background as in image26) relies on the line evidence alone; the inner frame can win. `--depth` fixes image26.
 - The corner evaluator is diagnostic: it does not move the outline yet.

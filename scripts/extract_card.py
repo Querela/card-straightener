@@ -86,12 +86,13 @@ def main() -> int:
         for w in result.analysis.warnings:
             print(f"{w['severity']:7s} {path.name}: [{w['code']}] {w['message']}", file=sys.stderr)
         if args.debug:
-            from card_straightener.debug import build_row
+            from card_straightener.debug import build_row, outline_points_image
 
             ddir = args.debug_dir / path.stem
             ddir.mkdir(parents=True, exist_ok=True)
             row = build_row(result, stress=args.stress)
             save_image(ddir / "grid.jpg", row, 90)
+            save_image(ddir / "outline_points.jpg", outline_points_image(result), 90)
             (ddir / "analysis.json").write_text(json.dumps(record, indent=2, default=to_jsonable))
             rows.append(row)
         if args.json:

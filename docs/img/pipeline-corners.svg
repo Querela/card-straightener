@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 830 310" width="830" height="310">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="830" height="310" rx="8" fill="#fff"/>
+<text x="20" y="32" text-anchor="start" class="h">5. Corner check on the rectified card</text>
+<rect x="30" y="60" width="150" height="150" fill="#e9ecef"/>
+<clipPath id="c0"><rect x="30" y="60" width="150" height="150"/></clipPath>
+<g clip-path="url(#c0)"><path d="M70 140 L70.2 135.8 L70.9 131.7 L72 127.6 L73.5 123.7 L75.4 120 L77.6 116.5 L80.3 113.2 L83.2 110.3 L86.5 107.6 L90 105.4 L93.7 103.5 L97.6 102 L101.7 100.9 L105.8 100.2 L110 100 L390 100 L394.2 100.2 L398.3 100.9 L402.4 102 L406.3 103.5 L410 105.4 L413.5 107.6 L416.8 110.3 L419.7 113.2 L422.4 116.5 L424.6 120 L426.5 123.7 L428 127.6 L429.1 131.7 L429.8 135.8 L430 140 L430 420 L429.8 424.2 L429.1 428.3 L428 432.4 L426.5 436.3 L424.6 440 L422.4 443.5 L419.7 446.8 L416.8 449.7 L413.5 452.4 L410 454.6 L406.3 456.5 L402.4 458 L398.3 459.1 L394.2 459.8 L390 460 L110 460 L105.8 459.8 L101.7 459.1 L97.6 458 L93.7 456.5 L90 454.6 L86.5 452.4 L83.2 449.7 L80.3 446.8 L77.6 443.5 L75.4 440 L73.5 436.3 L72 432.4 L70.9 428.3 L70.2 424.2 L70 420Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" /></g>
+<path d="M70 140 L70.3 135.2 L71.2 130.4 L72.6 125.8 L74.6 121.4 L77.1 117.3 L80.1 113.5 L83.5 110.1 L87.3 107.1 L91.4 104.6 L95.8 102.6 L100.4 101.2 L105.2 100.3 L110 100" fill="none" stroke="#2f9e44" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 3"/>
+<text x="30" y="230" text-anchor="start" class="s">ok</text>
+<rect x="230" y="60" width="150" height="150" fill="#e9ecef"/>
+<clipPath id="c1"><rect x="230" y="60" width="150" height="150"/></clipPath>
+<g clip-path="url(#c1)"><path d="M278 148 L278.2 143.8 L278.9 139.7 L280 135.6 L281.5 131.7 L283.4 128 L285.6 124.5 L288.3 121.2 L291.2 118.3 L294.5 115.6 L298 113.4 L301.7 111.5 L305.6 110 L309.7 108.9 L313.8 108.2 L318 108 L590 108 L594.2 108.2 L598.3 108.9 L602.4 110 L606.3 111.5 L610 113.4 L613.5 115.6 L616.8 118.3 L619.7 121.2 L622.4 124.5 L624.6 128 L626.5 131.7 L628 135.6 L629.1 139.7 L629.8 143.8 L630 148 L630 420 L629.8 424.2 L629.1 428.3 L628 432.4 L626.5 436.3 L624.6 440 L622.4 443.5 L619.7 446.8 L616.8 449.7 L613.5 452.4 L610 454.6 L606.3 456.5 L602.4 458 L598.3 459.1 L594.2 459.8 L590 460 L318 460 L313.8 459.8 L309.7 459.1 L305.6 458 L301.7 456.5 L298 454.6 L294.5 452.4 L291.2 449.7 L288.3 446.8 L285.6 443.5 L283.4 440 L281.5 436.3 L280 432.4 L278.9 428.3 L278.2 424.2 L278 420Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" /></g>
+<path d="M270 140 L270.3 135.2 L271.2 130.4 L272.6 125.8 L274.6 121.4 L277.1 117.3 L280.1 113.5 L283.5 110.1 L287.3 107.1 L291.4 104.6 L295.8 102.6 L300.4 101.2 L305.2 100.3 L310 100" fill="none" stroke="#f08c00" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 3"/>
+<text x="230" y="230" text-anchor="start" class="s">off: curled / chipped</text>
+<rect x="430" y="60" width="150" height="150" fill="#e9ecef"/>
+<clipPath id="c2"><rect x="430" y="60" width="150" height="150"/></clipPath>
+<g clip-path="url(#c2)"><path d="M470 140 L470.2 135.8 L470.9 131.7 L472 127.6 L473.5 123.7 L475.4 120 L477.6 116.5 L480.3 113.2 L483.2 110.3 L486.5 107.6 L490 105.4 L493.7 103.5 L497.6 102 L501.7 100.9 L505.8 100.2 L510 100 L790 100 L794.2 100.2 L798.3 100.9 L802.4 102 L806.3 103.5 L810 105.4 L813.5 107.6 L816.8 110.3 L819.7 113.2 L822.4 116.5 L824.6 120 L826.5 123.7 L828 127.6 L829.1 131.7 L829.8 135.8 L830 140 L830 420 L829.8 424.2 L829.1 428.3 L828 432.4 L826.5 436.3 L824.6 440 L822.4 443.5 L819.7 446.8 L816.8 449.7 L813.5 452.4 L810 454.6 L806.3 456.5 L802.4 458 L798.3 459.1 L794.2 459.8 L790 460 L510 460 L505.8 459.8 L501.7 459.1 L497.6 458 L493.7 456.5 L490 454.6 L486.5 452.4 L483.2 449.7 L480.3 446.8 L477.6 443.5 L475.4 440 L473.5 436.3 L472 432.4 L470.9 428.3 L470.2 424.2 L470 420Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" /></g>
+<path d="M470 140 L470.3 135.2 L471.2 130.4 L472.6 125.8 L474.6 121.4 L477.1 117.3 L480.1 113.5 L483.5 110.1 L487.3 107.1 L491.4 104.6 L495.8 102.6 L500.4 101.2 L505.2 100.3 L510 100" fill="none" stroke="#f08c00" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 3"/>
+<path d="M430 90 q50 -10 75 30 q10 40 -30 55 q-30 5 -45 -10z" fill="#d9b99b" stroke="#b08968"/>
+<text x="430" y="230" text-anchor="start" class="s">hidden: finger</text>
+<rect x="630" y="60" width="150" height="150" fill="#e9ecef"/>
+<clipPath id="c3"><rect x="630" y="60" width="150" height="150"/></clipPath>
+<g clip-path="url(#c3)"><path d="M670 140 L670.2 135.8 L670.9 131.7 L672 127.6 L673.5 123.7 L675.4 120 L677.6 116.5 L680.3 113.2 L683.2 110.3 L686.5 107.6 L690 105.4 L693.7 103.5 L697.6 102 L701.7 100.9 L705.8 100.2 L710 100 L990 100 L994.2 100.2 L998.3 100.9 L1002.4 102 L1006.3 103.5 L1010 105.4 L1013.5 107.6 L1016.8 110.3 L1019.7 113.2 L1022.4 116.5 L1024.6 120 L1026.5 123.7 L1028 127.6 L1029.1 131.7 L1029.8 135.8 L1030 140 L1030 420 L1029.8 424.2 L1029.1 428.3 L1028 432.4 L1026.5 436.3 L1024.6 440 L1022.4 443.5 L1019.7 446.8 L1016.8 449.7 L1013.5 452.4 L1010 454.6 L1006.3 456.5 L1002.4 458 L998.3 459.1 L994.2 459.8 L990 460 L710 460 L705.8 459.8 L701.7 459.1 L697.6 458 L693.7 456.5 L690 454.6 L686.5 452.4 L683.2 449.7 L680.3 446.8 L677.6 443.5 L675.4 440 L673.5 436.3 L672 432.4 L670.9 428.3 L670.2 424.2 L670 420Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" /></g>
+<path d="M670 140 L670.3 135.2 L671.2 130.4 L672.6 125.8 L674.6 121.4 L677.1 117.3 L680.1 113.5 L683.5 110.1 L687.3 107.1 L691.4 104.6 L695.8 102.6 L700.4 101.2 L705.2 100.3 L710 100" fill="none" stroke="#e03131" stroke-width="2" stroke-linejoin="round" stroke-dasharray="3 3"/>
+<rect x="630" y="60" width="150" height="58" fill="#343a40"/>
+<text x="636" y="80" text-anchor="start" class="s">image border</text>
+<text x="630" y="230" text-anchor="start" class="s">cut: outside the photo</text>
+<text x="30" y="270" text-anchor="start" class="s">A rounded-corner template (dashed) is searched over radius and small shifts. When three corners agree on</text>
+<text x="30" y="286" text-anchor="start" class="s">a radius, it is used for the transparent output and for the outline (tile 1b). Diagnostic: it does not move the quad.</text>
+</svg>

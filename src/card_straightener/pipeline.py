@@ -193,7 +193,7 @@ def side_profile(f: SideFit, rect: np.ndarray, i: int, width: int) -> np.ndarray
     p, q = rect[i], rect[(i + 1) % 4]
     d = (q - p) / np.linalg.norm(q - p)
     n = np.array([d[1], -d[0]])  # outward for the clockwise rectangle
-    r = (f.points - p) @ n
+    r = (f.points - p) @ n  # signed outward distance of each edge point from the rectangle side
     t = f.t
     inl = f.inlier.copy()
     if inl.sum() < 10:
@@ -203,12 +203,15 @@ def side_profile(f: SideFit, rect: np.ndarray, i: int, width: int) -> np.ndarray
         # hidden side (stand, finger) it oscillates into an S-shape, so use a plain bulge there.
         thirds = all(((t[inl] >= a) & (t[inl] < a + 1 / 3)).sum() >= 4 for a in (0.0, 1 / 3, 2 / 3))
         deg = 3 if f.support >= 0.85 and thirds and t[inl].min() < 0.25 and t[inl].max() > 0.75 else 2
-        coef = np.polyfit(t[inl], r[inl], deg)
+        coef = np.polyfit(t[inl], r[inl], deg)  # r(t) ~ polynomial, highest power first (as Bend.profiles)
         res = r - np.polyval(coef, t)
+        # Robust sigma: 1.4826 * median absolute residual equals the standard deviation for Gaussian
+        # noise but ignores outliers. All valid points within the band become the next inliers.
         sigma = 1.4826 * float(np.median(np.abs(res[inl])))
         inl = f.valid & (np.abs(res) < float(np.clip(2.5 * sigma, 1.5, 4.0)))
         if inl.sum() < 10:
             return None
+    # Largest displacement anywhere on the side (also at the ends, where there are no points).
     if np.abs(np.polyval(coef, np.linspace(0, 1, 41))).max() > 0.03 * width:
         return None  # implausible extrapolation
     return coef
@@ -225,6 +228,8 @@ def choose_bend(fits: list[SideFit], size: tuple[int, int], margin: int, mode: s
         if coef is None:
             profiles.append((0.0,))
             continue
+        # Keep a side only if its largest displacement is visible (> 0.25 % of the width) in
+        # auto mode; mode "on" keeps any reliable profile.
         peak = float(np.abs(np.polyval(coef, np.linspace(0, 1, 41))).max())
         noticeable = peak > (0.0 if mode == "on" else 0.0025 * size[0])
         profiles.append(tuple(coef) if noticeable else (0.0,))
@@ -238,12 +243,15 @@ def settle_bend(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin
     for _ in range(iterations):
         if not bend.active:
             break
+        # Re-measure on the de-bent image: what remains is the error of the current correction.
         corrected, _ = rectify(bgr, quad, size, margin, bend)
         residual = choose_bend(measure_bend(corrected, size, margin), size, margin, "on")
+        # Only refine sides that are already corrected (a straight side stays untouched), and stop
+        # once the remaining correction is below half a pixel.
         step = Bend(tuple(r if bend.max_abs(i) > 0 else (0.0,) for i, r in enumerate(residual.profiles)))
         if max(step.max_abs(i) for i in range(4)) < 0.5:
             break
-        bend = bend.plus(step)
+        bend = bend.plus(step)  # profiles are polynomials, so corrections add coefficient-wise
     return bend
 
 
@@ -314,17 +322,30 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
 
     Safeguards: the outer edge must stop at the card's corners (a sleeve, top-loader, stand or
     table edge runs on), and each move must keep the 63:88 ratio at least as good.
+
+    Flow (offsets are fractions of the card width, positive = inside the card):
+    1. Rectify with a wide margin and take an edge-strength profile across each side.
+    2. Border width: the nearest strong peak 2-7 % inside each side; need two or more sides
+       that agree (median of them).
+    3. Proposals: a side without the border line at that width, but with an edge peak about
+       one border width outside that does not run on past the corners.
+    4. Try every combination of proposed moves and keep the largest one whose perspective-
+       corrected ratio deviation stays within the limit (current + 0.2 %, at least 1.5 %);
+       map the moved rectangle back to photo coordinates.
     """
+    # 1. Edge profiles across the sides.
     wide = round(0.2 * size[0])  # room to look past the corners
     rectified, _ = rectify(bgr, quad, size, wide, bend)
     offs, profs = edge_profiles(rectified, size, wide)
 
     def peaks(prof: np.ndarray, lo: float, hi: float, strength: float) -> list[float]:
+        """Offsets in [lo, hi] where the profile has a local maximum of at least `strength`."""
         sel = (offs >= lo) & (offs <= hi)
         idx = [i for i in np.flatnonzero(sel) if 0 < i < len(prof) - 1
                and prof[i] >= max(prof[i - 1], prof[i + 1]) and prof[i] >= strength]
         return [float(offs[i]) for i in idx]
 
+    # 2. Border width from the sides that show the inner border line.
     inner = [peaks(pr, 0.02, 0.07, 0.8) for pr in profs]
     widths = [min(p) for p in inner if p]
     if len(widths) < 2 or (len(widths) < 3 and max(widths) - min(widths) > 0.012):
@@ -341,34 +362,39 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
         p, q = rect[i], rect[(i + 1) % 4]
         length = float(np.linalg.norm(q - p))
         d = (q - p) / length
-        n = np.array([d[1], -d[0]])
+        n = np.array([d[1], -d[0]])  # outward normal
+        # Short stretches just past both corners, sampled in a 5 px band across the offset.
         t = np.concatenate([np.linspace(-0.12, -0.05, 8), np.linspace(1.05, 1.12, 8)])
         base = p + t[:, None] * (q - p) - off * w * n
         pts = base[:, None, :] + np.arange(-2.0, 3.0)[None, :, None] * n
         g = sample(field_.g, pts[..., 0] * field_.scale, pts[..., 1] * field_.scale)
         across = np.abs(g[..., 0] * n[0] + g[..., 1] * n[1])
         along = np.abs(g[..., 0] * d[0] + g[..., 1] * d[1])
+        # Count only gradients clearly across the side (an edge parallel to it), best in the band.
         v = np.clip(np.where(across > 2 * along, across, 0) / EDGE_UNIT, 0, 1).max(axis=1)
         return float(np.mean(v)) >= 0.5
 
     def to_photo(r_: np.ndarray) -> np.ndarray:
+        # Rectified -> photo: homogeneous (x, y, 1) through the inverse homography, then divide by w.
         pts = np.column_stack([r_, np.ones(4)]) @ inv.T
         return pts[:, :2] / pts[:, 2:3]
 
     def ratio_dev(r_: np.ndarray) -> float:
         return abs(ratio_deviation(estimate_focal_and_ratio(to_photo(r_), img_size)[1]))
 
+    # 3. Proposed moves: the outer edge about one border width outside (offset negative).
     proposals = {}  # side index -> outward offset (fraction of width)
     for i in range(4):
         if any(abs(x - border) <= 0.01 for x in inner[i]):
             continue  # this side shows the border line where expected
         out = [x for x in peaks(profs[i], -border - 0.016, -border + 0.012, 0.5) if not runs_on(i, x)]
         if out:
-            proposals[i] = max(out, key=lambda x: profs[i][np.argmin(np.abs(offs - x))])
+            proposals[i] = max(out, key=lambda x: profs[i][np.argmin(np.abs(offs - x))])  # strongest peak
     if not proposals:
         return quad, []
 
     def apply(sides: tuple[int, ...]) -> np.ndarray:
+        """Rectangle with the given sides moved outward (both end corners of each side)."""
         m = rect.copy()
         for i in sides:
             p, q = rect[i], rect[(i + 1) % 4]
@@ -378,11 +404,12 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
                 m[j] = m[j] - proposals[i] * w * n
         return m
 
-    # Moves interact through the ratio (top alone makes the card taller, top + right keeps
+    # 4. Moves interact through the ratio (top alone makes the card taller, top + right keeps
     # it): take the largest combination that keeps the ratio at least as good.
     limit = max(0.015, ratio_dev(rect) + 0.002)
     keys = sorted(proposals)
-    combos = [tuple(k for b, k in enumerate(keys) if mask >> b & 1) for mask in range(1, 2 ** len(keys))]
+    combos = [tuple(k for b, k in enumerate(keys) if mask >> b & 1) for mask in range(1, 2 ** len(keys))]  # all subsets
+    # max() prefers more moved sides, then the smaller ratio deviation.
     ok = [(len(c), -ratio_dev(apply(c)), c) for c in combos if ratio_dev(apply(c)) <= limit]
     if not ok:
         return quad, []
@@ -443,6 +470,24 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
 
 
 def process(path: str | Path, options: Options | None = None) -> Result:
+    """Find the card in the photo at `path`, straighten it and collect everything in a `Result`.
+
+    Flow:
+    1. Load the image (full resolution plus a smaller working copy for detection).
+    2. Decide whether the input is already a flat card scan; then the whole image is the card.
+    3. Otherwise compute edge/colour signals (optionally with a depth map) on the working copy
+       and generate ranked candidate quads; the best one is refined to straight edges at full
+       resolution. If nothing is found but the image has the card's shape, it is a tight crop (flat).
+    4. Apply the requested quarter turns and estimate the pose (tilt, rotation, true ratio).
+    5. Measure and settle the residual bend of the sides, then use the printed border as a
+       ruler to move sides that sit on the inner border line (re-measuring the bend if so).
+    6. Optionally level a weak top/bottom side and the printed layout (align=content/auto).
+    7. Rectify: the debug image with context margin and the output card; check the rounded
+       corners and cut the output to the measured corner radius (official one if unclear).
+    8. Analyse the result (warnings, metrics), add the notes of the steps above, missing
+       parts, layout classification and depth metrics.
+    """
+    # 1. Load.
     opts = options or Options()
     timings: dict[str, float] = {}
     t0 = time.perf_counter()
@@ -451,6 +496,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     size = card_size(opts.width)
     w, h = image.size
 
+    # 2. Flat scan or photo?
     flat = opts.flat == "yes" or (opts.flat == "auto" and looks_flat(image))
     signals, candidates = None, []
     depth_map = None
@@ -461,6 +507,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
             t = time.perf_counter()
             depth_map = depth_mod.estimate_depth(image.work)
             timings["depth"] = time.perf_counter() - t
+    # 3. Detection: signals -> candidates -> refined outline (in original image coordinates).
     if not flat:
         t = time.perf_counter()
         signals = compute_signals(image.work, depth_map)
@@ -485,10 +532,11 @@ def process(path: str | Path, options: Options | None = None) -> Result:
         refinement = refine_quad(GradientField(image.bgr), initial, (w, h))
         quad = refinement.quad
         timings["refine"] = time.perf_counter() - t
+    # 4. Orientation and pose.
     quad = rotate_quad(quad, opts.rotate)
     pose = estimate_pose(quad, (w, h))
 
-    # Residual bending, measured on a rectified copy with some context around the card.
+    # 5. Residual bending, measured on a rectified copy with some context around the card.
     t = time.perf_counter()
     dbg_margin = max(8, round(0.05 * size[0]))
     dewarp = "off" if "bend" in opts.skip else opts.dewarp
@@ -511,6 +559,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
         # Report the bend of the rectified sides (more meaningful than the photo-space fit).
         for src, measured in zip(refinement.sides, bend_sides):
             src.bend = measured.bend
+    # 6. Alignment by the printed layout.
     content_rotation = 0.0
     keystone_note = ""
     if opts.align in ("content", "auto") and not flat:
@@ -521,6 +570,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
             quad, content_rotation = align_to_content(image.bgr, quad, size, bend, strict=opts.align == "auto")
         pose = estimate_pose(quad, (w, h))
         timings["align"] = time.perf_counter() - t
+    # 7. Rectification, corner check and final output (alpha cut-out if transparent).
     t = time.perf_counter()
     rectified_dbg, dbg_coverage = rectify(image.bgr, quad, size, dbg_margin, bend)
     card_img, coverage = rectify(image.bgr, quad, size, opts.margin, bend)
@@ -536,6 +586,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
         output[..., 3] = np.minimum(output[..., 3], rectify(image.alpha, quad, size, opts.margin)[0])
     timings["output"] += time.perf_counter() - t
 
+    # 8. Analysis: quality metrics and warnings, plus the notes collected above.
     t = time.perf_counter()
     m = opts.margin
     card_only = card_img[m:m + size[1], m:m + size[0]]

@@ -1,10 +1,10 @@
 # Plan: print bleed for card images (CLI + offline web page)
 
-Status: implemented. Results, methods and sources: [bleed.md](bleed.md). The section [Outcome](#outcome-deviations-from-the-plan) at the end lists where the implementation differs from this plan.
+Status: implemented. Results, methods and sources: [bleed.md](../bleed.md). The section [Outcome](#outcome-deviations-from-the-plan) at the end lists where the implementation differs from this plan.
 
 ## Context
 
-[ideas.md](ideas.md) "Bleed border for printers": print services want a bleed area beyond the cut line, because cutting is never exact. The bleed must be generated from the card itself; the existing `--margin` (extract_card.py and the picker) shows the photo's surroundings, which is not what a printer wants. Inputs are flat card images: official scans in `examples/*.png` (245×342 RGBA, transparent rounded corners) and `extract_card.py` output (opaque or transparent, rounded corners).
+[02-ideas.md](02-ideas.md) "Bleed border for printers": print services want a bleed area beyond the cut line, because cutting is never exact. The bleed must be generated from the card itself; the existing `--margin` (extract_card.py and the picker) shows the photo's surroundings, which is not what a printer wants. Inputs are flat card images: official scans in `examples/*.png` (245×342 RGBA, transparent rounded corners) and `extract_card.py` output (opaque or transparent, rounded corners).
 
 Decisions: a Python CLI plus a **separate** web page `web/bleed.html` (the picker stays unchanged), **pure JS, offline** (works from `file://`, like the picker). The first version has all strategies: edge replicate, mirror, sampled border colour, smear + blur, content-aware inpaint.
 

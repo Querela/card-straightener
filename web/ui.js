@@ -41,12 +41,12 @@
   /** Adopt checklist: what is taken over from the detection; each can be switched on and off. */
   const ADOPTS = [
     { value: 'corners', label: 'Corners', title: 'The detected outline as 2 points per edge, to correct by hand (replaces your points)' },
-    { value: 'outline', label: 'Outline', title: 'The edge measured along each side, as small guides: they show where the real edge runs; the lines use only the points' },
+    { value: 'outline', label: 'Outline', title: 'The detected outline as guides: a thin line, a point on each rounded corner and a few where an edge curves. They show where the real edge runs; the lines use only the points' },
   ];
-  /** Which adopt entries are on: points taken over from the detection, sample guides. @param {any} s */
+  /** Which adopt entries are on: points taken over from the detection, outline guides. @param {any} s */
   const adoptedState = (s) => ({
     corners: P.EDGES.some((e) => s.points[e].some((/** @type {any} */ p) => p.detected)),
-    outline: P.sampleCount(s.points) > 0,
+    outline: P.guideCount(s) > 0 || !!s.outline,
   });
   const EXPORTS = [
     { value: 'png', label: 'PNG', title: 'The straightened card as shown in the Output panel' },
@@ -454,10 +454,10 @@
       const s = store.getState();
       /** @type {{action: string, label: string, title: string, mod: string, edge?: string}[]} */
       const items = [];
-      if (hit.kind === 'point' && hit.sample) { // a detected edge sample (guide)
-        items.push({ action: 'menu-delete', label: '🗑', title: 'Delete this sample (Del)', mod: 'delete' });
+      if (hit.kind === 'point' && hit.sample) { // a bend guide of the detected outline
+        items.push({ action: 'menu-delete', label: '🗑', title: 'Delete this guide (Del)', mod: 'delete' });
         items.push({ action: 'menu-promote', label: '●', title: 'Use as a point of the edge line', mod: 'promote' });
-        items.push({ action: 'menu-remove-samples', label: '⋯', title: 'Remove all edge samples', mod: 'promote' });
+        items.push({ action: 'menu-remove-samples', label: '⋯', title: 'Remove all outline guides', mod: 'promote' });
       } else if (hit.kind === 'point') {
         items.push({ action: 'menu-delete', label: '🗑', title: 'Delete point (Del)', mod: 'delete' });
         for (const e of P.EDGES) {
@@ -494,7 +494,7 @@
       switch (btn.dataset.action) {
         case 'menu-delete': store.dispatch({ type: 'deletePoint', edge: t.edge, id: t.id }); break;
         case 'menu-promote': store.dispatch({ type: 'promoteSample', edge: t.edge, id: t.id }); break;
-        case 'menu-remove-samples': store.dispatch({ type: 'removeSamples' }); break;
+        case 'menu-remove-samples': store.dispatch({ type: 'removeGuides' }); break;
         case 'menu-edge': store.dispatch({ type: 'setPointEdge', edge: t.edge, id: t.id, to: btn.dataset.edge }); break;
         case 'menu-unpin': store.dispatch({ type: 'unpinCorner', name: t.name }); break;
         case 'menu-pin': store.dispatch({ type: 'pinCorner', name: t.name, x: t.x, y: t.y }); break;
@@ -524,17 +524,21 @@
         const guide = fit ? fit.residuals.filter((/** @type {number} */ _r, /** @type {number} */ i) => pts[i].sample) : [];
         const nMain = P.mainCount(pts), nSamples = pts.length - nMain;
         const rms = main.length >= 3 ? Math.sqrt(main.reduce((a, r) => a + r * r, 0) / main.length) : NaN;
-        // samples: how far the detected edge strays from the line (+ outside, − inside)
-        const spread = guide.length ? ` · samples ${fmt(Math.min(...guide), 1)} … +${fmt(Math.max(0, ...guide), 1)} px` : '';
+        // bend guides: how far the detected edge strays from the line at most (+ outside, − inside)
+        const peak = guide.reduce((a, r) => (Math.abs(r) > Math.abs(a) ? r : a), 0);
+        const spread = guide.length ? ` · bend ${peak >= 0 ? '+' : '−'}${fmt(Math.abs(peak), 1)} px` : '';
         return `<tr><th scope="row"><span class="info-panel__swatch info-panel__swatch--${e}"></span>${EDGE_LABEL[e]}</th>
-          <td>${nMain} pts${nSamples ? ` + ${nSamples} samples` : ''}</td><td>${fit ? (nMain >= 3 ? `rms ${fmt(rms, 2)} px` : 'exact') : 'needs 2'}${spread}</td></tr>`;
+          <td>${nMain} pts${nSamples ? ` + ${nSamples} bend ${nSamples === 1 ? 'guide' : 'guides'}` : ''}</td><td>${fit ? (nMain >= 3 ? `rms ${fmt(rms, 2)} px` : 'exact') : 'needs 2'}${spread}</td></tr>`;
       }).join('');
       const cornerRows = P.CORNERS.map((c) => {
         const p = d.corners[c], dist = d.pinDistance[c];
         const status = s.pinned[c] ? 'pinned' : p ? 'intersection' : 'missing';
         const off = dist != null && dist >= 0.05
           ? `<span class="info-panel__offset${d.diagonal && dist / d.diagonal > 0.01 ? ' info-panel__offset--large' : ''}">${fmt(dist)} px${d.diagonal ? ` · ${fmt(100 * dist / d.diagonal, 2)} %` : ''} off</span>` : '';
-        return `<tr><th scope="row">${c}</th><td>${p ? `${fmt(p.x)}, ${fmt(p.y)}` : '–'}</td><td>${status} ${off}</td></tr>`;
+        // arc guide: the 45° point of the rounded corner lies r·(√2 − 1) from the sharp corner
+        const a = s.arcs && s.arcs[c];
+        const arc = a && p ? ` · arc r ≈ ${fmt(Math.hypot(a.x - p.x, a.y - p.y) / (Math.SQRT2 - 1), 0)} px` : '';
+        return `<tr><th scope="row">${c}</th><td>${p ? `${fmt(p.x)}, ${fmt(p.y)}` : '–'}</td><td>${status} ${off}${arc}</td></tr>`;
       }).join('');
       const quadState = !d.quad ? 'incomplete: every edge needs 2 points (or pin the corners)'
         : d.convex ? 'complete' : '<strong class="info-panel__warn">not convex: check the point order of the edges</strong>';
@@ -905,6 +909,8 @@
         + ['top', 'right', 'bottom', 'left'].map((e, i) => `<circle cx="${5 + i * 10}" cy="10" r="4" fill="var(--edge-${e})" stroke="#000"/>`).join(''));
       case 'samples': return svg(`<path d="M2 11Q20 7 38 11" fill="none" stroke="${color}" stroke-width="1" opacity=".7"/>`
         + [4, 12, 20, 28, 36].map((x) => `<circle cx="${x}" cy="${x === 20 ? 9 : x === 4 || x === 36 ? 11 : 9.8}" r="2.2" fill="rgba(0,0,0,.6)" stroke="${color}" stroke-width="1.2"/>`).join(''));
+      case 'arc': return svg(`<path d="M4 18V12Q4 4 12 4H36" fill="none" stroke="${color}" stroke-width="1" opacity=".7"/>`
+        + '<rect x="3.4" y="3.4" width="6" height="6" fill="rgba(0,0,0,.6)" stroke="#fff" stroke-width="1.2"/>');
       case 'segments': return svg(`<path d="M0 14L40 6M0 6L40 15" stroke="${color}" stroke-width="1.2"/>`);
       default: return '';
     }
@@ -923,7 +929,8 @@
         ${row(symbol('diamond'), 'Pinned corner: dragged by hand, it no longer follows the edge lines. Unpin it from its menu (tap it) or drag it onto the trash.')}
         ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
         ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
-        ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the measured edge as small guides. They show where the real edge runs, but the lines use only the points; tap one to use it as a point.')}
+        ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin line, with guides where an edge curves (bend). The lines use only the points; tap a guide to use it as a point.')}
+        ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline. It shows the corner radius (info panel) and is saved with the points, but never moves a corner.')}
         ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
       </ul></div>
       <div class="help__column"><h3 class="help__heading">Aid and output</h3>

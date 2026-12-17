@@ -1,0 +1,12 @@
+# Plans
+
+The plans in the order they were made, each next to the prompt it came from. A plan is the approved design; its closing notes record where the build differs from it. How the pipeline works today: [../approach.md](../approach.md).
+
+| # | Plan | Prompt | What it covers |
+| --- | --- | --- | --- |
+| 01 | [01-pipeline.md](01-pipeline.md) | [01-prompt.md](01-prompt.md), [01-prompt-2.md](01-prompt-2.md) | The detection pipeline: card outline from lines and edge evidence, refinement, rectification, analysis, debug grid, benchmark and feedback. |
+| 02 | [02-picker.md](02-picker.md) | [02-ideas.md](02-ideas.md) | The manual corner picker (web app) and its optional Python bridge. |
+| 03 | [03-bleed.md](03-bleed.md) | [02-ideas.md](02-ideas.md) | Print bleed for flat card images (CLI and page). |
+| 04 | [04-outline.md](04-outline.md) | [04-prompt.md](04-prompt.md) | Card outline representations (key points, thinned measured outline, Bézier, mesh), the picker's outline guides, explainer docs and code comments. |
+
+[02-ideas.md](02-ideas.md) is also the living list of ideas; plans 02 and 03 started from it.

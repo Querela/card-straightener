@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 370" width="840" height="370">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="840" height="370" rx="8" fill="#fff"/>
+<text x="20" y="32" text-anchor="start" class="h">4. Rectify: warp, border as a ruler, bend</text>
+<path d="M50 80 L200 60 L220 290 L30 280Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<line x1="235" y1="180" x2="285" y2="180" stroke="#222" stroke-width="1.3" marker-end="url(#arrow)" />
+<text x="260" y="170" text-anchor="middle" class="h">H</text>
+<path d="M300 60 L460 60 L460 284 L300 284Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<path d="M318 78 L442 78 L442 266 L318 266Z" fill="none" stroke="#bfa76a" stroke-width="1.2" stroke-linejoin="round" />
+<line x1="300.8" y1="100" x2="317.4" y2="100" stroke="#222" stroke-width="1" marker-start="url(#dim)" marker-end="url(#dim)"/>
+<text x="309" y="94" text-anchor="middle" class="m">b</text>
+<text x="300" y="308" text-anchor="start" class="s">63:88 card; the border has about</text>
+<text x="300" y="324" text-anchor="start" class="s">the same width b on every side</text>
+<text x="520" y="60" text-anchor="start" class="h">border as a ruler</text>
+<text x="520" y="84" text-anchor="start" class="s">A side placed correctly has the border's</text>
+<text x="520" y="100" text-anchor="start" class="s">inner line b inside. A side without it, but</text>
+<text x="520" y="116" text-anchor="start" class="s">with an edge b outside, sat on the inner</text>
+<text x="520" y="132" text-anchor="start" class="s">line and is moved out (if the outer edge</text>
+<text x="520" y="148" text-anchor="start" class="s">stops at the corners and 63:88 still holds).</text>
+<text x="520" y="190" text-anchor="start" class="h">bend</text>
+<line x1="520" y1="250" x2="780" y2="250" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"/>
+<path d="M520 250 L524.4 248.9 L528.8 247.9 L533.2 246.9 L537.6 246 L542 245 L546.4 244.1 L550.8 243.3 L555.3 242.5 L559.7 241.7 L564.1 241 L568.5 240.3 L572.9 239.6 L577.3 238.9 L581.7 238.3 L586.1 237.8 L590.5 237.2 L594.9 236.7 L599.3 236.3 L603.7 235.8 L608.1 235.4 L612.5 235.1 L616.9 234.7 L621.4 234.4 L625.8 234.2 L630.2 233.9 L634.6 233.7 L639 233.5 L643.4 233.4 L647.8 233.3 L652.2 233.2 L656.6 233.2 L661 233.2 L665.4 233.2 L669.8 233.2 L674.2 233.3 L678.6 233.4 L683.1 233.6 L687.5 233.7 L691.9 233.9 L696.3 234.2 L700.7 234.4 L705.1 234.7 L709.5 235 L713.9 235.4 L718.3 235.8 L722.7 236.2 L727.1 236.6 L731.5 237.1 L735.9 237.6 L740.3 238.1 L744.7 238.6 L749.2 239.2 L753.6 239.8 L758 240.4 L762.4 241.1 L766.8 241.8 L771.2 242.5 L775.6 243.2 L780 244" fill="none" stroke="#f08c00" stroke-width="2" stroke-linejoin="round" />
+<text x="520" y="280" text-anchor="start" class="s">Measured again on the rectified card: per side a</text>
+<text x="520" y="296" text-anchor="start" class="s">smooth profile (cubic if well supported, else</text>
+<text x="520" y="312" text-anchor="start" class="s">quadratic). The 4 profiles are blended across the</text>
+<text x="520" y="328" text-anchor="start" class="s">card (Coons patch) and removed by a remap;</text>
+<text x="520" y="344" text-anchor="start" class="s">iterated until the edges are straight.</text>
+</svg>

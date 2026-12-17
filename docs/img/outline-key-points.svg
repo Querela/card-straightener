@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410" width="900" height="410">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="900" height="410" rx="8" fill="#fff"/>
+<path d="M70 74 L70.2 71.6 L70.8 69.2 L71.9 67 L73.3 65 L75 63.3 L77 61.9 L79.2 60.8 L81.6 60.2 L84 60 L88.2 58.1 L92.3 57.3 L96.5 56.3 L100.6 55.3 L104.8 54.3 L108.9 53.2 L113.1 52.1 L117.2 51.1 L121.4 50 L125.5 49 L129.7 48.1 L133.8 47.3 L138 46.5 L142.2 45.8 L146.3 45.2 L150.5 44.7 L154.6 44.4 L158.8 44.1 L162.9 44 L167.1 44 L171.2 44.1 L175.4 44.4 L179.5 44.7 L183.7 45.2 L187.8 45.8 L192 46.5 L196.2 47.3 L200.3 48.1 L204.5 49 L208.6 50 L212.8 51.1 L216.9 52.1 L221.1 53.2 L225.2 54.3 L229.4 55.3 L233.5 56.3 L237.7 57.3 L241.8 58.1 L246 60 L248.4 60.2 L250.8 60.8 L253 61.9 L255 63.3 L256.7 65 L258.1 67 L259.2 69.2 L259.8 71.6 L260 74 L260 311 L259.8 313.4 L259.2 315.8 L258.1 318 L256.7 320 L255 321.7 L253 323.1 L250.8 324.2 L248.4 324.8 L246 325 L84 325 L81.6 324.8 L79.2 324.2 L77 323.1 L75 321.7 L73.3 320 L71.9 318 L70.8 315.8 L70.2 313.4 L70 311Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<path d="M70 60 L260 60 L260 325 L70 325Z" fill="none" stroke="#9a9a9a" stroke-width="1" stroke-linejoin="round" stroke-dasharray="4 3"/>
+<circle cx="117.5" cy="60" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="212.5" cy="60" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="260" cy="126.2" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="260" cy="258.8" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="212.5" cy="325" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="117.5" cy="325" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="70" cy="258.8" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="70" cy="126.2" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<circle cx="165" cy="44" r="6" fill="#f08c00" stroke="#000" stroke-width="1.2"/>
+<circle cx="74.1" cy="64.1" r="5" fill="#c2255c" stroke="#000" stroke-width="1.2"/>
+<circle cx="255.9" cy="64.1" r="5" fill="#c2255c" stroke="#000" stroke-width="1.2"/>
+<circle cx="255.9" cy="320.9" r="5" fill="#c2255c" stroke="#000" stroke-width="1.2"/>
+<circle cx="74.1" cy="320.9" r="5" fill="#c2255c" stroke="#000" stroke-width="1.2"/>
+<circle cx="300" cy="80" r="5" fill="#2f9e44" stroke="#000" stroke-width="1.2"/>
+<text x="314" y="84" text-anchor="start" class="s">edge: 2 per side, on the quad's side line</text>
+<text x="314" y="100" text-anchor="start" class="s">(the straight dashed rectangle)</text>
+<circle cx="300" cy="126" r="6" fill="#f08c00" stroke="#000" stroke-width="1.2"/>
+<text x="314" y="130" text-anchor="start" class="s">bend: only where a side curves,</text>
+<text x="314" y="146" text-anchor="start" class="s">1 to 4 points on the curve</text>
+<circle cx="300" cy="172" r="5" fill="#c2255c" stroke="#000" stroke-width="1.2"/>
+<text x="314" y="176" text-anchor="start" class="s">corner: the 45° point of each</text>
+<text x="314" y="192" text-anchor="start" class="s">rounded corner</text>
+<text x="300" y="226" text-anchor="start">straight card: 8 + 4 = 12 points</text>
+<text x="300" y="244" text-anchor="start">each curved side adds 1–4</text>
+<text x="600" y="40" text-anchor="start" class="h">one corner, enlarged</text>
+<line x1="600" y1="70" x2="830" y2="70" stroke="#e5484d" stroke-width="1.5" />
+<line x1="600" y1="70" x2="600" y2="300" stroke="#30a46c" stroke-width="1.5" />
+<path d="M600 220 L600.1 214 L600.5 207.9 L601.1 201.9 L601.9 195.9 L603 190 L604.4 184.1 L605.9 178.3 L607.7 172.5 L609.7 166.8 L612 161.2 L614.5 155.7 L617.2 150.3 L620.1 145 L623.2 139.8 L626.6 134.8 L630.1 129.9 L633.8 125.1 L637.7 120.5 L641.8 116.1 L646.1 111.8 L650.5 107.7 L655.1 103.8 L659.9 100.1 L664.8 96.6 L669.8 93.2 L675 90.1 L680.3 87.2 L685.7 84.5 L691.2 82 L696.8 79.7 L702.5 77.7 L708.3 75.9 L714.1 74.4 L720 73 L725.9 71.9 L731.9 71.1 L737.9 70.5 L744 70.1 L750 70" fill="none" stroke="#6b6250" stroke-width="2" stroke-linejoin="round" />
+<line x1="600" y1="70" x2="750" y2="220" stroke="#9a9a9a" stroke-width="1" stroke-dasharray="4 3"/>
+<line x1="750" y1="220" x2="643.9" y2="113.9" stroke="#1971c2" stroke-width="1.4" />
+<text x="705" y="181" text-anchor="start" class="m">r</text>
+<circle cx="750" cy="220" r="2.5" fill="#1971c2" stroke="#1971c2" stroke-width="0"/>
+<text x="756" y="234" text-anchor="start" class="s">centre</text>
+<circle cx="643.9" cy="113.9" r="6" fill="#c2255c" stroke="#000" stroke-width="1.2"/>
+<line x1="600" y1="58" x2="643.9" y2="58" stroke="#222" stroke-width="1" marker-start="url(#dim)" marker-end="url(#dim)"/>
+<line x1="643.9" y1="54" x2="643.9" y2="113.9" stroke="#9a9a9a" stroke-width="0.8" stroke-dasharray="2 3"/>
+<text x="622" y="52" text-anchor="middle" class="m">d</text>
+<circle cx="600" cy="70" r="6" fill="none" stroke="#222" stroke-width="1.5"/>
+<text x="590" y="340" text-anchor="start" class="s">The arc touches both side lines, so its</text>
+<text x="590" y="356" text-anchor="start" class="s">centre lies on the 45° line from the corner.</text>
+<text x="590" y="372" text-anchor="start" class="s">The 45° point is d = r(1 − 1/√2) from the corner</text>
+<text x="590" y="388" text-anchor="start" class="s">along each side: r = d / (1 − 1/√2).</text>
+</svg>

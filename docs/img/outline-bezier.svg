@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 270" width="900" height="270">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="900" height="270" rx="8" fill="#fff"/>
+<text x="40" y="36" text-anchor="start" class="h">a corner and the side after it: two cubic Bézier segments</text>
+<path d="M80 310 L80 190 C80 123.7 133.7 70 200 70 C300 62 400 64 500 76" fill="none" stroke="#6b6250" stroke-width="2"/>
+<line x1="80" y1="190" x2="80" y2="123.7" stroke="#9a9a9a" stroke-width="1" />
+<circle cx="80" cy="123.7" r="4" fill="none" stroke="#e8590c" stroke-width="1.4"/>
+<line x1="200" y1="70" x2="133.7" y2="70" stroke="#9a9a9a" stroke-width="1" />
+<circle cx="133.7" cy="70" r="4" fill="none" stroke="#e8590c" stroke-width="1.4"/>
+<line x1="200" y1="70" x2="300" y2="62" stroke="#9a9a9a" stroke-width="1" />
+<circle cx="300" cy="62" r="4" fill="none" stroke="#e8590c" stroke-width="1.4"/>
+<line x1="500" y1="76" x2="400" y2="64" stroke="#9a9a9a" stroke-width="1" />
+<circle cx="400" cy="64" r="4" fill="none" stroke="#e8590c" stroke-width="1.4"/>
+<rect x="75.5" y="185.5" width="9" height="9" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<rect x="195.5" y="65.5" width="9" height="9" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<rect x="495.5" y="71.5" width="9" height="9" fill="#fff" stroke="#222" stroke-width="1.4"/>
+<text x="68" y="194" text-anchor="end" class="s">anchor</text>
+<text x="125.7" y="58" text-anchor="end" class="s">handle</text>
+<text x="90" y="156.9" text-anchor="start" class="s">≈ 0.55·r</text>
+<text x="560" y="120" text-anchor="start" class="s">8 segments: 4 corner arcs and 4 sides.</text>
+<text x="560" y="136" text-anchor="start" class="s">Anchors (squares) lie on the outline where</text>
+<text x="560" y="152" text-anchor="start" class="s">an arc meets a side; handles (circles) point</text>
+<text x="560" y="168" text-anchor="start" class="s">along the outline's direction there, so the</text>
+<text x="560" y="184" text-anchor="start" class="s">segments join without a kink.</text>
+<text x="560" y="200" text-anchor="start" class="s">Only the handle lengths are fitted (least</text>
+<text x="560" y="216" text-anchor="start" class="s">squares on points of the true curve); for a</text>
+<text x="560" y="232" text-anchor="start" class="s">quarter circle they come out near 0.55·r.</text>
+</svg>

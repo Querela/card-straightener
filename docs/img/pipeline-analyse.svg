@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 310" width="860" height="310">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="860" height="310" rx="8" fill="#fff"/>
+<text x="20" y="32" text-anchor="start" class="h">6. Analyse the result</text>
+<path d="M40 60 L200 60 L200 284 L40 284Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<rect x="54" y="90" width="132" height="90" fill="#dee2e6"/>
+<rect x="58" y="195" width="110" height="7" fill="none" stroke="#1098ad"/>
+<rect x="58" y="211" width="80" height="7" fill="none" stroke="#1098ad"/>
+<rect x="58" y="227" width="110" height="7" fill="none" stroke="#1098ad"/>
+<rect x="58" y="243" width="80" height="7" fill="none" stroke="#1098ad"/>
+<rect x="58" y="259" width="110" height="7" fill="none" stroke="#1098ad"/>
+<rect x="58" y="70" width="90" height="10" fill="none" stroke="#1098ad"/>
+<ellipse cx="150" cy="130" rx="22" ry="12" fill="#fff" opacity="0.9"/>
+<text x="150" y="157" text-anchor="middle" class="s">glare</text>
+<text x="240" y="80" text-anchor="start" class="s">· pose: rotation and 3D tilt from the homography; measured ratio vs 63:88</text>
+<text x="240" y="98" text-anchor="start" class="s">· edges: cut off at the image border, hidden sides, bent edges, extra content</text>
+<text x="240" y="116" text-anchor="start" class="s">· light: brightness, contrast, clipped highlights (glare), sharpness, uneven light</text>
+<text x="240" y="134" text-anchor="start" class="s">· layout: text lines (cyan boxes, PP-OCR detector)</text>
+<text x="246.8" y="152" text-anchor="start" class="s">· few lines: an art card</text>
+<text x="246.8" y="170" text-anchor="start" class="s">· no title line: a non-standard layout</text>
+<text x="240" y="188" text-anchor="start" class="s"></text>
+<text x="240" y="206" text-anchor="start" class="s">Everything lands in tile 11 (measurements &amp; warnings) and analysis.json.</text>
+</svg>

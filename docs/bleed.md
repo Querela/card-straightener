@@ -2,7 +2,7 @@
 
 Print shops cut cards from larger sheets, and the cut is never exact. *Bleed* is extra image beyond the cut line, so a cut that drifts shows a little more card instead of a sliver of white stock. A flat card image (an official scan, or a card straightened by `extract_card.py` or the corner picker) ends exactly at the card edge and usually has transparent rounded corners, so it needs both: the corners squared and image added on every side.
 
-Tools: `scripts/bleed.py` (CLI, batch, comparison grid) and `web/bleed.html` (interactive, offline, works from `file://`). Plan and decisions: [bleed-plan.md](bleed-plan.md). Both use the same algorithms (`src/card_straightener/bleed.py`, `web/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
+Tools: `scripts/bleed.py` (CLI, batch, comparison grid) and `web/bleed.html` (interactive, offline, works from `file://`). Plan and decisions: [plans/03-bleed.md](plans/03-bleed.md). Both use the same algorithms (`src/card_straightener/bleed.py`, `web/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
 
 ## Conventions
 

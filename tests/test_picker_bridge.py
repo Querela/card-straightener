@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import sys
@@ -146,6 +147,21 @@ def test_bridge_temporary_upload(scene_dir, tmp_path):
     assert not folder.exists()
 
 
+def test_upload_ignores_a_half_written_file(scene_dir, tmp_path):
+    """A `.part` file left by an interrupted write is not taken for the stored picture."""
+    mod = load_server_module()
+    d, _ = scene_dir
+    up_dir = tmp_path / "up"
+    bridge = mod.Bridge([d], tmp_path / "ann.jsonl", uploads=up_dir)
+    data = (d / "scene.jpg").read_bytes()
+    sha = hashlib.sha256(data).hexdigest()
+    up_dir.mkdir(parents=True, exist_ok=True)
+    (up_dir / f"card-{sha[:12]}.jpg.part").write_bytes(data[:100])  # truncated leftover
+    up = bridge.upload(data, "card.jpg")
+    assert up["name"] == f"card-{sha[:12]}.jpg"
+    assert (up_dir / up["name"]).read_bytes() == data
+
+
 def test_bridge_kept_upload(scene_dir, tmp_path):
     mod = load_server_module()
     d, _ = scene_dir
@@ -225,33 +241,32 @@ def test_bridge_http(scene_dir, tmp_path):
         bridge.cleanup()
 
 
-def test_outline_samples_lie_on_the_card_edges():
+def test_save_guides_reads_new_and_old_formats():
     mod = load_server_module()
-    img = np.full((600, 500, 3), 40, np.uint8)
-    cv2.rectangle(img, (100, 80), (400, 500), (220, 220, 220), -1)  # card edges: x 100/400, y 80/500
-    quad = [[101, 79], [399, 82], [401, 499], [99, 502]]  # a slightly off estimate
-    sides = mod.outline_samples(img, quad, max_points=20)
-    assert [s["name"] for s in sides] == ["top", "right", "bottom", "left"]
-    expect = {"top": (1, 80), "right": (0, 400), "bottom": (1, 500), "left": (0, 100)}
-    for s in sides:
-        pts = np.asarray(s["points"])
-        assert 10 <= len(pts) <= 20
-        axis, value = expect[s["name"]]
-        assert np.abs(pts[:, axis] - value).max() <= 1.0, (s["name"], pts[:, axis])
+    g = mod.save_guides({"guides": {"bend": {"top": [[1.234, 2]]}, "arc": {"TL": [3, 4.5678], "XX": [0, 0]}}})
+    assert g == {"bend": {"top": [[1.23, 2.0]]}, "arc": {"TL": [3.0, 4.57]}}
+    assert mod.save_guides({"samples": {"left": [[1, 2], [3, 4]]}}) == {"bend": {"left": [[1.0, 2.0], [3.0, 4.0]]}}
+    assert mod.save_guides({}) == {}
 
 
-def test_bridge_outline_and_samples_saved(scene_dir, tmp_path):
+def test_bridge_outline_and_guides_saved(scene_dir, tmp_path):
     mod = load_server_module()
     d, _ = scene_dir
     ann = tmp_path / "ann.jsonl"
     bridge = mod.Bridge([d], ann)
     path = bridge.images()["images"][0]["path"]
     out = bridge.outline(path)
-    assert len(out["sides"]) == 4 and all(len(s["points"]) >= 2 for s in out["sides"]), out
-    assert bridge.outline(path) is not None  # cached
+    kinds = [k["kind"] for k in out["key"]]
+    assert kinds.count("edge") == 8 and kinds.count("corner") == 4 and len(kinds) <= 28, out["key"]
+    assert len(out["outline"]) > 100 and out["radius"] > 0 and out["simplified"]
+    assert out["stats"]["key points"]["max"] < 0.5
+    json.dumps(out, allow_nan=False)
+    assert bridge.outline(path) is out or bridge.outline(path) == out  # cached
     quad = out["quad"]
-    samples = {s["name"]: s["points"][:3] for s in out["sides"]}
+    arc = {k["where"]: [k["x"], k["y"]] for k in out["key"] if k["kind"] == "corner"}
     points = {e: [quad[i], quad[(i + 1) % 4]] for i, e in enumerate(["top", "right", "bottom", "left"])}
-    bridge.save({"path": path, "quad": quad, "points": points, "pinned": {}, "samples": samples})
+    guides = {"bend": {"top": [[quad[0][0] + 50, quad[0][1] - 1]]}, "arc": arc}
+    bridge.save({"path": path, "quad": quad, "points": points, "pinned": {}, "guides": guides})
     row = [json.loads(line) for line in ann.read_text().splitlines() if line.startswith("{")][-1]
-    assert sum(map(len, row["samples"].values())) == 12 and sum(map(len, row["points"].values())) == 8
+    assert len(row["guides"]["arc"]) == 4 and len(row["guides"]["bend"]["top"]) == 1
+    assert sum(map(len, row["points"].values())) == 8 and "samples" not in row

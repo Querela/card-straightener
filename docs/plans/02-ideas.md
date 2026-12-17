@@ -38,7 +38,7 @@ Uses: perspective correction based on corner points (or optionally edge points)
 
 ## Bleed border for printers
 
-Status: implemented as `scripts/bleed.py` and `web/bleed.html`, see [bleed.md](bleed.md). The image's own pixels are used through the inset (*Ignore edge*) and the sampled border band.
+Status: implemented as `scripts/bleed.py` and `web/bleed.html`, see [bleed.md](../bleed.md). The image's own pixels are used through the inset (*Ignore edge*) and the sampled border band.
 
 Background: some printing services need some safe area (where colors bleed outwards) since printing is not always exact and having margin for cutting is sometimes required
 

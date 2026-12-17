@@ -1,18 +1,26 @@
 """Card quad hypotheses and their scoring.
 
-Candidates come from three generators, all in working-image coordinates:
+Candidates come from four generators, all in working-image coordinates; the ``source``
+string names the generator and, for masks, the mask:
 
-* ``contour``: convex hulls of edge/foreground masks approximated to four points,
+* ``contour:<mask>``: convex hulls of the large contours of a mask (edges, foreground,
+  GrabCut; with a depth map also ``depthN``, silhouettes of the posterized depth map),
+  approximated to four points,
+* ``minrect:<mask>``: the minimum-area rectangle around each of those contours,
 * ``lines``: two pairs of roughly parallel major lines intersected into a quad
   (corners from line intersections are immune to the card's rounded corners),
-* ``snapped``: contour quads whose sides were replaced by a nearby major line,
-* ``depthN`` (only with a depth map): silhouettes of the posterized depth map.
+* ``snapped``: contour quads whose sides were replaced by a nearby major line.
 
-With a depth map, a side's edge support is the larger of its colour edge and its depth
-step (inside nearer than outside), so a dark border on a dark table still counts.
+Then ``generate_candidates`` adds completions (``<source>+complete:<side>``: one side
+re-placed from the other three and the card ratio, for a hidden side) and checks the
+winner twice: a larger rectangle with parallel sides replaces an inner one
+(``promote_outer``), and a portrait card replaces a landscape pair of cards
+(``single_card``).
 
-Each candidate gets one score built from named terms so the debug grid can explain
-why it won or lost.
+Each candidate gets one score, a product of named terms (see ``score_quad``), so the debug
+grid can explain why it won or lost. With a depth map, a side's edge support is the larger
+of its colour edge and its depth step (inside nearer than outside), so a dark border on a
+dark table still counts.
 """
 
 from __future__ import annotations
@@ -86,7 +94,23 @@ def side_frame(p: np.ndarray, q: np.ndarray) -> tuple[float, np.ndarray, np.ndar
 # --------------------------------------------------------------------------- scoring
 
 def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | None = None) -> Candidate:
-    """Evaluate a quad against the signals; see module docstring for the terms."""
+    """Evaluate a quad against the signals: the named terms in `Candidate.terms` and their product.
+
+    All measurements sample each side at 40 points between 10 % and 90 % of its length
+    (the rounded corners are skipped), vectorised over the four sides:
+    1. Edge support per side: share of points with a strong gradient across the side within
+       +-3 px (optionally raised by a depth step from inside to outside).
+    2. Overhang: edge evidence that continues past both corners (the side is a longer line).
+    3. Ring evidence: background outside, foreground inside and the colour change across.
+    4. Shape terms: geometric mean of the side supports, perspective-corrected ratio vs 63:88,
+       area, smallest corner angle and how far corners lie outside the frame.
+    5. Score: a product of all terms. Most enter with a floor (e.g. 0.25 + 0.75 * ratio_term),
+       so one weak term damps the score; only a corner angle below 35 deg zeroes it. With a
+       depth map, a missing depth step multiplies it by down to DEPTH_FLOOR.
+
+    `completed` is the index of a side that was re-placed by `complete_side`: it is assumed
+    hidden and left out of the edge and overhang terms.
+    """
     h, w = sig.mag.shape
     diag = math.hypot(w, h)
     fields = sig.fields
@@ -95,7 +119,7 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
     offs = np.arange(-3, 4, dtype=np.float64)
     ring = max(4.0, 0.006 * diag)
 
-    # Side frames for all four sides at once: base points (4, T, 2), directions/normals (4, 2).
+    # 1. Side frames for all four sides at once: base points (4, T, 2), directions/normals (4, 2).
     p = quad
     q = np.roll(quad, -1, axis=0)
     lengths = np.linalg.norm(q - p, axis=1) + 1e-9
@@ -123,7 +147,7 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
         supports = [max(c, DEPTH_WEIGHT * float(dz)) for c, dz in zip(supports, depth_sup)]
     outside_frac = list(1.0 - valid.mean(axis=1))
 
-    # Overhang: a card edge stops at the (rounded) corner. Edge evidence that continues
+    # 2. Overhang: a card edge stops at the (rounded) corner. Edge evidence that continues
     # along the side beyond both corners means the side lies on a longer line (stand bar,
     # table edge, box) rather than on the card outline.
     ext_t = np.concatenate([np.linspace(-0.16, -0.05, 6), np.linspace(1.05, 1.16, 6)])
@@ -138,18 +162,21 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
     overhang = [float(np.clip(e_val[i, e_ok[i]] / EDGE_UNIT, 0, 1).mean()) if e_ok[i].any() else 0.0
                 for i in range(4)]
 
-    # Ring evidence just inside / outside each side: foreground probability and colour change.
+    # 3. Ring evidence just inside / outside each side: foreground probability and colour change.
+    # Offsets along the outward normal: [0] far outside (background), [1] far inside (foreground),
+    # [2] / [3] just outside / inside (colour difference across the edge).
     ring_offs = np.array([1.5 * ring, -1.5 * ring, ring, -ring])
     rp = base[:, :, None, :] + ring_offs[None, None, :, None] * n[:, None, None, :]
     rv = sample(fields[..., 2:], rp[..., 0], rp[..., 1])  # (4, T, 4, 4): fg, L, a, b
     ok = valid & inside_image(rp[:, :, 0, 0], rp[:, :, 0, 1], sig.mag.shape)
-    de = np.linalg.norm(rv[:, :, 2, 1:] - rv[:, :, 3, 1:], axis=2)
+    de = np.linalg.norm(rv[:, :, 2, 1:] - rv[:, :, 3, 1:], axis=2)  # Lab colour difference (delta E)
     bg_out, fg_in_side, contrast = [], [], []
     for i in range(4):
         bg_out.append(float(1 - rv[i, ok[i], 0, 0].mean()) if ok[i].any() else 0.5)
         fg_in_side.append(float(rv[i, valid[i], 1, 0].mean()) if valid[i].any() else 0.0)
         contrast.append(float(np.clip(de[i, ok[i]] / 15.0, 0, 1).mean()) if ok[i].any() else 0.0)
 
+    # 4. Shape terms.
     sup = np.array(supports)
     if completed is not None:
         # The completed side is assumed hidden (stand, finger): judge the other three,
@@ -162,10 +189,10 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
         edge = float(np.exp(np.mean(np.log(np.maximum(sup, 0.02)))))  # geometric mean: all four sides matter
     _, ratio = estimate_focal_and_ratio(quad, (w, h))
     dev = ratio_deviation(ratio)
-    ratio_term = math.exp(-0.5 * (dev / 0.06) ** 2)
+    ratio_term = math.exp(-0.5 * (dev / 0.06) ** 2)  # Gaussian in the relative ratio error (sigma 6 %)
     area_frac = quad_area(quad) / (w * h)
     min_angle = float(corner_angles(quad).min())
-    angle_term = float(np.clip((min_angle - 35.0) / 25.0, 0.0, 1.0))
+    angle_term = float(np.clip((min_angle - 35.0) / 25.0, 0.0, 1.0))  # 0 below 35 deg, 1 from 60 deg
     # Corners far outside the frame are implausible; slightly outside is allowed (cut-off cards).
     out_dist = max(0.0, float(max(-quad[:, 0].min(), -quad[:, 1].min(), quad[:, 0].max() - w, quad[:, 1].max() - h)))
     frame_term = math.exp(-out_dist / (0.03 * diag))
@@ -173,6 +200,7 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
     fg_in = float(np.mean(fg_in_side))
     con = float(np.mean(contrast))
 
+    # 5. Combined score.
     over = float(np.mean(overhang))
     score = ((1.0 - 0.6 * over) * edge ** 1.2 * (0.25 + 0.75 * ratio_term) * (0.45 + 0.55 * bg) * (0.7 + 0.3 * con)
              * (0.8 + 0.2 * fg_in) * area_frac ** 0.25 * angle_term * frame_term)
@@ -184,13 +212,12 @@ def score_quad(quad: np.ndarray, sig: Signals, source: str, completed: int | Non
                   "overhang": over}
     if depth_sup is not None:
         cand.terms["depth_support"] = [round(float(x), 3) for x in depth_sup]
-    if depth_sup is not None:
         # The card's outline is where the near plateau ends; an inner frame line or a print
         # edge has no depth step. A veto, not a ranking: the term saturates, so quads that
         # step on three sides are left to the colour evidence (the depth map is coarse). The
         # weakest side is ignored: behind it may be something as near as the card (the
         # holding hand, a stand).
-        dz = np.sort(np.delete(depth_sup, completed) if completed is not None else depth_sup)[::-1]
+        dz = np.sort(np.delete(depth_sup, completed) if completed is not None else depth_sup)[::-1]  # descending
         depth_term = float(min(1.0, dz[2] / DEPTH_ENOUGH))
         cand.terms["depth"] = depth_term
         score *= DEPTH_FLOOR + (1 - DEPTH_FLOOR) * depth_term
@@ -240,8 +267,10 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
         if angle_diff(la.angle, lb.angle) > 20:
             continue
         mid = (la.p0 + la.p1) / 2
+        # Normalised line: dot with homogeneous (x, y, 1) is the distance; too close = same edge.
         if abs(lb.line @ [mid[0], mid[1], 1.0]) < 0.12 * min_dim:
             continue
+        # Mean direction of the pair (angles wrap at 180, where averaging fails: take one of them).
         pairs.append((a, b, (la.angle + lb.angle) / 2 if abs(la.angle - lb.angle) < 90 else la.angle))
     scored = []
     for (a1, b1, ang1), (a2, b2, ang2) in itertools.combinations(pairs, 2):
@@ -264,7 +293,7 @@ def snap_to_lines(quad: np.ndarray, lines: list[MajorLine], diag: float,
     new_lines, changed = [], False
     for p, q in sides(quad):
         side_line = line_through(p, q)
-        side_angle = math.degrees(math.atan2(-side_line[0], side_line[1])) % 180
+        side_angle = math.degrees(math.atan2(-side_line[0], side_line[1])) % 180  # as geometry.line_angle
         best, best_cov = side_line, 0.0
         for m in lines:
             if angle_diff(m.angle, side_angle) > max_angle:
@@ -299,9 +328,12 @@ def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> n
     w_img, h_img = image_size
     f = default_focal(image_size)
     k = np.array([[f, 0, w_img / 2], [0, f, h_img / 2], [0, 0, 1.0]])
+    # Back-projection with the intrinsics K: an image point v is the 3D ray K^-1 v, and an image line l
+    # is the plane through the camera centre with normal K^T l.
     v_adj = np.cross(adj_a, adj_b)  # vanishing point of the adjacent sides (may be at infinity)
     d_adj = np.linalg.solve(k, v_adj)
     plane = k.T @ line_through(a0, a1)  # normal of the plane through the camera and the opposite side
+    # Direction orthogonal to the adjacent sides and inside that plane, projected back to the image.
     vanish = k @ np.cross(d_adj, plane)  # vanishing point shared by the opposite and the new side
     cur_mid = (q[side] + q[(side + 1) % 4]) / 2
     opp_mid = (a0 + a1) / 2
@@ -309,8 +341,9 @@ def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> n
     long_side = side in (1, 3)  # moving left/right changes the width, top/bottom the height
 
     def quad_at(f: float) -> np.ndarray | None:
+        # f = 1 is the current side, f < 1 moves it towards the opposite side.
         p = opp_mid + f * span
-        new_line = _cross3([p[0], p[1], 1.0], vanish)
+        new_line = _cross3([p[0], p[1], 1.0], vanish)  # line through p and the vanishing point
         pa, pb = intersect(new_line, adj_a), intersect(new_line, adj_b)
         if pa is None or pb is None:
             return None

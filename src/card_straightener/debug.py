@@ -12,8 +12,8 @@ import cv2
 import numpy as np
 
 from .pipeline import Result, side_profile
-from .warp import Bend, bend_displacement, card_rect, homography, output_maps, rectify
-from . import CORNER_RADIUS_RATIO
+from .warp import Bend, bend_displacement, card_rect, rectify
+from .outline import OutlineModel, Representations, representations
 
 TITLE_H = 26
 FONT = cv2.FONT_HERSHEY_SIMPLEX
@@ -111,27 +111,11 @@ def tile_input(r: Result, h: int) -> np.ndarray:
 def card_outline(r: Result, n_side: int = 200) -> np.ndarray:
     """The exact output crop (rounded card, de-bent) as a polygon in photo coordinates.
 
-    Points along the rounded rectangle of the output are mapped through the same remap
-    the output uses, so the outline includes bend correction and content alignment.
+    Points along the rounded rectangle of the output are mapped through the same transform
+    the output uses (homography + bend, see `outline.OutlineModel`), so the outline includes
+    bend correction and content alignment.
     """
-    w, h = r.card_size
-    rad = (r.analysis.metrics.get("corner_radius") or CORNER_RADIUS_RATIO) * w
-    mx, my = output_maps(homography(r.quad, (w, h), 0), (w, h), 0, r.bend)
-    pts = []
-    corners = [((rad, rad), np.pi, 1.5 * np.pi), ((w - rad, rad), 1.5 * np.pi, 2 * np.pi),
-               ((w - rad, h - rad), 0.0, 0.5 * np.pi), ((rad, h - rad), 0.5 * np.pi, np.pi)]
-    for (cx, cy), a0, a1 in corners:  # arcs, joined by straight sides
-        a = np.linspace(a0, a1, 16)
-        pts.append(np.stack([cx + rad * np.cos(a), cy + rad * np.sin(a)], 1))
-        nxt = corners[(corners.index(((cx, cy), a0, a1)) + 1) % 4]
-        start = pts[-1][-1]
-        end = np.array(nxt[0]) + rad * np.array([np.cos(nxt[1]), np.sin(nxt[1])])
-        t = np.linspace(0, 1, n_side)[1:-1, None]
-        pts.append(start + t * (end - start))
-    out = np.concatenate(pts)
-    xi = np.clip(np.round(out[:, 0]).astype(int), 0, w - 1)
-    yi = np.clip(np.round(out[:, 1]).astype(int), 0, h - 1)
-    return np.stack([mx[yi, xi], my[yi, xi]], 1)
+    return OutlineModel.of(r).polygon(n_side)
 
 
 def fit_overlay(r: Result, white: float = 0.7, tint_background: bool = True) -> np.ndarray:
@@ -152,6 +136,113 @@ def fit_overlay(r: Result, white: float = 0.7, tint_background: bool = True) -> 
 
 def tile_fit(r: Result, h: int) -> np.ndarray:
     return titled(Tile(fit_overlay(r), h).img, "1b fit check: card whitened, background red")
+
+
+KIND_COLORS = {"edge": GREEN, "bend": (0, 160, 255), "corner": MAGENTA}
+
+
+def draw_key_points(t: Tile, rep: Representations, big: int = 4) -> None:
+    """Key points by kind (colour) and weight (size, brightness): edge points are the
+    baseline; bend and corner points grow with the displacement / radius they explain."""
+    for kp in rep.key:
+        base = np.array(KIND_COLORS[kp.kind], np.float64)
+        f = 1.0 if kp.kind == "edge" else float(np.clip(0.55 + kp.weight / 20, 0.55, 1.0))
+        r = big if kp.kind == "edge" else round(big * (0.8 + 0.6 * f))
+        cv2.circle(t.img, t.pt((kp.x, kp.y)), r + 1, (0, 0, 0), -1, cv2.LINE_AA)
+        cv2.circle(t.img, t.pt((kp.x, kp.y)), r, tuple(int(c) for c in base * f), -1, cv2.LINE_AA)
+
+
+def tile_outline_points(r: Result, h: int) -> np.ndarray:
+    rep = representations(r)
+    t = Tile(dim(r.image.bgr, 0.5), h)
+    t.poly(rep.outline, GRAY, 1)
+    draw_key_points(t, rep)
+    st = rep.stats["key points"]
+    return titled(t.img, f"1c key points: {st['points']}, rebuilt within {st['max']:.1f} px")
+
+
+def _panel(r: Result, rep: Representations, width: int, title: str, draw, crop_corners=(0, 2)) -> np.ndarray:
+    """One panel of `outline_points_image`: the photo (dimmed) with `draw(tile)` on top and,
+    below it, enlarged crops of two corners drawn with the same function."""
+    img = r.image.bgr
+    t = Tile(dim(img, 0.5), round(width * img.shape[0] / img.shape[1]), (img.shape[1], img.shape[0]))
+    t.poly(rep.outline, GRAY, 1)
+    draw(t)
+    arc_points = [kp for kp in rep.key if kp.kind == "corner"]
+    crops = []
+    for k in crop_corners:
+        # Centred on the arc's 45° point, wide enough to show the arc and a bit of both sides.
+        c = np.array([arc_points[k].x, arc_points[k].y])
+        half = max(24.0, 1.6 * arc_points[k].weight)
+        x0, y0 = int(round(c[0] - half)), int(round(c[1] - half))
+        x1, y1 = x0 + int(round(2 * half)), y0 + int(round(2 * half))
+        # Square crop; parts outside the photo (corners at the image border) are padded black.
+        pad = int(round(2 * half)) + 1
+        padded = cv2.copyMakeBorder(img, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=(0, 0, 0))
+        side = width // len(crop_corners) - 2
+        z = Tile(dim(padded[y0 + pad:y1 + pad, x0 + pad:x1 + pad], 0.5), side, (x1 - x0, y1 - y0))
+        z.pt = lambda p, x0=x0, y0=y0, z=z: (int(round((p[0] - x0) * z.s)), int(round((p[1] - y0) * z.s)))
+        z.poly(rep.outline, GRAY, 1)
+        draw(z, big=True)
+        cv2.rectangle(t.img, t.pt((x0, y0)), t.pt((x1, y1)), WHITE, 1)
+        crops += [z.img, np.zeros((side, 2, 3), np.uint8)]
+    strip = np.hstack(crops[:-1])
+    strip = cv2.copyMakeBorder(strip, 2, 0, 0, max(0, width - strip.shape[1]), cv2.BORDER_CONSTANT, value=(0, 0, 0))
+    return titled(np.vstack([t.img, strip[:, :width]]), title)
+
+
+def outline_points_image(r: Result, width: int = 520, rep: Representations | None = None) -> np.ndarray:
+    """Four outline representations side by side, each against the tile-1b outline (grey):
+    key points, measured + Douglas–Peucker, Bézier, triangle mesh (see docs/outline.md)."""
+    rep = rep or representations(r)
+    st = rep.stats
+    def key(t, big=False):
+        t.poly(rep.key_rebuilt, (0, 200, 255), 1)
+        draw_key_points(t, rep, 6 if big else 4)
+
+    def measured(t, big=False):
+        m = rep.measured
+        for p, ok, inl in zip(m.points, m.valid, m.inlier):
+            if ok:
+                t.dot(p, (90, 140, 90) if inl else (60, 60, 160), 2 if big else 1)
+        for part in rep.simplified:
+            t.poly(part, CYAN, 1, closed=len(rep.simplified) == 1)
+            for p in part:
+                t.dot(p, CYAN, 4 if big else 2)
+
+    def bezier(t, big=False):
+        from .outline import bezier_points
+        t.poly(bezier_points(rep.bezier), YELLOW, 1)
+        for seg in rep.bezier:
+            t.line(seg[0], seg[1], GRAY)
+            t.line(seg[3], seg[2], GRAY)
+            for hp in seg[1:3]:
+                cv2.circle(t.img, t.pt(hp), 4 if big else 2, YELLOW, 1, cv2.LINE_AA)
+            a = t.pt(seg[0])
+            k = 4 if big else 3
+            cv2.rectangle(t.img, (a[0] - k, a[1] - k), (a[0] + k, a[1] + k), WHITE, -1)
+
+    def meshed(t, big=False):
+        v = rep.mesh_vertices
+        for tri in rep.mesh_triangles:
+            t.poly(v[tri], (200, 160, 60), 1)
+        for p in v:
+            t.dot(p, WHITE, 3 if big else 2)
+
+    def fmt(name):
+        return f"{st[name]['points']} pts, max {st[name]['max']:.1f} / mean {st[name]['mean']:.2f} px"
+
+    dp = st["Douglas–Peucker"]
+    measured_title = ("flat scan (image border) -> " if st["measured"]["flat"] else
+                      f"measured ({dp['coverage']:.0%} covered) -> ")
+    panels = [
+        _panel(r, rep, width, f"key points (orange line: rebuilt): {fmt('key points')}", key),
+        _panel(r, rep, width, f"{measured_title}Douglas-Peucker {fmt('Douglas–Peucker')}", measured),
+        _panel(r, rep, width, f"Bezier: 8 segments, {fmt('Bézier')}", bezier),
+        _panel(r, rep, width, f"mesh: {st['mesh']['points']} vertices, {st['mesh']['triangles']} triangles", meshed),
+    ]
+    sep = np.zeros((panels[0].shape[0], 4, 3), np.uint8)
+    return np.hstack([panels[0], sep, panels[1], sep, panels[2], sep, panels[3]])
 
 
 def tile_edges(r: Result, h: int) -> np.ndarray:
@@ -428,7 +519,7 @@ def tile_metrics(r: Result, h: int, width: int = 420) -> np.ndarray:
 
 def build_row(r: Result, height: int = 420, stress: bool = False) -> np.ndarray:
     """All tiles for one result side by side (`stress`: add the optional bend-stress tile)."""
-    tiles = [tile_input(r, height), tile_fit(r, height)]
+    tiles = [tile_input(r, height), tile_fit(r, height), tile_outline_points(r, height)]
     if r.signals is not None:
         tiles += [tile_edges(r, height), tile_lines(r, height), tile_background(r, height),
                   tile_contours(r, height), tile_candidates(r, height), tile_corners(r, height),

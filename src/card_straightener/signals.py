@@ -67,15 +67,18 @@ class Signals:
 # --------------------------------------------------------------------------- gradients
 
 def lab_float(bgr: np.ndarray) -> np.ndarray:
+    # Float input to cvtColor gives true Lab units (L 0..100), so EDGE_UNIT is a colour difference.
     return cv2.cvtColor(bgr.astype(np.float32) / 255.0, cv2.COLOR_BGR2Lab)
 
 
 def color_gradients(lab: np.ndarray, sigma: float = 1.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per-pixel gradient of the Lab channel with the largest magnitude (units per px)."""
     blurred = cv2.GaussianBlur(lab, (0, 0), sigma)
+    # The Scharr kernel's weights (3, 10, 3) over a 2 px difference sum to 32: divide to get units per px.
     gx = cv2.Scharr(blurred, cv2.CV_32F, 1, 0) / 32.0
     gy = cv2.Scharr(blurred, cv2.CV_32F, 0, 1) / 32.0
     mag2 = gx ** 2 + gy ** 2
+    # Keep the channel with the strongest gradient per pixel (an edge may be a pure hue change).
     best = np.argmax(mag2, axis=2)[..., None]
     gx1 = np.take_along_axis(gx, best, 2)[..., 0]
     gy1 = np.take_along_axis(gy, best, 2)[..., 0]
@@ -84,7 +87,7 @@ def color_gradients(lab: np.ndarray, sigma: float = 1.0) -> tuple[np.ndarray, np
 
 def canny_from_gradients(gx: np.ndarray, gy: np.ndarray, low: float = 1.2, high: float = 3.0) -> np.ndarray:
     """Canny with hysteresis on the colour gradients (thresholds in Lab units / px)."""
-    s = 100.0
+    s = 100.0  # cv2.Canny takes int16 derivatives: scale to keep two decimals
     dx = np.clip(gx * s, -32000, 32000).astype(np.int16)
     dy = np.clip(gy * s, -32000, 32000).astype(np.int16)
     return cv2.Canny(dx, dy, low * s, high * s, L2gradient=True)
@@ -114,6 +117,8 @@ def merge_segments(segments: np.ndarray, diag: float, source: str,
         x1, y1, x2, y2 = segments[i].astype(np.float64)
         p, q = np.array([x1, y1]), np.array([x2, y2])
         seg_len = float(np.linalg.norm(q - p))
+        # Line through both endpoints: cross product of the homogeneous points, scaled so that
+        # line @ (x, y, 1) is the signed distance.
         seg_line = np.cross([x1, y1, 1.0], [x2, y2, 1.0])
         seg_line /= math.hypot(seg_line[0], seg_line[1])
         seg_angle = line_angle(seg_line)
@@ -121,16 +126,18 @@ def merge_segments(segments: np.ndarray, diag: float, source: str,
             if angle_diff(seg_angle, c["angle"]) > max_angle:
                 continue
             l = c["line"]
-            if abs(l @ [x1, y1, 1]) < max_dist and abs(l @ [x2, y2, 1]) < max_dist:
+            if abs(l @ [x1, y1, 1]) < max_dist and abs(l @ [x2, y2, 1]) < max_dist:  # both ends near the line
                 c["pts"].extend([p, q])
                 c["w"].extend([seg_len, seg_len])
                 c["segs"].append((p, q))
+                # Refit: total least squares over all endpoints, weighted by segment length. The
+                # eigenvector of the smallest eigenvalue of the scatter matrix is the line normal.
                 pts, w = np.array(c["pts"]), np.array(c["w"])
                 mean = (pts * w[:, None]).sum(0) / w.sum()
                 d = pts - mean
                 evals, evecs = np.linalg.eigh((d * w[:, None]).T @ d)
                 n = evecs[:, 0]
-                c["line"] = np.array([n[0], n[1], -n @ mean])
+                c["line"] = np.array([n[0], n[1], -n @ mean])  # c chosen so the line passes through the mean
                 c["angle"] = line_angle(c["line"])
                 break
         else:
@@ -140,11 +147,13 @@ def merge_segments(segments: np.ndarray, diag: float, source: str,
     lines = []
     for c in clusters:
         l = c["line"]
+        # 1D coordinates along the line: unit direction, and the line's point closest to (0, 0) as origin.
         direction = np.array([l[1], -l[0]])
         origin = -l[2] * l[:2]
         intervals = sorted(
             tuple(sorted(((a - origin) @ direction, (b - origin) @ direction))) for a, b in c["segs"]
         )
+        # Length of the union of the (sorted) intervals: overlapping segments count once.
         coverage, cur_lo, cur_hi = 0.0, *intervals[0]
         for lo, hi in intervals[1:]:
             if lo > cur_hi:
@@ -200,10 +209,12 @@ def background_probability(lab: np.ndarray, k: int = 5, seed: int = 0) -> tuple[
     dist = np.full(feat.shape[0], np.inf, np.float32)
     for c in centers:
         dist = np.minimum(dist, np.linalg.norm(feat - c, axis=1))
+    # Logistic in the distance to the nearest background colour: 0.5 at twice the background's
+    # own spread (90th percentile of its samples), rising over `width`.
     t0, width = max(2.0 * spread, 8.0), max(0.4 * spread, 3.0)
     prob = 1.0 / (1.0 + np.exp(-(dist - t0) / width))
     prob = cv2.GaussianBlur(prob.reshape(h, w).astype(np.float32), (0, 0), 1.5)
-    return prob, centers / weights
+    return prob, centers / weights  # centres back in plain Lab
 
 
 def grabcut_mask(bgr: np.ndarray, fg_prob: np.ndarray, max_side: int = 420, iters: int = 4) -> np.ndarray:
@@ -252,7 +263,7 @@ def depth_levels(depth: np.ndarray, k: int = 4) -> list[float]:
     cv2.setRNGSeed(0)
     _, _, centers = cv2.kmeans(small, k, None, crit, 3, cv2.KMEANS_PP_CENTERS)
     c = np.sort(centers.ravel())
-    levels = [otsu / 255.0] + list((c[:-1] + c[1:]) / 2)
+    levels = [otsu / 255.0] + list((c[:-1] + c[1:]) / 2)  # thresholds between neighbouring k-means levels
     return sorted({round(float(x), 3) for x in levels})
 
 
@@ -273,6 +284,7 @@ def depth_contours(depth: np.ndarray) -> list[dict]:
             inner = cv2.erode(region, ring_kernel) > 0
             outer = (cv2.dilate(region, ring_kernel) > 0) & (region == 0)
             if inner.any() and outer.any():
+                # Median depth in a band just inside the boundary vs. a band just outside it.
                 near_in = float(np.median(depth[(cv2.dilate(inner.astype(np.uint8), ring_kernel) > 0) & ~inner & (region > 0)]))
                 near_out = float(np.median(depth[outer]))
                 if near_in - near_out >= DEPTH_PLATEAU:

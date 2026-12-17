@@ -56,7 +56,7 @@ from card_straightener.feedback import ANNOTATIONS_FILE, rel_path, upsert_annota
 from card_straightener.imageio import IMAGE_SUFFIXES, iter_images, load_image, read_jsonl, to_jsonable  # noqa: E402
 from card_straightener.layers import LAYER_INFO, available_layers, candidates_legend, render_layer  # noqa: E402
 from card_straightener.pipeline import DetectionError, Options, Result, process  # noqa: E402
-from card_straightener.refine import GradientField, fit_side  # noqa: E402
+from card_straightener.outline import representations  # noqa: E402
 
 WEB_DIR = ROOT / "web"
 EDGES = ("top", "right", "bottom", "left")
@@ -118,49 +118,39 @@ def hint_sides(quad, refined) -> list[dict[str, Any]]:
     return out
 
 
-def outline_samples(bgr: np.ndarray, quad, max_points: int = 32) -> list[dict[str, Any]]:
-    """Edge points along each side of the final quad, measured in the photo (for the picker).
+def outline_guides(r: Result) -> dict[str, Any]:
+    """The detected card outline for the picker ("Adopt: outline"), see docs/outline.md.
 
-    The same gradient-peak search the refinement uses, but around the final corners (after any
-    border snap) and at up to 2400 px, so the points lie on the card's real outline. The
-    rounded corners are left out (`corner_zone`): the points define straight edge lines.
-
-    Single samples are noisy: a few hit clutter next to the edge (reflections, the background
-    or the artwork, 2-6 px off) and the rest ripple by a few tenths of a pixel. So a quadratic
-    in the position along the side (it follows a bend) is fitted robustly, samples further
-    than 2.5 sigma from it (0.75-2 px) are dropped, and each returned point is the mean of the remaining
-    samples in one of `max_points` equal stretches of the side.
+    * `outline`: the exact output outline (debug tile 1b) as a closed polygon, for display.
+    * `key`: the model key points: 8 edge points on the quad's side lines (what Adopt's
+      corners already give), bend points where a side curves, one point per rounded corner.
+    * `simplified`: the measured outline thinned by Douglas–Peucker, one polyline per stretch
+      where a clear edge was found (for comparison).
     """
-    q = np.asarray(quad, dtype=float)
-    field_ = GradientField(bgr)
-    out = []
-    for i, name in enumerate(EDGES):
-        a, b = q[i], q[(i + 1) % 4]
-        length = float(np.linalg.norm(b - a))
-        f = fit_side(field_, a, b, 0.06, 0.012 * length + 3, name, max_turn=5.0)
-        d = (b - a) / (length or 1.0)
-        n = np.array([d[1], -d[0]])
-        off = (f.points - a) @ n  # distance from the quad side, + outward
-        keep = f.valid.copy()
-        if keep.sum() >= 8:
-            for _ in range(4):
-                coef = np.polyfit(f.t[keep], off[keep], 2)
-                res = off - np.polyval(coef, f.t)
-                sigma = 1.4826 * float(np.median(np.abs(res[keep])))
-                new = f.valid & (np.abs(res) <= float(np.clip(2.5 * sigma, 0.75, 2.0)))
-                if new.sum() < 8 or np.array_equal(new, keep):
-                    break
-                keep = new
-        points = []
-        edges = np.linspace(f.t.min(), f.t.max() + 1e-9, max_points + 1) if len(f.t) else []
-        for lo, hi in zip(edges[:-1], edges[1:]):
-            sel = keep & (f.t >= lo) & (f.t < hi)
-            if sel.any():
-                x, y = f.points[sel].mean(axis=0)
-                points.append([round(float(x), 2), round(float(y), 2)])
-        out.append({"name": name, "points": points, "found": int(f.valid.sum()),
-                    "dropped": int(f.valid.sum() - keep.sum()), "support": round(float(f.support), 3)})
-    return out
+    rep = representations(r)
+    model = rep.model
+    def pts(a):
+        return np.round(np.asarray(a, float), 2).tolist()
+    return {"outline": pts(model.polygon(n_side=40, n_arc=8)), "key": [k.to_json() for k in rep.key],
+            "simplified": [pts(part) for part in rep.simplified], "radius": round(model.radius * model.side_scale(0), 2),
+            "stats": {k: {f: (None if isinstance(v, float) and not np.isfinite(v) else v) for f, v in st.items()}
+                      for k, st in rep.stats.items()}}  # NaN (nothing measured) is not valid JSON
+
+
+def save_guides(payload: dict[str, Any]) -> dict[str, Any]:
+    """Outline guides of a save request, rounded: {bend: {edge: [[x, y]]}, arc: {corner: [x, y]}}.
+
+    Guides are hints only: the quad comes from the edge points and pins. The older `samples`
+    key (edge samples per side) is read as bend guides."""
+    def pt(p):
+        return [round(float(p[0]), 2), round(float(p[1]), 2)]
+    g = payload.get("guides") or {}
+    bend_in = dict(g.get("bend") or {})
+    for e, pts in (payload.get("samples") or {}).items():
+        bend_in[e] = list(bend_in.get(e, [])) + list(pts)
+    bend = {e: [pt(p) for p in bend_in.get(e, [])] for e in EDGES if bend_in.get(e)}
+    arc = {c: pt(g["arc"][c]) for c in CORNERS if (g.get("arc") or {}).get(c)}
+    return {k: v for k, v in (("bend", bend), ("arc", arc)) if v}
 
 
 def encode_png(img: np.ndarray) -> bytes:
@@ -189,7 +179,7 @@ class Bridge:
         self.options = Options(depth=depth)
         self.cache_size = cache_size
         self._results: OrderedDict[str, Result] = OrderedDict()
-        self._outlines: dict[str, list[dict[str, Any]]] = {}  # per path, for the results still cached
+        self._outlines: dict[str, dict[str, Any]] = {}  # per path, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
 
@@ -275,7 +265,9 @@ class Bridge:
             raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, f"unsupported image format: {fmt or 'unknown'}")
         sha = hashlib.sha256(data).hexdigest()
         stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename).stem)[:60].strip("._") or "upload"
-        existing = sorted(self.uploads.glob(f"*{sha[:12]}*"))
+        # Only finished files: an interrupted write leaves just `<name>.part` (the final name
+        # appears atomically via replace), which must not be taken for the stored picture.
+        existing = sorted(q for q in self.uploads.glob(f"*-{sha[:12]}.*") if q.suffix.lower() in IMAGE_SUFFIXES)
         p = existing[0] if existing else self.uploads / f"{stem}-{sha[:12]}{suffix}"
         if not existing:
             tmp = p.with_name(p.name + ".part")
@@ -328,7 +320,7 @@ class Bridge:
         }
 
     def outline(self, path: str | None) -> dict[str, Any]:
-        """Edge points of the detected outline, to adopt as extra points ("Adopt: outline")."""
+        """The detected outline as guides to adopt ("Adopt: outline"): see `outline_guides`."""
         p = self.resolve(path)
         try:
             r = self.result(p)
@@ -338,9 +330,9 @@ class Bridge:
         with self._lock:
             if key not in self._outlines:
                 self._outlines = {k: v for k, v in self._outlines.items() if k in self._results}
-                self._outlines[key] = outline_samples(r.image.bgr, r.quad)
-            sides = self._outlines[key]
-        return {"path": rel_path(p), "quad": np.round(r.quad, 2).tolist(), "sides": sides}
+                self._outlines[key] = outline_guides(r)
+            guides = self._outlines[key]
+        return {"path": rel_path(p), "quad": np.round(r.quad, 2).tolist(), **guides}
 
     def layer_png(self, path: str | None, name: str | None) -> bytes:
         r = self.result(self.resolve(path))
@@ -363,12 +355,11 @@ class Bridge:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "quad must be 4 finite points [x, y]")
         points = payload.get("points") or {}
         points = {e: [[round(float(x), 2), round(float(y), 2)] for x, y in points.get(e, [])] for e in EDGES}
-        samples = payload.get("samples") or {}  # detected edge points adopted as extra points
-        samples = {e: [[round(float(x), 2), round(float(y), 2)] for x, y in samples.get(e, [])] for e in EDGES}
+        guides = save_guides(payload)
         pinned = payload.get("pinned") or {}
         pinned = {c: [round(float(pinned[c][0]), 2), round(float(pinned[c][1]), 2)] for c in CORNERS if pinned.get(c)}
         extra = {"sha256": self.sha256(p), "points": points, "pinned": pinned,
-                 **({"samples": samples} if any(samples.values()) else {}),
+                 **({"guides": guides} if guides else {}),
                  "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
         record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations_for(p),
                                    checked_by="manual (web picker)", extra=extra)
@@ -376,6 +367,22 @@ class Bridge:
 
 
 def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
+    """HTTP handler class: serves the picker's static files from web/ and the JSON API under /api/.
+
+    Routes (all answered by `bridge`; errors come back as {"error": ...} with a status code):
+
+    * GET /api/ping: server status, served folders, whether uploads are kept.
+    * GET /api/images: the images in the served folders with their saved annotations.
+    * GET /api/picks?sha256=: the saved annotation of an image identified by its content.
+    * GET /api/image?path=: the image as PNG (EXIF orientation applied).
+    * GET /api/detect?path=: run the pipeline: quad, side hints, candidates, warnings, layer names.
+    * GET /api/outline?path=: the detected outline as guides ("Adopt: outline").
+    * GET /api/layer?path=&name=: one debug layer as PNG.
+    * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
+    * POST /api/save: JSON annotation (quad, edge points, pins, guides, note); replaces the image's record.
+
+    With `allowed_hosts`, API requests with another Host header are refused (DNS rebinding).
+    """
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(WEB_DIR), **kwargs)

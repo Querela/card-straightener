@@ -4,6 +4,10 @@
  * Conventions: points are {x, y} in image pixels; lines are homogeneous [a, b, c]
  * with a*x + b*y + c = 0 and a² + b² = 1 (so a·p + c is the signed distance).
  * A quad is [TL, TR, BR, BL].
+ *
+ * Homogeneous coordinates: a point is (x, y, 1) and lies on a line when their dot product
+ * is 0. So the line through two points is the cross product of the points, and the
+ * intersection of two lines is the cross product of the lines, divided by its third entry.
  */
 (function (CS) {
   'use strict';
@@ -27,6 +31,7 @@
   /** Line through two points. @param {Point} p @param {Point} q @returns {Line | null} */
   function lineThrough(p, q) {
     if (Math.hypot(q.x - p.x, q.y - p.y) < EPS) return null;
+    // (p.x, p.y, 1) × (q.x, q.y, 1), written out
     return normalizeLine([p.y - q.y, q.x - p.x, p.x * q.y - q.x * p.y]);
   }
 
@@ -47,8 +52,11 @@
       sxx += dx * dx; syy += dy * dy; sxy += dx * dy;
     }
     if (sxx + syy < EPS) return null; // all points coincide
+    // Closed-form principal axis of the 2×2 scatter matrix [[sxx, sxy], [sxy, syy]]; it
+    // minimises the sum of squared perpendicular distances (not just vertical ones).
     const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy); // direction of largest spread
     const dir = { x: Math.cos(angle), y: Math.sin(angle) };
+    // normal = dir turned by 90°, c chosen so the line passes through the centroid
     const line = normalizeLine([-dir.y, dir.x, dir.y * cx - dir.x * cy]);
     return { line, centroid: { x: cx, y: cy }, dir };
   }
@@ -60,6 +68,7 @@
 
   /** Intersection of two lines, null if (nearly) parallel. @param {Line} l1 @param {Line} l2 @returns {Point | null} */
   function intersect(l1, l2) {
+    // l1 × l2 = (x, y, w); w = 0 means the lines meet at infinity
     const x = l1[1] * l2[2] - l1[2] * l2[1];
     const y = l1[2] * l2[0] - l1[0] * l2[2];
     const w = l1[0] * l2[1] - l1[1] * l2[0];
@@ -76,6 +85,7 @@
     /** @type {Point[]} */
     const pts = [];
     const [a, b, c] = l;
+    // Solve a·x + b·y + c = 0 on the left/right edges for y, on the top/bottom edges for x.
     if (Math.abs(b) > EPS) {
       for (const x of [r.x0, r.x1]) {
         const y = -(a * x + c) / b;
@@ -114,6 +124,7 @@
     const fit = fitLine(pts);
     if (!fit) return pts.slice();
     const { centroid: c, dir: d } = fit;
+    // sort by the projection onto the fitted direction
     return pts.slice().sort((p, q) => ((p.x - c.x) * d.x + (p.y - c.y) * d.y) - ((q.x - c.x) * d.x + (q.y - c.y) * d.y));
   }
 
@@ -135,10 +146,12 @@
 
   /**
    * Order 4 points as TL, TR, BR, BL (image coordinates, y down): sorted by angle around
-   * the centroid, starting with the point that has the smallest x + y.
-   * @param {Point[]} pts @returns {Point[]}
+   * the centroid, starting with the point that has the smallest x + y. With `portrait`
+   * (default, as `geometry.order_corners` in Python), TL–TR is a short side: a card lying
+   * sideways gets its image-left side as the top.
+   * @param {Point[]} pts @param {boolean} [portrait] @returns {Point[]}
    */
-  function orderCorners(pts) {
+  function orderCorners(pts, portrait = true) {
     const c = { x: 0, y: 0 };
     for (const p of pts) { c.x += p.x / pts.length; c.y += p.y / pts.length; }
     const byAngle = pts.slice().sort((p, q) => Math.atan2(p.y - c.y, p.x - c.x) - Math.atan2(q.y - c.y, q.x - c.x));
@@ -146,7 +159,13 @@
     for (let i = 1; i < byAngle.length; i++) {
       if (byAngle[i].x + byAngle[i].y < byAngle[start].x + byAngle[start].y) start = i;
     }
-    return byAngle.slice(start).concat(byAngle.slice(0, start));
+    const out = byAngle.slice(start).concat(byAngle.slice(0, start));
+    if (portrait && out.length === 4) {
+      const horiz = dist(out[0], out[1]) + dist(out[2], out[3]);
+      const vert = dist(out[1], out[2]) + dist(out[3], out[0]);
+      if (horiz > vert) return [out[3], out[0], out[1], out[2]]; // np.roll(pts, 1): the left side becomes the top
+    }
+    return out;
   }
 
   /** Strictly convex and consistently oriented. @param {Point[]} quad */
@@ -154,6 +173,7 @@
     let sign = 0;
     for (let i = 0; i < quad.length; i++) {
       const a = quad[i], b = quad[(i + 1) % quad.length], c = quad[(i + 2) % quad.length];
+      // z of the cross product of consecutive edges: the turn direction at corner b
       const cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
       if (Math.abs(cross) < EPS) return false;
       const s = Math.sign(cross);
@@ -188,6 +208,8 @@
    */
   function solve(A, b) {
     const n = b.length;
+    // Forward elimination to an upper triangular matrix; the row with the largest entry in
+    // the column becomes the pivot (numerically stable). Then back substitution.
     for (let col = 0; col < n; col++) {
       let piv = col;
       for (let r = col + 1; r < n; r++) if (Math.abs(A[r][col]) > Math.abs(A[piv][col])) piv = r;
@@ -220,6 +242,8 @@
     const A = [];
     /** @type {number[]} */
     const b = [];
+    // u = (h0 x + h1 y + h2) / (h6 x + h7 y + 1), multiplied out, is linear in the eight
+    // unknowns h0..h7: two equations per point pair (likewise for v), 8×8 in total.
     for (let i = 0; i < 4; i++) {
       const { x, y } = src[i], { x: u, y: v } = dst[i];
       A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
@@ -231,12 +255,14 @@
 
   /** @param {Mat3} H @param {Point} p @returns {Point} */
   function applyH(H, p) {
+    // H · (x, y, 1), then the perspective division by the third component
     const w = H[6] * p.x + H[7] * p.y + H[8];
     return { x: (H[0] * p.x + H[1] * p.y + H[2]) / w, y: (H[3] * p.x + H[4] * p.y + H[5]) / w };
   }
 
   /** @param {Mat3} m @returns {Mat3 | null} */
   function invert3(m) {
+    // Inverse = adjugate / determinant; A, B, C are cofactors of the first row (reused for det).
     const [a, b, c, d, e, f, g, h, i] = m;
     const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
     const det = a * A + b * B + c * C;

@@ -53,11 +53,13 @@ class CornerCheck:
 
 def _template(corner: np.ndarray, sx: int, sy: int, r: float) -> tuple[np.ndarray, np.ndarray]:
     """Points and outward normals of the rounded outline near one corner."""
+    # The arc's centre lies r inside the sharp corner on both axes; the quarter circle is the part
+    # facing the corner (the outward signs pick the quadrant). Its radial direction is the normal.
     centre = corner - r * np.array([sx, sy], float)
     phi = np.linspace(0, np.pi / 2, 24)
     radial = np.stack([sx * np.cos(phi), sy * np.sin(phi)], 1)
     arc = centre + r * radial
-    t = np.linspace(r, 2.5 * r, 12)
+    t = np.linspace(r, 2.5 * r, 12)  # straight sides from where the arc ends to 2.5 radii from the corner
     horiz = np.stack([corner[0] - sx * t, np.full_like(t, corner[1])], 1)  # along the top/bottom side
     vert = np.stack([np.full_like(t, corner[0]), corner[1] - sy * t], 1)  # along the left/right side
     pts = np.concatenate([arc, horiz, vert])
@@ -69,11 +71,13 @@ def _support(field_: GradientField, pts: np.ndarray, normals: np.ndarray, shifts
     """Edge support of the template for every shift (S, 2) -> (S,)."""
     s = field_.scale
     offs = np.arange(-2.0, 2.5, 1.0)
-    tang = np.stack([-normals[:, 1], normals[:, 0]], 1)
+    tang = np.stack([-normals[:, 1], normals[:, 0]], 1)  # tangent = normal turned by 90 degrees
+    # Broadcast to (shifts S, template points P, offsets O across the outline, xy), in field coordinates.
     p = (pts[None, :, None, :] + shifts[:, None, None, :] + offs[None, None, :, None] * normals[None, :, None, :]) * s
     g = sample(field_.g, p[..., 0], p[..., 1])  # (S, P, O, 2)
     across = np.abs(g[..., 0] * normals[None, :, None, 0] + g[..., 1] * normals[None, :, None, 1])
     along = np.abs(g[..., 0] * tang[None, :, None, 0] + g[..., 1] * tang[None, :, None, 1])
+    # Count only gradients across the outline, best within +-2 px; mean over the template points.
     val = np.where(across > along, across, 0.0).max(axis=2)
     return np.clip(val / EDGE_UNIT, 0, 1).mean(axis=1)
 
@@ -83,7 +87,7 @@ def _search(field_: GradientField, pts: np.ndarray, normals: np.ndarray, shifts:
     """Coarse-to-fine support search: every second shift, then the neighbours of the best
     one. Shifts that were not evaluated get support 0 (they never win)."""
     sup = np.zeros(len(shifts))
-    coarse = np.all(np.mod(shifts, 2) == 0, axis=1)
+    coarse = np.all(np.mod(shifts, 2) == 0, axis=1)  # even x and y: a grid with 2 px spacing
     sup[coarse] = _support(field_, pts, normals, shifts[coarse])
     best = shifts[coarse][int(np.argmax(sup[coarse] - pen[coarse]))]
     near = np.all(np.abs(shifts - best) <= 1, axis=1) & ~coarse
@@ -100,10 +104,10 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
     cov = coverage.astype(np.float32) / 255.0
     reach = max(3, round(0.02 * w))
     grid = np.arange(-reach, reach + 1, 1.0)
-    shifts = np.stack(np.meshgrid(grid, grid), -1).reshape(-1, 2)
+    shifts = np.stack(np.meshgrid(grid, grid), -1).reshape(-1, 2)  # all integer (dx, dy) in +-reach px
     corners = np.array([[margin, margin], [margin + w, margin], [margin + w, margin + h], [margin, margin + h]], float)
     out = []
-    zero = int(np.argmin(np.abs(shifts).sum(1)))
+    zero = int(np.argmin(np.abs(shifts).sum(1)))  # index of the shift (0, 0)
     for name, c, (sx, sy) in zip(CORNER_NAMES, corners, CORNER_SIGNS):
         # Custom cards are not always cut with the official radius: search it too.
         fits = []
@@ -113,6 +117,7 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
             pen = 0.002 * np.abs(shifts).sum(1) + 0.3 * abs(ratio - CORNER_RADIUS_RATIO)
             sup = _search(field_, pts, normals, shifts, pen)
             fits.append((ratio, pts, sup, pen))
+        # Radius: the best fit at the expected position (no shift). Best overall: any radius and shift.
         ratio0, pts0, sup0, _ = max(fits, key=lambda f: f[2][zero] - 0.3 * abs(f[0] - CORNER_RADIUS_RATIO))
         k_best, i_best = max(((k, int(np.argmax(f[2] - f[3]))) for k, f in enumerate(fits)),
                              key=lambda ki: fits[ki[0]][2][ki[1]] - fits[ki[0]][3][ki[1]])
@@ -125,6 +130,8 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
             v = sample(cov, points[:, 0], points[:, 1])
             return sample(lab, points[:, 0], points[:, 1]).mean(0), float(v.mean())
 
+        # Reference colours 4-9 px inside / outside both straight sides, two radii from the corner,
+        # and the pocket: a grid near the sharp corner, kept where it lies outside the arc.
         k = np.linspace(4, 9, 4)
         inside = np.concatenate([np.stack([c[0] - sx * 2 * r + 0 * k, c[1] - sy * k], 1),
                                  np.stack([c[0] - sx * k, c[1] - sy * 2 * r + 0 * k], 1)])
@@ -139,8 +146,9 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
         col_out, _ = colour(outside)
         col_pocket, vis_pocket = colour(pocket_pts) if len(pocket_pts) else (col_out, 1.0)
         d_in, d_out = float(np.linalg.norm(col_pocket - col_in)), float(np.linalg.norm(col_pocket - col_out))
-        pocket = d_in / (d_in + d_out + 1e-6)
+        pocket = d_in / (d_in + d_out + 1e-6)  # 1 = pocket colour equals the outside, 0 = the card
 
+        # Visibility: photo coverage of a 1.5 r square at the corner, inside the card.
         patch = np.stack(np.meshgrid(np.linspace(0, 1.5 * r, 8), np.linspace(0, 1.5 * r, 8)), -1).reshape(-1, 2)
         visible = float(sample(cov, c[0] - sx * patch[:, 0], c[1] - sy * patch[:, 1]).mean())
 
@@ -174,6 +182,6 @@ def card_radius(checks: list[CornerCheck]) -> float | None:
     good = sorted(c.radius for c in checks if c.verdict == "ok" and c.arc >= 0.7)
     if len(good) < 3:
         return None
-    mid = good[len(good) // 2]
+    mid = good[len(good) // 2]  # median of the good radii (upper middle for an even count)
     agree = [g for g in good if abs(g - mid) <= 0.0101]
     return float(np.median(agree)) if len(agree) >= 3 else None

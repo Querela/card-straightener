@@ -23,7 +23,11 @@ def card_rect(size: tuple[int, int], margin: float) -> np.ndarray:
 
 
 def homography(quad: np.ndarray, size: tuple[int, int], margin: float) -> np.ndarray:
-    """Source -> output homography mapping the quad onto the card rectangle."""
+    """Source -> output homography mapping the quad onto the card rectangle.
+
+    A 3x3 matrix H on homogeneous points: (x', y', w') = H (x, y, 1), output pixel (x' / w', y' / w').
+    Four point pairs determine it exactly (8 unknowns, H is only defined up to scale).
+    """
     return cv2.getPerspectiveTransform(np.asarray(quad, np.float32), card_rect(size, margin).astype(np.float32))
 
 
@@ -44,15 +48,19 @@ class Bend:
 
     @property
     def active(self) -> bool:
+        # Any non-zero coefficient (an all-zero polynomial means "no bend" on that side).
         return any(np.any(np.abs(np.asarray(c)) > 1e-6) for c in self.profiles)
 
     def side(self, i: int, t: np.ndarray) -> np.ndarray:
         return np.polyval(np.asarray(self.profiles[i], dtype=np.float64), t)
 
     def max_abs(self, i: int) -> float:
+        # Largest displacement of side i in px, sampled at 41 points along t.
         return float(np.abs(self.side(i, np.linspace(0, 1, 41))).max())
 
     def plus(self, other: "Bend") -> "Bend":
+        # Sum of two corrections: add polynomials coefficient-wise, left-padding the shorter one
+        # with zeros so equal powers line up (coefficients are highest power first).
         def add(a, b):
             a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
             n = max(len(a), len(b))
@@ -60,20 +68,32 @@ class Bend:
         return Bend(tuple(add(a, b) for a, b in zip(self.profiles, other.profiles)))
 
 
-def bend_displacement(size: tuple[int, int], margin: int, bend: Bend) -> tuple[np.ndarray, np.ndarray]:
-    """Displacement (dx, dy) in rectified pixels of every output pixel, for a canvas of
-    `size` plus `margin`: the four side profiles blended linearly across the card
-    (Coons patch; the sides move along perpendicular normals, so the corners stay
-    consistent). This is the field de-bending removes.
+def bend_offset(size: tuple[int, int], bend: Bend, u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Bend displacement (dx, dy) in rectified pixels at card positions u = x / w, v = y / h
+    (each clipped to [0, 1]).
+
+    A Coons patch: the top and bottom profiles are blended linearly over v, the left and
+    right ones over u. On a side this is exactly that side's profile (the opposite one has
+    weight 0); inside the card the displacement fades between them. Each profile moves its
+    side along the side's own normal (outward = -y on top, +x right, +y bottom, -x left), so
+    x shifts only come from the left/right profiles and y shifts only from top/bottom.
     """
-    w, h = size
-    xs, ys = np.meshgrid(np.arange(w + 2 * margin, dtype=np.float64), np.arange(h + 2 * margin, dtype=np.float64))
-    u = np.clip((xs - margin) / w, 0, 1)
-    v = np.clip((ys - margin) / h, 0, 1)
+    u = np.clip(u, 0, 1)
+    v = np.clip(v, 0, 1)
+    # Profiles run clockwise (see Bend), so bottom and left are evaluated at 1 - u / 1 - v.
     p_top, p_right = bend.side(0, u), bend.side(1, v)
     p_bottom, p_left = bend.side(2, 1 - u), bend.side(3, 1 - v)
     # An output pixel on a side samples the real (displaced) edge: outward = -y top, +x right ...
     return (1 - u) * (-p_left) + u * p_right, (1 - v) * (-p_top) + v * p_bottom
+
+
+def bend_displacement(size: tuple[int, int], margin: int, bend: Bend) -> tuple[np.ndarray, np.ndarray]:
+    """Displacement (dx, dy) in rectified pixels of every output pixel, for a canvas of
+    `size` plus `margin` (see `bend_offset`). This is the field de-bending removes.
+    """
+    w, h = size
+    xs, ys = np.meshgrid(np.arange(w + 2 * margin, dtype=np.float64), np.arange(h + 2 * margin, dtype=np.float64))
+    return bend_offset(size, bend, (xs - margin) / w, (ys - margin) / h)
 
 
 def output_maps(hom: np.ndarray, size: tuple[int, int], margin: int, bend: Bend | None = None
@@ -86,10 +106,13 @@ def output_maps(hom: np.ndarray, size: tuple[int, int], margin: int, bend: Bend 
     w, h = size
     out_w, out_h = w + 2 * margin, h + 2 * margin
     xs, ys = np.meshgrid(np.arange(out_w, dtype=np.float64), np.arange(out_h, dtype=np.float64))
+    # Backward mapping: for every output pixel find where to sample in the source. The bend first
+    # moves the sample point within the rectified card, then H^-1 maps it to the photo.
     if bend is not None and bend.active:
         dx, dy = bend_displacement(size, margin, bend)
         xs, ys = xs + dx, ys + dy
     inv = np.linalg.inv(hom)
+    # H^-1 (x, y, 1) written out per row, then the perspective division by the third component.
     den = inv[2, 0] * xs + inv[2, 1] * ys + inv[2, 2]
     mx = (inv[0, 0] * xs + inv[0, 1] * ys + inv[0, 2]) / den
     my = (inv[1, 0] * xs + inv[1, 1] * ys + inv[1, 2]) / den

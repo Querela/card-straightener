@@ -103,14 +103,14 @@ def project_card(rng: np.random.Generator, w: int, h: int, card_aspect: float, d
     ch = 1.0
     cw = card_aspect
     corners3 = np.array([[-cw / 2, -ch / 2, 0], [cw / 2, -ch / 2, 0], [cw / 2, ch / 2, 0], [-cw / 2, ch / 2, 0]])
-    z = f * ch / (rng.uniform(0.4, 0.75) * h)
+    z = f * ch / (rng.uniform(0.4, 0.75) * h)  # distance at which the card spans 40-75 % of the image height
     # Move the card in 3D along a random viewing ray (never shift the 2D projection: that
     # would move the principal point away from the image centre and break the camera model).
     for _ in range(50):
         target = np.array([rng.uniform(0.3, 0.7) * w, rng.uniform(0.3, 0.7) * h])
         ray = np.array([(target[0] - w / 2) / f, (target[1] - h / 2) / f, 1.0])
         pts = corners3 @ rot.T + ray * z
-        quad = f * pts[:, :2] / pts[:, 2:3] + [w / 2, h / 2]
+        quad = f * pts[:, :2] / pts[:, 2:3] + [w / 2, h / 2]  # pinhole projection, principal point at the centre
         if quad[:, 0].min() > 0.02 * w and quad[:, 0].max() < 0.98 * w and \
            quad[:, 1].min() > 0.02 * h and quad[:, 1].max() < 0.98 * h:
             break
@@ -125,6 +125,8 @@ def bend_card(card: np.ndarray, amount: float) -> np.ndarray:
     u, v = xx / (w - 1), yy / (h - 1)
     s = amount * w
     # Bulge horizontally (left/right edges curve), like a card bowed around its vertical axis.
+    # 4 v (1 - v) is a parabola that is 0 at top and bottom and 1 in the middle; (2u - 1) scales it from
+    # -1 on the left to +1 on the right, so both side edges bow the same way by up to s pixels.
     mx = xx - s * 4 * v * (1 - v) * (2 * u - 1)
     return cv2.remap(card, mx, yy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
@@ -133,7 +135,18 @@ def bend_card(card: np.ndarray, amount: float) -> np.ndarray:
 
 def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int, int] = (1200, 1600),
                difficulty: float = 1.0) -> Scene:
-    """Render one random scene. difficulty scales tilt, occlusion and degradation."""
+    """Render one random scene. difficulty scales tilt, occlusion and degradation.
+
+    Flow:
+    1. Prepare the card: add a rounded alpha to opaque images, upscale small ones, maybe bend it.
+    2. Pick a background and a random 3D pose; warp the card into the photo by the homography
+       from its rectangle to the projected corners (the ground-truth quad).
+    3. Composite: optional drop shadow under the card, then the card by its alpha.
+    4. Occluders: a card-stand bar across the bottom edge, a finger over one side.
+    5. Lighting: exposure gain, linear illumination gradient, optional glare spot on the card.
+    6. Degradation: blur, noise and a JPEG round trip.
+    """
+    # 1. Card image.
     w, h = size
     params: dict[str, Any] = {}
     card = card_bgra
@@ -148,6 +161,7 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
         params["bend"] = float(rng.uniform(-0.02, 0.02))
         card = bend_card(card, params["bend"])
 
+    # 2. Background, pose and the card warped into the photo.
     bg, params["background"] = background(rng, h, w)
     stand = rng.random() < 0.3 * difficulty
     quad, pose = project_card(rng, w, h, cw_ / ch_, difficulty, upright=stand)
@@ -157,15 +171,18 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
     warped = cv2.warpPerspective(card, hom, (w, h), flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0, 0))
     alpha = warped[..., 3:4].astype(np.float32) / 255
 
+    # 3. Shadow and card composite.
     img = bg.astype(np.float32)
     if rng.random() < 0.6:  # drop shadow
         off = rng.uniform(-0.02, 0.03, 2) * h
         m = np.float32([[1, 0, off[0]], [0, 1, off[1]]])
-        sh = cv2.warpAffine(warped[..., 3], m, (w, h)).astype(np.float32) / 255
+        sh = cv2.warpAffine(warped[..., 3], m, (w, h)).astype(np.float32) / 255  # shifted card silhouette
         sh = cv2.GaussianBlur(sh, (0, 0), rng.uniform(4, 20))
         img *= (1 - 0.45 * sh)[..., None]
         params["shadow"] = True
     img = img * (1 - alpha) + warped[..., :3].astype(np.float32) * alpha
+
+    # 4. Occluders (they do not change the ground-truth quad).
 
     if stand:  # card stand: a bar in front of the card's bottom edge, wider than the card
         bottom_y = quad[2:, 1].mean()
@@ -194,7 +211,7 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
         img = img * (1 - mask) + skin * mask
         params["finger"] = i
 
-    # Lighting: global exposure, linear illumination gradient, glare spot.
+    # 5. Lighting: global exposure, linear illumination gradient, glare spot.
     gain = rng.uniform(0.65, 1.25)
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     a = rng.uniform(0, 2 * math.pi)
@@ -208,6 +225,7 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
         params["glare"] = True
     params["gain"] = float(gain)
 
+    # 6. Camera degradation.
     if (blur := rng.uniform(0, 1.6 * difficulty)) > 0.3:
         img = cv2.GaussianBlur(img, (0, 0), blur)
     img += rng.normal(0, rng.uniform(0, 6 * difficulty), img.shape)

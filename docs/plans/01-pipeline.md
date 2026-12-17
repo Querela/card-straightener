@@ -1,6 +1,6 @@
 # Plan
 
-Replaces the earlier Copilot plans (see git history). Source prompts: [prompt.md](prompt.md), [prompt2.md](prompt2.md).
+Replaces the earlier Copilot plans (see git history). Source prompts: [01-prompt.md](01-prompt.md), [01-prompt-2.md](01-prompt-2.md).
 
 ## What went wrong before
 
