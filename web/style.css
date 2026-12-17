@@ -1220,6 +1220,11 @@ kbd {
   color: var(--color-muted);
 }
 
+.dialog__warning {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+  color: var(--color-warn);
+}
+
 .dialog__buttons {
   display: flex;
   flex-direction: column;

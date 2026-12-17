@@ -250,3 +250,42 @@ test('countPoints', () => {
   assert.equal(S.countPoints(null), 0);
   assert.ok(path.basename(__filename).endsWith('.test.js'));
 });
+
+// ---------------------------------------------------------------- import
+
+test('parseCornerFile: one JSON object, an array, or JSON Lines with comments', () => {
+  assert.deepEqual(P.parseCornerFile('{"a": 1}\n'), [{ a: 1 }]);
+  assert.deepEqual(P.parseCornerFile('[{"a": 1}, {"a": 2}]'), [{ a: 1 }, { a: 2 }]);
+  assert.deepEqual(P.parseCornerFile('# comment\n{"a": 1}\n\n{"a": 2}\n'), [{ a: 1 }, { a: 2 }]);
+  assert.throws(() => P.parseCornerFile('{"a": 1}\nnope'), /line 2/);
+});
+
+test('recordPicks and findRecord: points first, else the quad; match by hash, then name', () => {
+  const saved = { name: 'card.jpg', sha256: 'abc', points: { top: [[1, 2], [3, 4]], right: [['5', 6]] }, pinned: { TL: [0, 0], TR: null } };
+  const r = P.recordPicks(saved);
+  assert.deepEqual(r.points.right, [[5, 6]]);
+  assert.deepEqual(r.pinned, { TL: [0, 0] });
+  assert.equal(r.fromQuad, false);
+  const ref = { path: 'examples/card.jpg', quad: [[0, 0], [100, 0], [100, 140], [0, 140]] };
+  const q = P.recordPicks(ref);
+  assert.equal(q.fromQuad, true);
+  assert.deepEqual(q.points.top, [[25, 0], [75, 0]]);
+  assert.equal(P.recordPicks({ quad: [[0, 0]] }), null);
+  const img = { name: 'card.jpg', sha256: 'abc' };
+  assert.equal(P.findRecord([ref, saved], img).match, 'sha256');
+  assert.equal(P.findRecord([ref], { name: 'card.jpg', sha256: 'zzz' }).match, 'name');
+  assert.equal(P.findRecord([ref], { name: 'other.jpg', sha256: 'zzz' }).match, 'none');
+  assert.equal(P.findRecord([ref, { path: 'x.jpg', quad: ref.quad }], { name: 'other.jpg', sha256: 'zzz' }), null);
+});
+
+test('restorePicks with merge adds points and keeps existing pins', () => {
+  const store = P.createStore();
+  store.dispatch({ type: 'addPoint', x: 1, y: 1, edge: 'top' });
+  store.dispatch({ type: 'pinCorner', name: 'TL', x: 0, y: 0 });
+  store.dispatch({ type: 'restorePicks', merge: true, imported: true, picks: { points: { top: [[9, 9]], left: [[2, 2]] }, pinned: { TL: [5, 5], BR: [7, 7] } } });
+  const s = store.getState();
+  assert.deepEqual(P.picks(s).points.top, [[1, 1], [9, 9]]);
+  assert.deepEqual(P.picks(s).pinned, { TL: [0, 0], BR: [7, 7] });
+  assert.equal(new Set(P.EDGES.flatMap((e) => s.points[e].map((p) => p.id))).size, 3); // ids stay unique
+  assert.equal(store.history.undoLabel, 'add imported points');
+});

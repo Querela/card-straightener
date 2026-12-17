@@ -105,6 +105,21 @@ def pick_aid(page, value: str) -> None:
     page.click(f'.combo-button__menu[data-combo="aid"] [data-value="{value}"]')
 
 
+def settle(page, selector: str, timeout: int = 2000) -> None:
+    """Wait until selector matches (the UI updates in the next animation frame); the check after it reports a miss."""
+    try:
+        page.wait_for_selector(selector, timeout=timeout)
+    except Exception:
+        pass
+
+
+def wait_points(page, n: int, timeout: int = 3000) -> None:
+    try:
+        page.wait_for_function(f"() => Object.values(CS.app.store.getState().points).flat().length === {n}", timeout=timeout)
+    except Exception:
+        pass
+
+
 def quad(page):
     return page.evaluate("() => { const d = CS.picker.derive(CS.app.store.getState()); return d.quad && d.quad.map(p => [p.x, p.y]); }")
 
@@ -275,6 +290,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     pts = lambda: page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")  # noqa: E731
     n0 = pts()
     page.click('[data-action="picks-toggle"]')
+    settle(page, '[data-role="hidden-badge"]:not([hidden])')
     check("the eye hides points and lines", page.evaluate("() => CS.app.store.getState().showPicks") is False
           and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 1)
     shot("06b_hidden.png")
@@ -437,7 +453,68 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
         pass
     n = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")
     check("8 points restored", n == 8, str(n))
+    import_picks(page, image, tmp)
     ctx.close()
+
+
+def import_picks(page, image: Path, tmp: Path) -> None:
+    """Restore points from a Save: JSON file: drop it, replace or add, warn for another image."""
+    npts = lambda: page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")  # noqa: E731
+    with page.expect_download() as dl:
+        page.click('[data-combo="export"] [data-role="toggle"]')
+        page.click('.combo-button__menu[data-combo="export"] [data-value="json"]')
+    saved = tmp / "picks.json"
+    dl.value.save_as(saved)
+    text = saved.read_text()
+    drop = """([text, name]) => { const dt = new DataTransfer(); dt.items.add(new File([text], name, { type: 'application/json' }));
+        document.querySelector('[data-role="viewer"]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }"""
+    page.evaluate(drop, [text, "picks.json"])
+    page.wait_for_selector("dialog[open]", timeout=5000)
+    labels = page.locator("dialog .dialog__button").all_inner_texts()
+    check("dropping a JSON on a picked image asks to replace or add", labels == ["Replace", "Add", "Cancel"]
+          and page.locator("dialog .dialog__warning").count() == 0, " | ".join(labels))
+    page.click("dialog .dialog__button:has-text('Add')")
+    wait_points(page, 16)
+    check("Add appends the imported points", npts() == 16, str(npts()))
+    check("the import is one undo step", page.get_attribute('[data-action="undo"]', "title") == "Undo: add imported points (Ctrl+Z)",
+          page.get_attribute('[data-action="undo"]', "title") or "")
+    page.keyboard.press("Control+z")
+    page.evaluate("() => CS.app.store.dispatch({ type: 'clearPoints' })")
+    page.evaluate(drop, [text, "picks.json"])
+    page.wait_for_function("() => Object.values(CS.app.store.getState().points).flat().length === 8", timeout=3000)
+    check("without points and for the same image it imports straight away", page.locator("dialog[open]").count() == 0)
+
+    other = json.loads(text)
+    other["sha256"] = "0" * 64
+    other["size"] = [10, 20]
+    page.evaluate(drop, [json.dumps(other), "other.json"])
+    page.wait_for_selector("dialog[open]", timeout=5000)
+    warn = page.locator("dialog .dialog__warning").all_inner_texts()
+    check("a JSON of another image is flagged (hash and size)", len(warn) == 2 and "different picture" in warn[0] and "10 × 20" in warn[1],
+          " / ".join(warn))
+    page.click("dialog .dialog__button:has-text('Replace')")
+    wait_points(page, 8)
+    check("Replace swaps the points", npts() == 8, str(npts()))
+
+    ref = tmp / "annotations.jsonl"
+    name = page.evaluate("() => CS.app.store.getState().image.name")  # the copy opened under another name above
+    ref.write_text("# reference corners\n" + json.dumps({"path": f"examples/{name}", "quad": other["quad"]}) + "\n")
+    page.evaluate("() => CS.app.store.dispatch({ type: 'clearPoints' })")
+    page.set_input_files('[data-role="file"]', str(ref))
+    page.wait_for_selector("dialog[open]", timeout=5000)
+    msg = page.text_content("dialog .dialog__message") or ""
+    check("an annotations.jsonl row (quad only) is matched by name", "four corners" in msg
+          and "file name only" in (page.text_content("dialog .dialog__warning") or ""), msg)
+    page.click("dialog .dialog__button--primary")
+    wait_points(page, 8)
+    q = quad(page)
+    check("its quad comes back as 2 points per edge", npts() == 8 and q is not None and maxdist(q, [tuple(c) for c in other["quad"]]) < 0.05,
+          f"{maxdist(q, [tuple(c) for c in other['quad']]):.3f} px" if q else "no quad")
+
+    page.reload()
+    page.set_input_files('[data-role="file"]', [str(image), str(saved)])
+    page.wait_for_function("() => Object.values(CS.app.store.getState().points).flat().length === 8", timeout=10000)
+    check("image and JSON opened together: no restore question, points imported", page.locator("dialog[open]").count() == 0)
 
 
 def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:

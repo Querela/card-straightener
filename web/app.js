@@ -137,8 +137,8 @@
     store.dispatch({ type: 'loadImage', image: info });
   }
 
-  /** @param {File} file */
-  async function openFile(file) {
+  /** @param {File} file @param {{offerRestore?: boolean}} [opts] offerRestore: false when picks are imported right after */
+  async function openFile(file, opts = {}) {
     const token = ++loadToken;
     try {
       const buf = await file.arrayBuffer();
@@ -150,7 +150,7 @@
       if (bridge.connected) sendToBridge(); // detection runs on the server, like for listed images
       let annotation = null;
       if (bridge.connected) annotation = (await bridge.picks(sha).catch(() => ({ annotation: null }))).annotation;
-      if (token === loadToken) await offerRestore(sha, annotation);
+      if (token === loadToken && opts.offerRestore !== false) await offerRestore(sha, annotation);
     } catch (err) {
       toasts.show(`Could not open the image: ${/** @type {Error} */ (err).message}`, 'error', 6000);
     }
@@ -243,11 +243,7 @@
    */
   async function offerRestore(sha, annotation) {
     const local = S.loadLocal(sha);
-    /** @param {any} p */
-    const describe = (p) => {
-      const pins = Object.keys(p.pinned || {}).length;
-      return `${S.countPoints(p)} points${pins ? ` + ${pins} pinned` : ''}`;
-    };
+    const describe = describePicks;
     const localN = local ? S.countPoints(local) + Object.keys(local.pinned || {}).length : 0;
     /** @type {{label: string, value: string, primary?: boolean, time: number}[]} */
     const options = [];
@@ -278,6 +274,84 @@
       }
       toasts.show('Annotation loaded.', 'ok');
     }
+  }
+
+  /** "8 points + 1 pinned" @param {any} p picks */
+  function describePicks(p) {
+    const pins = Object.values(p.pinned || {}).filter(Boolean).length;
+    return `${S.countPoints(p)} points${pins ? ` + ${pins} pinned` : ''}`;
+  }
+
+  /**
+   * Import picks from a corner file (Save: JSON, or JSON Lines such as data/annotations.jsonl)
+   * onto the open image: replace or add to the current picks, with a warning when the file
+   * seems to belong to another image.
+   * @param {File} file
+   */
+  async function importPicks(file) {
+    const s = store.getState();
+    if (!s.image) {
+      toasts.show(`Open the image first, then drop ${file.name} on it (or drop both together).`, 'info', 6000);
+      return;
+    }
+    let found;
+    try {
+      found = P.findRecord(P.parseCornerFile(await file.text()), s.image);
+    } catch (err) {
+      toasts.show(`Could not read ${file.name}: ${/** @type {Error} */ (err).message}`, 'error', 6000);
+      return;
+    }
+    if (!found) {
+      toasts.show(`${file.name} holds no points or corners for ${s.image.name}.`, 'error', 6000);
+      return;
+    }
+    const { record, picks, match } = found;
+    const img = s.image;
+    const recName = (typeof record.name === 'string' && record.name) || (typeof record.path === 'string' && record.path) || '';
+    /** @type {string[]} */
+    const warnings = [];
+    if (match !== 'sha256') {
+      if (record.sha256) warnings.push(`It was made for a different picture${recName ? ` (${recName})` : ''}: the content of ${img.name} does not match its hash.`);
+      else if (match === 'name') warnings.push('It holds no image hash, so it was matched by file name only.');
+      else warnings.push(`It holds no image hash${recName ? ` and names ${recName}` : ''}, so it cannot be checked that it belongs to ${img.name}.`);
+    }
+    if (Array.isArray(record.size) && (record.size[0] !== img.width || record.size[1] !== img.height)) {
+      warnings.push(`Its image was ${record.size[0]} × ${record.size[1]} px, this one is ${img.width} × ${img.height} px: the points may land in the wrong place.`);
+    }
+    const what = picks.fromQuad ? 'the four corners of a quad (placed as 2 points per edge)' : describePicks(picks);
+    const date = record.created || record.saved_at;
+    const current = P.picks(s);
+    const currentN = S.countPoints(current) + Object.keys(current.pinned).length;
+    let choice = 'replace';
+    if (currentN > 0 || warnings.length) {
+      choice = await dialog.ask({
+        title: 'Import points?',
+        message: `${file.name} holds ${what}${date ? `, from ${when(date)}` : ''}.`
+          + (currentN > 0 ? ` The image already has ${describePicks(current)}: replace them, or add the imported ones?` : ''),
+        warnings,
+        buttons: currentN > 0
+          ? [{ label: 'Replace', value: 'replace', primary: true }, { label: 'Add', value: 'add' }, { label: 'Cancel', value: '' }]
+          : [{ label: 'Import', value: 'replace', primary: true }, { label: 'Cancel', value: '' }],
+      });
+    }
+    const now = store.getState().image;
+    if (!choice || !now || now.serial !== img.serial) return; // another image was opened meanwhile
+    store.dispatch({ type: 'restorePicks', picks, imported: true, merge: choice === 'add' });
+    toasts.show(`${choice === 'add' ? 'Added' : 'Imported'} ${what} from ${file.name}.`, 'ok');
+  }
+
+  /** A dropped or chosen corner file. @param {File} f */
+  const isCornerFile = (f) => f.type === 'application/json' || /\.(json|jsonl|ndjson)$/i.test(f.name);
+  /** @param {File} f */
+  const isImageFile = (f) => f.type.startsWith('image/') || /\.(avif|webp)$/i.test(f.name);
+
+  /** Open an image and/or import a corner file (both may come in one drop). @param {File[]} files */
+  async function openFiles(files) {
+    const image = files.find(isImageFile);
+    const json = files.find(isCornerFile);
+    if (image) await openFile(image, { offerRestore: !json });
+    if (json) await importPicks(json);
+    if (!image && !json && files.length) toasts.show(`Not an image or corner JSON: ${files[0].name}`, 'error');
   }
 
   /** Points and pins only, rounded like the saved form (to compare autosave and annotation). @param {any} picks */
@@ -496,7 +570,7 @@
 
   const fileInput = $('[data-role="file"]');
   fileInput.addEventListener('change', () => {
-    if (fileInput.files && fileInput.files[0]) openFile(fileInput.files[0]);
+    if (fileInput.files) openFiles([...fileInput.files]);
     fileInput.value = '';
   });
 
@@ -505,8 +579,7 @@
   viewerRoot.addEventListener('drop', (/** @type {DragEvent} */ e) => {
     e.preventDefault();
     viewerRoot.classList.remove('viewer--drop');
-    const f = e.dataTransfer && [...e.dataTransfer.files].find((x) => x.type.startsWith('image/') || /\.(avif|webp)$/i.test(x.name));
-    if (f) openFile(f);
+    if (e.dataTransfer) openFiles([...e.dataTransfer.files]);
   });
   window.addEventListener('paste', (e) => {
     const f = e.clipboardData && [...e.clipboardData.files].find((x) => x.type.startsWith('image/'));
@@ -578,5 +651,5 @@
   bridge.start();
   receiveTransfer();
   if (!bridge.available) S.probe().then((found) => { chip.setLocalFound(found); scheduleUI(); });
-  CS.app = { store, viewer, bridge, openFile, openBridgeImage }; // handy in the console and for tests
+  CS.app = { store, viewer, bridge, openFile, openFiles, importPicks, openBridgeImage }; // handy in the console and for tests
 })(/** @type {any} */ (globalThis).CS ??= {});

@@ -132,6 +132,81 @@
     return { points, pinned, nextId: id };
   }
 
+  /** @param {any} xy */
+  const isXY = (xy) => Array.isArray(xy) && xy.length >= 2 && Number.isFinite(+xy[0]) && Number.isFinite(+xy[1]);
+
+  /**
+   * The records of a corner file: one JSON object (Save: JSON), a JSON array, or JSON Lines
+   * such as data/annotations.jsonl (lines starting with # are comments).
+   * @param {string} text @returns {any[]}
+   */
+  function parseCornerFile(text) {
+    const t = text.trim();
+    try {
+      const v = JSON.parse(t);
+      return Array.isArray(v) ? v : [v];
+    } catch (_) { /* not a single document: try JSON Lines */ }
+    const lines = t.split(/\r?\n/);
+    /** @type {any[]} */
+    const out = [];
+    lines.forEach((line, i) => {
+      const l = line.trim();
+      if (!l || l.startsWith('#')) return;
+      try { out.push(JSON.parse(l)); } catch (_) { throw new Error(`not valid JSON (line ${i + 1})`); }
+    });
+    return out;
+  }
+
+  /**
+   * The picks a record holds: its points and pins, or else 2 points per side of its quad
+   * (reference annotations only have the quad). null when it has neither.
+   * @param {any} rec @returns {{points: Record<string, number[][]>, pinned: Record<string, number[]>, fromQuad: boolean} | null}
+   */
+  function recordPicks(rec) {
+    if (!rec || typeof rec !== 'object') return null;
+    /** @type {Record<string, number[][]>} */
+    const points = {};
+    /** @type {Record<string, number[]>} */
+    const pinned = {};
+    let n = 0;
+    for (const e of EDGES) {
+      const list = rec.points && Array.isArray(rec.points[e]) ? rec.points[e] : [];
+      points[e] = list.filter(isXY).map((/** @type {any[]} */ xy) => [+xy[0], +xy[1]]);
+      n += points[e].length;
+    }
+    for (const c of CORNERS) {
+      const xy = rec.pinned && rec.pinned[c];
+      if (isXY(xy)) { pinned[c] = [+xy[0], +xy[1]]; n++; }
+    }
+    if (n) return { points, pinned, fromQuad: false };
+    if (Array.isArray(rec.quad) && rec.quad.length === 4 && rec.quad.every(isXY)) {
+      const sides = G.sidePoints(rec.quad.map((/** @type {any[]} */ xy) => ({ x: +xy[0], y: +xy[1] })));
+      EDGES.forEach((e, i) => { points[e] = sides[i].map((p) => [p.x, p.y]); });
+      return { points, pinned, fromQuad: true };
+    }
+    return null;
+  }
+
+  /** "examples/image03.avif" -> "image03.avif" @param {any} v */
+  const baseName = (v) => (typeof v === 'string' ? v.split(/[\\/]/).pop() || '' : '');
+
+  /**
+   * The record of a corner file that belongs to an image: same content hash, else same file
+   * name, else the only record with picks. `match` says which ('sha256' | 'name' | 'none').
+   * @param {any[]} records @param {{name: string, sha256: string}} image
+   * @returns {{record: any, picks: NonNullable<ReturnType<typeof recordPicks>>, match: string} | null}
+   */
+  function findRecord(records, image) {
+    const usable = records.map((record) => ({ record, picks: recordPicks(record) })).filter((r) => r.picks);
+    const bySha = usable.find((r) => r.record.sha256 && r.record.sha256 === image.sha256);
+    if (bySha) return { ...bySha, picks: /** @type {any} */ (bySha.picks), match: 'sha256' };
+    const name = baseName(image.name);
+    const byName = usable.find((r) => name && (baseName(r.record.name) === name || baseName(r.record.path) === name));
+    if (byName) return { ...byName, picks: /** @type {any} */ (byName.picks), match: 'name' };
+    if (usable.length === 1) return { ...usable[0], picks: /** @type {any} */ (usable[0].picks), match: 'none' };
+    return null;
+  }
+
   // ==========================================================================
   // Section: actions — pure state transitions
   // ==========================================================================
@@ -194,6 +269,10 @@
       }
       case 'restorePicks': {
         const r = fromPicks(a.picks, s.nextId);
+        if (a.merge) { // add to the current picks; a corner that is already pinned stays as it is
+          for (const e of EDGES) r.points[e] = [...s.points[e], ...r.points[e]];
+          for (const c of CORNERS) r.pinned[c] = s.pinned[c] || r.pinned[c];
+        }
         const active = r.points.top.length < MIN_POINTS ? 'top' : nextOpenEdge(r.points, 'top');
         return { ...s, ...r, selected: null, activeEdge: active, dirty: a.dirty !== false };
       }
@@ -348,7 +427,7 @@
       case 'unpinCorner': return `unpin corner ${a.name}`;
       case 'clearPoints': return 'clear all points';
       case 'adoptQuad': return 'adopt the outline';
-      case 'restorePicks': return 'restore points';
+      case 'restorePicks': return a.merge ? 'add imported points' : a.imported ? 'import points' : 'restore points';
       default: return a.type;
     }
   }
@@ -410,7 +489,7 @@
 
   const api = {
     EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE,
-    initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, picks, fromPicks,
+    initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
     reduce, derive, cardCentre, describe, createHistory, createStore,
   };
   CS.picker = api;

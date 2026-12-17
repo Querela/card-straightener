@@ -736,13 +736,14 @@
   /** @param {HTMLDialogElement} el the .dialog element */
   function createDialog(el) {
     /**
-     * @param {{title: string, message: string, buttons: {label: string, value: string, primary?: boolean}[]}} opts
+     * @param {{title: string, message: string, warnings?: string[], buttons: {label: string, value: string, primary?: boolean}[]}} opts
      * @returns {Promise<string>} value of the chosen button ('' when dismissed)
      */
     function ask(opts) {
       el.innerHTML = `<form method="dialog" class="dialog__form">
         <h2 class="dialog__title">${esc(opts.title)}</h2>
         <p class="dialog__message">${esc(opts.message)}</p>
+        ${(opts.warnings || []).map((w) => `<p class="dialog__warning">⚠ ${esc(w)}</p>`).join('')}
         <div class="dialog__buttons">${opts.buttons.map((b) =>
           `<button class="dialog__button${b.primary ? ' dialog__button--primary' : ''}" value="${esc(b.value)}">${esc(b.label)}</button>`).join('')}</div>
       </form>`;
@@ -822,6 +823,7 @@
       <ul class="help__list help__list--plain">
         <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
         <li>Tap a point or corner for its menu (delete, move to another edge, unpin); right-click works too. Or drag it onto the trash at the bottom.</li>
+        <li>Drop a <b>JSON</b> saved with <i>Save: JSON</i> on the image (or together with it) to restore its points; with points already placed you can replace them or add the imported ones. A JSON of another picture is flagged. <i>Open…</i> takes it too.</li>
         <li>Wheel or pinch zooms; drag the background, swipe the trackpad or use two fingers to pan. The minimap (bottom right) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       </ul>
       <h3 class="help__heading">Keys</h3>
