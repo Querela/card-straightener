@@ -98,14 +98,14 @@
       ctx.closePath();
     };
 
-    // fade outside the current quad
-    if (d.quad && (s.aid === 'fade' || s.aid === 'both')) {
+    // mask: darken outside the current quad (focus on the card) or inside it (focus on the background at the edges)
+    if (d.quad && s.mask !== 'off') {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, 0, box.w, box.h);
+      if (s.mask === 'outside') ctx.rect(0, 0, box.w, box.h);
       d.quad.forEach((/** @type {Point} */ p, /** @type {number} */ i) => { const q = toScreen(v, p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
       ctx.closePath();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillStyle = s.mask === 'outside' ? 'rgba(0, 0, 0, 0.55)' : 'rgba(0, 0, 0, 0.7)';
       ctx.fill('evenodd');
       ctx.restore();
     }
@@ -407,8 +407,10 @@
 
     function beginDrag() {
       if (!gesture || !gesture.hit) return;
-      store.dispatch({ type: 'checkpoint' }); // one undo step for the whole drag
       const h = gesture.hit;
+      const pinned = h.kind === 'corner' && !!store.getState().pinned[h.name];
+      const label = h.kind === 'point' ? `move point (${h.edge})` : pinned ? `move pinned corner ${h.name}` : `pin corner ${h.name}`;
+      store.dispatch({ type: 'checkpoint', label }); // one undo step for the whole drag
       store.dispatch({ type: 'select', selection: h.kind === 'point' ? { kind: 'point', edge: h.edge, id: h.id } : { kind: 'corner', name: h.name } });
       trash.show(h.kind === 'point' || !!store.getState().pinned[/** @type {any} */ (h).name]);
       loupe.place(gesture.last, gesture.type, box);
@@ -421,8 +423,9 @@
       if (!g.hit) return;
       const h = g.hit;
       if (allowTrash && trash.isHover()) {
-        if (h.kind === 'point') store.dispatch({ type: 'deletePoint', edge: h.edge, id: h.id, transient: true });
-        else store.dispatch({ type: 'unpinCorner', name: h.name, transient: true });
+        const action = h.kind === 'point' ? { type: 'deletePoint', edge: h.edge, id: h.id } : { type: 'unpinCorner', name: h.name };
+        store.dispatch({ type: 'relabel', label: P.describe(action) }); // the drag's undo step was a delete
+        store.dispatch({ ...action, transient: true });
       }
       trash.show(false);
       loupe.show(false);

@@ -115,18 +115,6 @@ kbd {
   align-items: center;
 }
 
-.toolbar__segmented {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-}
-
-.toolbar__button--segment {
-  border: 0;
-  border-radius: 0;
-}
-
 .toolbar__button {
   min-height: 34px;
   padding: var(--space-1) 9px;
@@ -144,6 +132,11 @@ kbd {
 .toolbar__button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+
+.toolbar__button--icon {
+  min-width: 34px;
+  font-weight: 600;
 }
 
 .toolbar__button--primary {
@@ -179,6 +172,10 @@ kbd {
   color: #000;
 }
 
+.toolbar__edge-short {
+  display: none;
+}
+
 .toolbar__count {
   display: inline-block;
   min-width: 1.4em;
@@ -199,36 +196,155 @@ kbd {
 }
 
 /* ==========================================================================
-   Block: status-chip — bridge connection state
+   Block: combo-button — click cycles through options, ▾ opens the list
    ========================================================================== */
 
-.status-chip {
+.combo-button {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+}
+
+.combo-button:hover {
+  border-color: var(--color-muted);
+}
+
+.combo-button__main,
+.combo-button__toggle {
+  min-height: 32px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.combo-button__main {
+  padding: var(--space-1) 6px var(--space-1) 9px;
+}
+
+.combo-button__label {
+  color: var(--color-muted);
+}
+
+.combo-button--disabled {
+  opacity: 0.4;
+}
+
+.combo-button__main:disabled,
+.combo-button__toggle:disabled {
+  cursor: default;
+}
+
+.combo-button__toggle {
+  padding: 0 7px;
+  border-left: 1px solid var(--color-border);
+  color: var(--color-muted);
+}
+
+.combo-button--open .combo-button__toggle,
+.combo-button__toggle:hover {
+  color: var(--color-text);
+}
+
+.combo-button__menu {
+  position: fixed;
+  z-index: var(--z-menu);
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: min(320px, 92vw);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.5);
+}
+
+.combo-button__menu[hidden] {
+  display: none;
+}
+
+.combo-button__option {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px 6px 24px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.combo-button__option:hover,
+.combo-button__option:focus-visible {
+  background: var(--color-surface-2);
+  outline: none;
+}
+
+.combo-button__option--selected {
+  background: color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+
+.combo-button__option--selected .combo-button__option-label::before {
+  content: "✓";
+  margin-left: -16px;
+  width: 16px;
+  display: inline-block;
+}
+
+.combo-button__option-text {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+/* ==========================================================================
+   Block: backend-group — backend buttons, underlined in the connection colour
+   ========================================================================== */
+
+.backend-group {
+  padding-bottom: 3px;
+  border-bottom: 2px solid var(--color-off);
+}
+
+.backend-group--connected { border-bottom-color: var(--color-ok); }
+.backend-group--reconnecting { border-bottom-color: var(--color-warn); }
+.backend-group--offline { border-bottom-color: var(--color-off); }
+.backend-group--unavailable { border-bottom-style: dashed; }
+
+.backend-group__status {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  min-height: 30px;
-  padding: 2px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 15px;
-  background: var(--color-surface-2);
+  min-height: 34px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-muted);
   cursor: pointer;
   white-space: nowrap;
   font-size: 12px;
 }
 
-.status-chip__dot {
+.backend-group__status:hover {
+  border-color: var(--color-border);
+}
+
+.backend-group__dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
   background: var(--color-off);
 }
 
-.status-chip--connected .status-chip__dot { background: var(--color-ok); }
-.status-chip--reconnecting .status-chip__dot { background: var(--color-warn); animation: status-chip-pulse 1s ease-in-out infinite; }
-.status-chip--offline .status-chip__dot { background: var(--color-off); }
-.status-chip--unavailable .status-chip__dot { background: transparent; border: 1px solid var(--color-off); }
+.backend-group--connected .backend-group__dot { background: var(--color-ok); }
+.backend-group--reconnecting .backend-group__dot { background: var(--color-warn); animation: backend-group-pulse 1s ease-in-out infinite; }
+.backend-group--unavailable .backend-group__dot { background: transparent; border: 1px solid var(--color-off); }
 
-@keyframes status-chip-pulse {
+@keyframes backend-group-pulse {
   50% { opacity: 0.3; }
 }
 
@@ -530,13 +646,42 @@ kbd {
   background: var(--color-surface);
 }
 
+/* collapsed: only the tab strip stays (vertical at the side, a row in the bottom sheet) */
 .side-panel--collapsed {
+  width: auto;
+}
+
+.side-panel--collapsed .side-panel__section {
   display: none;
 }
 
 .side-panel__tabs {
   display: flex;
   border-bottom: 1px solid var(--color-border);
+}
+
+.side-panel__collapse {
+  flex: none;
+  width: 32px;
+  border: 0;
+  border-right: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.side-panel__collapse:hover {
+  color: var(--color-text);
+}
+
+/* the arrow points where the panel goes: sideways at the side, down/up for the bottom sheet */
+.side-panel__collapse::before {
+  content: "»";
+}
+
+.side-panel--collapsed .side-panel__collapse::before {
+  content: "«";
 }
 
 .side-panel__tab {
@@ -558,6 +703,68 @@ kbd {
   padding: var(--space-3);
 }
 
+@media (min-width: 801px) {
+  .side-panel--collapsed .side-panel__tabs {
+    flex-direction: column;
+    border-bottom: 0;
+  }
+
+  .side-panel--collapsed .side-panel__collapse {
+    height: 36px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .side-panel--collapsed .side-panel__tab {
+    flex: none;
+    padding: var(--space-3) var(--space-2);
+    border-bottom: 0;
+    border-left: 2px solid transparent;
+    writing-mode: vertical-rl;
+  }
+}
+
+/* Laptop widths: a compact toolbar (tighter buttons, status chip as a dot);
+   wrap to a second row rather than scroll if it still does not fit. */
+@media (min-width: 801px) and (max-width: 1500px) {
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-inline: 6px;
+    overflow-x: visible;
+  }
+
+  .toolbar__group {
+    gap: 3px;
+  }
+
+  .backend-group__label {
+    display: none;
+  }
+
+  .toolbar__button,
+  .toolbar__select,
+  .combo-button {
+    font-size: 12.5px;
+  }
+
+  .toolbar__button {
+    padding: var(--space-1) 6px;
+  }
+
+  .combo-button__main {
+    padding: var(--space-1) 4px var(--space-1) 7px;
+  }
+
+  .combo-button__toggle {
+    padding: 0 5px;
+  }
+
+  .toolbar__select {
+    max-width: 110px;
+  }
+}
+
 @media (max-width: 800px) {
   .mini-preview {
     width: 116px;
@@ -577,6 +784,18 @@ kbd {
     border-top: 1px solid var(--color-border);
     border-left: 0;
   }
+
+  .side-panel--collapsed {
+    height: auto;
+  }
+
+  .side-panel__collapse::before {
+    content: "▾";
+  }
+
+  .side-panel--collapsed .side-panel__collapse::before {
+    content: "▴";
+  }
 }
 
 /* ==========================================================================
@@ -594,10 +813,39 @@ kbd {
   display: flex;
   gap: var(--space-1);
   align-items: center;
+  white-space: nowrap;
 }
 
 .preview-panel__field--check {
   flex-basis: 100%;
+}
+
+.preview-panel__reset {
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.preview-panel__reset:hover {
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.preview-panel__hint {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.preview-panel__input--short {
+  width: 56px;
+}
+
+.preview-panel__input:disabled {
+  opacity: 0.5;
 }
 
 .preview-panel__input {
@@ -618,6 +866,33 @@ kbd {
   max-width: 100%;
   height: auto;
   margin: 0 auto;
+}
+
+.preview-panel__size {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.preview-panel__warning {
+  flex-basis: 100%;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 12%, transparent);
+  font-size: 12px;
+}
+
+.preview-panel__warning[hidden] {
+  display: none;
+}
+
+.preview-panel__select {
+  min-height: 26px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
 }
 
 .preview-panel__empty {
@@ -840,6 +1115,12 @@ kbd {
   padding: var(--space-4);
 }
 
+.dialog__form,
+.dialog__content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .dialog__title {
   margin: 0 0 var(--space-2);
   font-size: 17px;
@@ -865,7 +1146,106 @@ kbd {
   text-align: left;
 }
 
+.dialog--wide {
+  max-width: min(1000px, 96vw);
+  max-height: 94vh;
+  overflow-x: hidden;
+}
+
+.dialog__content {
+  margin: 0;
+}
+
+.dialog__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+}
+
+.dialog__close {
+  width: 32px;
+  height: 32px;
+  margin: -6px -6px 0 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.dialog__close:hover {
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
 .dialog__button--primary {
   border-color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
 }
+
+/* ==========================================================================
+   Block: help — legend of the drawing, gestures and keys (inside a dialog)
+   ========================================================================== */
+
+.help {
+  display: grid;
+  gap: 0 var(--space-4);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@media (min-width: 900px) {
+  .help {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.help__column {
+  min-width: 0;
+}
+
+.help__intro {
+  margin: 0 0 var(--space-3);
+  color: var(--color-muted);
+}
+
+.help__heading {
+  margin: 0 0 var(--space-2);
+  font-size: 14px;
+}
+
+.help__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.help__list--plain {
+  padding-left: 1.1em;
+  list-style: disc;
+}
+
+.help__item {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.help__symbols {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.help__symbol {
+  width: 40px;
+  height: 20px;
+  overflow: visible;
+}
+
+

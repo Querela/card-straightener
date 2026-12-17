@@ -38,9 +38,46 @@
   // Section: rectify — inverse mapping with bilinear sampling
   // ==========================================================================
 
+  const CARD_WIDTH_MM = 63;
+  const MM_PER_INCH = 25.4;
+
+  /** Card width in px for a print resolution. @param {number} dpi */
+  const dpiWidth = (dpi) => Math.round(dpi * CARD_WIDTH_MM / MM_PER_INCH);
+  /** Print resolution of a card width in px. @param {number} width */
+  const widthDpi = (width) => width * MM_PER_INCH / CARD_WIDTH_MM;
+
+  /**
+   * The card's own resolution in the photo, as a card width in px: the mean length of the top
+   * and bottom side, or of the left and right side scaled by 63:88, whichever is larger.
+   * Rectifying to this width neither throws away nor invents detail (on average).
+   * @param {Point[]} quad TL TR BR BL
+   */
+  function nativeWidth(quad) {
+    const d = (/** @type {Point} */ a, /** @type {Point} */ b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const across = (d(quad[0], quad[1]) + d(quad[3], quad[2])) / 2;
+    const down = (d(quad[0], quad[3]) + d(quad[1], quad[2])) / 2;
+    return Math.round(Math.max(across, down * CARD_RATIO));
+  }
+
   /** @param {number} width */
   function cardSize(width) {
     return { w: Math.round(width), h: Math.round(width / CARD_RATIO) };
+  }
+
+  /**
+   * Margin in px around the card: positive adds the photo's surroundings, negative crops into
+   * the card (at most to a 2 px strip).
+   * @param {number} margin @param {number} w card width @param {number} h card height
+   */
+  function clampMargin(margin, w, h) {
+    return Math.max(-(Math.floor(Math.min(w, h) / 2) - 1), Math.round(margin));
+  }
+
+  /** Output size for a card width and margin. @param {number} width @param {number} margin */
+  function outputSize(width, margin) {
+    const { w, h } = cardSize(width);
+    const m = clampMargin(margin, w, h);
+    return { width: w + 2 * m, height: h + 2 * m, margin: m };
   }
 
   /**
@@ -60,7 +97,8 @@
   }
 
   /**
-   * Warp the quad (TL TR BR BL, image coordinates) onto a card of `width` px.
+   * Warp the quad (TL TR BR BL, image coordinates) onto a card of `width` px (height from 63:88),
+   * plus `margin` px on every side (negative: crop into the card).
    * Pixels outside the photo are transparent; with `transparent`, so are the margin
    * and the rounded corners.
    * @param {Pixels} src
@@ -70,7 +108,7 @@
    */
   function rectify(src, quad, opts = {}) {
     const { w, h } = cardSize(opts.width || 750);
-    const m = Math.max(0, Math.round(opts.margin || 0));
+    const m = clampMargin(opts.margin || 0, w, h);
     const rect = [{ x: m, y: m }, { x: m + w, y: m }, { x: m + w, y: m + h }, { x: m, y: m + h }];
     const H = G.homography(rect, quad); // output -> source
     if (!H) return null;
@@ -123,14 +161,50 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  /** @param {ImageData} img @param {string} filename @returns {Promise<void>} */
-  function downloadPNG(img, filename) {
+  /** @param {ImageData} img @param {string} filename @param {number} [dpi] recorded in the file @returns {Promise<void>} */
+  function downloadPNG(img, filename, dpi) {
     const c = document.createElement('canvas');
     putImage(c, img);
     return new Promise((resolve, reject) => c.toBlob((b) => {
       if (!b) { reject(new Error('PNG encoding failed')); return; }
-      downloadBlob(b, filename); resolve();
+      (dpi ? withDpi(b, dpi) : Promise.resolve(b)).then((out) => { downloadBlob(out, filename); resolve(); }, reject);
     }, 'image/png'));
+  }
+
+  /** @type {Uint32Array | null} */
+  let crcTable = null;
+  /** CRC-32 as used by PNG chunks. @param {Uint8Array} bytes */
+  function crc32(bytes) {
+    if (!crcTable) {
+      crcTable = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        crcTable[n] = c >>> 0;
+      }
+    }
+    let c = 0xffffffff;
+    for (const b of bytes) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  /**
+   * Record the print resolution in a PNG (a pHYs chunk right after IHDR), so the card prints
+   * at its real size. @param {Blob} png @param {number} dpi @returns {Promise<Blob>}
+   */
+  async function withDpi(png, dpi) {
+    const src = new Uint8Array(await png.arrayBuffer());
+    const ihdrEnd = 8 + 4 + 4 + 13 + 4; // signature, IHDR length, type, data, CRC
+    const chunk = new Uint8Array(4 + 4 + 9 + 4);
+    const view = new DataView(chunk.buffer);
+    const ppm = Math.round(dpi / 0.0254); // pixels per metre
+    view.setUint32(0, 9);
+    chunk.set([0x70, 0x48, 0x59, 0x73], 4); // "pHYs"
+    view.setUint32(8, ppm);
+    view.setUint32(12, ppm);
+    chunk[16] = 1; // unit: metre
+    view.setUint32(17, crc32(chunk.subarray(4, 17)));
+    return new Blob([src.subarray(0, ihdrEnd), chunk, src.subarray(ihdrEnd)], { type: 'image/png' });
   }
 
   /** @param {any} data @param {string} filename */
@@ -165,6 +239,6 @@
     return i > 0 ? name.slice(0, i) : name;
   }
 
-  CS.warp = { CARD_RATIO, CORNER_RADIUS_RATIO, sourcePixels, cardSize, roundedCoverage, rectify, putImage,
+  CS.warp = { CARD_RATIO, CORNER_RADIUS_RATIO, sourcePixels, dpiWidth, widthDpi, nativeWidth, withDpi, cardSize, clampMargin, outputSize, roundedCoverage, rectify, putImage,
     downloadBlob, downloadPNG, downloadJSON, cornerRecord, stem };
 })(/** @type {any} */ (globalThis).CS ??= {});

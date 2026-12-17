@@ -14,45 +14,37 @@
     <div class="toolbar__group">
       <button type="button" class="toolbar__button toolbar__button--primary" data-action="open-file" title="Open an image (or drop / paste one)">Open…</button>
       <select class="toolbar__select" data-role="images" aria-label="Images from the backend" hidden></select>
-      <button type="button" class="status-chip status-chip--offline" data-action="bridge-check">
-        <span class="status-chip__dot" aria-hidden="true"></span><span class="status-chip__label">offline</span>
-      </button>
+      <button type="button" class="toolbar__button" data-action="undo" title="Nothing to undo">↶</button>
+      <button type="button" class="toolbar__button" data-action="redo" title="Nothing to redo">↷</button>
     </div>
 
     <div class="toolbar__group" role="group" aria-label="Active edge">
-      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--top" data-action="edge" data-edge="top" title="Top edge (1)">Top <span class="toolbar__count" data-role="count">0</span></button>
-      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--right" data-action="edge" data-edge="right" title="Right edge (2)">Right <span class="toolbar__count" data-role="count">0</span></button>
-      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--bottom" data-action="edge" data-edge="bottom" title="Bottom edge (3)">Bottom <span class="toolbar__count" data-role="count">0</span></button>
-      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--left" data-action="edge" data-edge="left" title="Left edge (4)">Left <span class="toolbar__count" data-role="count">0</span></button>
-    </div>
-
-    <div class="toolbar__group">
-      <button type="button" class="toolbar__button" data-action="line-mode" title="Help lines: one fitted line per edge, or lines through neighbouring points (L)">Lines: <span data-role="value">fitted</span></button>
-      <div class="toolbar__segmented" role="group" aria-label="Context aid">
-        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="off" title="No context aid">Off</button>
-        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="fade" title="Darken outside the quad">Fade</button>
-        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="preview" title="Small live preview of the card">Preview</button>
-        <button type="button" class="toolbar__button toolbar__button--segment" data-action="aid" data-aid="both" title="Fade and preview">Both</button>
-      </div>
-    </div>
-
-    <div class="toolbar__group">
-      <button type="button" class="toolbar__button" data-action="undo" title="Undo (Ctrl+Z)">↶</button>
-      <button type="button" class="toolbar__button" data-action="redo" title="Redo (Ctrl+Y)">↷</button>
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--top" data-action="edge" data-edge="top" title="Top edge (1)"><span class="toolbar__edge-name">Top</span><span class="toolbar__edge-short">T</span> <span class="toolbar__count" data-role="count">0</span></button>
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--right" data-action="edge" data-edge="right" title="Right edge (2)"><span class="toolbar__edge-name">Right</span><span class="toolbar__edge-short">R</span> <span class="toolbar__count" data-role="count">0</span></button>
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--bottom" data-action="edge" data-edge="bottom" title="Bottom edge (3)"><span class="toolbar__edge-name">Bottom</span><span class="toolbar__edge-short">B</span> <span class="toolbar__count" data-role="count">0</span></button>
+      <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--left" data-action="edge" data-edge="left" title="Left edge (4)"><span class="toolbar__edge-name">Left</span><span class="toolbar__edge-short">L</span> <span class="toolbar__count" data-role="count">0</span></button>
       <button type="button" class="toolbar__button" data-action="clear" data-needs="image" title="Remove all points and pins">Clear</button>
       <button type="button" class="toolbar__button" data-action="fit" data-needs="image" title="Fit the image (F)">Fit</button>
     </div>
 
     <div class="toolbar__group">
+      <div class="combo-button" data-combo="line-mode" role="group" aria-label="Help lines"></div>
+      <div class="combo-button" data-combo="aid" role="group" aria-label="Context aid"></div>
+    </div>
+
+    <!-- backend features; the underline shows the connection state -->
+    <div class="toolbar__group backend-group backend-group--offline" role="group" aria-label="Backend">
+      <button type="button" class="backend-group__status" data-action="bridge-check">
+        <span class="backend-group__dot" aria-hidden="true"></span><span class="backend-group__label">offline</span>
+      </button>
       <button type="button" class="toolbar__button" data-action="hint-toggle" data-bridge data-needs="image" data-title="Show the detected outline as a hint">Hint</button>
       <button type="button" class="toolbar__button" data-action="hint-adopt" data-bridge data-needs="image" data-title="Use the detected outline: 2 points per edge to correct">Adopt</button>
-      <button type="button" class="toolbar__button" data-action="save" data-bridge data-needs="quad" data-title="Save the corners to data/annotations.jsonl">Save</button>
+      <button type="button" class="toolbar__button" data-action="save" data-bridge data-needs="quad" data-title="Save the corners as reference annotation in data/annotations.jsonl">Annotate</button>
     </div>
 
     <div class="toolbar__group">
-      <button type="button" class="toolbar__button" data-action="export-png" data-needs="quad" title="Download the straightened card (PNG)">PNG</button>
-      <button type="button" class="toolbar__button" data-action="export-json" data-needs="quad" title="Download corners and points (JSON)">JSON</button>
-      <button type="button" class="toolbar__button" data-action="panel-toggle" title="Show or hide the side panel">Panel</button>
+      <div class="combo-button" data-combo="export" role="group" aria-label="Download"></div>
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help and legend (?)" aria-label="Help and legend">?</button>
     </div>
   </header>
 
@@ -81,6 +73,7 @@
          ==================================================================== -->
     <aside class="side-panel" data-role="side">
       <nav class="side-panel__tabs" role="tablist">
+        <button type="button" class="side-panel__collapse" data-role="collapse" aria-expanded="true" title="Hide the side panel (P)"></button>
         <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="output">Output</button>
         <button type="button" class="side-panel__tab" data-tab-button="info">Info</button>
         <button type="button" class="side-panel__tab" data-tab-button="layers">Layers</button>
@@ -88,9 +81,21 @@
 
       <section class="side-panel__section preview-panel" data-tab="output">
         <form class="preview-panel__options" onsubmit="return false">
-          <label class="preview-panel__field">Width <input class="preview-panel__input" name="width" type="number" min="50" max="3000" step="1" value="750"></label>
-          <label class="preview-panel__field">Margin <input class="preview-panel__input" name="margin" type="number" min="0" max="500" step="1" value="0"></label>
+          <label class="preview-panel__field" title="Original: the card's own resolution in the photo (no upscaling). A dpi value sizes the card for printing at its real width of 63 mm.">Resolution <select class="preview-panel__select" name="resolution">
+            <option value="original" data-role="original">Original</option>
+            <option value="96">96 dpi</option>
+            <option value="150">150 dpi</option>
+            <option value="300">300 dpi</option>
+            <option value="600">600 dpi</option>
+            <option value="custom">Custom</option>
+          </select></label>
+          <label class="preview-panel__field" title="Width of the straightened card in px; the height follows the 63:88 card ratio. Scales the card, does not crop.">Card width <input class="preview-panel__input" name="width" type="number" min="50" max="6000" step="1" value="750"><button type="button" class="preview-panel__reset" data-reset="width" title="Back to the original resolution" aria-label="Reset the card width to the original resolution" hidden>↺</button></label>
+          <label class="preview-panel__field" title="Pixels of the photo around the card on every side. Negative values cut into the card.">Margin <input class="preview-panel__input" name="margin" type="number" min="-500" max="500" step="1" value="0"><button type="button" class="preview-panel__reset" data-reset="margin" title="Back to 0 px" aria-label="Reset the margin to 0 px" hidden>↺</button></label>
           <label class="preview-panel__field preview-panel__field--check"><input name="transparent" type="checkbox"> Transparent, rounded corners</label>
+          <label class="preview-panel__field" title="Corner rounding of the transparent output: 100 % is a standard card (about 3 mm), 0 % square corners.">Corner radius <input class="preview-panel__input preview-panel__input--short" name="radius" type="number" min="0" max="100" step="5" value="100" disabled> %<button type="button" class="preview-panel__reset" data-reset="radius" title="Back to 100 % (standard card)" aria-label="Reset the corner radius to 100 %" hidden>↺</button>
+            <span class="preview-panel__hint" data-role="radius-info"></span></label>
+          <p class="preview-panel__size" data-role="size"></p>
+          <p class="preview-panel__warning" data-role="upscale" hidden></p>
         </form>
         <div class="preview-panel__stage">
           <canvas class="preview-panel__canvas" data-role="output" hidden></canvas>

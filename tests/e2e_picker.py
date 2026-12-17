@@ -16,7 +16,8 @@ Run:          uv run tests/e2e_picker.py [--image examples/image07.jpg] [--skip-
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
 save, restore by content), standalone file:// mode, navigation (drag, touch, trackpad
-swipe and pinch, mouse wheel), phone layout with touch, and the
+swipe and pinch, mouse wheel), laptop width (toolbar fits, combo buttons, help, negative
+margin), phone layout with touch, and the
 bridge reconnect schedule (~40 s; skip with --skip-reconnect).
 """
 
@@ -32,6 +33,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import zlib
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -77,6 +79,31 @@ def watch(page, expect_network_errors: bool = False) -> None:
     page.on("pageerror", lambda e: errors.append(str(e)))
 
 
+def png_dpi(path: Path) -> float | None:
+    """DPI from a PNG's pHYs chunk (None if missing or its CRC is wrong)."""
+    data = path.read_bytes()
+    pos = 8
+    while pos < len(data):
+        n = int.from_bytes(data[pos:pos + 4], "big")
+        kind, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]
+        crc = int.from_bytes(data[pos + 8 + n:pos + 12 + n], "big")
+        if kind == b"pHYs":
+            if zlib.crc32(kind + body) != crc or body[8] != 1:
+                return None
+            return int.from_bytes(body[:4], "big") * 0.0254
+        pos += 12 + n
+    return None
+
+
+def output_size(page) -> list:
+    return page.evaluate("() => { const c = document.querySelector('.preview-panel__canvas'); return [c.hidden, c.width, c.height]; }")
+
+
+def pick_aid(page, value: str) -> None:
+    page.click('[data-combo="aid"] [data-role="toggle"]')
+    page.click(f'.combo-button__menu[data-combo="aid"] [data-value="{value}"]')
+
+
 def quad(page):
     return page.evaluate("() => { const d = CS.picker.derive(CS.app.store.getState()); return d.quad && d.quad.map(p => [p.x, p.y]); }")
 
@@ -118,8 +145,14 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     shot = (lambda name: page.screenshot(path=str(shots / name))) if shots else (lambda name: None)
 
     page.goto(f"{base}/?image={image}")
-    page.wait_for_selector(".status-chip--connected", timeout=10000)
+    page.wait_for_selector(".backend-group--connected", timeout=10000)
     check("status chip connected", True)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.wait_for_timeout(100)
+    rows = page.evaluate("""() => { const t = document.querySelector('.toolbar');
+        return [new Set([...t.children].map(g => { const r = g.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); })).size, t.scrollWidth - t.clientWidth]; }""")
+    check("the toolbar fits one row at 1280 px (with the backend)", rows == [1, 0], f"rows, overflow: {rows}")
+    page.set_viewport_size({"width": 1400, "height": 900})
     page.wait_for_selector("dialog[open]", timeout=15000)
     page.click("dialog .dialog__button--primary")  # the saved annotation
     page.wait_for_timeout(300)
@@ -143,10 +176,13 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
           f"max {maxdist(q, truth):.2f} px at scale {scale:.2f}" if q else "")
     check("the active edge advances after 2 points", counts(page) == [2, 2, 2, 2], str(counts(page)))
 
-    page.click('[data-action="aid"][data-aid="both"]')
+    pick_aid(page, "outside+preview")
+    check("the aid menu sets mask and preview", page.evaluate("() => { const s = CS.app.store.getState(); return [s.mask, s.preview]; }") == ["outside", True])
     page.wait_for_timeout(600)
-    out = page.evaluate("() => { const c = document.querySelector('.preview-panel__canvas'); return [c.hidden, c.width, c.height]; }")
-    check("output preview 750x1048", out == [False, 750, 1048], str(out))
+    out = output_size(page)
+    native = page.evaluate("() => CS.warp.nativeWidth(CS.picker.derive(CS.app.store.getState()).quad)")
+    expect = [False, native, round(native * 88 / 63)]
+    check("the output defaults to the photo's own resolution", out == expect, f"{out}, expected {expect}")
     check("mini preview visible", page.locator(".mini-preview--visible").count() == 1)
     shot("03_manual_both.png")
 
@@ -158,8 +194,14 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     shot("04_radial_menu.png")
     page.click('.radial-menu__item[data-edge="left"]')
     check("the menu moves the point to the left edge", counts(page) == [1, 2, 2, 3], str(counts(page)))
+    page.wait_for_timeout(100)  # the toolbar re-renders on the next frame
+    undo_title = page.get_attribute('[data-action="undo"]', "title")
+    check("the undo tooltip names the action", undo_title == "Undo: move point to the left edge (Ctrl+Z)", undo_title)
     page.keyboard.press("Control+z")
     check("undo", counts(page) == [2, 2, 2, 2], str(counts(page)))
+    page.wait_for_timeout(100)  # the toolbar re-renders on the next frame
+    redo_title = page.get_attribute('[data-action="redo"]', "title")
+    check("the redo tooltip names the action", redo_title == "Redo: move point to the left edge (Ctrl+Y)", redo_title)
 
     s = page.evaluate("() => CS.app.viewer.toScreen(CS.app.store.getState().points.right[1])")
     page.mouse.move(box["x"] + s["x"], box["y"] + s["y"])
@@ -172,6 +214,9 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     shot("05_trash.png")
     page.mouse.up()
     check("a point dropped on the trash is deleted", counts(page) == [2, 1, 2, 2], str(counts(page)))
+    page.wait_for_timeout(100)  # the toolbar re-renders on the next frame
+    undo_title = page.get_attribute('[data-action="undo"]', "title")
+    check("a trash drop is undone as a delete", undo_title == "Undo: delete point (right) (Ctrl+Z)", undo_title)
     check("loupe and trash hidden after the drop", page.locator(".loupe--visible, .trash-zone--visible").count() == 0)
     page.keyboard.press("Control+z")
     check("one undo per drag", counts(page) == [2, 2, 2, 2], str(counts(page)))
@@ -218,13 +263,22 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.keyboard.press("f")
 
     with page.expect_download() as dl:
-        page.click('[data-action="export-json"]')
+        page.click('[data-combo="export"] [data-role="main"]')
+    check("PNG export (Save: PNG)", dl.value.suggested_filename.endswith("_card.png"), dl.value.suggested_filename)
+    dpi = png_dpi(Path(dl.value.path()))
+    native = page.evaluate("() => CS.warp.nativeWidth(CS.picker.derive(CS.app.store.getState()).quad)")  # a corner was pinned since
+    check("the PNG records its print resolution (pHYs)", dpi is not None and abs(dpi - native * 25.4 / 63) < 0.5,
+          f"{dpi:.1f} dpi" if dpi else "missing")
+    with page.expect_download() as dl:
+        page.click('[data-combo="export"] [data-role="toggle"]')
+        page.click('.combo-button__menu[data-combo="export"] [data-value="json"]')
     rec = json.loads(Path(dl.value.path()).read_text())
-    check("JSON export", rec["quad"] and len(rec["quad"]) == 4 and rec["orientation"] == "pipeline" and "TL" in rec["pinned"],
+    check("JSON export (from the list)", rec["quad"] and len(rec["quad"]) == 4 and rec["orientation"] == "pipeline" and "TL" in rec["pinned"],
           dl.value.suggested_filename)
     with page.expect_download() as dl:
-        page.click('[data-action="export-png"]')
-    check("PNG export", dl.value.suggested_filename.endswith("_card.png"), dl.value.suggested_filename)
+        page.click('[data-combo="export"] [data-role="main"]')
+    check("the split button now saves JSON", dl.value.suggested_filename.endswith(".json")
+          and "JSON" in (page.text_content('[data-combo="export"] [data-role="main"]') or ""), dl.value.suggested_filename)
     page.click('[data-action="save"]')
     page.wait_for_selector(".toast--ok", timeout=5000)
     row = [json.loads(line) for line in ann.read_text().splitlines() if image in line][-1]
@@ -247,7 +301,7 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     watch(page)
     page.goto((ROOT / "web" / "index.html").as_uri())
     page.wait_for_timeout(300)
-    check("file:// chip says no backend", page.locator(".status-chip--unavailable").count() == 1)
+    check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1)
     check("bridge buttons marked unavailable", page.locator('[data-action="save"].toolbar__button--unavailable').count() == 1)
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -261,7 +315,7 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     page.wait_for_timeout(200)
     check("a bridge feature explains itself offline", page.locator(".toast").count() >= 1)
     with page.expect_download() as dl:
-        page.click('[data-action="export-png"]')
+        page.click('[data-combo="export"] [data-role="main"]')
     out = tmp / "file_card.png"
     dl.value.save_as(out)
     check("PNG export (file://)", out.stat().st_size > 10_000, f"{out.stat().st_size} bytes")
@@ -293,10 +347,113 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
         page.click("dialog .dialog__button:has-text('Start fresh')")
     place(page, truth, tap=True)
     check("taps place points on a phone", counts(page) == [2, 2, 2, 2], str(counts(page)))
-    page.click('[data-action="aid"][data-aid="preview"]')
+    arrow = lambda: page.evaluate("() => getComputedStyle(document.querySelector('.side-panel__collapse'), '::before').content")  # noqa: E731
+    check("the collapsed bottom sheet shows an up arrow", arrow() == '"▴"', arrow())
+    page.tap('.side-panel [data-role="collapse"]')
+    check("the open bottom sheet shows a down arrow", arrow() == '"▾"', arrow())
+    page.tap('.side-panel [data-role="collapse"]')
+    pick_aid(page, "preview")
     page.wait_for_timeout(300)
     if shots:
         page.screenshot(path=str(shots / "11_phone.png"))
+    ctx.close()
+
+
+def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
+    """1280 px wide: no toolbar scrollbar; combo buttons, help, negative margin, card mask."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 760})
+    page = ctx.new_page()
+    watch(page)
+    page.goto((ROOT / "web" / "index.html").as_uri())
+    page.evaluate("() => localStorage.clear()")
+    tb = page.evaluate("() => { const t = document.querySelector('.toolbar'); return [t.scrollWidth, t.clientWidth]; }")
+    check("no toolbar scrollbar at 1280 px", tb[0] <= tb[1], f"scrollWidth {tb[0]}, clientWidth {tb[1]}")
+    page.set_input_files('[data-role="file"]', str(image))
+    page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
+    page.wait_for_timeout(200)
+    place(page, truth)
+    aid = lambda: page.evaluate("() => { const s = CS.app.store.getState(); return [s.mask, s.preview]; }")  # noqa: E731
+    page.click('[data-combo="aid"] [data-role="main"]')
+    check("the aid button cycles: fade outside -> fade card", aid() == ["inside", False], str(aid()))
+    page.keyboard.press("a")
+    check("key A cycles to the preview", aid() == ["off", True], str(aid()))
+    page.click('[data-combo="line-mode"] [data-role="toggle"]')
+    check("the lines menu opens", page.locator('.combo-button__menu[data-combo="line-mode"]:not([hidden])').count() == 1)
+    page.click('.combo-button__menu[data-combo="line-mode"] [data-value="segments"]')
+    check("the lines menu sets the mode", page.evaluate("() => CS.app.store.getState().lineMode") == "segments")
+    check("the menu closes", page.locator(".combo-button__menu:not([hidden])").count() == 0)
+    pick_aid(page, "inside")
+    page.wait_for_timeout(100)
+    if shots:
+        page.screenshot(path=str(shots / "12_laptop_fade_card.png"))
+
+    native = page.evaluate("() => CS.warp.nativeWidth(CS.picker.derive(CS.app.store.getState()).quad)")
+    check("no reset button at the original resolution", page.locator('[data-reset="width"]').is_hidden())
+    page.select_option('[name="resolution"]', "300")
+    page.wait_for_timeout(500)
+    check("300 dpi sets the card width to 744 px", page.input_value('[name="width"]') == "744" and output_size(page) == [False, 744, 1039],
+          str(output_size(page)))
+    check("a changed resolution offers a reset", page.locator('[data-reset="width"]').is_visible())
+    upscaled = 744 > native * 1.02
+    check("an upscale is flagged" if upscaled else "no upscale warning at 300 dpi",
+          page.locator('[data-role="upscale"]').is_visible() == upscaled, f"photo {native} px")
+    page.fill('[name="margin"]', "-20")
+    page.dispatch_event('[name="margin"]', "change")
+    page.wait_for_timeout(500)
+    check("a negative margin crops: 704x999", output_size(page) == [False, 704, 999], str(output_size(page)))
+    size = page.text_content('[data-role="size"]') or ""
+    check("the image size and dpi are shown", size == "Image size 704 × 999 px · 300 dpi", size)
+    page.fill('[name="width"]', "2000")
+    check("typing a width selects Custom", page.input_value('[name="resolution"]') == "custom")
+    page.wait_for_timeout(500)
+    check("upscaling warns", page.locator('[data-role="upscale"]').is_visible(), page.text_content('[data-role="upscale"]') or "")
+    page.click('[data-reset="width"]')
+    page.wait_for_timeout(500)
+    check("reset returns to the original resolution (margin kept)", page.input_value('[name="resolution"]') == "original"
+          and output_size(page)[1] == native - 40 and page.locator('[data-reset="width"]').is_hidden()
+          and page.locator('[data-reset="margin"]').is_visible() and page.locator('[data-role="upscale"]').is_hidden(), str(output_size(page)))
+    check("the corner radius is off without transparency", page.is_disabled('[name="radius"]'))
+    page.click('[data-reset="margin"]')  # margin 0: the card's corner is the image's corner
+    page.check('[name="transparent"]')
+    page.wait_for_timeout(500)
+    alpha = lambda: page.evaluate("""() => { const c = document.querySelector('.preview-panel__canvas');
+        return c.getContext('2d').getImageData(1, 1, 1, 1).data[3]; }""")  # noqa: E731
+    check("100 % radius: the corner pixel is transparent", page.is_enabled('[name="radius"]') and alpha() == 0, str(alpha()))
+    page.fill('[name="radius"]', "0")
+    page.wait_for_timeout(500)
+    check("0 % radius: a square corner", alpha() == 255 and page.locator('[data-reset="radius"]').is_visible(), str(alpha()))
+    check("the radius info shows px and mm", (page.text_content('[data-role="radius-info"]') or "").startswith("= 0.0 px"),
+          page.text_content('[data-role="radius-info"]') or "")
+    page.click('[data-reset="radius"]')
+    page.uncheck('[name="transparent"]')
+        # like the browser restoring form fields on reload: the values change without an input event
+    page.evaluate("() => { document.querySelector('[name=resolution]').value = 'custom'; document.querySelector('[name=width]').value = '300'; }")
+    page.evaluate("() => CS.app.store.dispatch({ type: 'addPoint', edge: 'top', x: 300, y: 300 })")  # re-renders the output
+    page.wait_for_timeout(500)
+    check("restored fields without an event still offer the reset", page.locator('[data-reset="width"]').is_visible())
+    page.click('[data-reset="width"]')
+
+    page.evaluate("() => document.activeElement.blur()")  # keys in a field are not shortcuts
+    page.keyboard.press("?")
+    check("? opens the help", page.locator("dialog[open] .help__list").count() >= 1)
+    if shots:
+        page.screenshot(path=str(shots / "13_help.png"))
+    fit = page.evaluate("""() => { const d = document.querySelector('dialog[open]');
+        return [d.scrollHeight - d.clientHeight, d.scrollWidth - d.clientWidth, d.scrollTop, d.scrollLeft]; }""")
+    check("the help shows in full at 1280x760 (no scrolling)", fit == [0, 0, 0, 0], f"overflow y, x, scroll: {fit}")
+    page.click("dialog[open] .dialog__close")
+    page.click('[data-action="help"]')
+    check("the help button opens the help", page.locator("dialog[open] .help__item").count() >= 5)
+    page.mouse.click(5, 400)  # the backdrop
+    check("a click outside closes the help", page.locator("dialog[open]").count() == 0)
+
+    side = lambda: page.evaluate("() => CS.app.store && document.querySelector('.side-panel').getBoundingClientRect().width")  # noqa: E731
+    w_open = side()
+    page.click('.side-panel [data-role="collapse"]')
+    w_closed = side()
+    check("the panel handle collapses the side panel to its tab strip", w_closed < 60 < w_open, f"{w_open:.0f} -> {w_closed:.0f} px")
+    page.click('.side-panel [data-tab-button="info"]')
+    check("a tab of the collapsed panel opens it", side() == w_open and page.locator('.info-panel:not([hidden])').count() == 1)
     ctx.close()
 
 
@@ -365,22 +522,22 @@ def reconnect(browser, ann: Path) -> None:
         page = ctx.new_page()
         watch(page, expect_network_errors=True)  # the pings fail while the backend is down
         page.goto(f"http://127.0.0.1:{port}/")
-        page.wait_for_selector(".status-chip--connected", timeout=10000)
+        page.wait_for_selector(".backend-group--connected", timeout=10000)
         check("connected", True)
         srv.terminate()
         srv.wait(10)
         t0 = time.time()
         page.click('[data-action="bridge-check"]')
-        page.wait_for_selector(".status-chip--reconnecting", timeout=10000)
+        page.wait_for_selector(".backend-group--reconnecting", timeout=10000)
         check("amber when the backend stops", True, f"{time.time() - t0:.1f} s")
-        page.wait_for_selector(".status-chip--offline", timeout=60000)
+        page.wait_for_selector(".backend-group--offline", timeout=60000)
         check("grey after the fast retries", True, f"{time.time() - t0:.1f} s after stop")
         failures = page.evaluate("() => CS.app.store.getState().bridge.failures")
         check("6 failed pings before offline", failures == 6, str(failures))
         srv = start_server(port, ann)
-        check("stays offline until the next slow ping", page.locator(".status-chip--offline").count() == 1)
+        check("stays offline until the next slow ping", page.locator(".backend-group--offline").count() == 1)
         page.click('[data-action="bridge-check"]')
-        page.wait_for_selector(".status-chip--connected", timeout=10000)
+        page.wait_for_selector(".backend-group--connected", timeout=10000)
         check("a manual check reconnects", True)
         ctx.close()
     finally:
@@ -420,6 +577,8 @@ def main() -> int:
                 file_mode(browser, image, truth, tmp, args.shots)
                 print("-- navigation")
                 navigation(browser, image)
+                print("-- laptop width (1280 px)")
+                laptop_mode(browser, image, truth, args.shots)
                 print("-- phone layout")
                 phone_mode(browser, image, truth, args.shots)
                 if not args.skip_reconnect:

@@ -30,7 +30,8 @@
    *   activeEdge: Edge,
    *   selected: Selection | null,
    *   lineMode: 'fitted' | 'segments',
-   *   aid: 'off' | 'fade' | 'preview' | 'both',
+   *   mask: 'off' | 'outside' | 'inside',
+   *   preview: boolean,
    *   hint: any,
    *   showHint: boolean,
    *   layers: Record<string, {on: boolean, opacity: number}>,
@@ -71,7 +72,8 @@
       activeEdge: 'top',
       selected: null,
       lineMode: 'fitted',
-      aid: 'fade',
+      mask: 'outside',
+      preview: false,
       hint: null,
       showHint: true,
       layers: {},
@@ -149,7 +151,7 @@
   function reduce(s, a) {
     switch (a.type) {
       case 'loadImage':
-        return { ...initialState(), lineMode: s.lineMode, aid: s.aid, showHint: s.showHint, bridge: s.bridge,
+        return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, bridge: s.bridge,
           nextId: s.nextId, image: a.image };
       case 'addPoint': {
         const edge = /** @type {Edge} */ (a.edge || s.activeEdge);
@@ -199,8 +201,8 @@
         return { ...s, lineMode: a.mode };
       case 'toggleLineMode':
         return { ...s, lineMode: s.lineMode === 'fitted' ? 'segments' : 'fitted' };
-      case 'setAid':
-        return { ...s, aid: a.aid };
+      case 'setAid': // context aid: darken outside or inside the quad, and/or the live preview
+        return { ...s, mask: a.mask ?? s.mask, preview: a.preview ?? s.preview };
       case 'setHint':
         return { ...s, hint: a.hint };
       case 'setShowHint':
@@ -238,15 +240,31 @@
   /** @type {{points: EdgePoints | null, pinned: Pinned | null, value: Derived | null}} */
   const memo = { points: null, pinned: null, value: null };
 
+  /** Centre of the card: mean of the edges' point centroids (each edge counts once). @param {EdgePoints} points */
+  function cardCentre(points) {
+    let x = 0, y = 0, n = 0;
+    for (const e of EDGES) {
+      const pts = points[e];
+      if (!pts.length) continue;
+      x += pts.reduce((a, p) => a + p.x, 0) / pts.length;
+      y += pts.reduce((a, p) => a + p.y, 0) / pts.length;
+      n++;
+    }
+    return n >= 2 ? { x: x / n, y: y / n } : null;
+  }
+
   /** @param {State} s @returns {Derived} */
   function derive(s) {
     if (memo.value && memo.points === s.points && memo.pinned === s.pinned) return memo.value;
     /** @type {any} */
     const lines = {}, segments = {}, intersections = {}, corners = {}, pinDistance = {};
+    const centre = cardCentre(s.points);
     for (const e of EDGES) {
       const pts = s.points[e];
       const fit = G.fitLine(pts);
-      lines[e] = fit ? { line: fit.line, residuals: pts.map((p) => G.signedDistance(fit.line, p)) } : null;
+      // residual sign: + = the point lies outside its edge line (away from the card), - = inside
+      const out = fit && centre && G.signedDistance(fit.line, centre) > 0 ? -1 : 1;
+      lines[e] = fit ? { line: fit.line, residuals: pts.map((p) => out * G.signedDistance(fit.line, p)) } : null;
       segments[e] = G.neighbourLines(pts);
     }
     for (const c of CORNERS) {
@@ -272,34 +290,57 @@
 
   /** @typedef {{points: EdgePoints, pinned: Pinned, activeEdge: Edge}} Snapshot */
 
+  /** Each entry is the picks before a change plus a label of that change ("move point (top)"). */
   function createHistory(limit = 200) {
-    /** @type {Snapshot[]} */
+    /** @type {{snap: Snapshot, label: string}[]} */
     let past = [];
-    /** @type {Snapshot[]} */
+    /** @type {{snap: Snapshot, label: string}[]} */
     let future = [];
     /** @param {State} s @returns {Snapshot} */
     const snap = (s) => ({ points: s.points, pinned: s.pinned, activeEdge: s.activeEdge });
     return {
-      /** @param {State} s */
-      push(s) { past.push(snap(s)); if (past.length > limit) past.shift(); future = []; },
+      /** @param {State} s @param {string} [label] */
+      push(s, label = 'change') { past.push({ snap: snap(s), label }); if (past.length > limit) past.shift(); future = []; },
+      /** Rename the last entry (a drag that ended on the trash was a delete). @param {string} label */
+      relabel(label) { if (past.length) past[past.length - 1].label = label; },
       /** @param {State} s @returns {State | null} */
       undo(s) {
         const prev = past.pop();
         if (!prev) return null;
-        future.push(snap(s));
-        return { ...s, ...prev, selected: null, dirty: true };
+        future.push({ snap: snap(s), label: prev.label });
+        return { ...s, ...prev.snap, selected: null, dirty: true };
       },
       /** @param {State} s @returns {State | null} */
       redo(s) {
         const next = future.pop();
         if (!next) return null;
-        past.push(snap(s));
-        return { ...s, ...next, selected: null, dirty: true };
+        past.push({ snap: snap(s), label: next.label });
+        return { ...s, ...next.snap, selected: null, dirty: true };
       },
       clear() { past = []; future = []; },
       get canUndo() { return past.length > 0; },
       get canRedo() { return future.length > 0; },
+      /** What undo would revert, or null. */
+      get undoLabel() { return past.length ? past[past.length - 1].label : null; },
+      /** What redo would repeat, or null. */
+      get redoLabel() { return future.length ? future[future.length - 1].label : null; },
     };
+  }
+
+  /** Human-readable label of an undoable action (for the undo/redo tooltips). @param {any} a */
+  function describe(a) {
+    switch (a.type) {
+      case 'addPoint': return `add point${a.edge ? ` (${a.edge})` : ''}`;
+      case 'movePoint': return `move point (${a.edge})`;
+      case 'deletePoint': return `delete point (${a.edge})`;
+      case 'setPointEdge': return `move point to the ${a.to} edge`;
+      case 'pinCorner': return `pin corner ${a.name}`;
+      case 'unpinCorner': return `unpin corner ${a.name}`;
+      case 'clearPoints': return 'clear all points';
+      case 'adoptQuad': return 'adopt the outline';
+      case 'restorePicks': return 'restore points';
+      default: return a.type;
+    }
   }
 
   // ==========================================================================
@@ -324,14 +365,20 @@
         const next = action.type === 'undo' ? history.undo(state) : history.redo(state);
         if (!next) return;
         state = next;
-      } else if (action.type === 'checkpoint') {
-        history.push(state);
+      } else if (action.type === 'checkpoint') { // before a gesture: {label}
+        history.push(state, action.label);
+        return;
+      } else if (action.type === 'relabel') { // the gesture turned out to be something else
+        history.relabel(action.label);
         return;
       } else {
         const next = reduce(state, action);
         if (next === state) return;
         if (action.type === 'loadImage') history.clear();
-        else if (UNDOABLE.has(action.type) && !action.transient) history.push(state);
+        else if (UNDOABLE.has(action.type) && !action.transient) {
+          const label = action.type === 'addPoint' && !action.edge ? `add point (${state.activeEdge})` : describe(action);
+          history.push(state, label);
+        }
         state = next;
       }
       for (const fn of listeners) fn(state, prev, action);
@@ -349,7 +396,7 @@
   const api = {
     EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE,
     initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, picks, fromPicks,
-    reduce, derive, createHistory, createStore,
+    reduce, derive, cardCentre, describe, createHistory, createStore,
   };
   CS.picker = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -20,6 +20,124 @@
   const EDGE_LABEL = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
   const BRIDGE_ACTIONS = new Set(['hint-toggle', 'hint-adopt', 'save']);
 
+  /** Help-line display modes. */
+  const LINE_MODES = [
+    { value: 'fitted', label: 'Fitted', title: 'One fitted line per edge through all its points' },
+    { value: 'segments', label: 'Neighbours', title: 'A line through every pair of neighbouring points: shows bends and outliers' },
+  ];
+  /** Context aids: mask (darken outside/inside the quad) × live preview. */
+  const AIDS = [
+    { value: 'off', label: 'Off', title: 'No context aid', mask: 'off', preview: false },
+    { value: 'outside', label: 'Fade outside', title: 'Darken the photo outside the card', mask: 'outside', preview: false },
+    { value: 'inside', label: 'Fade card', title: 'Darken the card, so the edges against the background stand out', mask: 'inside', preview: false },
+    { value: 'preview', label: 'Preview', title: 'Small live preview of the straightened card', mask: 'off', preview: true },
+    { value: 'outside+preview', label: 'Outside + preview', title: 'Darken outside the card, with the live preview', mask: 'outside', preview: true },
+    { value: 'inside+preview', label: 'Card + preview', title: 'Darken the card, with the live preview', mask: 'inside', preview: true },
+  ];
+  /** @param {{mask: string, preview: boolean}} s */
+  const aidValue = (s) => (AIDS.find((a) => a.mask === s.mask && a.preview === s.preview) || AIDS[0]).value;
+
+  /** Downloads offered by the save split button. */
+  const EXPORTS = [
+    { value: 'png', label: 'PNG', title: 'The straightened card as shown in the Output panel' },
+    { value: 'json', label: 'JSON', title: 'Corners, edge points and pins of this image' },
+  ];
+
+  // ==========================================================================
+  // Section: combo-button — click cycles through options, ▾ opens the list (block: combo-button)
+  // ==========================================================================
+
+  /**
+   * Two kinds: a cycling toggle (click = next option) and, with `split`, a split button
+   * (click = run the shown option; choosing one in the list runs it and makes it the default).
+   * @param {HTMLElement} root an empty .combo-button element
+   * @param {{label: string, options: {value: string, label: string, title?: string}[], onSelect: (value: string) => void, key?: string, split?: boolean}} opts
+   */
+  function createComboButton(root, opts) {
+    const keyHint = opts.key ? ` (${opts.key})` : '';
+    if (opts.split) root.classList.add('combo-button--split');
+    root.innerHTML = `<button type="button" class="combo-button__main" data-role="main"></button>`
+      + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${esc(opts.label)}: all options">▾</button>`;
+    const main = $(root, '[data-role="main"]');
+    const toggle = $(root, '[data-role="toggle"]');
+    // the menu lives in <body>: the toolbar scrolls horizontally and would clip it
+    const menu = document.createElement('div');
+    menu.className = 'combo-button__menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', opts.label);
+    menu.dataset.combo = root.dataset.combo || '';
+    menu.hidden = true;
+    menu.innerHTML = opts.options.map((o) => `<button type="button" class="combo-button__option" role="menuitemradio" aria-checked="false" data-value="${esc(o.value)}">`
+      + `<span class="combo-button__option-label">${esc(o.label)}</span>${o.title ? `<span class="combo-button__option-text">${esc(o.title)}</span>` : ''}</button>`).join('');
+    document.body.appendChild(menu);
+    let value = opts.options[0].value;
+
+    /** @param {boolean} on */
+    function open(on) {
+      menu.hidden = !on;
+      toggle.setAttribute('aria-expanded', String(on));
+      root.classList.toggle('combo-button--open', on);
+      if (!on) return;
+      const r = root.getBoundingClientRect();
+      menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4))}px`;
+      menu.style.top = `${r.bottom + 4}px`;
+      const sel = /** @type {HTMLElement | null} */ (menu.querySelector('.combo-button__option--selected'));
+      if (sel) sel.focus();
+    }
+
+    main.addEventListener('click', () => {
+      if (opts.split) { opts.onSelect(value); return; }
+      const i = opts.options.findIndex((o) => o.value === value);
+      opts.onSelect(opts.options[(i + 1) % opts.options.length].value);
+    });
+    toggle.addEventListener('click', () => open(menu.hidden));
+    menu.addEventListener('click', (e) => {
+      const el = /** @type {HTMLElement} */ (e.target).closest('[data-value]');
+      if (!el) return;
+      open(false);
+      const v = /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value);
+      if (opts.split) set(v);
+      opts.onSelect(v);
+    });
+    menu.addEventListener('keydown', (e) => {
+      const items = $$(menu, '[data-value]');
+      const i = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') { open(false); toggle.focus(); }
+      else if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
+      else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length].focus();
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (!menu.hidden && !menu.contains(/** @type {Node} */ (e.target)) && !root.contains(/** @type {Node} */ (e.target))) open(false);
+    });
+    addEventListener('resize', () => open(false));
+
+    /** @param {string} v */
+    function set(v) {
+      value = v;
+      const o = opts.options.find((x) => x.value === v) || opts.options[0];
+      main.innerHTML = `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(opts.label)}:</span> ${esc(o.label)}`;
+      main.title = opts.split ? `${opts.label} ${o.label}: ${o.title || ''}. ▾ for other formats.`
+        : `${opts.label}: ${o.title || o.label}. Click for the next option${keyHint}.`;
+      for (const el of $$(menu, '[data-value]')) {
+        const on = el.dataset.value === v;
+        el.classList.toggle('combo-button__option--selected', on);
+        el.setAttribute('aria-checked', String(on));
+      }
+    }
+    /** @param {boolean} off */
+    function setDisabled(off) {
+      main.disabled = off;
+      toggle.disabled = off;
+      root.classList.toggle('combo-button--disabled', off);
+      if (off) open(false);
+    }
+    set(value);
+    return { set, open, setDisabled, menu, get value() { return value; } };
+  }
+
   // ==========================================================================
   // Section: toolbar — actions, edge buttons, modes (block: toolbar)
   // ==========================================================================
@@ -27,7 +145,7 @@
   /**
    * @param {HTMLElement} root the .toolbar element
    * @param {any} store
-   * @param {(action: string, el: HTMLElement) => void} onAction
+   * @param {(action: string, el: HTMLElement, value?: string) => void} onAction
    */
   function createToolbar(root, store, onAction) {
     root.addEventListener('click', (e) => {
@@ -36,6 +154,12 @@
     });
     const select = $(root, '[data-role="images"]');
     select.addEventListener('change', () => onAction('open-bridge-image', select));
+    const lineEl = $(root, '[data-combo="line-mode"]'), aidEl = $(root, '[data-combo="aid"]');
+    const lineCombo = createComboButton(lineEl, { label: 'Lines', key: 'L', options: LINE_MODES, onSelect: (v) => onAction('line-mode', lineEl, v) });
+    const aidCombo = createComboButton(aidEl, { label: 'Aid', key: 'A', options: AIDS, onSelect: (v) => onAction('aid', aidEl, v) });
+    const exportEl = $(root, '[data-combo="export"]');
+    const exportCombo = createComboButton(exportEl, { label: 'Save', split: true, options: EXPORTS, onSelect: (v) => onAction('export', exportEl, v) });
+    const undo = $(root, '[data-action="undo"]'), redo = $(root, '[data-action="redo"]');
 
     /** @param {any} s */
     function update(s) {
@@ -47,14 +171,19 @@
         btn.classList.toggle('toolbar__button--done', n >= P.MIN_POINTS);
         $(btn, '[data-role="count"]').textContent = String(n);
       }
-      const mode = $(root, '[data-action="line-mode"]');
-      mode.querySelector('[data-role="value"]').textContent = s.lineMode === 'fitted' ? 'fitted' : 'neighbours';
-      for (const btn of $$(root, '[data-action="aid"]')) btn.classList.toggle('toolbar__button--active', btn.dataset.aid === s.aid);
-      $(root, '[data-action="undo"]').disabled = !store.history.canUndo;
-      $(root, '[data-action="redo"]').disabled = !store.history.canRedo;
+      lineCombo.set(s.lineMode);
+      aidCombo.set(aidValue(s));
+      const h = store.history;
+      undo.disabled = !h.canUndo;
+      redo.disabled = !h.canRedo;
+      undo.title = h.canUndo ? `Undo: ${h.undoLabel} (Ctrl+Z)` : 'Nothing to undo';
+      redo.title = h.canRedo ? `Redo: ${h.redoLabel} (Ctrl+Y)` : 'Nothing to redo';
+      undo.setAttribute('aria-label', undo.title);
+      redo.setAttribute('aria-label', redo.title);
       const hasImage = !!s.image, hasQuad = !!d.quad;
       for (const btn of $$(root, '[data-needs="image"]')) btn.disabled = !hasImage;
       for (const btn of $$(root, '[data-needs="quad"]')) btn.disabled = !hasQuad;
+      exportCombo.setDisabled(!hasQuad);
       const connected = s.bridge.status === 'connected';
       for (const btn of $$(root, '[data-bridge]')) {
         btn.classList.toggle('toolbar__button--unavailable', !connected);
@@ -75,21 +204,22 @@
   }
 
   // ==========================================================================
-  // Section: status-chip — bridge connection state (block: status-chip)
+  // Section: backend-group — bridge connection state around the backend buttons (block: backend-group)
   // ==========================================================================
 
-  /** @param {HTMLElement} el the .status-chip button @param {() => void} onCheck */
+  /** @param {HTMLElement} el the .backend-group element @param {() => void} onCheck */
   function createStatusChip(el, onCheck) {
-    el.addEventListener('click', onCheck);
-    const label = $(el, '.status-chip__label');
+    const button = $(el, '[data-action="bridge-check"]');
+    button.addEventListener('click', onCheck);
+    const label = $(el, '.backend-group__label');
     const TEXT = { connected: 'backend', reconnecting: 'reconnecting…', offline: 'offline', unavailable: 'no backend' };
     /** @param {any} s */
     function update(s) {
       const b = s.bridge;
-      for (const k of Object.keys(TEXT)) el.classList.toggle(`status-chip--${k}`, b.status === k);
+      for (const k of Object.keys(TEXT)) el.classList.toggle(`backend-group--${k}`, b.status === k);
       label.textContent = TEXT[/** @type {keyof TEXT} */ (b.status)] || b.status;
       const when = b.lastCheck ? `last check ${new Date(b.lastCheck).toLocaleTimeString()}` : 'not checked yet';
-      el.title = b.status === 'unavailable'
+      button.title = b.status === 'unavailable'
         ? 'Opened as a file: start `uv run scripts/serve_picker.py` and open its URL for hints, layers and saving.'
         : `Python backend: ${b.status} (${when}). Click to check now.`;
     }
@@ -225,12 +355,13 @@
     function shortcuts() {
       return `<details class="info-panel__help"><summary>Shortcuts</summary><ul class="info-panel__list">
         <li><kbd>1</kbd>–<kbd>4</kbd> active edge (top, right, bottom, left)</li>
-        <li><kbd>L</kbd> help lines: fitted / neighbours</li>
+        <li><kbd>L</kbd> help lines: fitted / neighbours · <kbd>A</kbd> next aid</li>
         <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
         <li><kbd>←↑→↓</kbd> nudge selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
         <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
         <li>Drag a corner to pin it; drag a point onto the trash to delete it; tap a point for its menu.</li>
+        <li><kbd>P</kbd> side panel · <kbd>?</kbd> help and legend of the drawing</li>
       </ul></details>`;
     }
 
@@ -249,7 +380,16 @@
   function createPreviewPanel(root, store, getSource) {
     const canvas = $(root, '[data-role="output"]');
     const empty = $(root, '[data-role="empty"]');
-    const inputs = { width: $(root, '[name="width"]'), margin: $(root, '[name="margin"]'), transparent: $(root, '[name="transparent"]') };
+    const inputs = { width: $(root, '[name="width"]'), margin: $(root, '[name="margin"]'), transparent: $(root, '[name="transparent"]'), radius: $(root, '[name="radius"]') };
+    const radiusInfo = $(root, '[data-role="radius-info"]');
+    const size = $(root, '[data-role="size"]');
+    const warning = $(root, '[data-role="upscale"]');
+    // the resolution select is the source of truth for the width: "original" follows the quad,
+    // a dpi value fixes it, "custom" keeps what was typed (also after a browser form restore)
+    const resolution = $(root, '[name="resolution"]');
+    const originalOption = $(resolution, '[data-role="original"]');
+    /** @type {number | null} card width in the photo, from the current quad */
+    let native = null;
     /** @type {ImageData | null} */
     let last = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
@@ -258,18 +398,46 @@
 
     function options() {
       return {
-        width: Math.min(3000, Math.max(50, parseInt(inputs.width.value, 10) || 750)),
-        margin: Math.min(500, Math.max(0, parseInt(inputs.margin.value, 10) || 0)),
+        width: Math.min(6000, Math.max(50, parseInt(inputs.width.value, 10) || native || 750)),
+        margin: Math.min(500, Math.max(-500, parseInt(inputs.margin.value, 10) || 0)),
         transparent: inputs.transparent.checked,
+        // corner radius in % of a standard card's (100 % ≈ 3 mm, 0 % = square)
+        radiusRatio: W.CORNER_RADIUS_RATIO * Math.min(100, Math.max(0, Number(inputs.radius.value) || 0)) / 100,
       };
+    }
+
+    /** Set the width from the chosen resolution. */
+    function syncWidth() {
+      const v = resolution.value;
+      if (v === 'original') { if (native) inputs.width.value = String(native); }
+      else if (v !== 'custom') inputs.width.value = String(W.dpiWidth(Number(v)));
+    }
+
+    /** Upscaling factor of the current width over the photo's own resolution, or null if none. */
+    function upscale() {
+      const f = native ? options().width / native : 0;
+      return f > 1.02 ? f : null;
     }
 
     function render() {
       timer = null;
       const s = store.getState();
       const d = P.derive(s);
+      native = d.quad ? W.nativeWidth(d.quad) : null;
+      originalOption.textContent = native ? `Original (${native} px)` : 'Original';
+      syncWidth();
+      updateResets(); // also catches fields the browser restored on reload without an input event
       const src = d.quad && d.convex ? getSource() : null;
-      last = src ? W.rectify(src, d.quad, options()) : null;
+      const o = options();
+      const out = W.outputSize(o.width, o.margin);
+      size.textContent = `Image size ${out.width} × ${out.height} px · ${Math.round(W.widthDpi(o.width))} dpi`;
+      const f = upscale();
+      warning.hidden = !f;
+      inputs.radius.disabled = !o.transparent;
+      const rpx = o.radiusRatio * o.width;
+      radiusInfo.textContent = o.transparent ? `= ${rpx.toFixed(rpx < 10 ? 1 : 0)} px · ${(o.radiusRatio * 63).toFixed(1)} mm` : '';
+      if (f) warning.textContent = `Upscaled ×${f.toFixed(2)}: the card is only ${native} px wide in the photo, so the extra pixels add no detail.`;
+      last = src ? W.rectify(src, d.quad, o) : null;
       canvas.hidden = !last;
       empty.hidden = !!last;
       empty.textContent = !s.image ? 'Open an image to start.' : !d.quad ? 'Place 2 points on every edge to see the straightened card.' : 'The quad is not convex.';
@@ -284,6 +452,46 @@
     }
 
     for (const el of Object.values(inputs)) el.addEventListener('change', schedule);
+    for (const el of [inputs.width, inputs.margin, inputs.radius]) el.addEventListener('input', schedule);
+
+    resolution.addEventListener('change', () => { syncWidth(); updateResets(); schedule(); });
+    // typing a width: the resolution becomes the matching preset, else "custom"
+    inputs.width.addEventListener('input', () => {
+      const w = Number(inputs.width.value);
+      const preset = [...resolution.options].find((o) => o.value !== 'custom'
+        && (o.value === 'original' ? w === native : w === W.dpiWidth(Number(o.value))));
+      resolution.value = preset ? preset.value : 'custom';
+    });
+
+    // ↺ next to a field: back to the original resolution / no margin, shown only when changed
+    const resets = $$(root, '[data-reset]');
+    function updateResets() {
+      for (const b of resets) {
+        if (b.dataset.reset === 'width') {
+          b.hidden = resolution.value === 'original';
+          b.title = `Back to the original resolution${native ? ` (${native} px)` : ''}`;
+        } else {
+          const input = inputs[/** @type {'margin' | 'radius'} */ (b.dataset.reset)];
+          b.hidden = Number(input.value) === Number(input.defaultValue) || input.disabled;
+        }
+      }
+    }
+    for (const b of resets) {
+      b.addEventListener('click', (e) => {
+        e.preventDefault(); // inside a <label>: do not forward the click to the input
+        if (b.dataset.reset === 'width') { resolution.value = 'original'; syncWidth(); }
+        else { const input = inputs[/** @type {'margin' | 'radius'} */ (b.dataset.reset)]; input.value = input.defaultValue; }
+        updateResets();
+        schedule();
+        (b.dataset.reset === 'width' ? resolution : inputs[/** @type {'margin' | 'radius'} */ (b.dataset.reset)]).focus();
+      });
+    }
+    for (const el of [inputs.width, inputs.margin, inputs.radius]) {
+      el.addEventListener('input', updateResets);
+      el.addEventListener('change', updateResets);
+    }
+    addEventListener('pageshow', updateResets);
+    updateResets();
 
     return {
       update: schedule,
@@ -292,6 +500,9 @@
       /** Current output, rendered now if needed. */
       output() { if (timer || !last) render(); return last; },
       options,
+      upscale,
+      /** Print resolution of the current card width. */
+      dpi() { return W.widthDpi(options().width); },
     };
   }
 
@@ -314,7 +525,7 @@
     function render() {
       frame = 0;
       const s = store.getState();
-      const on = s.aid === 'preview' || s.aid === 'both';
+      const on = s.preview;
       const d = P.derive(s);
       root.classList.toggle('mini-preview--visible', on && !!s.image);
       root.classList.toggle('mini-preview--collapsed', collapsed);
@@ -372,15 +583,27 @@
       for (const p of $$(root, '[data-tab]')) p.hidden = p.dataset.tab !== tab;
       onTab(tab);
     }
+    const collapse = $(root, '[data-role="collapse"]');
+    /** @param {boolean} [on] open or close; toggles without an argument */
+    function toggle(on) {
+      const open = on ?? root.classList.contains('side-panel--collapsed');
+      root.classList.toggle('side-panel--collapsed', !open);
+      collapse.title = open ? 'Hide the side panel (P)' : 'Show the side panel (P)';
+      collapse.setAttribute('aria-expanded', String(open));
+      onTab(open ? current : ''); // '' = nothing visible: the output stops re-rendering
+    }
     root.addEventListener('click', (e) => {
-      const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-tab-button]'));
-      if (b) show(/** @type {string} */ (b.dataset.tabButton));
+      const t = /** @type {HTMLElement} */ (e.target);
+      if (t.closest('[data-role="collapse"]')) { toggle(); return; }
+      const b = /** @type {HTMLElement | null} */ (t.closest('[data-tab-button]'));
+      if (!b) return;
+      if (root.classList.contains('side-panel--collapsed')) { current = /** @type {string} */ (b.dataset.tabButton); toggle(true); }
+      show(/** @type {string} */ (b.dataset.tabButton));
     });
     return {
       show,
+      toggle,
       get current() { return current; },
-      /** @param {boolean} [on] */
-      toggle(on) { root.classList.toggle('side-panel--collapsed', on === undefined ? undefined : !on); },
       get open() { return !root.classList.contains('side-panel--collapsed'); },
     };
   }
@@ -429,9 +652,88 @@
         if (primary) primary.focus();
       });
     }
-    return { ask };
+    /** Show informational HTML (trusted, built by this file) with a close button. @param {string} title @param {string} html */
+    function info(title, html) {
+      el.classList.add('dialog--wide');
+      el.innerHTML = `<form method="dialog" class="dialog__form">
+        <header class="dialog__header"><h2 class="dialog__title">${esc(title)}</h2>
+          <button class="dialog__close" value="close" title="Close (Esc)" aria-label="Close">✕</button></header>
+        <div class="dialog__content">${html}</div>
+      </form>`;
+      // a click on the backdrop (outside the form) closes it
+      /** @param {MouseEvent} e */
+      const onClick = (e) => { if (e.target === el) el.close(); };
+      el.addEventListener('click', onClick);
+      return new Promise((resolve) => {
+        el.addEventListener('close', () => { el.removeEventListener('click', onClick); el.classList.remove('dialog--wide'); resolve(''); }, { once: true });
+        el.showModal();
+        el.scrollTo(0, 0);
+        /** @type {HTMLElement} */ (el.querySelector('.dialog__close')).focus({ preventScroll: true });
+      });
+    }
+    return { ask, info };
+  }
+
+  // ==========================================================================
+  // Section: help — legend of the drawing and shortcuts (content for dialog.info)
+  // ==========================================================================
+
+  /** Small SVG symbols matching the canvas drawing. @param {string} kind @param {string} [color] */
+  function symbol(kind, color = 'currentColor') {
+    const svg = (body) => `<svg class="help__symbol" viewBox="0 0 40 20" aria-hidden="true">${body}</svg>`;
+    switch (kind) {
+      case 'point': return svg(`<line x1="0" y1="10" x2="40" y2="10" stroke="${color}" stroke-width="1.5"/><circle cx="20" cy="10" r="5" fill="${color}" stroke="#000" stroke-width="1.5"/>`);
+      case 'residual': return svg(`<line x1="0" y1="14" x2="40" y2="14" stroke="${color}" stroke-width="1.5"/><circle cx="14" cy="8" r="4" fill="${color}" stroke="#000"/><text x="20" y="8" font-size="9" fill="${color}">+1.7</text>`);
+      case 'ring': return svg('<circle cx="20" cy="10" r="7" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M16 10h8M20 6v8" stroke="#fff"/>');
+      case 'diamond': return svg('<path d="M20 2l8 8-8 8-8-8z" fill="rgba(255,255,255,.25)" stroke="#fff" stroke-width="1.5"/>');
+      case 'pin': return svg('<path d="M10 2l6 6-6 6-6-6z" fill="none" stroke="#fff"/><line x1="10" y1="8" x2="32" y2="12" stroke="#fff" stroke-dasharray="3 2"/><circle cx="32" cy="12" r="3" fill="none" stroke="#fff"/>');
+      case 'hint': return svg('<line x1="0" y1="10" x2="40" y2="10" stroke="var(--color-hint, #9cf)" stroke-width="1.5" stroke-dasharray="3 5"/>');
+      case 'bad': return svg('<line x1="0" y1="10" x2="40" y2="10" stroke="var(--color-bad)" stroke-width="2" stroke-dasharray="8 4"/>');
+      case 'edges': return svg('<line x1="0" y1="10" x2="40" y2="10" stroke="#888" stroke-width="1"/>'
+        + ['top', 'right', 'bottom', 'left'].map((e, i) => `<circle cx="${5 + i * 10}" cy="10" r="4" fill="var(--edge-${e})" stroke="#000"/>`).join(''));
+      case 'segments': return svg(`<path d="M0 14L40 6M0 6L40 15" stroke="${color}" stroke-width="1.2"/>`);
+      default: return '';
+    }
+  }
+
+  function helpHTML() {
+    const row = (sym, text) => `<li class="help__item"><span class="help__symbols">${sym}</span><span>${text}</span></li>`;
+    const edge = (e) => `var(--edge-${e})`;
+    return `<div class="help"><div class="help__column"><p class="help__intro">Click twice on every straight edge of the card (top, right, bottom, left). Each edge gets a line through its points; the corners are where neighbouring lines cross, so rounded or hidden corners do not matter.</p>
+      <h3 class="help__heading">On the image</h3>
+      <ul class="help__list">
+        ${row(symbol('edges'), 'Points of the top, right, bottom and left edge, with the edge line through them.')}
+        ${row(symbol('residual', edge('top')), 'With 3 or more points on an edge: distance of each point from the edge\'s fitted line, in image pixels. <b>+</b> = outside the line (away from the card), <b>−</b> = inside. A point with a large value is probably off the edge.')}
+        ${row(symbol('segments', edge('left')), '<b>Lines: neighbours</b> draws a line through each pair of neighbouring points instead. Lines that do not overlap show a bent edge or a stray point.')}
+        ${row(symbol('ring'), 'Corner at the intersection of two edge lines (TL, TR, BR, BL).')}
+        ${row(symbol('diamond'), 'Pinned corner: dragged by hand, it no longer follows the edge lines. Unpin it from its menu (tap it) or drag it onto the trash.')}
+        ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
+        ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge.')}
+        ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
+      </ul></div>
+      <div class="help__column"><h3 class="help__heading">Aid and output</h3>
+      <ul class="help__list help__list--plain">
+        <li><b>Fade outside</b> darkens the photo around the card; <b>Fade card</b> darkens the card itself, so its border against the background is easier to see. <b>Preview</b> shows a small live straightened card.</li>
+        <li>Output panel: <b>Card width</b> scales the straightened card (the height follows the 63:88 card ratio). <b>Margin</b> adds that many pixels of the photo around the card on every side; a negative margin cuts into the card.</li>
+      </ul>
+      <h3 class="help__heading">Mouse and touch</h3>
+      <ul class="help__list help__list--plain">
+        <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
+        <li>Tap a point or corner for its menu (delete, move to another edge, unpin); right-click works too. Or drag it onto the trash at the bottom.</li>
+        <li>Wheel or pinch zooms; drag the background, swipe the trackpad or use two fingers to pan. The minimap (bottom right) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
+      </ul>
+      <h3 class="help__heading">Keys</h3>
+      <ul class="help__list help__list--plain">
+        <li><kbd>1</kbd>–<kbd>4</kbd> active edge (top, right, bottom, left)</li>
+        <li><kbd>L</kbd> help lines: fitted / neighbours · <kbd>A</kbd> next aid</li>
+        <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+        <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
+        <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
+        <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover the buttons to see what)</li>
+        <li><kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
+      </ul></div></div>`;
   }
 
   CS.ui = { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-    createSidePanel, createToasts, createDialog, BRIDGE_ACTIONS, esc };
+    createSidePanel, createToasts, createDialog, createComboButton, helpHTML, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, aidValue, esc };
 })(/** @type {any} */ (globalThis).CS ??= {});

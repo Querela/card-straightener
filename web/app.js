@@ -75,7 +75,7 @@
   minimap = CS.viewer.createMinimap(viewerRoot, store, viewer, getImage);
 
   const toolbar = UI.createToolbar($('[data-role="toolbar"]'), store, onAction);
-  const chip = UI.createStatusChip($('[data-action="bridge-check"]'), () => checkBridge(true));
+  const chip = UI.createStatusChip($('.backend-group'), () => checkBridge(true));
   const info = UI.createInfoPanel($('.info-panel'));
   const preview = UI.createPreviewPanel($('.preview-panel'), store, getSource);
   const mini = UI.createMiniPreview($('.mini-preview'), store, getSource);
@@ -88,7 +88,6 @@
     preview.setVisible(tab === 'output');
     scheduleUI();
   });
-  if (window.innerWidth < 800) side.toggle(false);
 
   // DOM updates are batched per frame (the canvas has its own loop)
   let uiFrame = 0;
@@ -313,16 +312,25 @@
   // Section: actions — toolbar buttons
   // ==========================================================================
 
-  /** @param {string} action @param {HTMLElement} el */
-  async function onAction(action, el) {
+  /** Set the context aid by its combo value; without one, step to the next. @param {string} [value] */
+  function setAid(value) {
+    const i = UI.AIDS.findIndex((a) => a.value === UI.aidValue(store.getState()));
+    const aid = UI.AIDS.find((a) => a.value === value) || UI.AIDS[(i + 1) % UI.AIDS.length];
+    store.dispatch({ type: 'setAid', mask: aid.mask, preview: aid.preview });
+  }
+
+  /** @param {string} action @param {HTMLElement} el @param {string} [value] from a combo button */
+  async function onAction(action, el, value) {
     const s = store.getState();
     if (el.hasAttribute('data-bridge') && !(await requireBridge())) return;
     switch (action) {
       case 'open-file': $('[data-role="file"]').click(); break;
       case 'open-bridge-image': openBridgeImage(/** @type {HTMLSelectElement} */ (el).value); break;
       case 'edge': store.dispatch({ type: 'setActiveEdge', edge: el.dataset.edge }); break;
-      case 'line-mode': store.dispatch({ type: 'toggleLineMode' }); break;
-      case 'aid': store.dispatch({ type: 'setAid', aid: el.dataset.aid }); break;
+      case 'line-mode': store.dispatch(value ? { type: 'setLineMode', mode: value } : { type: 'toggleLineMode' }); break;
+      case 'aid': setAid(value); break;
+      case 'help': dialog.info('Help', UI.helpHTML()); break;
+      case 'export': onAction(`export-${value}`, el); break;
       case 'undo': store.dispatch({ type: 'undo' }); break;
       case 'redo': store.dispatch({ type: 'redo' }); break;
       case 'clear': store.dispatch({ type: 'clearPoints' }); break;
@@ -343,13 +351,14 @@
       case 'export-png': {
         const out = preview.output();
         if (!out || !s.image) { toasts.show('No output yet: the quad is incomplete or not convex.', 'error'); break; }
-        await W.downloadPNG(out, `${W.stem(s.image.name)}_card.png`);
+        await W.downloadPNG(out, `${W.stem(s.image.name)}_card.png`, preview.dpi());
+        const f = preview.upscale();
+        if (f) toasts.show(`Note: the card is upscaled ×${f.toFixed(2)} over the photo's resolution; it gains no detail.`, 'info', 5000);
         break;
       }
       case 'export-json':
         if (s.image) W.downloadJSON(W.cornerRecord(s, P.derive(s)), `${W.stem(s.image.name)}_corners.json`);
         break;
-      case 'panel-toggle': side.toggle(); break;
       default: break;
     }
   }
@@ -404,6 +413,9 @@
     else if (mod) handled = false;
     else if (k >= '1' && k <= '4') store.dispatch({ type: 'setActiveEdge', edge: P.EDGES[+k - 1] });
     else if (k === 'l' || k === 'L') store.dispatch({ type: 'toggleLineMode' });
+    else if (k === 'a' || k === 'A') setAid();
+    else if (k === 'p' || k === 'P') side.toggle();
+    else if (k === '?') dialog.info('Help', UI.helpHTML());
     else if (k === 'f' || k === 'F') viewer.fit();
     else if (k === '+' || k === '=') viewer.zoomTo(viewer.getView().scale * 1.5);
     else if (k === '-') viewer.zoomTo(viewer.getView().scale / 1.5);
@@ -426,6 +438,7 @@
   // Section: start
   // ==========================================================================
 
+  if (window.innerWidth < 800) side.toggle(false); // after scheduleUI's state exists
   scheduleUI();
   bridge.start();
   CS.app = { store, viewer, bridge, openFile, openBridgeImage }; // handy in the console and for tests

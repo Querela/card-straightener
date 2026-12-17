@@ -146,6 +146,39 @@ test('undo/redo; a drag (checkpoint + transient moves) is one undo step', () => 
   assert.ok(!store.history.canUndo);
 });
 
+test('undo/redo labels name the action they revert', () => {
+  const store = storeWithImage();
+  assert.equal(store.history.undoLabel, null);
+  store.dispatch({ type: 'addPoint', x: 200, y: 100 }); // goes to the active edge
+  assert.equal(store.history.undoLabel, 'add point (top)');
+  const id = store.getState().points.top[0].id;
+  store.dispatch({ type: 'checkpoint', label: 'move point (top)' });
+  store.dispatch({ type: 'movePoint', edge: 'top', id, x: 210, y: 100, transient: true });
+  assert.equal(store.history.undoLabel, 'move point (top)');
+  store.dispatch({ type: 'relabel', label: 'delete point (top)' }); // drag ended on the trash
+  store.dispatch({ type: 'deletePoint', edge: 'top', id, transient: true });
+  assert.equal(store.history.undoLabel, 'delete point (top)');
+  store.dispatch({ type: 'undo' });
+  assert.equal(store.history.redoLabel, 'delete point (top)');
+  assert.equal(store.history.undoLabel, 'add point (top)');
+});
+
+test('residuals: + is outside the card, - is inside, on every edge', () => {
+  const store = storeWithImage();
+  // a 600×800 rectangle; the middle point of each edge is 3 px outside
+  const add = (edge, ...xy) => xy.forEach(([x, y]) => store.dispatch({ type: 'addPoint', edge, x, y }));
+  add('top', [100, 100], [400, 97], [700, 100]);
+  add('right', [700, 100], [703, 500], [700, 900]);
+  add('bottom', [100, 900], [400, 903], [700, 900]);
+  add('left', [100, 100], [97, 500], [100, 900]);
+  const d = P.derive(store.getState());
+  for (const e of P.EDGES) {
+    const r = d.lines[e].residuals;
+    assert.ok(r[1] > 1.9, `${e}: middle point outside -> positive (${r})`);
+    assert.ok(r[0] < 0 && r[2] < 0, `${e}: end points inside -> negative (${r})`);
+  }
+});
+
 test('delete and move points between edges', () => {
   const store = storeWithImage();
   pickRectangle(store);
@@ -174,7 +207,7 @@ test('derive is memoised by state identity', () => {
   const store = storeWithImage();
   pickRectangle(store);
   const a = P.derive(store.getState());
-  store.dispatch({ type: 'setAid', aid: 'off' }); // does not touch points
+  store.dispatch({ type: 'setAid', mask: 'inside', preview: true }); // does not touch points
   assert.equal(P.derive(store.getState()), a);
   store.dispatch({ type: 'addPoint', x: 400, y: 100, edge: 'top' });
   assert.notEqual(P.derive(store.getState()), a);

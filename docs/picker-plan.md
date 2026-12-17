@@ -2,7 +2,7 @@
 
 ## Context
 
-[IDEA.md](../IDEA.md) describes a manual tool for marking a card's corners when automatic detection fails or needs checking. Corners are often rounded, hidden or perspective-distorted, so the user places points *on the edges*. Each edge becomes an extended line, and the corners are where adjacent lines intersect. This is the same principle the Python pipeline uses (`refine.py`, `geometry.quad_from_lines`), now done by hand. The tool gives the user:
+[ideas.md](ideas.md) describes a manual tool for marking a card's corners when automatic detection fails or needs checking. Corners are often rounded, hidden or perspective-distorted, so the user places points *on the edges*. Each edge becomes an extended line, and the corners are where adjacent lines intersect. This is the same principle the Python pipeline uses (`refine.py`, `geometry.quad_from_lines`), now done by hand. The tool gives the user:
 
 - a straightened card image when the detector fails,
 - a quick way to create or correct reference corners in `data/annotations.jsonl` (benchmark ground truth), which today means typing `feedback.py add --corners x,y ...` by hand,
@@ -120,7 +120,7 @@ Changes in `src/card_straightener/feedback.py`: extend `upsert_annotation` with 
 
 `src/card_straightener/layers.py`: new functions that render each layer onto a transparent BGRA canvas at original size, downscaled to a long side of 2048 if larger (the scale is returned, and the browser stretches the layer to the image size). Reuse the drawing logic from `debug.py`: `extend_line`, `card_outline`, `fit_overlay`, colour constants, and the per-tile drawing loops in `tile_lines`, `tile_background`, `tile_contours`, `tile_candidates` and `tile_corners`. Where a tile function both draws and composites, split out a `draw_*(canvas, r, scale)` helper that both the tile and the layer call, so the debug grid stays unchanged.
 
-## Later (not v1, kept in IDEA.md order)
+## Later (not v1, kept in ideas.md order)
 
 - Snap-to-edge: drag a corridor, points snap to the strongest gradient (needs a JS gradient pass or a bridge endpoint using `refine.fit_side`), then thin the points to a few distinctive ones while keeping the full set.
 - Curved edges: a quadratic fit per edge for display and de-bending, but straight end segments for the corners. Export a bend to `warp.Bend`.
@@ -158,4 +158,12 @@ Where the implementation differs from the plan above, and why:
 - **Hashing** falls back to a plain JS SHA-256 when `crypto.subtle` is missing (phones opening `http://<lan-ip>`, which is not a secure context).
 - **Restore dialog** offers the local autosave and the saved annotation, newest first, and only once if both hold the same picks. Old annotations without points are restored as 2 points per side of their quad.
 - **Server safety**: binds to 127.0.0.1 by default, checks the Host header (DNS rebinding), accepts saves only as `application/json`, and only serves images below the given folders.
-- **Tests**: `node --test web/tests/` (15), `tests/test_picker_bridge.py` (layers, annotation extras, bridge API and HTTP), and the browser check `tests/e2e_picker.py` (48 checks: bridge mode, file:// mode, navigation, phone layout, reconnect schedule).
+- **Toolbar** (after feedback on a 1280 px laptop): the context aid and the help-line mode are *combo buttons* (a click cycles, ▾ lists all options with descriptions); PNG/JSON downloads are a *split button* (`Save: PNG`, ▾ picks another format, which becomes the default). The menus are `position: fixed` in `<body>`, because the toolbar scrolls horizontally on phones and would clip them. Between 801 and 1500 px the toolbar is tighter and wraps instead of scrolling. The connection status is no longer a separate chip but the first item of the backend button group, whose underline takes the status colour. The bridge save is labelled `Annotate` so it is not confused with `Save: PNG`. The side panel collapses to its tab strip (arrow on the panel, key `P`) instead of a toolbar button.
+- **Aid** is stored as two fields, `mask` (`off`/`outside`/`inside`) and `preview` (bool), instead of one enum; the combo lists their six combinations.
+- **Residual sign**: `+` means the point lies outside its edge line (away from the card centre, the mean of the edges' point centroids), `−` inside, so the numbers read the same on every edge.
+- **Undo history** entries carry a label (`add point (top)`, `move point (left)`, `pin corner TL`, …) for the button tooltips; a drag that ends on the trash relabels its step as a delete.
+- **Output resolution**: instead of a fixed 750 px default, the width follows the card's own resolution in the photo (the mean length of the top and bottom side, or of the side edges × 63:88, whichever is larger), so nothing is upscaled unless asked. Presets of 96/150/300/600 dpi size the card for print at its real 63 mm width; a typed width becomes *Custom*. Upscaling over the photo's resolution shows a warning (and a note on download). The PNG carries a `pHYs` chunk with the dpi, inserted after `IHDR`, because `canvas.toBlob` writes none.
+- **Corner radius** of the transparent output is adjustable in % of the standard ratio (`CORNER_RADIUS_RATIO` 0.047 of the card width ≈ 3 mm); 0 % gives square corners.
+- **Output margin** may be negative (crops into the card, down to a 2 px strip); the output size is `width + 2·margin` by `round(width·88/63) + 2·margin`.
+- **Help**: a dialog with a legend of the canvas symbols (drawn as small SVGs), the aids, gestures and keys; two columns on wide screens, closes on Esc, ✕ or a click outside.
+- **Tests**: `node --test web/tests/` (17), `tests/test_picker_bridge.py` (layers, annotation extras, bridge API and HTTP), and the browser check `tests/e2e_picker.py` (68 checks: bridge mode, file:// mode, navigation, laptop width, phone layout, reconnect schedule).
