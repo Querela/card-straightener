@@ -56,6 +56,7 @@ from card_straightener.feedback import ANNOTATIONS_FILE, rel_path, upsert_annota
 from card_straightener.imageio import IMAGE_SUFFIXES, iter_images, load_image, read_jsonl, to_jsonable  # noqa: E402
 from card_straightener.layers import LAYER_INFO, available_layers, candidates_legend, render_layer  # noqa: E402
 from card_straightener.pipeline import DetectionError, Options, Result, process  # noqa: E402
+from card_straightener.refine import GradientField, fit_side  # noqa: E402
 
 WEB_DIR = ROOT / "web"
 EDGES = ("top", "right", "bottom", "left")
@@ -117,6 +118,51 @@ def hint_sides(quad, refined) -> list[dict[str, Any]]:
     return out
 
 
+def outline_samples(bgr: np.ndarray, quad, max_points: int = 32) -> list[dict[str, Any]]:
+    """Edge points along each side of the final quad, measured in the photo (for the picker).
+
+    The same gradient-peak search the refinement uses, but around the final corners (after any
+    border snap) and at up to 2400 px, so the points lie on the card's real outline. The
+    rounded corners are left out (`corner_zone`): the points define straight edge lines.
+
+    Single samples are noisy: a few hit clutter next to the edge (reflections, the background
+    or the artwork, 2-6 px off) and the rest ripple by a few tenths of a pixel. So a quadratic
+    in the position along the side (it follows a bend) is fitted robustly, samples further
+    than 2.5 sigma from it (0.75-2 px) are dropped, and each returned point is the mean of the remaining
+    samples in one of `max_points` equal stretches of the side.
+    """
+    q = np.asarray(quad, dtype=float)
+    field_ = GradientField(bgr)
+    out = []
+    for i, name in enumerate(EDGES):
+        a, b = q[i], q[(i + 1) % 4]
+        length = float(np.linalg.norm(b - a))
+        f = fit_side(field_, a, b, 0.06, 0.012 * length + 3, name, max_turn=5.0)
+        d = (b - a) / (length or 1.0)
+        n = np.array([d[1], -d[0]])
+        off = (f.points - a) @ n  # distance from the quad side, + outward
+        keep = f.valid.copy()
+        if keep.sum() >= 8:
+            for _ in range(4):
+                coef = np.polyfit(f.t[keep], off[keep], 2)
+                res = off - np.polyval(coef, f.t)
+                sigma = 1.4826 * float(np.median(np.abs(res[keep])))
+                new = f.valid & (np.abs(res) <= float(np.clip(2.5 * sigma, 0.75, 2.0)))
+                if new.sum() < 8 or np.array_equal(new, keep):
+                    break
+                keep = new
+        points = []
+        edges = np.linspace(f.t.min(), f.t.max() + 1e-9, max_points + 1) if len(f.t) else []
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            sel = keep & (f.t >= lo) & (f.t < hi)
+            if sel.any():
+                x, y = f.points[sel].mean(axis=0)
+                points.append([round(float(x), 2), round(float(y), 2)])
+        out.append({"name": name, "points": points, "found": int(f.valid.sum()),
+                    "dropped": int(f.valid.sum() - keep.sum()), "support": round(float(f.support), 3)})
+    return out
+
+
 def encode_png(img: np.ndarray) -> bytes:
     ok, buf = cv2.imencode(".png", img, [cv2.IMWRITE_PNG_COMPRESSION, 3])
     if not ok:
@@ -143,6 +189,7 @@ class Bridge:
         self.options = Options(depth=depth)
         self.cache_size = cache_size
         self._results: OrderedDict[str, Result] = OrderedDict()
+        self._outlines: dict[str, list[dict[str, Any]]] = {}  # per path, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
 
@@ -280,6 +327,21 @@ class Bridge:
             "layers": [{"name": n, "info": LAYER_INFO[n]} for n in names],
         }
 
+    def outline(self, path: str | None) -> dict[str, Any]:
+        """Edge points of the detected outline, to adopt as extra points ("Adopt: outline")."""
+        p = self.resolve(path)
+        try:
+            r = self.result(p)
+        except DetectionError as exc:
+            return {"error": str(exc)}
+        key = str(p)
+        with self._lock:
+            if key not in self._outlines:
+                self._outlines = {k: v for k, v in self._outlines.items() if k in self._results}
+                self._outlines[key] = outline_samples(r.image.bgr, r.quad)
+            sides = self._outlines[key]
+        return {"path": rel_path(p), "quad": np.round(r.quad, 2).tolist(), "sides": sides}
+
     def layer_png(self, path: str | None, name: str | None) -> bytes:
         r = self.result(self.resolve(path))
         try:
@@ -301,9 +363,12 @@ class Bridge:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "quad must be 4 finite points [x, y]")
         points = payload.get("points") or {}
         points = {e: [[round(float(x), 2), round(float(y), 2)] for x, y in points.get(e, [])] for e in EDGES}
+        samples = payload.get("samples") or {}  # detected edge points adopted as extra points
+        samples = {e: [[round(float(x), 2), round(float(y), 2)] for x, y in samples.get(e, [])] for e in EDGES}
         pinned = payload.get("pinned") or {}
         pinned = {c: [round(float(pinned[c][0]), 2), round(float(pinned[c][1]), 2)] for c in CORNERS if pinned.get(c)}
         extra = {"sha256": self.sha256(p), "points": points, "pinned": pinned,
+                 **({"samples": samples} if any(samples.values()) else {}),
                  "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
         record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations_for(p),
                                    checked_by="manual (web picker)", extra=extra)
@@ -357,6 +422,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._send(HTTPStatus.OK, bridge.image_png(q.get("path")), "image/png")
                 if route == ("GET", "/api/detect"):
                     return self._json(bridge.detect(q.get("path")))
+                if route == ("GET", "/api/outline"):
+                    return self._json(bridge.outline(q.get("path")))
                 if route == ("GET", "/api/layer"):
                     return self._send(HTTPStatus.OK, bridge.layer_png(q.get("path"), q.get("name")), "image/png")
                 if route == ("POST", "/api/upload"):

@@ -9,7 +9,11 @@
   const G = /** @type {typeof import('./geometry.js')} */ (CS.geometry || (typeof require !== 'undefined' ? require('./geometry.js') : null));
 
   /** @typedef {{x: number, y: number}} Point */
-  /** @typedef {{id: number, x: number, y: number}} EdgePoint */
+  /**
+   * @typedef {{id: number, x: number, y: number, sample?: boolean, detected?: boolean}} EdgePoint
+   * sample: a measured edge point shown as a guide, not used for the line;
+   * detected: taken over from the detection by Adopt (kept when moved, not saved)
+   */
   /** @typedef {'top' | 'right' | 'bottom' | 'left'} Edge */
   /** @typedef {'TL' | 'TR' | 'BR' | 'BL'} Corner */
   /** @typedef {Record<Edge, EdgePoint[]>} EdgePoints */
@@ -90,10 +94,17 @@
     const i = EDGES.indexOf(from);
     for (let k = 1; k <= 4; k++) {
       const e = EDGES[(i + k) % 4];
-      if (points[e].length < MIN_POINTS) return e;
+      if (mainCount(points[e]) < MIN_POINTS) return e;
     }
     return from;
   }
+
+  /** Points that define the edge line (not the sample guides). @param {EdgePoint[]} pts */
+  const mainPoints = (pts) => pts.filter((p) => !p.sample);
+  /** @param {EdgePoint[]} pts */
+  const mainCount = (pts) => pts.reduce((n, p) => n + (p.sample ? 0 : 1), 0);
+  /** @param {EdgePoints} points */
+  const sampleCount = (points) => EDGES.reduce((n, e) => n + points[e].length - mainCount(points[e]), 0);
 
   /** @param {EdgePoints} points @param {number} id @returns {Edge | null} */
   function edgeOf(points, id) {
@@ -101,15 +112,24 @@
     return null;
   }
 
-  /** Plain, serialisable picks (for storage, export and the bridge). @param {State} s */
+  /**
+   * Plain, serialisable picks (for storage, export and the bridge). Sample guides go to a
+   * separate `samples` key (only when there are any), so `points` keeps its meaning.
+   * @param {State} s @returns {{points: Record<string, number[][]>, pinned: Record<string, number[]>, samples?: Record<string, number[][]>}}
+   */
   function picks(s) {
     /** @type {Record<string, number[][]>} */
-    const points = {};
-    for (const e of EDGES) points[e] = s.points[e].map((p) => [round2(p.x), round2(p.y)]);
+    const points = {}, samples = {};
+    /** @param {EdgePoint} p */
+    const xy = (p) => [round2(p.x), round2(p.y)];
+    for (const e of EDGES) {
+      points[e] = mainPoints(s.points[e]).map(xy);
+      samples[e] = s.points[e].filter((p) => p.sample).map(xy);
+    }
     /** @type {Record<string, number[]>} */
     const pinned = {};
-    for (const c of CORNERS) { const p = s.pinned[c]; if (p) pinned[c] = [round2(p.x), round2(p.y)]; }
-    return { points, pinned };
+    for (const c of CORNERS) { const p = s.pinned[c]; if (p) pinned[c] = xy(p); }
+    return EDGES.some((e) => samples[e].length) ? { points, pinned, samples } : { points, pinned };
   }
 
   /** @param {number} v */
@@ -123,6 +143,7 @@
     let id = nextId;
     for (const e of EDGES) {
       for (const xy of (data && data.points && data.points[e]) || []) points[e].push({ id: id++, x: +xy[0], y: +xy[1] });
+      for (const xy of (data && data.samples && data.samples[e]) || []) points[e].push({ id: id++, x: +xy[0], y: +xy[1], sample: true });
     }
     const pinned = emptyPinned();
     for (const c of CORNERS) {
@@ -160,25 +181,27 @@
   /**
    * The picks a record holds: its points and pins, or else 2 points per side of its quad
    * (reference annotations only have the quad). null when it has neither.
-   * @param {any} rec @returns {{points: Record<string, number[][]>, pinned: Record<string, number[]>, fromQuad: boolean} | null}
+   * @param {any} rec @returns {{points: Record<string, number[][]>, pinned: Record<string, number[]>, samples?: Record<string, number[][]>, fromQuad: boolean} | null}
    */
   function recordPicks(rec) {
     if (!rec || typeof rec !== 'object') return null;
     /** @type {Record<string, number[][]>} */
-    const points = {};
+    const points = {}, samples = {};
     /** @type {Record<string, number[]>} */
     const pinned = {};
     let n = 0;
+    /** @param {any} group @param {string} e */
+    const list = (group, e) => (group && Array.isArray(group[e]) ? group[e] : []).filter(isXY).map((/** @type {any[]} */ xy) => [+xy[0], +xy[1]]);
     for (const e of EDGES) {
-      const list = rec.points && Array.isArray(rec.points[e]) ? rec.points[e] : [];
-      points[e] = list.filter(isXY).map((/** @type {any[]} */ xy) => [+xy[0], +xy[1]]);
-      n += points[e].length;
+      points[e] = list(rec.points, e);
+      samples[e] = list(rec.samples, e);
+      n += points[e].length + samples[e].length;
     }
     for (const c of CORNERS) {
       const xy = rec.pinned && rec.pinned[c];
       if (isXY(xy)) { pinned[c] = [+xy[0], +xy[1]]; n++; }
     }
-    if (n) return { points, pinned, fromQuad: false };
+    if (n) return EDGES.some((e) => samples[e].length) ? { points, pinned, samples, fromQuad: false } : { points, pinned, fromQuad: false };
     if (Array.isArray(rec.quad) && rec.quad.length === 4 && rec.quad.every(isXY)) {
       const sides = G.sidePoints(rec.quad.map((/** @type {any[]} */ xy) => ({ x: +xy[0], y: +xy[1] })));
       EDGES.forEach((e, i) => { points[e] = sides[i].map((p) => [p.x, p.y]); });
@@ -213,7 +236,7 @@
 
   /** Actions that change the picks; they are recorded in the undo history. */
   const UNDOABLE = new Set(['addPoint', 'movePoint', 'deletePoint', 'setPointEdge', 'pinCorner', 'unpinCorner',
-    'clearPoints', 'adoptQuad', 'restorePicks']);
+    'clearPoints', 'adoptQuad', 'restorePicks', 'promoteSample', 'removeSamples', 'setSamples', 'removeAdopted']);
 
   /** @param {State} s @param {Edge} edge @param {(pts: EdgePoint[]) => EdgePoint[]} fn @returns {State} */
   function withEdge(s, edge, fn) {
@@ -236,7 +259,7 @@
         const edge = /** @type {Edge} */ (a.edge || s.activeEdge);
         const p = { id: s.nextId, x: a.x, y: a.y };
         const next = withEdge(s, edge, (pts) => [...pts, p]);
-        const advance = a.edge === undefined && next.points[edge].length >= MIN_POINTS && s.points[edge].length < MIN_POINTS;
+        const advance = a.edge === undefined && mainCount(next.points[edge]) >= MIN_POINTS && mainCount(s.points[edge]) < MIN_POINTS;
         return { ...next, nextId: s.nextId + 1, selected: { kind: 'point', edge, id: p.id },
           activeEdge: advance ? nextOpenEdge(next.points, edge) : s.activeEdge };
       }
@@ -258,14 +281,41 @@
         return { ...s, pinned: { ...s.pinned, [a.name]: { x: a.x, y: a.y } }, selected: { kind: 'corner', name: a.name }, dirty: true };
       case 'unpinCorner':
         return { ...s, pinned: { ...s.pinned, [a.name]: null }, dirty: true };
+      case 'promoteSample': // a guide becomes a point of the edge line
+        return withEdge(s, a.edge, (pts) => pts.map((p) => (p.id === a.id ? { id: p.id, x: p.x, y: p.y } : p)));
+      case 'removeSamples': {
+        const points = emptyPoints();
+        for (const e of EDGES) points[e] = mainPoints(s.points[e]);
+        const sel = s.selected && s.selected.kind === 'point' && !points[s.selected.edge].some((p) => p.id === /** @type {any} */ (s.selected).id) ? null : s.selected;
+        return { ...s, points, selected: sel, dirty: true };
+      }
       case 'clearPoints':
         return { ...s, points: emptyPoints(), pinned: emptyPinned(), selected: null, activeEdge: 'top', dirty: true };
-      case 'adoptQuad': { // 2 points per side of a quad (TL TR BR BL), e.g. the detected one
+      case 'adoptQuad': { // 2 points per side of a quad (TL TR BR BL) replace the points; sample guides stay
         const sides = G.sidePoints(a.quad, a.ts);
         const points = emptyPoints();
         let id = s.nextId;
-        EDGES.forEach((e, i) => { points[e] = sides[i].map((p) => ({ id: id++, x: p.x, y: p.y })); });
-        return { ...s, points, pinned: emptyPinned(), nextId: id, selected: null, dirty: true };
+        const detected = a.detected !== false; // marks points taken over from the detection (Adopt: corners)
+        EDGES.forEach((e, i) => {
+          points[e] = [...sides[i].map((p) => (detected ? { id: id++, x: p.x, y: p.y, detected } : { id: id++, x: p.x, y: p.y })),
+            ...s.points[e].filter((p) => p.sample)];
+        });
+        return { ...s, points, pinned: emptyPinned(), nextId: id, selected: null, activeEdge: 'top', dirty: true };
+      }
+      case 'setSamples': { // replace the sample guides ({edge: [{x, y}]}); the points stay
+        const points = emptyPoints();
+        let id = s.nextId;
+        for (const e of EDGES) {
+          points[e] = [...mainPoints(s.points[e]), ...((a.samples && a.samples[e]) || []).map((/** @type {Point} */ p) => ({ id: id++, x: p.x, y: p.y, sample: true }))];
+        }
+        return { ...s, points, nextId: id, dirty: true };
+      }
+      case 'removeAdopted': { // drop the points taken over from the detection (moved or not); own points and guides stay
+        const points = emptyPoints();
+        for (const e of EDGES) points[e] = s.points[e].filter((p) => !p.detected);
+        const sel = s.selected && s.selected.kind === 'point' && !points[s.selected.edge].some((p) => p.id === /** @type {any} */ (s.selected).id) ? null : s.selected;
+        const active = mainCount(points.top) < MIN_POINTS ? 'top' : nextOpenEdge(points, 'top');
+        return { ...s, points, selected: sel, activeEdge: active, dirty: true };
       }
       case 'restorePicks': {
         const r = fromPicks(a.picks, s.nextId);
@@ -273,7 +323,7 @@
           for (const e of EDGES) r.points[e] = [...s.points[e], ...r.points[e]];
           for (const c of CORNERS) r.pinned[c] = s.pinned[c] || r.pinned[c];
         }
-        const active = r.points.top.length < MIN_POINTS ? 'top' : nextOpenEdge(r.points, 'top');
+        const active = mainCount(r.points.top) < MIN_POINTS ? 'top' : nextOpenEdge(r.points, 'top');
         return { ...s, ...r, selected: null, activeEdge: active, dirty: a.dirty !== false };
       }
       case 'setActiveEdge':
@@ -329,7 +379,7 @@
   function cardCentre(points) {
     let x = 0, y = 0, n = 0;
     for (const e of EDGES) {
-      const pts = points[e];
+      const pts = mainPoints(points[e]);
       if (!pts.length) continue;
       x += pts.reduce((a, p) => a + p.x, 0) / pts.length;
       y += pts.reduce((a, p) => a + p.y, 0) / pts.length;
@@ -345,12 +395,13 @@
     const lines = {}, segments = {}, intersections = {}, corners = {}, pinDistance = {};
     const centre = cardCentre(s.points);
     for (const e of EDGES) {
-      const pts = s.points[e];
-      const fit = G.fitLine(pts);
+      const pts = s.points[e]; // residuals for all, including the sample guides
+      const main = mainPoints(pts);
+      const fit = G.fitLine(main);
       // residual sign: + = the point lies outside its edge line (away from the card), - = inside
       const out = fit && centre && G.signedDistance(fit.line, centre) > 0 ? -1 : 1;
       lines[e] = fit ? { line: fit.line, residuals: pts.map((p) => out * G.signedDistance(fit.line, p)) } : null;
-      segments[e] = G.neighbourLines(pts);
+      segments[e] = G.neighbourLines(main);
     }
     for (const c of CORNERS) {
       const [e1, e2] = CORNER_EDGES[c];
@@ -426,7 +477,11 @@
       case 'pinCorner': return `pin corner ${a.name}`;
       case 'unpinCorner': return `unpin corner ${a.name}`;
       case 'clearPoints': return 'clear all points';
-      case 'adoptQuad': return 'adopt the outline';
+      case 'adoptQuad': return a.detected === false ? 'restore the reference corners' : 'adopt the detected corners';
+      case 'setSamples': return 'adopt the edge samples';
+      case 'removeAdopted': return 'remove the adopted points';
+      case 'promoteSample': return `use sample as point (${a.edge})`;
+      case 'removeSamples': return 'remove the edge samples';
       case 'restorePicks': return a.merge ? 'add imported points' : a.imported ? 'import points' : 'restore points';
       default: return a.type;
     }
@@ -489,7 +544,7 @@
 
   const api = {
     EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE,
-    initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
+    initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
     reduce, derive, cardCentre, describe, createHistory, createStore,
   };
   CS.picker = api;

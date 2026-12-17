@@ -38,6 +38,16 @@
   const aidValue = (s) => (AIDS.find((a) => a.mask === s.mask && a.preview === s.preview) || AIDS[0]).value;
 
   /** Downloads offered by the save split button. */
+  /** Adopt checklist: what is taken over from the detection; each can be switched on and off. */
+  const ADOPTS = [
+    { value: 'corners', label: 'Corners', title: 'The detected outline as 2 points per edge, to correct by hand (replaces your points)' },
+    { value: 'outline', label: 'Outline', title: 'The edge measured along each side, as small guides: they show where the real edge runs; the lines use only the points' },
+  ];
+  /** Which adopt entries are on: points taken over from the detection, sample guides. @param {any} s */
+  const adoptedState = (s) => ({
+    corners: P.EDGES.some((e) => s.points[e].some((/** @type {any} */ p) => p.detected)),
+    outline: P.sampleCount(s.points) > 0,
+  });
   const EXPORTS = [
     { value: 'png', label: 'PNG', title: 'The straightened card as shown in the Output panel' },
     { value: 'json', label: 'JSON', title: 'Corners, edge points and pins of this image' },
@@ -180,6 +190,37 @@
   }
 
   /**
+   * A button with a checklist: the button turns on the first entry, ▾ lists all entries with
+   * their state (a check mark), and picking one switches it on or off, independently of the others.
+   * @param {HTMLElement} root an empty .combo-button element
+   * @param {{label: string, title: string, options: {value: string, label: string, title: string}[],
+   *   isChecked: (value: string) => boolean, onMain: () => void, onToggle: (value: string) => void}} opts
+   */
+  function createCheckButton(root, opts) {
+    root.innerHTML = `<button type="button" class="combo-button__main" data-role="main">${esc(opts.label)}</button>`
+      + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${esc(opts.label)}: choose what">▾</button>`;
+    const main = $(root, '[data-role="main"]');
+    const toggle = $(root, '[data-role="toggle"]');
+    main.title = opts.title;
+    const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.map((o) => ({
+      value: o.value, label: o.label, text: o.title, mod: opts.isChecked(o.value) ? 'selected' : undefined,
+    })));
+    main.addEventListener('click', opts.onMain);
+    /** @param {boolean} off */
+    function setDisabled(off) {
+      main.disabled = off;
+      toggle.disabled = off;
+      root.classList.toggle('combo-button--disabled', off);
+      if (off) popup.open(false);
+    }
+    /** Mark the button while any entry is on. */
+    function update() {
+      root.classList.toggle('combo-button--on', opts.options.some((o) => opts.isChecked(o.value)));
+    }
+    return { setDisabled, update, open: popup.open, menu: popup.menu };
+  }
+
+  /**
    * Two kinds: a cycling toggle (click = next option) and, with `split`, a split button
    * (click = run the shown option; choosing one in the list runs it and makes it the default).
    * @param {HTMLElement} root an empty .combo-button element
@@ -211,7 +252,7 @@
       value = v;
       const o = opts.options.find((x) => x.value === v) || opts.options[0];
       main.innerHTML = `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(opts.label)}:</span> ${esc(o.label)}`;
-      main.title = opts.split ? `${opts.label} ${o.label}: ${o.title || ''}. ▾ for other formats.`
+      main.title = opts.split ? `${opts.label} ${o.label}: ${o.title || ''}. ▾ for ${opts.more || 'other options'}.`
         : `${opts.label}: ${o.title || o.label}. Click for the next option${keyHint}.`;
       for (const el of $$(menu, '[data-value]')) {
         const on = el.dataset.value === v;
@@ -231,6 +272,57 @@
   }
 
   // ==========================================================================
+  // Section: image-picker — the backend's images as a list (block: image-picker, menu from combo-button)
+  // ==========================================================================
+
+  /**
+   * A button with the open image's name; its list shows every image of the backend with its
+   * folder and annotation state, the open one marked. Replaces a native <select>, whose
+   * highlight follows the mouse and hides which image is open.
+   * @param {HTMLElement} root @param {(path: string) => void} onPick
+   */
+  function createImagePicker(root, onPick) {
+    root.innerHTML = `<button type="button" class="image-picker__button" data-role="toggle" aria-haspopup="menu" aria-expanded="false">`
+      + `<span class="image-picker__name"></span><span class="image-picker__arrow" aria-hidden="true">▾</span></button>`;
+    const button = $(root, '[data-role="toggle"]');
+    const name = $(root, '.image-picker__name');
+    /** @type {any[]} */
+    let list = [];
+    /** @type {string | null} */
+    let current = null;
+    const dir = (/** @type {string} */ p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '.');
+    /** @param {any} im */
+    const state = (im) => (!im.annotation ? 'not annotated'
+      : im.annotation.points ? 'annotated, with points' : 'reference corners');
+    const items = () => (list.length ? list.map((im) => ({
+      value: im.path, label: im.name, text: `${dir(im.path)} · ${state(im)}`,
+      mod: im.path === current ? 'selected' : im.annotation ? 'annotated' : undefined,
+    })) : [{ value: '', label: 'No images', text: 'The backend serves none', mod: 'muted' }]);
+    const popup = createPopupMenu(root, button, 'Images from the backend', (v) => { if (v && v !== current) onPick(v); }, items);
+
+    function render() {
+      const im = list.find((x) => x.path === current);
+      name.textContent = im ? im.name : 'Images';
+      root.classList.toggle('image-picker--empty', !im);
+      button.title = im ? `${im.path} (${state(im)}). Click for all images of the backend.` : 'Open an image from the backend';
+    }
+    /** @param {any[]} images @param {string | null} [cur] */
+    function setImages(images, cur) {
+      list = images;
+      if (cur !== undefined) current = cur;
+      render();
+    }
+    /** @param {string | null} path */
+    function setCurrent(path) {
+      if (path === current) return;
+      current = path;
+      render();
+    }
+    render();
+    return { setImages, setCurrent, menu: popup.menu };
+  }
+
+  // ==========================================================================
   // Section: toolbar — actions, edge buttons, modes (block: toolbar)
   // ==========================================================================
 
@@ -244,13 +336,21 @@
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
       if (el && root.contains(el)) onAction(/** @type {string} */ (el.dataset.action), el);
     });
-    const select = $(root, '[data-role="images"]');
-    select.addEventListener('change', () => onAction('open-bridge-image', select));
+    const imagesEl = $(root, '[data-role="images"]');
+    const images = createImagePicker(imagesEl, (path) => onAction('open-bridge-image', imagesEl, path));
     const lineEl = $(root, '[data-combo="line-mode"]'), aidEl = $(root, '[data-combo="aid"]');
     const lineCombo = createComboButton(lineEl, { label: 'Lines', key: 'L', options: LINE_MODES, onSelect: (v) => onAction('line-mode', lineEl, v) });
     const aidCombo = createComboButton(aidEl, { label: 'Aid', key: 'A', options: AIDS, onSelect: (v) => onAction('aid', aidEl, v) });
     const exportEl = $(root, '[data-combo="export"]');
-    const exportCombo = createComboButton(exportEl, { label: 'Save', split: true, options: EXPORTS, onSelect: (v) => onAction('export', exportEl, v) });
+    const exportCombo = createComboButton(exportEl, { label: 'Save', split: true, more: 'other formats', options: EXPORTS, onSelect: (v) => onAction('export', exportEl, v) });
+    const adoptEl = $(root, '[data-combo="adopt"]');
+    const adoptCombo = createCheckButton(adoptEl, {
+      label: 'Adopt', options: ADOPTS,
+      title: 'Take over the detected outline as 2 points per edge (▾: also the measured edge as guides)',
+      isChecked: (v) => adoptedState(store.getState())[/** @type {'corners' | 'outline'} */ (v)],
+      onMain: () => onAction('hint-adopt', adoptEl, 'corners-on'),
+      onToggle: (v) => onAction('hint-adopt', adoptEl, v),
+    });
     const jump = (/** @type {string} */ action) => (/** @type {string} */ v) => { if (v !== 'none') onAction(action, root, v); };
     const undoBtn = createHistoryButton($(root, '[data-history="undo"]'), () => store.history.pastLabels, jump('undo'));
     const redoBtn = createHistoryButton($(root, '[data-history="redo"]'), () => store.history.futureLabels, jump('redo'));
@@ -260,7 +360,7 @@
       const d = P.derive(s);
       for (const btn of $$(root, '[data-action="edge"]')) {
         const e = btn.dataset.edge;
-        const n = s.points[e].length;
+        const n = P.mainCount(s.points[e]);
         btn.classList.toggle('toolbar__button--active', s.activeEdge === e);
         btn.classList.toggle('toolbar__button--done', n >= P.MIN_POINTS);
         $(btn, '[data-role="count"]').textContent = String(n);
@@ -277,6 +377,8 @@
       for (const btn of $$(root, '[data-needs="image"]')) btn.disabled = !hasImage;
       for (const btn of $$(root, '[data-needs="quad"]')) btn.disabled = !hasQuad;
       exportCombo.setDisabled(!hasQuad);
+      adoptCombo.setDisabled(!hasImage);
+      adoptCombo.update();
       const connected = s.bridge.status === 'connected';
       const fileMode = s.bridge.status === 'unavailable';
       for (const btn of $$(root, '[data-bridge]')) {
@@ -286,16 +388,11 @@
       }
       $(root, '[data-action="hint-toggle"]').classList.toggle('toolbar__button--active', s.showHint && !!s.hint);
       $(root, '[data-action="save"]').classList.toggle('toolbar__button--attention', s.dirty && hasQuad && connected && !!(s.image && s.image.path));
-      select.hidden = !CS.storage || s.bridge.status === 'unavailable';
+      imagesEl.hidden = !CS.storage || s.bridge.status === 'unavailable';
+      images.setCurrent(s.image && s.image.path);
     }
 
-    /** @param {any[]} images @param {string | null} current */
-    function setImages(images, current) {
-      select.innerHTML = '<option value="">Images from the backend…</option>' + images.map((im) =>
-        `<option value="${esc(im.path)}"${im.path === current ? ' selected' : ''}>${im.annotation ? '✓ ' : ''}${esc(im.path)}</option>`).join('');
-    }
-
-    return { update, setImages, select };
+    return { update, setImages: images.setImages, adoptCombo };
   }
 
   // ==========================================================================
@@ -357,7 +454,11 @@
       const s = store.getState();
       /** @type {{action: string, label: string, title: string, mod: string, edge?: string}[]} */
       const items = [];
-      if (hit.kind === 'point') {
+      if (hit.kind === 'point' && hit.sample) { // a detected edge sample (guide)
+        items.push({ action: 'menu-delete', label: '🗑', title: 'Delete this sample (Del)', mod: 'delete' });
+        items.push({ action: 'menu-promote', label: '●', title: 'Use as a point of the edge line', mod: 'promote' });
+        items.push({ action: 'menu-remove-samples', label: '⋯', title: 'Remove all edge samples', mod: 'promote' });
+      } else if (hit.kind === 'point') {
         items.push({ action: 'menu-delete', label: '🗑', title: 'Delete point (Del)', mod: 'delete' });
         for (const e of P.EDGES) {
           items.push({ action: 'menu-edge', edge: e, label: e[0].toUpperCase(), title: `Move to the ${e} edge`,
@@ -392,6 +493,8 @@
       const t = target;
       switch (btn.dataset.action) {
         case 'menu-delete': store.dispatch({ type: 'deletePoint', edge: t.edge, id: t.id }); break;
+        case 'menu-promote': store.dispatch({ type: 'promoteSample', edge: t.edge, id: t.id }); break;
+        case 'menu-remove-samples': store.dispatch({ type: 'removeSamples' }); break;
         case 'menu-edge': store.dispatch({ type: 'setPointEdge', edge: t.edge, id: t.id, to: btn.dataset.edge }); break;
         case 'menu-unpin': store.dispatch({ type: 'unpinCorner', name: t.name }); break;
         case 'menu-pin': store.dispatch({ type: 'pinCorner', name: t.name, x: t.x, y: t.y }); break;
@@ -416,9 +519,15 @@
       const im = s.image;
       const edgeRows = P.EDGES.map((e) => {
         const fit = d.lines[e];
-        const rms = fit && fit.residuals.length >= 3 ? Math.sqrt(fit.residuals.reduce((a, r) => a + r * r, 0) / fit.residuals.length) : NaN;
+        const pts = s.points[e];
+        const main = fit ? fit.residuals.filter((/** @type {number} */ _r, /** @type {number} */ i) => !pts[i].sample) : [];
+        const guide = fit ? fit.residuals.filter((/** @type {number} */ _r, /** @type {number} */ i) => pts[i].sample) : [];
+        const nMain = P.mainCount(pts), nSamples = pts.length - nMain;
+        const rms = main.length >= 3 ? Math.sqrt(main.reduce((a, r) => a + r * r, 0) / main.length) : NaN;
+        // samples: how far the detected edge strays from the line (+ outside, − inside)
+        const spread = guide.length ? ` · samples ${fmt(Math.min(...guide), 1)} … +${fmt(Math.max(0, ...guide), 1)} px` : '';
         return `<tr><th scope="row"><span class="info-panel__swatch info-panel__swatch--${e}"></span>${EDGE_LABEL[e]}</th>
-          <td>${s.points[e].length} pts</td><td>${fit ? (s.points[e].length >= 3 ? `rms ${fmt(rms, 2)} px` : 'exact') : 'needs 2'}</td></tr>`;
+          <td>${nMain} pts${nSamples ? ` + ${nSamples} samples` : ''}</td><td>${fit ? (nMain >= 3 ? `rms ${fmt(rms, 2)} px` : 'exact') : 'needs 2'}${spread}</td></tr>`;
       }).join('');
       const cornerRows = P.CORNERS.map((c) => {
         const p = d.corners[c], dist = d.pinDistance[c];
@@ -794,6 +903,8 @@
       case 'bad': return svg('<line x1="0" y1="10" x2="40" y2="10" stroke="var(--color-bad)" stroke-width="2" stroke-dasharray="8 4"/>');
       case 'edges': return svg('<line x1="0" y1="10" x2="40" y2="10" stroke="#888" stroke-width="1"/>'
         + ['top', 'right', 'bottom', 'left'].map((e, i) => `<circle cx="${5 + i * 10}" cy="10" r="4" fill="var(--edge-${e})" stroke="#000"/>`).join(''));
+      case 'samples': return svg(`<path d="M2 11Q20 7 38 11" fill="none" stroke="${color}" stroke-width="1" opacity=".7"/>`
+        + [4, 12, 20, 28, 36].map((x) => `<circle cx="${x}" cy="${x === 20 ? 9 : x === 4 || x === 36 ? 11 : 9.8}" r="2.2" fill="rgba(0,0,0,.6)" stroke="${color}" stroke-width="1.2"/>`).join(''));
       case 'segments': return svg(`<path d="M0 14L40 6M0 6L40 15" stroke="${color}" stroke-width="1.2"/>`);
       default: return '';
     }
@@ -811,7 +922,8 @@
         ${row(symbol('ring'), 'Corner at the intersection of two edge lines (TL, TR, BR, BL).')}
         ${row(symbol('diamond'), 'Pinned corner: dragged by hand, it no longer follows the edge lines. Unpin it from its menu (tap it) or drag it onto the trash.')}
         ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
-        ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge.')}
+        ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
+        ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the measured edge as small guides. They show where the real edge runs, but the lines use only the points; tap one to use it as a point.')}
         ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
       </ul></div>
       <div class="help__column"><h3 class="help__heading">Aid and output</h3>
@@ -823,7 +935,7 @@
       <ul class="help__list help__list--plain">
         <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
         <li>Tap a point or corner for its menu (delete, move to another edge, unpin); right-click works too. Or drag it onto the trash at the bottom.</li>
-        <li>Drop a <b>JSON</b> saved with <i>Save: JSON</i> on the image (or together with it) to restore its points; with points already placed you can replace them or add the imported ones. A JSON of another picture is flagged. <i>Open…</i> takes it too.</li>
+        <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
         <li>Wheel or pinch zooms; drag the background, swipe the trackpad or use two fingers to pan. The minimap (bottom right) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       </ul>
       <h3 class="help__heading">Keys</h3>
@@ -839,5 +951,5 @@
   }
 
   CS.ui = { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-    createSidePanel, createToasts, createDialog, createComboButton, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, aidValue, esc };
+    createSidePanel, createToasts, createDialog, createComboButton, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
 })(/** @type {any} */ (globalThis).CS ??= {});

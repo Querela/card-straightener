@@ -246,6 +246,7 @@
       picks: (/** @type {string} */ sha) => getJSON(`/api/picks?sha256=${q(sha)}`),
       image: (/** @type {string} */ path) => getBlob(`/api/image?path=${q(path)}`),
       detect: (/** @type {string} */ path) => getJSON(`/api/detect?path=${q(path)}`),
+      outline: (/** @type {string} */ path) => getJSON(`/api/outline?path=${q(path)}`),
       layerURL: (/** @type {string} */ path, /** @type {string} */ name) => `${base}/api/layer?path=${q(path)}&name=${q(name)}`,
       layer: (/** @type {string} */ path, /** @type {string} */ name) => getBlob(`/api/layer?path=${q(path)}&name=${q(name)}`),
       save: (/** @type {any} */ payload) => postJSON('/api/save', payload),

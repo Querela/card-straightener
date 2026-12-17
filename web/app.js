@@ -168,7 +168,6 @@
       const { w, h } = dims(img);
       currentFile = null;
       setImage({ name: entry.name, sha256: entry.sha256, width: w, height: h, source: 'bridge', path, orientation: 'pipeline' }, img);
-      toolbar.select.value = path;
       history.replaceState(null, '', `?image=${encodeURIComponent(path)}`);
       detect(path);
       await offerRestore(entry.sha256, entry.annotation);
@@ -269,17 +268,18 @@
     } else if (choice === 'annotation') {
       if (annotation.points && S.countPoints(annotation) > 0) store.dispatch({ type: 'restorePicks', picks: annotation, dirty: false });
       else {
-        store.dispatch({ type: 'adoptQuad', quad: annotation.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
+        store.dispatch({ type: 'adoptQuad', detected: false, quad: annotation.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
         store.dispatch({ type: 'markSaved' });
       }
       toasts.show('Annotation loaded.', 'ok');
     }
   }
 
-  /** "8 points + 1 pinned" @param {any} p picks */
+  /** "8 points + 1 pinned + 120 samples" @param {any} p picks */
   function describePicks(p) {
     const pins = Object.values(p.pinned || {}).filter(Boolean).length;
-    return `${S.countPoints(p)} points${pins ? ` + ${pins} pinned` : ''}`;
+    const samples = S.countPoints({ points: p.samples });
+    return `${S.countPoints(p)} points${pins ? ` + ${pins} pinned` : ''}${samples ? ` + ${samples} samples` : ''}`;
   }
 
   /**
@@ -357,10 +357,11 @@
   /** Points and pins only, rounded like the saved form (to compare autosave and annotation). @param {any} picks */
   function normalisePicks(picks) {
     const r = (/** @type {number[]} */ xy) => [Math.round(xy[0] * 100) / 100, Math.round(xy[1] * 100) / 100];
-    const points = {}, pinned = {};
+    const points = {}, pinned = {}, samples = {};
     for (const e of P.EDGES) /** @type {any} */ (points)[e] = ((picks.points || {})[e] || []).map(r);
+    for (const e of P.EDGES) /** @type {any} */ (samples)[e] = ((picks.samples || {})[e] || []).map(r);
     for (const c of P.CORNERS) if (picks.pinned && picks.pinned[c]) /** @type {any} */ (pinned)[c] = r(picks.pinned[c]);
-    return { points, pinned };
+    return { points, pinned, samples };
   }
 
   let autosaveTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
@@ -502,6 +503,51 @@
   }
   $('[data-role="hidden-badge"]').addEventListener('click', togglePicks);
 
+  /** The detection of the current image (asks the backend first if needed); null without one. */
+  async function detection() {
+    const path = await ensureOnBridge();
+    if (!path) return null;
+    if (!store.getState().hint) { toasts.show('Detecting the card…', 'info'); await detect(path); }
+    const hint = store.getState().hint;
+    if (!hint || !hint.quad) { toasts.show(hint && hint.error ? `No detection: ${hint.error}` : 'No detection.', 'info'); return null; }
+    return { path, hint };
+  }
+
+  /**
+   * The Adopt checklist. corners: 2 points per edge on the detected quad (they replace the
+   * points; off removes them again); outline: the edge the backend measures along each side,
+   * as guides (the points stay). The button itself is 'corners-on'.
+   * @param {string} what 'corners' | 'outline' (toggle) or 'corners-on'
+   */
+  async function adopt(what) {
+    const on = UI.adoptedState(store.getState());
+    if (what === 'corners' && on.corners) { store.dispatch({ type: 'removeAdopted' }); return; }
+    if (what === 'outline' && on.outline) { store.dispatch({ type: 'removeSamples' }); return; }
+    const found = await detection();
+    if (!found) return;
+    if (what !== 'outline') {
+      store.dispatch({ type: 'adoptQuad', quad: found.hint.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
+      toasts.show('Detected corners adopted: 2 points per edge. Undo with Ctrl+Z.', 'ok');
+      return;
+    }
+    let res;
+    try {
+      res = await bridge.outline(found.path);
+    } catch (err) {
+      toasts.show(`Edge samples failed: ${/** @type {Error} */ (err).message}`, 'error');
+      return;
+    }
+    if (res.error) { toasts.show(`No edge samples: ${res.error}`, 'info'); return; }
+    const now = store.getState();
+    if (!now.image || now.image.path !== found.path) return; // another image was opened meanwhile
+    /** @type {Record<string, {x: number, y: number}[]>} */
+    const samples = {};
+    for (const side of res.sides) samples[side.name] = side.points.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] }));
+    store.dispatch({ type: 'setSamples', samples });
+    const n = Object.values(samples).reduce((a, l) => a + l.length, 0);
+    toasts.show(`Measured edge adopted: ${n} samples as guides. Undo with Ctrl+Z.`, 'ok');
+  }
+
   /** Set the context aid by its combo value; without one, step to the next. @param {string} [value] */
   function setAid(value) {
     const i = UI.AIDS.findIndex((a) => a.value === UI.aidValue(store.getState()));
@@ -515,7 +561,7 @@
     if (el.hasAttribute('data-bridge') && !(await requireBridge())) return;
     switch (action) {
       case 'open-file': $('[data-role="file"]').click(); break;
-      case 'open-bridge-image': openBridgeImage(/** @type {HTMLSelectElement} */ (el).value); break;
+      case 'open-bridge-image': if (value) openBridgeImage(value); break;
       case 'edge': store.dispatch({ type: 'setActiveEdge', edge: el.dataset.edge }); break;
       case 'line-mode': store.dispatch(value ? { type: 'setLineMode', mode: value } : { type: 'toggleLineMode' }); break;
       case 'aid': setAid(value); break;
@@ -536,17 +582,8 @@
           else store.dispatch({ type: 'setShowHint', show: !now.showHint });
         }
         break;
-      case 'hint-adopt':
-        if (!s.image) break;
-        {
-          const path = await ensureOnBridge();
-          if (!path) break;
-          if (!store.getState().hint) { toasts.show('Detecting the card…', 'info'); await detect(path); }
-          const hint = store.getState().hint;
-          if (!hint || !hint.quad) { toasts.show(hint && hint.error ? `No detection: ${hint.error}` : 'No detection.', 'info'); break; }
-          store.dispatch({ type: 'adoptQuad', quad: hint.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
-        }
-        toasts.show('Detected outline adopted: 2 points per edge. Undo with Ctrl+Z.', 'ok');
+      case 'hint-adopt': // value: 'corners' | 'outline' (toggles from the list) or 'corners-on' (the button)
+        if (s.image && value) await adopt(value);
         break;
       case 'save': save(); break;
       case 'export-png': {

@@ -203,12 +203,55 @@ kbd {
   text-align: center;
 }
 
-.toolbar__select {
+.toolbar__select { /* native select (bleed.html) */
   max-width: 220px;
   min-height: 34px;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface-2);
+}
+
+/* ==========================================================================
+   Block: image-picker — the backend's images (its list is a combo-button__menu)
+   ========================================================================== */
+
+.image-picker {
+  display: flex;
+  flex: none;
+  min-width: 0;
+}
+
+.image-picker[hidden] {
+  display: none;
+}
+
+.image-picker__button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 190px;
+  min-height: 34px;
+  padding: var(--space-1) 8px var(--space-1) 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+
+.image-picker__button:hover,
+.combo-button--open .image-picker__button {
+  border-color: var(--color-muted);
+}
+
+.image-picker__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-picker--empty .image-picker__name,
+.image-picker__arrow {
+  color: var(--color-muted);
 }
 
 /* ==========================================================================
@@ -238,6 +281,10 @@ kbd {
 
 .combo-button__main {
   padding: var(--space-1) 6px var(--space-1) 9px;
+}
+
+.combo-button--on {
+  border-color: var(--color-accent);
 }
 
 .combo-button__label {
@@ -285,6 +332,8 @@ kbd {
   flex-direction: column;
   width: max-content;
   max-width: min(320px, 92vw);
+  max-height: calc(100vh - 80px); /* long lists (images, undo history) scroll */
+  overflow-y: auto;
   padding: var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -323,6 +372,16 @@ kbd {
   margin-left: -16px;
   width: 16px;
   display: inline-block;
+}
+
+.combo-button__option--annotated .combo-button__option-label::before {
+  content: "●";
+  font-size: 9px;
+  vertical-align: 2px;
+  margin-left: -16px;
+  width: 16px;
+  display: inline-block;
+  color: var(--color-ok);
 }
 
 .combo-button__option-text {
@@ -791,14 +850,12 @@ kbd {
   }
 }
 
-/* Laptop widths: a compact toolbar (tighter buttons, status chip as a dot);
-   wrap to a second row rather than scroll if it still does not fit. */
+/* Laptop widths: a compact toolbar (tighter buttons, status chip as a dot); if it still does
+   not fit (long combo labels), it scrolls sideways like on phones instead of wrapping. */
 @media (min-width: 801px) and (max-width: 1500px) {
   .toolbar {
-    flex-wrap: wrap;
     gap: 6px;
     padding-inline: 6px;
-    overflow-x: visible;
   }
 
   .toolbar__group {
@@ -814,7 +871,7 @@ kbd {
   }
 
   .toolbar__button,
-  .toolbar__select,
+  .image-picker,
   .combo-button {
     font-size: 12.5px;
   }
@@ -831,8 +888,10 @@ kbd {
     padding: 0 5px;
   }
 
-  .toolbar__select {
-    max-width: 110px;
+  .image-picker__button {
+    max-width: 100px;
+    gap: 4px;
+    padding-inline: 7px 5px;
   }
 }
 

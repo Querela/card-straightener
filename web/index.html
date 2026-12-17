@@ -13,7 +13,7 @@
   <header class="toolbar" data-role="toolbar">
     <div class="toolbar__group">
       <button type="button" class="toolbar__button toolbar__button--primary" data-action="open-file" title="Open an image, or a corner JSON to restore its points (or drop / paste)">Open…</button>
-      <select class="toolbar__select" data-role="images" aria-label="Images from the backend" hidden></select>
+      <div class="image-picker" data-role="images" data-combo="images" role="group" aria-label="Images from the backend" hidden></div>
       <div class="combo-button" data-history="undo" role="group" aria-label="Undo"></div>
       <div class="combo-button" data-history="redo" role="group" aria-label="Redo"></div>
     </div>
@@ -38,7 +38,7 @@
         <span class="backend-group__dot" aria-hidden="true"></span><span class="backend-group__label">offline</span>
       </button>
       <button type="button" class="toolbar__button" data-action="hint-toggle" data-bridge data-needs="image" data-title="Show the detected outline as a hint">Hint</button>
-      <button type="button" class="toolbar__button" data-action="hint-adopt" data-bridge data-needs="image" data-title="Use the detected outline: 2 points per edge to correct">Adopt</button>
+      <div class="combo-button" data-combo="adopt" data-bridge role="group" aria-label="Adopt the detection"></div>
       <button type="button" class="toolbar__button" data-action="save" data-bridge data-needs="quad" data-title="Save the corners as annotation: data/annotations.jsonl, or for kept uploads the annotations.jsonl next to them">Annotate</button>
     </div>
 

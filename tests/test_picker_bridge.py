@@ -223,3 +223,35 @@ def test_bridge_http(scene_dir, tmp_path):
         server.shutdown()
         server.server_close()
         bridge.cleanup()
+
+
+def test_outline_samples_lie_on_the_card_edges():
+    mod = load_server_module()
+    img = np.full((600, 500, 3), 40, np.uint8)
+    cv2.rectangle(img, (100, 80), (400, 500), (220, 220, 220), -1)  # card edges: x 100/400, y 80/500
+    quad = [[101, 79], [399, 82], [401, 499], [99, 502]]  # a slightly off estimate
+    sides = mod.outline_samples(img, quad, max_points=20)
+    assert [s["name"] for s in sides] == ["top", "right", "bottom", "left"]
+    expect = {"top": (1, 80), "right": (0, 400), "bottom": (1, 500), "left": (0, 100)}
+    for s in sides:
+        pts = np.asarray(s["points"])
+        assert 10 <= len(pts) <= 20
+        axis, value = expect[s["name"]]
+        assert np.abs(pts[:, axis] - value).max() <= 1.0, (s["name"], pts[:, axis])
+
+
+def test_bridge_outline_and_samples_saved(scene_dir, tmp_path):
+    mod = load_server_module()
+    d, _ = scene_dir
+    ann = tmp_path / "ann.jsonl"
+    bridge = mod.Bridge([d], ann)
+    path = bridge.images()["images"][0]["path"]
+    out = bridge.outline(path)
+    assert len(out["sides"]) == 4 and all(len(s["points"]) >= 2 for s in out["sides"]), out
+    assert bridge.outline(path) is not None  # cached
+    quad = out["quad"]
+    samples = {s["name"]: s["points"][:3] for s in out["sides"]}
+    points = {e: [quad[i], quad[(i + 1) % 4]] for i, e in enumerate(["top", "right", "bottom", "left"])}
+    bridge.save({"path": path, "quad": quad, "points": points, "pinned": {}, "samples": samples})
+    row = [json.loads(line) for line in ann.read_text().splitlines() if line.startswith("{")][-1]
+    assert sum(map(len, row["samples"].values())) == 12 and sum(map(len, row["points"].values())) == 8

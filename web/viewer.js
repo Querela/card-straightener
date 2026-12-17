@@ -11,7 +11,7 @@
 
   /** @typedef {{x: number, y: number}} Point */
   /** @typedef {{scale: number, tx: number, ty: number}} View  screen = image * scale + t (CSS px) */
-  /** @typedef {{kind: 'point', edge: string, id: number, x: number, y: number} | {kind: 'corner', name: string, x: number, y: number}} Hit */
+  /** @typedef {{kind: 'point', edge: string, id: number, x: number, y: number, sample?: boolean} | {kind: 'corner', name: string, x: number, y: number}} Hit */
 
   const MIN_SCALE = 0.02, MAX_SCALE = 40;
   const DRAG_SLOP = { mouse: 4, pen: 6, touch: 8 };
@@ -165,11 +165,38 @@
       }
     }
 
-    // edge points (residual to the fitted line with ≥3 points)
+    // sample guides: the detected edge as a thin curve through small dots (not part of the line fit)
     const sel = s.selected;
     for (const e of P.EDGES) {
       const fit = d.lines[e];
+      const guides = s.points[e].filter((/** @type {any} */ p) => p.sample);
+      if (!guides.length) continue;
+      ctx.beginPath();
+      G.sortAlong(guides).forEach((/** @type {Point} */ p, /** @type {number} */ i) => {
+        const q = toScreen(v, p);
+        if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
+      });
+      ctx.strokeStyle = C[e]; ctx.lineWidth = 1; ctx.globalAlpha = 0.7; ctx.stroke(); ctx.globalAlpha = 1;
       s.points[e].forEach((/** @type {any} */ pt, /** @type {number} */ i) => {
+        if (!pt.sample) return;
+        const q = toScreen(v, pt);
+        const isSel = sel && sel.kind === 'point' && sel.id === pt.id;
+        ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 5 : 2.5, 0, 2 * Math.PI);
+        ctx.fillStyle = isSel ? C[e] : 'rgba(0,0,0,0.6)'; ctx.fill();
+        ctx.lineWidth = isSel ? 2 : 1.25; ctx.strokeStyle = isSel ? '#fff' : C[e]; ctx.stroke();
+        if (isSel && !env.loupe && fit) {
+          const r = fit.residuals[i];
+          label(`${r >= 0 ? '+' : ''}${r.toFixed(1)}`, q.x + 8, q.y - 9, C[e]);
+        }
+      });
+    }
+
+    // edge points (residual to the fitted line with ≥3 points)
+    for (const e of P.EDGES) {
+      const fit = d.lines[e];
+      const nMain = P.mainCount(s.points[e]);
+      s.points[e].forEach((/** @type {any} */ pt, /** @type {number} */ i) => {
+        if (pt.sample) return;
         const q = toScreen(v, pt);
         const isSel = sel && sel.kind === 'point' && sel.id === pt.id;
         ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 6.5 : 5, 0, 2 * Math.PI);
@@ -178,7 +205,7 @@
         if (env.loupe) { // centre dot for exact placement
           ctx.beginPath(); ctx.arc(q.x, q.y, 1, 0, 2 * Math.PI); ctx.fillStyle = '#000'; ctx.fill();
         }
-        if (!env.loupe && s.lineMode === 'fitted' && fit && s.points[e].length >= 3) {
+        if (!env.loupe && s.lineMode === 'fitted' && fit && nMain >= 3) {
           const r = fit.residuals[i];
           label(`${r >= 0 ? '+' : ''}${r.toFixed(1)}`, q.x + 8, q.y - 9, C[e]);
         }
@@ -307,14 +334,17 @@
       /** @type {Hit | null} */
       let best = null;
       let bestD = r;
-      for (const e of P.EDGES) {
-        for (const pt of s.points[e]) {
-          const q = toScreen(view, pt);
-          const dd = Math.hypot(q.x - sp.x, q.y - sp.y);
-          if (dd <= bestD) { bestD = dd; best = { kind: 'point', edge: e, id: pt.id, x: pt.x, y: pt.y }; }
+      for (const guides of [false, true]) { // a point within reach wins over a nearer sample guide
+        for (const e of P.EDGES) {
+          for (const pt of s.points[e]) {
+            if (!!pt.sample !== guides) continue;
+            const q = toScreen(view, pt);
+            const dd = Math.hypot(q.x - sp.x, q.y - sp.y);
+            if (dd <= bestD) { bestD = dd; best = { kind: 'point', edge: e, id: pt.id, x: pt.x, y: pt.y, sample: guides }; }
+          }
         }
+        if (best) return best;
       }
-      if (best) return best;
       bestD = r;
       for (const c of P.CORNERS) {
         const p = d.corners[c];
@@ -667,7 +697,7 @@
         ctx.closePath(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
       }
       ctx.fillStyle = '#fff';
-      if (s.showPicks) for (const e of P.EDGES) for (const p of s.points[e]) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
+      if (s.showPicks) for (const e of P.EDGES) for (const p of s.points[e]) if (!p.sample) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
       const x0 = (tl.x + 0.5) * k, y0 = (tl.y + 0.5) * k, x1 = (br.x + 0.5) * k, y1 = (br.y + 0.5) * k;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.rect(0, 0, size.w, size.h); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');

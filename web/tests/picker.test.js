@@ -289,3 +289,68 @@ test('restorePicks with merge adds points and keeps existing pins', () => {
   assert.equal(new Set(P.EDGES.flatMap((e) => s.points[e].map((p) => p.id))).size, 3); // ids stay unique
   assert.equal(store.history.undoLabel, 'add imported points');
 });
+
+// ---------------------------------------------------------------- edge samples (guides)
+
+test('edge samples: guides outside the line fit, saved apart, promoted or removed', () => {
+  const store = P.createStore();
+  const quad = [pt(0, 0), pt(100, 0), pt(100, 140), pt(0, 140)];
+  // a bulging top edge in the samples must not move the corners
+  const samples = { top: [pt(20, -3), pt(50, -4), pt(80, -3)], left: [pt(0, 70)] };
+  store.dispatch({ type: 'adoptQuad', quad });
+  store.dispatch({ type: 'setSamples', samples });
+  let s = store.getState();
+  const d = P.derive(s);
+  close(d.corners.TL.x, 0, 1e-9); close(d.corners.TL.y, 0, 1e-9);
+  assert.equal(P.mainCount(s.points.top), 2);
+  assert.equal(P.sampleCount(s.points), 4);
+  assert.equal(d.lines.top.residuals.length, 5); // residuals for the guides too (+ = outside)
+  close(d.lines.top.residuals[3], 4, 1e-9);
+  assert.equal(s.activeEdge, 'top');
+  assert.equal(store.history.undoLabel, 'adopt the edge samples');
+  const saved = P.picks(s);
+  assert.deepEqual(saved.points.top, [[25, 0], [75, 0]]);
+  assert.deepEqual(saved.samples.top, [[20, -3], [50, -4], [80, -3]]);
+  const back = P.fromPicks(saved, 1);
+  assert.equal(back.points.top.filter((p) => p.sample).length, 3);
+  assert.deepEqual(P.recordPicks(saved).samples.left, [[0, 70]]);
+
+  const id = s.points.top.find((p) => p.sample).id;
+  store.dispatch({ type: 'promoteSample', edge: 'top', id });
+  s = store.getState();
+  assert.equal(P.mainCount(s.points.top), 3);
+  assert.equal(store.history.undoLabel, 'use sample as point (top)');
+  store.dispatch({ type: 'removeSamples' });
+  s = store.getState();
+  assert.equal(P.sampleCount(s.points), 0);
+  assert.equal(P.picks(s).samples, undefined);
+  assert.equal(P.mainCount(s.points.top), 3);
+  store.dispatch({ type: 'undo' });
+  assert.equal(P.sampleCount(store.getState().points), 3);
+});
+
+test('Adopt corners and outline are independent: re-adopting keeps guides, removing keeps own points', () => {
+  const store = P.createStore();
+  const quad = [pt(0, 0), pt(100, 0), pt(100, 140), pt(0, 140)];
+  store.dispatch({ type: 'setSamples', samples: { top: [pt(50, 0)] } });
+  store.dispatch({ type: 'addPoint', x: 30, y: 1, edge: 'top' }); // an own point
+  store.dispatch({ type: 'adoptQuad', quad }); // replaces the points, keeps the guides
+  let s = store.getState();
+  assert.equal(P.sampleCount(s.points), 1);
+  assert.equal(P.mainCount(s.points.top), 2);
+  assert.ok(s.points.top.filter((p) => !p.sample).every((p) => p.detected));
+  const moved = s.points.top.find((p) => p.detected);
+  store.dispatch({ type: 'movePoint', edge: 'top', id: moved.id, x: 20, y: 2 });
+  store.dispatch({ type: 'addPoint', x: 60, y: 1, edge: 'top' });
+  store.dispatch({ type: 'setSamples', samples: { top: [pt(40, 0), pt(70, 0)] } }); // new guides, points untouched
+  s = store.getState();
+  assert.equal(P.sampleCount(s.points), 2);
+  assert.deepEqual(P.picks(s).points.top, [[20, 2], [75, 0], [60, 1]]);
+  store.dispatch({ type: 'removeAdopted' }); // moved or not, adopted points go; own ones and guides stay
+  s = store.getState();
+  assert.deepEqual(P.picks(s).points.top, [[60, 1]]);
+  assert.equal(P.sampleCount(s.points), 2);
+  assert.equal(store.history.undoLabel, 'remove the adopted points');
+  store.dispatch({ type: 'adoptQuad', quad: quad, detected: false }); // reference corners are not "adopted"
+  assert.ok(store.getState().points.top.every((p) => !p.detected));
+});

@@ -105,10 +105,10 @@ def pick_aid(page, value: str) -> None:
     page.click(f'.combo-button__menu[data-combo="aid"] [data-value="{value}"]')
 
 
-def settle(page, selector: str, timeout: int = 2000) -> None:
+def settle(page, selector: str, timeout: int = 2000, state: str = "visible") -> None:
     """Wait until selector matches (the UI updates in the next animation frame); the check after it reports a miss."""
     try:
-        page.wait_for_selector(selector, timeout=timeout)
+        page.wait_for_selector(selector, timeout=timeout, state=state)
     except Exception:
         pass
 
@@ -176,13 +176,87 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     check("restoring the annotation reproduces its quad", q is not None and maxdist(q, truth) < 0.01,
           f"max {maxdist(q, truth):.4f} px" if q else "no quad")
     shot("01_restored.png")
+    check("the image button shows the open image", page.text_content(".image-picker__name") == Path(image).name,
+          page.text_content(".image-picker__name") or "")
+    page.click('[data-role="images"] [data-role="toggle"]')
+    menu = '.combo-button__menu[data-combo="images"]'
+    page.wait_for_selector(menu + ":not([hidden])")
+    opts = page.locator(menu + " [data-value]")
+    page.locator(menu + " [data-value]").nth(0 if opts.nth(0).get_attribute("data-value") != image else 1).hover()
+    page.mouse.wheel(0, 40)
+    sel = page.locator(menu + " .combo-button__option--selected")
+    check("the open image stays marked in the list while hovering", sel.count() == 1 and sel.get_attribute("data-value") == image
+          , f"{opts.count()} images, selected: {sel.count()} {sel.first.get_attribute('data-value') if sel.count() else ''}")
+    page.keyboard.press("Escape")
+    check("Esc closes the image list", page.locator(menu + "[hidden]").count() == 1)
 
     page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && (h.quad || h.error); }", timeout=90000)
-    page.click('[data-action="hint-adopt"]')
+    page.click('[data-combo="adopt"] [data-role="main"]')
     page.wait_for_timeout(200)
     q = quad(page)
     check("adopted detection", q is not None, f"max corner distance to the annotation {maxdist(q, truth):.2f} px" if q else "")
     shot("02_hint_adopted.png")
+
+    # Adopt: outline adds the measured edge points as guides; the corners stay those of the detection
+    samples = lambda: page.evaluate("() => CS.picker.sampleCount(CS.app.store.getState().points)")  # noqa: E731
+    page.click('[data-combo="adopt"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="adopt"] [data-value="outline"]')
+    page.wait_for_function("() => CS.picker.sampleCount(CS.app.store.getState().points) > 0", timeout=60000)
+    q2 = quad(page)
+    n_samples = samples()
+    check("Adopt: outline adds edge samples as guides, the corners stay", n_samples >= 40 and q2 is not None and maxdist(q, q2) < 1e-6
+          and page.evaluate("() => CS.picker.EDGES.map(e => CS.picker.mainCount(CS.app.store.getState().points[e]))") == [2, 2, 2, 2],
+          f"{n_samples} samples")
+    page.click('[data-combo="adopt"] [data-role="toggle"]')
+    checked = page.locator('.combo-button__menu[data-combo="adopt"] .combo-button__option--selected').evaluate_all("els => els.map(e => e.dataset.value)")
+    check("the Adopt list shows corners and outline checked", checked == ["corners", "outline"], str(checked))
+    page.keyboard.press("Escape")
+    # outline on/off leaves the points alone, also moved ones
+    page.evaluate("() => { const p = CS.app.store.getState().points.top.find(q => q.detected); CS.app.store.dispatch({ type: 'movePoint', edge: 'top', id: p.id, x: p.x + 3, y: p.y }); }")
+    top0 = page.evaluate("() => CS.picker.picks(CS.app.store.getState()).points.top")
+    for _ in range(2):
+        page.click('[data-combo="adopt"] [data-role="toggle"]')
+        page.click('.combo-button__menu[data-combo="adopt"] [data-value="outline"]')
+        page.wait_for_timeout(300)
+    check("unchecking and checking outline keeps moved points", samples() == n_samples
+          and page.evaluate("() => CS.picker.picks(CS.app.store.getState()).points.top") == top0, str(samples()))
+    page.click('[data-combo="adopt"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="adopt"] [data-value="corners"]')
+    check("unchecking corners removes the adopted points, the guides stay", sum(counts(page)) == n_samples and samples() == n_samples)
+    page.click('[data-combo="adopt"] [data-role="main"]')
+    page.wait_for_timeout(200)
+    check("the Adopt button brings the corners back", q is not None and maxdist(q, quad(page) or q) < 1e-6 and samples() == n_samples)
+    page.click('[data-tab-button="info"]')
+    settle(page, ".info-panel:has-text('samples')")
+    check("the info panel lists the samples", "samples" in (page.text_content(".info-panel") or ""))
+    page.click('[data-tab-button="output"]')
+    shot("02b_outline_samples.png")
+    box = page.locator(".viewer__canvas").bounding_box()
+    sp = page.evaluate("""() => { const pts = CS.app.store.getState().points.top.filter(p => p.sample);
+        return CS.app.viewer.toScreen(pts[Math.floor(pts.length / 2)]); }""")
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+    check("a sample opens its own menu", page.locator('.radial-menu--open [data-action="menu-promote"]').count() == 1)
+    page.click('.radial-menu [data-action="menu-promote"]')
+    check("a promoted sample becomes a point of the line", samples() == n_samples - 1
+          and page.evaluate("() => CS.picker.mainCount(CS.app.store.getState().points.top)") == 3)
+    box = page.locator(".viewer__canvas").bounding_box()  # the toolbar may have changed height
+    sp = page.evaluate("""() => { const pts = CS.app.store.getState().points.left.filter(p => p.sample);
+        return CS.app.viewer.toScreen(pts[Math.floor(pts.length / 2)]); }""")
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+    page.click('.radial-menu [data-action="menu-remove-samples"]', timeout=5000)
+    check("Remove all edge samples (sample menu) keeps the points", samples() == 0 and sum(counts(page)) == 9, str(counts(page)))
+    check("the Adopt menu has no remove item", page.locator('.combo-button__menu[data-combo="adopt"] [data-value]').count() == 2)
+
+    # long combo labels at a laptop width: the toolbar scrolls sideways instead of wrapping
+    page.set_viewport_size({"width": 1280, "height": 900})
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setLineMode', mode: 'segments' })")
+    pick_aid(page, "outside+preview")
+    page.wait_for_timeout(200)
+    rows = page.evaluate("""() => { const t = document.querySelector('.toolbar');
+        return new Set([...t.children].map(g => { const r = g.getBoundingClientRect(); return Math.round((r.top + r.bottom) / 20); })).size; }""")
+    check("long labels do not wrap the toolbar", rows == 1, f"{rows} rows")
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setLineMode', mode: 'fitted' })")
+    page.set_viewport_size({"width": 1400, "height": 900})
 
     page.click('[data-action="clear"]')
     place(page, truth)
@@ -297,6 +371,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     check("no invisible points are added while hidden", pts() == n0, f"{n0} -> {pts()}")
     page.keyboard.press("h")
+    settle(page, '[data-role="hidden-badge"][hidden]', state="attached")
     check("H shows them again", page.evaluate("() => CS.app.store.getState().showPicks") is True
           and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 0)
 
@@ -381,7 +456,8 @@ def upload_mode(browser, base: str, image: Path) -> None:
     img = page.evaluate("() => CS.app.store.getState().image")
     check("an opened picture is uploaded and detected", img["uploaded"] == "temporary" and img["source"] == "file"
           and page.evaluate("() => !!CS.app.store.getState().hint.quad"), img["path"])
-    page.click('[data-action="hint-adopt"]')
+    page.click('[data-combo="adopt"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="adopt"] [data-value="corners"]')
     check("Adopt works for an uploaded picture", counts(page) == [2, 2, 2, 2], str(counts(page)))
     page.click('[data-tab-button="layers"]')
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
@@ -415,9 +491,9 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     page.wait_for_timeout(300)
     check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1
           and (page.text_content(".backend-group__label") or "").startswith("file://"), page.text_content(".backend-group__label") or "")
-    hidden = page.evaluate("""() => ['hint-toggle', 'hint-adopt', 'save'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
-        .concat(document.querySelector('[data-tab-button="layers"]').hidden)""")
-    check("backend buttons and the Layers tab are hidden", hidden == [True] * 4, str(hidden))
+    hidden = page.evaluate("""() => ['hint-toggle', 'save'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
+        .concat(['[data-combo="adopt"]', '[data-tab-button="layers"]', '[data-role="images"]'].map(q => document.querySelector(q).hidden))""")
+    check("backend buttons, image list and the Layers tab are hidden", hidden == [True] * 5, str(hidden))
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
     if page.locator("dialog[open]").count():
