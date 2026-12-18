@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from card_straightener.feedback import upsert_annotation  # noqa: E402
-from card_straightener.layers import available_layers, candidates_legend, render_layer  # noqa: E402
+from card_straightener.layers import LAYER_GROUPS, available_layers, candidates_legend, render_layer  # noqa: E402
 from card_straightener.pipeline import Options, process  # noqa: E402
 from card_straightener.synth import make_scene  # noqa: E402
 from test_card_straightener import fake_card  # noqa: E402
@@ -58,6 +58,24 @@ def test_layers_render_as_bgra(scene_dir):
         assert img[..., 3].max() > 0, name
     with pytest.raises(KeyError):
         render_layer(r, "nope")
+
+
+def test_layer_order_follows_groups(scene_dir):
+    """The picker draws layers bottom to top in list order, under group headings: signals (depth
+    with them), then outlines, then masks: the fit check and, when computed, the occlusion mask on top."""
+    d, _ = scene_dir
+    r = process(d / "scene.jpg", Options(classify=False, occlusion=True))
+    names = available_layers(r)
+    assert names[-2:] == ["fit", "occlusion"]
+    groups = [LAYER_GROUPS[n] for n in names]
+    assert groups == sorted(groups, key=["signals", "outline", "masks"].index)  # each group in one block
+    img = render_layer(r, "occlusion")
+    assert img.ndim == 3 and img.shape[2] == 4
+    r.signals.depth = np.zeros(r.signals.lab.shape[:2], np.float32)  # pretend --depth
+    names = available_layers(r)
+    assert names[:5] == ["edges", "lines", "foreground", "contours", "depth"] and names[-2:] == ["fit", "occlusion"]
+    plain = available_layers(process(d / "scene.jpg", Options(classify=False)))
+    assert plain[-1] == "fit" and "occlusion" not in plain
 
 
 def test_candidates_legend_is_json_with_per_side_terms(scene_dir):

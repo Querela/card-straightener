@@ -3,7 +3,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["numpy>=1.26", "opencv-python-headless>=4.10"]
 # ///
-"""Draw the schematic figures of docs/outline.md and docs/approach.md (docs/img/*.svg).
+"""Draw the schematic figures of docs/outline.md, docs/occlusion.md and docs/approach.md (docs/img/*.svg).
 
 The figures are schematic: bends, radii and noise are exaggerated so they can be seen. Curves
 are computed here (and Douglas–Peucker / the mesh use the real OpenCV calls), so the drawings
@@ -701,9 +701,101 @@ def fig_pipeline_analyse():
     svg("pipeline-analyse.svg", 860, 310, b)
 
 
+# ---------------------------------------------------------------------------- occlusion.md
+
+OCC, SKIN, BG = "#c2255c", "#e8b896", "#cfd8dc"
+
+
+def _edge_panel(ox, title, verdict, ok):
+    """A stretch of the card's bottom edge: card strip above the outline, background below,
+    with inside (blue) and outside (grey) sample profiles."""
+    b = [text((ox, 32), title, "h")]
+    x0, x1, y = ox, ox + 190, 140
+    b.append(f'<rect x="{x0}" y="60" width="190" height="{y - 60}" fill="{CARD}"/>')
+    b.append(f'<rect x="{x0}" y="{y - 22}" width="190" height="22" fill="#e9c46a"/>')  # border strip
+    b.append(f'<rect x="{x0}" y="{y}" width="190" height="80" fill="{BG}"/>')
+    return b, (x0, x1, y), [text((ox, 250), verdict, "", "start"), text((ox + 180, 250), "✓" if ok else "✗", "h", "end")]
+
+
+def _profiles(b, x0, x1, y, marks=()):
+    for x in np.arange(x0 + 10, x1, 16):
+        hit = any(a <= x <= c for a, c in marks)
+        b.append(line((x, y - 4), (x, y - 20), ACCENT if not hit else OCC, 2.4 if hit else 1.4))
+        b.append(line((x, y + 4), (x, y + 18), MUTED if not hit else OCC, 2.4 if hit else 1.4))
+
+
+def fig_occlusion_crossings():
+    b = []
+    # 1. finger over the edge: both sides change at the same place
+    p, (x0, x1, y), v = _edge_panel(20, "finger over the edge", "inside foreign, outside too", True)
+    p.append(f'<path d="M{x0 + 70} 230 C{x0 + 66} 150 {x0 + 80} 100 {x0 + 105} 98 C{x0 + 130} 100 {x0 + 136} 150 {x0 + 132} 230Z" fill="{SKIN}" stroke="#b08968"/>')
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    _profiles(p, x0, x1, y, [(x0 + 68, x0 + 134)])
+    b += p + v
+    # 2. glare: inside only
+    p, (x0, x1, y), v = _edge_panel(240, "glare", "inside only", False)
+    p.append(f'<ellipse cx="{x0 + 100}" cy="{y - 14}" rx="38" ry="12" fill="#fff" opacity="0.92"/>')
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    _profiles(p, x0, x1, y)
+    b += p + v
+    # 3. background changes: outside only
+    p, (x0, x1, y), v = _edge_panel(460, "background changes", "outside only", False)
+    p.append(f'<rect x="{x0 + 70}" y="{y}" width="70" height="80" fill="#607d8b"/>')
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    _profiles(p, x0, x1, y)
+    b += p + v
+    # 4. stand bar along the whole side: no neighbour shows the card, but the edge vanishes
+    p, (x0, x1, y), v = _edge_panel(680, "stand bar along the side", "edge gone, unusual colour", True)
+    p.append(f'<rect x="{x0 - 2}" y="{y - 26}" width="194" height="46" fill="#5c7cfa" opacity="0.95"/>')
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    _profiles(p, x0, x1, y, [(x0, x1)])
+    b += p + v
+    b += lines((20, 285), [
+        "Blue ticks: the colour just inside the outline (the border strip), grey: just outside. A crossing (magenta) needs both: the inside",
+        "differs from the strip nearby (foreign), and the outside differs from the outside nearby, continues the inside, or is nearer in depth.",
+        "A bar covering a whole side has no clean neighbours; there the card edge vanishes (same hue inside and outside) over a long run,",
+        "in a colour that is not the card's usual strip colour.",
+    ], "s")
+    svg("occlusion-crossings.svg", 900, 360, b)
+
+
+def fig_occlusion_growth():
+    b = []
+    b.append(text((20, 32), "seeds and growth around one crossing", "h"))
+    x0, y0, x1, y1 = 60, 60, 420, 300
+    b.append(f'<rect x="20" y="50" width="440" height="310" fill="{BG}"/>')
+    b.append(poly(rounded_rect(x0, y0, x1, y1 + 120, 18), CARD_LINE, 1.5, CARD, True))
+    b.append(f'<rect x="210" y="170" width="250" height="170" fill="none" stroke="{ACCENT}" stroke-dasharray="5 4"/>')
+    b.append(text((300, 186), "GrabCut window", "s"))
+    # finger from the right
+    finger = f'M460 230 C400 228 352 240 340 262 C330 285 352 300 380 300 L460 300Z'
+    b.append(f'<path d="{finger}" fill="{SKIN}" stroke="#b08968"/>')
+    for yy in (240, 252, 264, 276, 288):  # occluder seeds on the strip at the crossing
+        b.append(line((404, yy), (418, yy), OCC, 3))
+    for yy in (190, 202, 214, 318, 330):  # card seeds on the clean strip
+        b.append(line((404, yy), (418, yy), "#2f9e44", 3))
+    for yy in (240, 256, 272, 288):  # outside profile at the crossing
+        b.append(line((424, yy), (440, yy), OCC, 1.6, 'stroke-dasharray="2 2"'))
+    b.append(f'<path d="M420 236 L452 236 L452 300 L420 300Z" fill="none" stroke="{OCC}" stroke-dasharray="3 3"/>')
+    b += lines((480, 80), [
+        "1. Inside (card vs. not card): seeds 'not card' outside the card and on the strip",
+        "  at the crossing (magenta), 'card' on the clean strip (green) and far from the",
+        "  crossing; depth-near pixels are 'probably not card'. The window keeps the",
+        "  colour models local.",
+        "2. Outside (occluder vs. background), in a ring of 6 % of the card width beyond",
+        "  the outline (dashed): the part found inside and the outside profile at the",
+        "  crossing against the outside profile elsewhere. With --depth, nearer-than-card",
+        "  pixels in the ring are added too.",
+        "3. Keep regions that touch a crossing and either are nearer in depth, reach 6 %",
+        "  of the width into the card, or cross the outline over 20 % of the width.",
+    ], "s", step=18)
+    svg("occlusion-growth.svg", 960, 360, b)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for fn in (fig_edge_lines, fig_model, fig_key_points, fig_profiles, fig_douglas_peucker, fig_bezier, fig_mesh,
                fig_pipeline_overview, fig_pipeline_candidates, fig_pipeline_refine, fig_pipeline_rectify,
-               fig_pipeline_corners, fig_pipeline_anchor, fig_pipeline_analyse):
+               fig_pipeline_corners, fig_pipeline_anchor, fig_pipeline_analyse, fig_occlusion_crossings,
+               fig_occlusion_growth):
         fn()

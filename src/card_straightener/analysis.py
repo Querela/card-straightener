@@ -15,6 +15,7 @@ corner_anchor       a side's end was moved onto a clearly visible rounded corner
 corner_hidden       corner evaluator (corners.py): no rounded corner outline visible (finger, stand)
 corner_off          corner evaluator: the rounded outline fits clearly better a few px away
 occluded_edge       a side has little edge evidence (stand, finger, sleeve, glare)
+occluded            occlusion mask (occlusion.py, --occlusion): something covers part of the card
 curved_edge         a side bulges: card is bent or the lens distorts
 heavy_tilt          strong 3D perspective, resolution along one axis is poor
 rotated             large in-plane rotation

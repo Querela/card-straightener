@@ -26,6 +26,18 @@ LAYER_INFO = {  # name -> short description for the layer panel
     "candidates": "top candidate quads (rank colours)",
     "fit": "fit check: card area white, background red",
     "depth": "relative depth (near = red)",
+    "occlusion": "what covers the card (finger, stand): magenta; crossings of the outline yellow",
+}
+LAYER_GROUPS = {  # name -> group heading in the layer panel (signals, then outlines, then masks)
+    "edges": "signals",
+    "lines": "signals",
+    "foreground": "signals",
+    "contours": "signals",
+    "depth": "signals",
+    "candidates": "outline",
+    "refined": "outline",
+    "fit": "masks",
+    "occlusion": "masks",
 }
 
 
@@ -140,6 +152,18 @@ def layer_fit(r: Result) -> np.ndarray:
     return out
 
 
+def layer_occlusion(r: Result) -> np.ndarray:
+    """Covered parts magenta, the rest transparent; where occluders cross the outline yellow."""
+    c = Canvas(r.image.size)
+    h, w = c.img.shape[:2]
+    mask = cv2.resize(r.occlusion.photo_mask, (w, h), interpolation=cv2.INTER_AREA)
+    c.img[..., :3] = MAGENTA
+    c.img[..., 3] = (mask.astype(np.float32) * (170 / 255)).astype(np.uint8)
+    for line in r.occlusion.crossings:
+        c.poly(line, YELLOW, 2, closed=False)
+    return c.img
+
+
 def layer_depth(r: Result) -> np.ndarray:
     heat = cv2.applyColorMap((r.signals.depth * 255).astype(np.uint8), cv2.COLORMAP_TURBO)
     return _raster(heat, 255)
@@ -148,18 +172,29 @@ def layer_depth(r: Result) -> np.ndarray:
 LAYERS: dict[str, Callable[[Result], np.ndarray]] = {
     "edges": layer_edges, "lines": layer_lines, "refined": layer_refined, "foreground": layer_foreground,
     "contours": layer_contours, "candidates": layer_candidates, "fit": layer_fit, "depth": layer_depth,
+    "occlusion": layer_occlusion,
 }
 
 
 def available_layers(r: Result) -> list[str]:
-    """Layers that can be drawn for this result (flat inputs have no detection signals)."""
-    names = ["fit"]
-    if r.refinement.sides or r.refinement.initial is not None:
-        names.insert(0, "refined")
+    """Layers that can be drawn for this result (flat inputs have no detection signals).
+
+    In drawing order, grouped as in LAYER_GROUPS: the picker stacks them bottom to top as
+    listed. The image signals come first, then the outlines found from them, then the masks: the
+    fit check of the final outline and, on top, the occlusion mask, a diagnostic of that result.
+    """
+    names = []
     if r.signals is not None:
-        names = ["edges", "lines", "foreground", "contours"] + (["candidates"] if r.candidates else []) + names
+        names = ["edges", "lines", "foreground", "contours"]
         if r.signals.depth is not None:
             names.append("depth")
+        if r.candidates:
+            names.append("candidates")
+    if r.refinement.sides or r.refinement.initial is not None:
+        names.append("refined")
+    names.append("fit")
+    if r.occlusion is not None:
+        names.append("occlusion")
     return names
 
 

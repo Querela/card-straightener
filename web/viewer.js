@@ -59,7 +59,7 @@
    * @param {CanvasRenderingContext2D} ctx
    * @param {View} v
    * @param {{w: number, h: number, dpr: number}} box CSS size of the target
-   * @param {any} env {state, derived, image, overlays, colors, loupe?, drag?}
+   * @param {any} env {state, derived, image, overlays, colors, loupe?, drag?, photoAlpha? (overrides the photo layer)}
    */
   function drawScene(ctx, v, box, env) {
     const { state: s, derived: d, image, colors: C } = env;
@@ -72,7 +72,13 @@
     ctx.save();
     ctx.setTransform(box.dpr * v.scale, 0, 0, box.dpr * v.scale, box.dpr * v.tx, box.dpr * v.ty);
     ctx.imageSmoothingEnabled = v.scale < 2; // show real pixels when zoomed in
-    ctx.drawImage(image, -0.5, -0.5, W, H);
+    // the photo is a layer too (on, opacity): dimmed, the debug layers stand out against the background
+    const photo = (s.layers && s.layers.photo) || { on: true, opacity: 1 };
+    const photoAlpha = env.photoAlpha ?? (photo.on ? photo.opacity : 0);
+    if (photoAlpha > 0) {
+      ctx.globalAlpha = photoAlpha;
+      ctx.drawImage(image, -0.5, -0.5, W, H);
+    }
     for (const o of env.overlays || []) {
       ctx.globalAlpha = o.opacity;
       ctx.imageSmoothingEnabled = true;
@@ -731,7 +737,7 @@
         if (el.width !== SIZE * r) { el.width = SIZE * r; el.height = SIZE * r; }
         const scale = Math.min(32, Math.max(2, v.scale * 4));
         const lv = { scale, tx: SIZE / 2 - center.x * scale, ty: SIZE / 2 - center.y * scale };
-        drawScene(ctx, lv, { w: SIZE, h: SIZE, dpr: r }, sceneEnv);
+        drawScene(ctx, lv, { w: SIZE, h: SIZE, dpr: r }, { ...sceneEnv, photoAlpha: 1 }); // the loupe is for placing points: always the full photo
         ctx.setTransform(r, 0, 0, r, 0, 0);
         drawMeasure(ctx, lv, sceneEnv.state, center);
         ctx.strokeStyle = 'rgba(255,255,255,0.9)';

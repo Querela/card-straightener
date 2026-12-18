@@ -41,9 +41,48 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - A card-aligned grid like `edge_grid.jpg`: lines parallel to each side of the outline, numbered by the distance from it. Not chosen for now (the measuring tool gives the offset to the outline instead).
 - The ruler numbers along the top of the image can sit under the measure panel at the top left.
 
+## 07 — Occlusion mask ([07-occlusion.md](07-occlusion.md))
+
+- Use the mask during detection: drop refinement samples and corner checks under an occluder, and let a side's fit ignore the stretch a finger covers. The mask is diagnostic only so far.
+- Clear acrylic stands (image01, image13, image14): their signal in the border strip is as weak as the printed text there. Ideas: the pair of parallel, bright edges of a plate crossing the outline at a steep angle; a veil (lighter, less saturated) over a run of the strip that is not round like glare.
+- Objects lying entirely inside the card (a coin, a sticker): not found, since nothing crosses the outline. Needs examples first; likely many false positives on card art.
+- Occlusion in the output: flag or inpaint the covered pixels of the card image (the mask `<name>_occlusion.png` is already aligned with it), or hand it to the bleed tool as pixels to ignore.
+- Synthetic occluders: irregular shapes (fingers as curved blobs, stand legs, a second card, coins), and stand bars that reach further below the card (now they often end a few pixels below its edge, so nothing crosses the outline there). Changing the renderer changes the corner benchmark's scenes, so do it with a new baseline.
+- A picker legend for the occlusion layer: region names and sizes, like the candidates legend.
+- A glare or lighting quality map of the card image (not an occlusion, and not part of the detection): where highlights clip, where light is uneven. Related: the `glare` warning fires on 8 of the 9 official `2M6P_*` scans. These are digital renders without real glare, so the warning reacts to bright artwork (foil, gold). Skip the lighting checks for official / flat digital renders, or tell bright print from clipped light.
+- Observed on the new official scans (`2M6P_*`, flat, all extracted correctly): the layout classification finds no text on the BREAK card (`2M6P_Classic_EN_9-2x`, text rotated by 90°, labelled `art_only`) and only part of it on the connected-art card (`2M6P_Classic_EN_20-2x`, horizontal and vertical text). A stamp detector (the 30th-anniversary Pikachu stamp) is a later idea.
+
 ---
 
 ## Spontaneous ideas
 
-- occlusion detection and masking, similar to "fit" layer, create a masking layer to mask everything that covers any part of the cards like fingers/stands/...
+- using outline points create simple SVG in format of the original photo where the outline is the path; additional features could be adding each of the signals/layers from the pipeline as separate SVG groups (which could be controlled via javascript, -> visibility); image could be embed or relative import; either as python CLI extract card result or in webapp as download
+- debug grid as 2D with rows according to steps described in the pipeline overview SVG; but it would also make it more difficult to just merge multiple grids from different images together.
 - gradient field as heatmap?
+- next level: "in-browser workflow management", storage of uploaded photos, their annotations; history and bulk upload/download; handover to different tools (e.g., picker -> bleed)
+- parity check between webapp and python pipeline?
+- web vm like https://progrium.github.io/minipg/ via https://progrium.github.io/hyper9/ ?
+
+## questions
+
+- does the webapp provide the python cli image as download or just the web version using the 4 corner points? the python cli is likely a bit more accurate?
+
+## other project ideas - likely out of scope here?
+
+- gather all official pokemon images
+  - train a classifier for card detection
+    - card detection should preferably also work with half of the card missing (e.g. on card shows often crowded and cards are layered on top of each othe), either horizontally or vertically
+    - lots of card scanners out there, some open-source, some closed-source, investigate approaches
+      - static/live images (videos)
+      - single, multi card detection
+  - cluster/group similar cards
+    - either cards that have almost the exact art but differ in that they have stamps or different set icons, or some really minor modification --> goal is the detection of reprints
+    - cards with similar style
+      - cards from same artist (--> gold standard is the artist mentioned on the card, usually)
+      - cards with a theme: cartoony, clay doll, knit doll, 3d render, ...
+      - different types like groups of pokemon, cameo, evolutions
+  - use it to detect card quality
+    - occlusion detection
+    - card modifications: stickers, drawings
+    - card condition: creases, bends, rips
+    - image quality: glares, blurs, ...

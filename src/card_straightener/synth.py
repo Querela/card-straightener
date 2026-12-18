@@ -23,6 +23,7 @@ class Scene:
     image: np.ndarray  # BGR
     quad: np.ndarray  # true card corners TL TR BR BL (sharp corners of the rounded rectangle)
     params: dict[str, Any] = field(default_factory=dict)
+    occluder: np.ndarray | None = None  # uint8 0/255: card pixels covered by the stand or finger (None: none)
 
 
 # --------------------------------------------------------------------------- backgrounds
@@ -182,7 +183,9 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
         params["shadow"] = True
     img = img * (1 - alpha) + warped[..., :3].astype(np.float32) * alpha
 
-    # 4. Occluders (they do not change the ground-truth quad).
+    # 4. Occluders (they do not change the ground-truth quad). Their union over the card is the
+    # ground truth of the occlusion mask.
+    covered = np.zeros((h, w), np.float32)
 
     if stand:  # card stand: a bar in front of the card's bottom edge, wider than the card
         bottom_y = quad[2:, 1].mean()
@@ -198,6 +201,7 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
         color = np.array([235, 235, 235], np.float32) if acrylic else random_color(rng)
         opacity = 0.35 if acrylic else 1.0
         img = img * (1 - opacity * overlay) + color * opacity * overlay
+        covered = np.maximum(covered, overlay[..., 0])
         params["stand"] = "acrylic" if acrylic else "solid"
     if rng.random() < 0.15 * difficulty:  # finger over one side
         i = int(rng.integers(0, 4))
@@ -209,6 +213,7 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
         mask = cv2.GaussianBlur(mask, (0, 0), 2)[..., None]
         skin = np.array([140, 170, 220], np.float32) * rng.uniform(0.6, 1.1)
         img = img * (1 - mask) + skin * mask
+        covered = np.maximum(covered, mask[..., 0])
         params["finger"] = i
 
     # 5. Lighting: global exposure, linear illumination gradient, glare spot.
@@ -233,4 +238,5 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
     q = int(rng.integers(55, 96))
     img = cv2.imdecode(cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, q])[1], cv2.IMREAD_COLOR)
     params.update({"blur": float(blur), "jpeg": q})
-    return Scene(img, quad.astype(np.float64), params)
+    occluder = ((covered > 0.5) & (alpha[..., 0] > 0.5)).astype(np.uint8) * 255
+    return Scene(img, quad.astype(np.float64), params, occluder if occluder.any() else None)

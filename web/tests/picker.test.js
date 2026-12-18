@@ -469,3 +469,12 @@ test('measure panel: hidden by default, kept for the next image; hiding ends mea
   assert.equal(store.getState().hoverLoupe, true); // a view setting, kept for the next image
   assert.equal(store.history.canUndo, false);
 });
+
+test('the photo is a layer: on and opaque by default, dimmable like the others', () => {
+  let s = P.initialState();
+  assert.deepEqual(s.layers.photo, { on: true, opacity: 1 });
+  s = P.reduce(s, { type: 'setLayer', name: 'photo', patch: { opacity: 0.3 } });
+  assert.deepEqual(s.layers.photo, { on: true, opacity: 0.3 });
+  s = P.reduce(s, { type: 'setLayer', name: 'edges', patch: { on: true } });
+  assert.deepEqual(s.layers.edges, { on: true, opacity: 0.6 });
+});

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="960" height="360" rx="8" fill="#fff"/>
+<text x="20" y="32" text-anchor="start" class="h">seeds and growth around one crossing</text>
+<rect x="20" y="50" width="440" height="310" fill="#cfd8dc"/>
+<path d="M60 78 L60.3 74.9 L61.1 71.8 L62.4 69 L64.2 66.4 L66.4 64.2 L69 62.4 L71.8 61.1 L74.9 60.3 L78 60 L402 60 L405.1 60.3 L408.2 61.1 L411 62.4 L413.6 64.2 L415.8 66.4 L417.6 69 L418.9 71.8 L419.7 74.9 L420 78 L420 402 L419.7 405.1 L418.9 408.2 L417.6 411 L415.8 413.6 L413.6 415.8 L411 417.6 L408.2 418.9 L405.1 419.7 L402 420 L78 420 L74.9 419.7 L71.8 418.9 L69 417.6 L66.4 415.8 L64.2 413.6 L62.4 411 L61.1 408.2 L60.3 405.1 L60 402Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<rect x="210" y="170" width="250" height="170" fill="none" stroke="#1971c2" stroke-dasharray="5 4"/>
+<text x="300" y="186" text-anchor="start" class="s">GrabCut window</text>
+<path d="M460 230 C400 228 352 240 340 262 C330 285 352 300 380 300 L460 300Z" fill="#e8b896" stroke="#b08968"/>
+<line x1="404" y1="240" x2="418" y2="240" stroke="#c2255c" stroke-width="3" />
+<line x1="404" y1="252" x2="418" y2="252" stroke="#c2255c" stroke-width="3" />
+<line x1="404" y1="264" x2="418" y2="264" stroke="#c2255c" stroke-width="3" />
+<line x1="404" y1="276" x2="418" y2="276" stroke="#c2255c" stroke-width="3" />
+<line x1="404" y1="288" x2="418" y2="288" stroke="#c2255c" stroke-width="3" />
+<line x1="404" y1="190" x2="418" y2="190" stroke="#2f9e44" stroke-width="3" />
+<line x1="404" y1="202" x2="418" y2="202" stroke="#2f9e44" stroke-width="3" />
+<line x1="404" y1="214" x2="418" y2="214" stroke="#2f9e44" stroke-width="3" />
+<line x1="404" y1="318" x2="418" y2="318" stroke="#2f9e44" stroke-width="3" />
+<line x1="404" y1="330" x2="418" y2="330" stroke="#2f9e44" stroke-width="3" />
+<line x1="424" y1="240" x2="440" y2="240" stroke="#c2255c" stroke-width="1.6" stroke-dasharray="2 2"/>
+<line x1="424" y1="256" x2="440" y2="256" stroke="#c2255c" stroke-width="1.6" stroke-dasharray="2 2"/>
+<line x1="424" y1="272" x2="440" y2="272" stroke="#c2255c" stroke-width="1.6" stroke-dasharray="2 2"/>
+<line x1="424" y1="288" x2="440" y2="288" stroke="#c2255c" stroke-width="1.6" stroke-dasharray="2 2"/>
+<path d="M420 236 L452 236 L452 300 L420 300Z" fill="none" stroke="#c2255c" stroke-dasharray="3 3"/>
+<text x="480" y="80" text-anchor="start" class="s">1. Inside (card vs. not card): seeds 'not card' outside the card and on the strip</text>
+<text x="486.8" y="98" text-anchor="start" class="s">at the crossing (magenta), 'card' on the clean strip (green) and far from the</text>
+<text x="486.8" y="116" text-anchor="start" class="s">crossing; depth-near pixels are 'probably not card'. The window keeps the</text>
+<text x="486.8" y="134" text-anchor="start" class="s">colour models local.</text>
+<text x="480" y="152" text-anchor="start" class="s">2. Outside (occluder vs. background), in a ring of 6 % of the card width beyond</text>
+<text x="486.8" y="170" text-anchor="start" class="s">the outline (dashed): the part found inside and the outside profile at the</text>
+<text x="486.8" y="188" text-anchor="start" class="s">crossing against the outside profile elsewhere. With --depth, nearer-than-card</text>
+<text x="486.8" y="206" text-anchor="start" class="s">pixels in the ring are added too.</text>
+<text x="480" y="224" text-anchor="start" class="s">3. Keep regions that touch a crossing and either are nearer in depth, reach 6 %</text>
+<text x="486.8" y="242" text-anchor="start" class="s">of the width into the card, or cross the outline over 20 % of the width.</text>
+</svg>

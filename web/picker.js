@@ -42,7 +42,7 @@
    *   hint: any,
    *   showHint: boolean,
    *   showPicks: boolean, // points, help lines, corners and masks drawn (off: look at the photo / layers alone)
-   *   layers: Record<string, {on: boolean, opacity: number}>,
+   *   layers: Record<string, {on: boolean, opacity: number}>, // 'photo': the photo itself (the base layer); the rest from the bridge
    *   grid: GridMode, // measuring grid over the photo; kept for the next image
    *   showMeasure: boolean, // the measure panel (readout, grid, measure, copy) is shown; kept for the next image
    *   hoverLoupe: boolean, // the loupe follows the mouse (not only while dragging); kept for the next image
@@ -95,7 +95,7 @@
       hint: null,
       showHint: true,
       showPicks: true,
-      layers: {},
+      layers: { photo: { on: true, opacity: 1 } },
       grid: 'off',
       showMeasure: false,
       hoverLoupe: false,

@@ -24,6 +24,7 @@ Examples:
   uv run scripts/serve_picker.py examples out/synthetic --port 9000
   uv run scripts/serve_picker.py --host 0.0.0.0        # reachable from a phone in the same network
   uv run scripts/serve_picker.py --uploads data/uploads  # keep uploaded pictures (and allow annotating them)
+  uv run scripts/serve_picker.py --occlusion --depth     # add the occlusion mask layer
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from card_straightener.feedback import ANNOTATIONS_FILE, rel_path, upsert_annotation  # noqa: E402
 from card_straightener.imageio import IMAGE_SUFFIXES, iter_images, load_image, read_jsonl, to_jsonable  # noqa: E402
-from card_straightener.layers import LAYER_INFO, available_layers, candidates_legend, render_layer  # noqa: E402
+from card_straightener.layers import LAYER_GROUPS, LAYER_INFO, available_layers, candidates_legend, render_layer  # noqa: E402
 from card_straightener.pipeline import DetectionError, Options, Result, process  # noqa: E402
 from card_straightener.outline import representations  # noqa: E402
 
@@ -164,7 +165,7 @@ class Bridge:
     """The API behind the HTTP handler (kept separate so it can be tested without a server)."""
 
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
-                 cache_size: int = 6, uploads: Path | None = None):
+                 cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False):
         self.dirs = [d.resolve() for d in dirs]
         # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
         self.keep_uploads = uploads is not None
@@ -176,7 +177,7 @@ class Bridge:
         else:
             self.uploads = Path(tempfile.mkdtemp(prefix="card-picker-uploads-")).resolve()
         self.annotations = annotations
-        self.options = Options(depth=depth)
+        self.options = Options(depth=depth, occlusion=occlusion)
         self.cache_size = cache_size
         self._results: OrderedDict[str, Result] = OrderedDict()
         self._outlines: dict[str, dict[str, Any]] = {}  # per path, for the results still cached
@@ -325,8 +326,9 @@ class Bridge:
             "candidates": candidates_legend(r) if "candidates" in names else [],
             "warnings": rec["warnings"],
             "metrics": rec["metrics"],
+            "occlusion": rec["metrics"].get("occlusion"),
             "timings": rec["timings"],
-            "layers": [{"name": n, "info": LAYER_INFO[n]} for n in names],
+            "layers": [{"name": n, "info": LAYER_INFO[n], "group": LAYER_GROUPS[n]} for n in names],
         }
 
     def outline(self, path: str | None) -> dict[str, Any]:
@@ -487,6 +489,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--host", default="127.0.0.1", help="bind address (0.0.0.0: reachable from other devices)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--depth", action="store_true", help="compute depth maps (needs the optional model)")
+    p.add_argument("--occlusion", action="store_true",
+                   help="compute the occlusion mask (what covers the card) as a layer; better with --depth")
     p.add_argument("--annotations", type=Path, default=ANNOTATIONS_FILE, help="where saved corners go")
     p.add_argument("--uploads", type=Path, help="keep pictures uploaded from the browser in this folder "
                    "(default: a temporary folder, removed on exit; uploads cannot be annotated then)")
@@ -495,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
     dirs = [d for d in args.dirs if d.is_dir()]
     if not dirs:
         p.error("no existing image folder given")
-    bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads)
+    bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))

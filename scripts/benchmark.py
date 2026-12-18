@@ -16,6 +16,10 @@ and compared image-by-image with the previous run.
 
   uv run scripts/make_synthetic.py -o out/synthetic
   uv run scripts/benchmark.py --synthetic out/synthetic --label "baseline"
+
+With --occlusion, the occlusion mask is scored on the synthetic scenes against their occluder
+masks: recall (covered card pixels found), precision (found card pixels really covered) and the
+false area on scenes without an occluder. It is printed and saved, not compared across runs.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ import json
 import sys
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,17 +44,34 @@ from card_straightener.pipeline import DetectionError, Options, corner_error, pr
 BENCH_DIR = ROOT / "data" / "benchmarks"
 
 
-def items(args) -> list[tuple[str, Path, np.ndarray]]:
+def items(args) -> list[tuple[str, Path, np.ndarray, Path | None]]:
+    """(key, image, true quad, occluder mask or None) per test item."""
     out = []
     if args.synthetic:
         for row in read_jsonl(args.synthetic / "truth.jsonl"):
-            out.append((f"synthetic/{row['name']}", args.synthetic / row["name"], np.array(row["quad"])))
+            occ = args.synthetic / row["occluder"] if row.get("occluder") else None
+            out.append((f"synthetic/{row['name']}", args.synthetic / row["name"], np.array(row["quad"]), occ))
     if args.annotations and args.annotations.exists():
         for row in read_jsonl(args.annotations):
             path = ROOT / row["path"]
             if path.exists():
-                out.append((f"real/{path.name}", path, np.array(row["quad"])))
+                out.append((f"real/{path.name}", path, np.array(row["quad"]), None))
     return out
+
+
+def occlusion_scores(mask: np.ndarray, truth: Path | None, quad: np.ndarray) -> dict[str, float]:
+    """Found vs. true covered pixels. Without an occluder: the found area relative to the card."""
+    found = mask > 127
+    if truth is None:
+        card = np.zeros(mask.shape, np.uint8)
+        cv2.fillConvexPoly(card, np.round(quad).astype(np.int32), 1)
+        return {"false_area": float(found.sum() / max(1, card.sum()))}
+    true = cv2.imread(str(truth), cv2.IMREAD_GRAYSCALE) > 127
+    card = np.zeros(mask.shape, np.uint8)
+    cv2.fillConvexPoly(card, np.round(quad).astype(np.int32), 1)
+    found &= card.astype(bool)  # the truth covers card pixels only; the mask may go beyond the outline on purpose
+    hit = float((found & true).sum())
+    return {"recall": hit / max(1.0, float(true.sum())), "precision": hit / float(found.sum()) if found.any() else 1.0}
 
 
 def summarize(errors: list[float]) -> dict[str, float]:
@@ -65,6 +87,7 @@ def main() -> int:
     p.add_argument("--label", default="", help="short description of the change being measured")
     p.add_argument("--no-save", action="store_true")
     p.add_argument("--compare", type=Path, help="benchmark file to compare with (default: latest)")
+    p.add_argument("--occlusion", action="store_true", help="also score the occlusion mask on synthetic scenes")
     args = p.parse_args()
 
     todo = items(args)
@@ -72,12 +95,16 @@ def main() -> int:
         print("nothing to benchmark", file=sys.stderr)
         return 1
     results = {}
-    for key, path, truth in todo:
+    occ_scores: list[tuple[bool, dict[str, float]]] = []  # (scene has an occluder, scores)
+    for key, path, truth, occluder in todo:
         try:
-            r = process(path, Options(dewarp="off", align="edges", classify=False))
+            r = process(path, Options(dewarp="off", align="edges", classify=False,
+                                      occlusion=args.occlusion and key.startswith("synthetic")))
             err = corner_error(r.quad, truth)
             codes = r.analysis.codes
             t = r.timings.get("total", 0.0)
+            if r.occlusion is not None:
+                occ_scores.append((occluder is not None, occlusion_scores(r.occlusion.photo_mask, occluder, truth)))
         except DetectionError:
             err, codes, t = 1.0, ["failed"], 0.0
         # Fingerprint of the ground truth: only identical test items are compared across runs.
@@ -98,6 +125,18 @@ def main() -> int:
     for name, s in groups.items():
         print(f"{name:10s} n={s['n']:3d} mean={s['mean']:.2%} median={s['median']:.2%} "
               f"ok@1%={s['ok@1%']:.0%} ok@2%={s['ok@2%']:.0%} ok@5%={s['ok@5%']:.0%}")
+
+    if occ_scores:
+        with_occ = [sc for has, sc in occ_scores if has]
+        without = [sc["false_area"] for has, sc in occ_scores if not has]
+        record["occlusion"] = {"with": with_occ, "without": without}
+        if with_occ:
+            print(f"occlusion  n={len(with_occ)} with occluder: recall mean {np.mean([x['recall'] for x in with_occ]):.0%} "
+                  f"(found >= 50%: {np.mean([x['recall'] >= 0.5 for x in with_occ]):.0%}), "
+                  f"precision mean {np.mean([x['precision'] for x in with_occ]):.0%}")
+        if without:
+            print(f"occlusion  n={len(without)} without: false area mean {np.mean(without):.2%}, "
+                  f"scenes with any {np.mean([x > 0 for x in without]):.0%}")
 
     previous = args.compare or (sorted(BENCH_DIR.glob("*.json"))[-1] if BENCH_DIR.exists() and any(BENCH_DIR.glob("*.json")) else None)
     if previous:

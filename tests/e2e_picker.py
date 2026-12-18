@@ -424,18 +424,25 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
 
     page.click('[data-tab-button="layers"]')
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
+    check("the photo is the first layer, on and opaque", page.locator("[data-layer]").first.get_attribute("data-layer") == "photo"
+          and page.is_checked('[data-layer="photo"]') and page.input_value('[data-layer-opacity="photo"]') == "1")
+    check("layers are grouped", page.locator(".layer-panel__group").all_text_contents() == ["Signals", "Outline", "Masks"],
+          str(page.locator(".layer-panel__group").all_text_contents()))
     page.check('[data-layer="edges"]')
-    page.wait_for_function("() => document.querySelector('.layer-panel__row--on:not(.layer-panel__row--loading)')", timeout=30000)
+    page.wait_for_function("() => document.querySelector('.layer-panel__row--on:has([data-layer=\"edges\"]):not(.layer-panel__row--loading)')", timeout=30000)
     page.fill('[data-layer-opacity="edges"]', "0.9")
+    page.fill('[data-layer-opacity="photo"]', "0.3")
+    check("the photo can be dimmed", page.evaluate("() => CS.app.store.getState().layers.photo.opacity") == 0.3)
     page.check('[data-layer="candidates"]')
     page.wait_for_timeout(1500)
-    check("two layers enabled", page.locator(".layer-panel__row--on").count() == 2)
+    check("two layers enabled (and the photo)", page.locator(".layer-panel__row--on").count() == 3)
     title = page.get_attribute(".layer-panel__legend-item", "title") or ""
     check("the candidate legend has a heading and explains each row", page.locator(".layer-panel__heading").inner_text() == "Candidate outlines"
           and "score" in title and "from " in title, title.replace("\n", " | "))
     shot("07_layers.png")
     page.uncheck('[data-layer="edges"]')
     page.uncheck('[data-layer="candidates"]')
+    page.fill('[data-layer-opacity="photo"]', "1")
 
     check("zoom factor shown at fit", page.locator(".minimap--fit .minimap__zoom").is_visible())
     check("no toolbar Fit button any more", page.locator('.toolbar [data-action="fit"]').count() == 0)

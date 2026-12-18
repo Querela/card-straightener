@@ -162,6 +162,30 @@ def tile_outline_points(r: Result, h: int) -> np.ndarray:
     return titled(t.img, f"1c key points: {st['points']}, rebuilt within {st['max']:.1f} px")
 
 
+def occlusion_overlay(r: Result) -> np.ndarray:
+    """Review image of the occlusion mask: the fit check (card whitened, background red, a
+    little lighter) with covered parts magenta and the crossings on the outline yellow."""
+    img = fit_overlay(r, white=0.55)
+    occ = r.occlusion
+    if occ is None:
+        return img
+    m = occ.photo_mask > 127
+    img[m] = (img[m] * 0.35 + np.array(MAGENTA, np.float32) * 0.65).astype(np.uint8)
+    return img
+
+
+def tile_occlusion(r: Result, h: int) -> np.ndarray:
+    t = Tile(occlusion_overlay(r), h)
+    occ = r.occlusion
+    for line in occ.crossings:
+        t.poly(line, YELLOW, 2, closed=False)
+    lines = [f"{rg.name} {rg.fraction:.1%}" + (" +depth" if rg.depth else "") for rg in occ.regions[:5]] or ["nothing found"]
+    for k, s in enumerate(lines):
+        put_text(t.img, s, (6, 18 + 18 * k), WHITE, 0.5)
+    depth = ", depth" if occ.depth_used else ""
+    return titled(t.img, f"1d occlusion: magenta, crossings yellow{depth}")
+
+
 def _panel(r: Result, rep: Representations, width: int, title: str, draw, crop_corners=(0, 2)) -> np.ndarray:
     """One panel of `outline_points_image`: the photo (dimmed) with `draw(tile)` on top and,
     below it, enlarged crops of two corners drawn with the same function."""
@@ -629,6 +653,8 @@ def tile_metrics(r: Result, h: int, width: int = 420) -> np.ndarray:
 def build_row(r: Result, height: int = 420, stress: bool = False) -> np.ndarray:
     """All tiles for one result side by side (`stress`: add the optional bend-stress tile)."""
     tiles = [tile_input(r, height), tile_fit(r, height), tile_outline_points(r, height)]
+    if r.occlusion is not None:
+        tiles.append(tile_occlusion(r, height))
     if r.signals is not None:
         tiles += [tile_edges(r, height), tile_lines(r, height), tile_background(r, height),
                   tile_contours(r, height), tile_candidates(r, height), tile_corners(r, height),

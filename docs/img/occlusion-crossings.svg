@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="900" height="360">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="900" height="360" rx="8" fill="#fff"/>
+<text x="20" y="32" text-anchor="start" class="h">finger over the edge</text>
+<rect x="20" y="60" width="190" height="80" fill="#f6eccf"/>
+<rect x="20" y="118" width="190" height="22" fill="#e9c46a"/>
+<rect x="20" y="140" width="190" height="80" fill="#cfd8dc"/>
+<path d="M90 230 C86 150 100 100 125 98 C150 100 156 150 152 230Z" fill="#e8b896" stroke="#b08968"/>
+<line x1="20" y1="140" x2="210" y2="140" stroke="#222" stroke-width="1.6" />
+<line x1="30" y1="136" x2="30" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="30" y1="144" x2="30" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="46" y1="136" x2="46" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="46" y1="144" x2="46" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="62" y1="136" x2="62" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="62" y1="144" x2="62" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="78" y1="136" x2="78" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="78" y1="144" x2="78" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="94" y1="136" x2="94" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="94" y1="144" x2="94" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="110" y1="136" x2="110" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="110" y1="144" x2="110" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="126" y1="136" x2="126" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="126" y1="144" x2="126" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="142" y1="136" x2="142" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="142" y1="144" x2="142" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="158" y1="136" x2="158" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="158" y1="144" x2="158" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="174" y1="136" x2="174" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="174" y1="144" x2="174" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="190" y1="136" x2="190" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="190" y1="144" x2="190" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="206" y1="136" x2="206" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="206" y1="144" x2="206" y2="158" stroke="#666" stroke-width="1.4" />
+<text x="20" y="250" text-anchor="start">inside foreign, outside too</text>
+<text x="200" y="250" text-anchor="end" class="h">✓</text>
+<text x="240" y="32" text-anchor="start" class="h">glare</text>
+<rect x="240" y="60" width="190" height="80" fill="#f6eccf"/>
+<rect x="240" y="118" width="190" height="22" fill="#e9c46a"/>
+<rect x="240" y="140" width="190" height="80" fill="#cfd8dc"/>
+<ellipse cx="340" cy="126" rx="38" ry="12" fill="#fff" opacity="0.92"/>
+<line x1="240" y1="140" x2="430" y2="140" stroke="#222" stroke-width="1.6" />
+<line x1="250" y1="136" x2="250" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="250" y1="144" x2="250" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="266" y1="136" x2="266" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="266" y1="144" x2="266" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="282" y1="136" x2="282" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="282" y1="144" x2="282" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="298" y1="136" x2="298" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="298" y1="144" x2="298" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="314" y1="136" x2="314" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="314" y1="144" x2="314" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="330" y1="136" x2="330" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="330" y1="144" x2="330" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="346" y1="136" x2="346" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="346" y1="144" x2="346" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="362" y1="136" x2="362" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="362" y1="144" x2="362" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="378" y1="136" x2="378" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="378" y1="144" x2="378" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="394" y1="136" x2="394" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="394" y1="144" x2="394" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="410" y1="136" x2="410" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="410" y1="144" x2="410" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="426" y1="136" x2="426" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="426" y1="144" x2="426" y2="158" stroke="#666" stroke-width="1.4" />
+<text x="240" y="250" text-anchor="start">inside only</text>
+<text x="420" y="250" text-anchor="end" class="h">✗</text>
+<text x="460" y="32" text-anchor="start" class="h">background changes</text>
+<rect x="460" y="60" width="190" height="80" fill="#f6eccf"/>
+<rect x="460" y="118" width="190" height="22" fill="#e9c46a"/>
+<rect x="460" y="140" width="190" height="80" fill="#cfd8dc"/>
+<rect x="530" y="140" width="70" height="80" fill="#607d8b"/>
+<line x1="460" y1="140" x2="650" y2="140" stroke="#222" stroke-width="1.6" />
+<line x1="470" y1="136" x2="470" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="470" y1="144" x2="470" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="486" y1="136" x2="486" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="486" y1="144" x2="486" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="502" y1="136" x2="502" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="502" y1="144" x2="502" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="518" y1="136" x2="518" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="518" y1="144" x2="518" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="534" y1="136" x2="534" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="534" y1="144" x2="534" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="550" y1="136" x2="550" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="550" y1="144" x2="550" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="566" y1="136" x2="566" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="566" y1="144" x2="566" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="582" y1="136" x2="582" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="582" y1="144" x2="582" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="598" y1="136" x2="598" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="598" y1="144" x2="598" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="614" y1="136" x2="614" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="614" y1="144" x2="614" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="630" y1="136" x2="630" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="630" y1="144" x2="630" y2="158" stroke="#666" stroke-width="1.4" />
+<line x1="646" y1="136" x2="646" y2="120" stroke="#1971c2" stroke-width="1.4" />
+<line x1="646" y1="144" x2="646" y2="158" stroke="#666" stroke-width="1.4" />
+<text x="460" y="250" text-anchor="start">outside only</text>
+<text x="640" y="250" text-anchor="end" class="h">✗</text>
+<text x="680" y="32" text-anchor="start" class="h">stand bar along the side</text>
+<rect x="680" y="60" width="190" height="80" fill="#f6eccf"/>
+<rect x="680" y="118" width="190" height="22" fill="#e9c46a"/>
+<rect x="680" y="140" width="190" height="80" fill="#cfd8dc"/>
+<rect x="678" y="114" width="194" height="46" fill="#5c7cfa" opacity="0.95"/>
+<line x1="680" y1="140" x2="870" y2="140" stroke="#222" stroke-width="1.6" />
+<line x1="690" y1="136" x2="690" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="690" y1="144" x2="690" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="706" y1="136" x2="706" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="706" y1="144" x2="706" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="722" y1="136" x2="722" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="722" y1="144" x2="722" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="738" y1="136" x2="738" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="738" y1="144" x2="738" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="754" y1="136" x2="754" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="754" y1="144" x2="754" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="770" y1="136" x2="770" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="770" y1="144" x2="770" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="786" y1="136" x2="786" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="786" y1="144" x2="786" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="802" y1="136" x2="802" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="802" y1="144" x2="802" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="818" y1="136" x2="818" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="818" y1="144" x2="818" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="834" y1="136" x2="834" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="834" y1="144" x2="834" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="850" y1="136" x2="850" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="850" y1="144" x2="850" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<line x1="866" y1="136" x2="866" y2="120" stroke="#c2255c" stroke-width="2.4" />
+<line x1="866" y1="144" x2="866" y2="158" stroke="#c2255c" stroke-width="2.4" />
+<text x="680" y="250" text-anchor="start">edge gone, unusual colour</text>
+<text x="860" y="250" text-anchor="end" class="h">✓</text>
+<text x="20" y="285" text-anchor="start" class="s">Blue ticks: the colour just inside the outline (the border strip), grey: just outside. A crossing (magenta) needs both: the inside</text>
+<text x="20" y="301" text-anchor="start" class="s">differs from the strip nearby (foreign), and the outside differs from the outside nearby, continues the inside, or is nearer in depth.</text>
+<text x="20" y="317" text-anchor="start" class="s">A bar covering a whole side has no clean neighbours; there the card edge vanishes (same hue inside and outside) over a long run,</text>
+<text x="20" y="333" text-anchor="start" class="s">in a colour that is not the card's usual strip colour.</text>
+</svg>

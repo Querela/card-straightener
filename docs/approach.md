@@ -1,6 +1,6 @@
 # Approach
 
-How a photo becomes a flat card image, and which design choices matter. Module names refer to `src/card_straightener/`. The figures are schematic (drawn by [scripts/doc_figures.py](../scripts/doc_figures.py)); each names the debug-grid tiles that show the step on a real photo (`uv run scripts/extract_card.py PHOTO --debug`). How the final outline can be described by points, curves or a mesh is in [outline.md](outline.md).
+How a photo becomes a flat card image, and which design choices matter. Module names refer to `src/card_straightener/`. The figures are schematic (drawn by [scripts/doc_figures.py](../scripts/doc_figures.py)); each names the debug-grid tiles that show the step on a real photo (`uv run scripts/extract_card.py PHOTO --debug`). How the final outline can be described by points, curves or a mesh is in [outline.md](outline.md); what covers the card (fingers, stands) in [occlusion.md](occlusion.md).
 
 ![The steps from photo to card and their debug-grid tiles](img/pipeline-overview.svg)
 
@@ -62,9 +62,11 @@ Each corner is examined in the rectified canvas (only local context, no distract
 
 The debug grid's first tiles show the photo with the final quad, and a *fit check*: the exact output area (rounded corners and de-bending included) mapped back onto the photo, whitened to 70 % with the rest tinted red. Missing card border shows as an unwhitened strip, included background as whitened background. Tile 1c shows the outline's key points, and `outline_points.jpg` compares four point descriptions of the outline with the photo measured along it ([outline.md](outline.md)); where the measured edge leaves the outline by more than a few pixels, the detection is worth a look. `edge_grid.jpg` zooms into the de-bent card at the corners and at ¼, ½ and ¾ of each side, with a 5 px grid numbered by the distance from the output outline (+ = outward). Feedback such as "BR: bottom −12, right −2" then gives the error in output pixels, which a fix can be checked against. With `--depth` the grid also shows the depth map (see section 1 for how it is used).
 
+With `--occlusion`, tile 1d marks what covers the card (fingers, stands) in magenta, and `<name>_occlusion.png` holds that mask for the card image. It is a check of the finished result and changes nothing in it. The detector looks for objects that cross the outline: both sides of the outline change at the same place, unlike glare (inside only) or a changing background (outside only). From there it grows the region into the card and into a narrow ring beyond the outline (GrabCut, plus depth with `--depth`). Details, results and limits: [occlusion.md](occlusion.md).
+
 ## 7. Measure (`synth.py`, `scripts/benchmark.py`, `feedback.py`)
 
-- Synthetic scenes place official card scans in 3D (realistic tilt, stands, fingers, shadows, glare, blur, bending, JPEG) with exact corners.
+- Synthetic scenes place official card scans in 3D (realistic tilt, stands, fingers, shadows, glare, blur, bending, JPEG) with exact corners, and a mask of the card pixels a stand or finger covers (scored by `benchmark.py --occlusion`).
 - The ablation study (`scripts/ablation.py`, report in [ablation.md](ablation.md)) switches each step off in turn (`Options.skip`) and reports error, edge residual (remaining curvature of the output's sides) and time per step.
 - The benchmark reports corner error (largest corner distance / card diagonal) on synthetic scenes and on annotated real photos, stores each run with a label, and lists per-image changes against the previous run.
 - User verdicts (`scripts/feedback.py add`) store a snapshot of the result. `feedback.py check` re-runs rated images and shows whether they changed.

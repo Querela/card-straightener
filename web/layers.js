@@ -1,11 +1,17 @@
 // @ts-check
 /* Debug layers from the pipeline (bridge only): a map-style layer panel and the overlay
  * images the viewer draws over the photo. Layers are fetched lazily on first enable.
+ * The photo itself is the first row (the base layer, on and opaque by default), so it can be
+ * dimmed to compare the layers; the bridge's layers follow under group headings
+ * (signals, outline, masks). Rows are drawn bottom to top in list order.
  */
 (function (CS) {
   'use strict';
 
   const esc = CS.ui.esc;
+  const PHOTO = { name: 'photo', info: 'the photo itself; lower its opacity to see the layers on their own' };
+  /** @type {Record<string, string>} */
+  const GROUP_TITLES = { signals: 'Signals', outline: 'Outline', masks: 'Masks' };
 
   // ==========================================================================
   // Section: layer-panel — checkboxes and opacity per layer (block: layer-panel)
@@ -59,31 +65,43 @@
       return out;
     }
 
-    function render() {
-      const s = store.getState();
-      renderedFor = { hint: s.hint, layers: s.layers };
-      const path = s.image && s.image.path;
-      if (!s.image) { root.innerHTML = '<p class="layer-panel__empty">No image loaded.</p>'; return; }
-      if (!path) {
-        root.innerHTML = s.bridge.status === 'connected'
-          ? '<p class="layer-panel__empty">Sending the picture to the backend…</p>'
-          : '<p class="layer-panel__empty">Debug layers need the backend (the pipeline runs on the server).</p>';
-        return;
-      }
-      if (!s.hint) { root.innerHTML = '<p class="layer-panel__empty">Waiting for the detection…</p>'; return; }
-      if (!s.hint.layers || !s.hint.layers.length) { root.innerHTML = '<p class="layer-panel__empty">No layers for this image.</p>'; return; }
-      root.innerHTML = s.hint.layers.map((/** @type {any} */ l) => {
-        const st = s.layers[l.name] || { on: false, opacity: 0.6 };
-        const entry = cache.get(key(path, l.name));
-        const loading = st.on && (!entry || !entry.ready);
-        return `<div class="layer-panel__row${st.on ? ' layer-panel__row--on' : ''}${loading ? ' layer-panel__row--loading' : ''}">
+    /** @param {{name: string, info: string}} l @param {{on: boolean, opacity: number}} st @param {boolean} loading */
+    function row(l, st, loading) {
+      return `<div class="layer-panel__row${st.on ? ' layer-panel__row--on' : ''}${loading ? ' layer-panel__row--loading' : ''}">
           <label class="layer-panel__label"><input type="checkbox" class="layer-panel__check" data-layer="${esc(l.name)}"${st.on ? ' checked' : ''}>
             <span class="layer-panel__name">${esc(l.name)}</span></label>
           <input type="range" class="layer-panel__opacity" data-layer-opacity="${esc(l.name)}" min="0" max="1" step="0.05" value="${st.opacity}"
             aria-label="Opacity of ${esc(l.name)}"${st.on ? '' : ' disabled'}>
           <p class="layer-panel__info">${esc(l.info)}</p>
         </div>`;
-      }).join('') + legend(s.hint);
+    }
+
+    function render() {
+      const s = store.getState();
+      renderedFor = { hint: s.hint, layers: s.layers };
+      const path = s.image && s.image.path;
+      if (!s.image) { root.innerHTML = '<p class="layer-panel__empty">No image loaded.</p>'; return; }
+      const photo = `<p class="layer-panel__hint">Drawn in this order, bottom to top: later rows cover earlier ones.</p>`
+        + row(PHOTO, s.layers.photo || { on: true, opacity: 1 }, false);
+      /** @param {string} msg */
+      const only = (msg) => { root.innerHTML = photo + `<p class="layer-panel__empty">${msg}</p>`; };
+      if (!path) {
+        only(s.bridge.status === 'connected' ? 'Sending the picture to the backend…' : 'Debug layers need the backend (the pipeline runs on the server).');
+        return;
+      }
+      if (!s.hint) { only('Waiting for the detection…'); return; }
+      if (!s.hint.layers || !s.hint.layers.length) { only('No layers for this image.'); return; }
+      let html = photo, group = null;
+      for (const l of s.hint.layers) {
+        if (l.group && l.group !== group) {
+          group = l.group;
+          html += `<h4 class="layer-panel__group">${esc(GROUP_TITLES[group] || group)}</h4>`;
+        }
+        const st = s.layers[l.name] || { on: false, opacity: 0.6 };
+        const entry = cache.get(key(path, l.name));
+        html += row(l, st, st.on && (!entry || !entry.ready));
+      }
+      root.innerHTML = html + legend(s.hint);
     }
 
     /** @param {any} hint */
@@ -103,6 +121,11 @@
       const name = t.dataset.layer;
       if (!name) return;
       const s = store.getState();
+      if (name === PHOTO.name) { // drawn from the loaded image: no backend needed
+        store.dispatch({ type: 'setLayer', name, patch: { on: t.checked } });
+        env.onChange();
+        return;
+      }
       if (t.checked && !bridge.connected && !(await env.onNeedBridge())) { t.checked = false; return; }
       store.dispatch({ type: 'setLayer', name, patch: { on: t.checked } });
       if (t.checked && s.image && s.image.path) load(s.image.path, name);

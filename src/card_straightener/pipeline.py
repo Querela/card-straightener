@@ -22,6 +22,7 @@ from .corners import Anchor, CornerCheck, card_radius, corner_anchors, evaluate_
 from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
 from .imageio import LoadedImage, load_image
 from .layout import Layout, classify_layout
+from .occlusion import Occlusion, detect_occlusion
 from .signals import EDGE_UNIT
 from .refine import GradientField, Refinement, SideFit, fit_side, refine_quad
 from .signals import Signals, compute_signals
@@ -58,6 +59,7 @@ class Options:
     flat: str = "auto"  # auto | yes | no: treat the input as an already-flat scan
     depth: bool = False  # depth map as extra outline evidence (needs the optional model, ~1 s)
     align: str = "auto"  # edges | content | auto: level the outline, the printed layout, or the layout if clearly skewed
+    occlusion: bool = False  # occlusion mask: what covers the card (fingers, stands); diagnostic only
     classify: bool = True  # layout classification (needs the optional OCR models; skipped if missing)
     skip: frozenset[str] = frozenset()  # ablation: steps to switch off, see STEPS
     work_size: int = 1024  # long side of the detection working image
@@ -84,6 +86,7 @@ class Result:
     layout: Layout | None = None
     corners: list[CornerCheck] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
+    occlusion: Occlusion | None = None  # with Options.occlusion (not for flat inputs)
 
     @property
     def card_size(self) -> tuple[int, int]:
@@ -542,6 +545,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
        corners and cut the output to the measured corner radius (official one if unclear).
     8. Analyse the result (warnings, metrics), add the notes of the steps above, missing
        parts, layout classification and depth metrics.
+    9. Optionally (occlusion=True) the occlusion mask: what covers the card. Diagnostic only.
     """
     # 1. Load.
     opts = options or Options()
@@ -706,9 +710,20 @@ def process(path: str | Path, options: Options | None = None) -> Result:
         from . import depth as depth_mod
 
         depth_info = depth_mod.depth_metrics(depth_map, image.to_work(quad))
+
+    # 9. Occlusion mask (diagnostic: it changes nothing above).
+    occlusion = None
+    if opts.occlusion and not flat:
+        t = time.perf_counter()
+        occlusion = detect_occlusion(image.bgr, quad, bend, radius if radius is not None else CORNER_RADIUS_RATIO,
+                                     size, opts.margin, depth_map, image.to_work(quad) if depth_map is not None else None)
+        analysis.metrics["occlusion"] = occlusion.to_json()
+        if occlusion.regions:
+            analysis.warn("occluded", occlusion.describe(), "info")
+        timings["occlusion"] = time.perf_counter() - t
     timings["total"] = time.perf_counter() - t0
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,
-                  output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings)
+                  output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings, occlusion)
 
 
 def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:

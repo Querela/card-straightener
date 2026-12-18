@@ -1382,6 +1382,15 @@ kbd {
   font-size: 12px;
 }
 
+.layer-panel__group {
+  margin: var(--space-3) 0 0;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .layer-panel__heading {
   margin: var(--space-4) 0 var(--space-1);
   font-size: 13px;

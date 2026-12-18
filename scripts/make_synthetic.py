@@ -9,7 +9,9 @@
 # ///
 """Render synthetic photos from flat card images, with ground-truth corners.
 
-Writes <out>/<name>.jpg plus <out>/truth.jsonl ({"name", "card", "quad", "params"}).
+Writes <out>/<name>.jpg plus <out>/truth.jsonl ({"name", "card", "quad", "params"}). Scenes
+with a card stand or finger also get <out>/<name>_occluder.png (the covered card pixels) and
+an "occluder" entry naming it, the ground truth for `benchmark.py --occlusion`.
 
   uv run scripts/make_synthetic.py --links examples/links.jsonl -n 3 -o out/synthetic
 """
@@ -59,8 +61,12 @@ def main() -> int:
                 scene = make_scene(card, rng, (w, h), args.difficulty)
                 name = f"{card_path.stem}_{i:02d}.jpg"
                 cv2.imwrite(str(args.output / name), scene.image, [cv2.IMWRITE_JPEG_QUALITY, 97])
-                fh.write(json.dumps({"name": name, "card": card_path.name, "quad": np.round(scene.quad, 2).tolist(),
-                                     "params": scene.params}) + "\n")
+                row = {"name": name, "card": card_path.name, "quad": np.round(scene.quad, 2).tolist(),
+                       "params": scene.params}
+                if scene.occluder is not None:  # ground truth of the occlusion mask (benchmark.py --occlusion)
+                    row["occluder"] = f"{card_path.stem}_{i:02d}_occluder.png"
+                    cv2.imwrite(str(args.output / row["occluder"]), scene.occluder)
+                fh.write(json.dumps(row) + "\n")
     print(f"wrote {len(cards) * args.per_card} scenes to {args.output}")
     return 0
 

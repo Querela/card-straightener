@@ -10,5 +10,6 @@ The plans in the order they were made, each next to the prompt it came from. A p
 | 04 | [04-outline.md](04-outline.md) | [04-prompt.md](04-prompt.md) | Card outline representations (key points, thinned measured outline, Bézier, mesh), the picker's outline guides, explainer docs and code comments. |
 | 05 | [05-corner-anchor.md](05-corner-anchor.md) | — (work record, no planning session) | Regression guard for confirmed results (`scripts/regression.py`), and the corner anchor: side ends moved onto clearly visible rounded corners (curled corners). |
 | 06 | [06-measure-grid.md](06-measure-grid.md) | [06-prompt.md](06-prompt.md) | Measuring in the picker: a zoom-dependent grid along the photo axes, the pointer's position and offset to the outline, two-point distances, copy as text. |
+| 07 | [07-occlusion.md](07-occlusion.md) | [07-prompt.md](07-prompt.md) | Occlusion mask (`--occlusion`): what covers the card (fingers, stands), found where it crosses the outline; debug tile 1d, mask files, picker layer, synthetic ground truth. |
 
 [02-ideas.md](02-ideas.md) is also the living list of ideas; plans 02 and 03 started from it. [todo.md](todo.md) collects the out-of-scope and later items of all plans.

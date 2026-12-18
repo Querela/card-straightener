@@ -13,6 +13,7 @@
 Examples:
   uv run scripts/extract_card.py examples/s-l1600.jpg
   uv run scripts/extract_card.py examples --margin 20 --transparent --debug
+  uv run scripts/extract_card.py examples/image15.jpg --occlusion --depth --debug
 """
 
 from __future__ import annotations
@@ -51,6 +52,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--stress", action="store_true",
                    help="add a bend-stress heat map to the debug grid (implies --debug)")
     p.add_argument("--depth", action="store_true", help="use a depth map as extra outline evidence, shown in the debug grid (needs: download_models.py depth; ~0.7 s)")
+    p.add_argument("--occlusion", action="store_true",
+                   help="detect what covers the card (fingers, stands): writes <name>_occlusion.png (white = covered, "
+                        "aligned with the card image), an 'occluded' note and, with --debug, a grid tile and the photo mask; "
+                        "better with --depth")
     p.add_argument("--json", action="store_true", help="print one JSON record per image to stdout")
     args = p.parse_args()
     args.debug = args.debug or args.stress
@@ -63,7 +68,7 @@ def main() -> int:
     base = Options(width=args.width, margin=args.margin, transparent=args.transparent,
                    ratio_tolerance=args.ratio_tolerance, dewarp=args.dewarp, align=args.align,
                    rotate=args.rotate // 90,
-                   flat=args.flat, depth=args.depth)
+                   flat=args.flat, depth=args.depth, occlusion=args.occlusion)
     rows = []
     failures = 0
     args.output.mkdir(parents=True, exist_ok=True)
@@ -81,6 +86,9 @@ def main() -> int:
         ext = ".png" if (args.format == "png" or (args.format == "auto" and args.transparent)) else ".jpg"
         out_path = save_image(args.output / f"{path.stem}{ext}", result.output)
         record = result.to_json() | {"output": str(out_path)}
+        if result.occlusion is not None:
+            mask_path = save_image(args.output / f"{path.stem}_occlusion.png", result.occlusion.card_mask)
+            record["occlusion_mask"] = str(mask_path)
         manifest.write(json.dumps(record, default=to_jsonable) + "\n")
 
         for w in result.analysis.warnings:
@@ -94,6 +102,8 @@ def main() -> int:
             save_image(ddir / "grid.jpg", row, 90)
             save_image(ddir / "outline_points.jpg", outline_points_image(result), 90)
             save_image(ddir / "edge_grid.jpg", edge_grid_image(result), 90)
+            if result.occlusion is not None:
+                save_image(ddir / "occlusion.png", result.occlusion.photo_mask)
             (ddir / "analysis.json").write_text(json.dumps(record, indent=2, default=to_jsonable))
             rows.append(row)
         if args.json:
