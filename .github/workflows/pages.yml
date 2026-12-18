@@ -29,7 +29,8 @@ jobs:
           node-version: 22
 
       - name: Run web tests
-        run: node --test web/tests/
+        # Quoted glob: node expands it itself; a bare directory is not accepted by node 22.
+        run: node --test 'web/tests/*.test.js'
 
       - name: Collect static files (without tests)
         run: |
