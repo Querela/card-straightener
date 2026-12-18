@@ -86,6 +86,7 @@
   });
   minimap = CS.viewer.createMinimap(viewerRoot, store, viewer, getImage);
 
+  const edgePanel = UI.createEdgePanel($('[data-role="edges"]'), store, onAction);
   measurePanel = UI.createMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
   const toolbar = UI.createToolbar($('[data-role="toolbar"]'), store, onAction);
   const chip = UI.createStatusChip($('.backend-group'), () => checkBridge(true));
@@ -102,6 +103,15 @@
     scheduleUI();
   });
 
+  /** The measure panel opens just below the edges panel, unless either was moved by hand. */
+  function stackPanels() {
+    const edges = $('[data-role="edges"]'), measure = $('[data-role="measure"]');
+    if (measure.dataset.moved) return;
+    const below = !edges.hidden && !edges.dataset.moved;
+    measure.style.top = below ? `${edges.offsetTop + edges.offsetHeight + 6}px` : '';
+  }
+  new ResizeObserver(() => stackPanels()).observe($('[data-role="edges"]')); // it wraps on narrow screens
+
   // DOM updates are batched per frame (the canvas has its own loop)
   let uiFrame = 0;
   function scheduleUI() {
@@ -111,7 +121,9 @@
     uiFrame = 0;
     const s = store.getState();
     toolbar.update(s);
+    edgePanel.update();
     measurePanel.update();
+    stackPanels();
     chip.update(s);
     if (side.current === 'info') info.update(s);
     if (side.current === 'layers') layerPanel.update(s);
@@ -126,7 +138,7 @@
     mini.update();
     if (s.points !== prev.points || s.pinned !== prev.pinned || s.image !== prev.image) preview.update();
     if (s.image && s.image === prev.image && (s.points !== prev.points || s.pinned !== prev.pinned)) autosave();
-    if (menu.isOpen && s.image !== prev.image) menu.close();
+    if (menu.isOpen && (s.image !== prev.image || s.measure.on)) menu.close(); // measure mode edits nothing
   });
 
   // ==========================================================================
@@ -697,7 +709,7 @@
     if (mod && (k === 'z' || k === 'Z')) store.dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
     else if (mod && (k === 'y' || k === 'Y')) store.dispatch({ type: 'redo' });
     else if (mod) handled = false;
-    else if (k >= '1' && k <= '4') store.dispatch({ type: 'setActiveEdge', edge: P.EDGES[+k - 1] });
+    else if (k >= '1' && k <= '4') { if (!s.measure.on) store.dispatch({ type: 'setActiveEdge', edge: P.EDGES[+k - 1] }); } // no editing while measuring
     else if (k === 'l' || k === 'L') store.dispatch({ type: 'toggleLineMode' });
     else if (k === 'a' || k === 'A') setAid();
     else if (k === 'p' || k === 'P') side.toggle();

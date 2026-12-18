@@ -324,7 +324,7 @@
   }
 
   // ==========================================================================
-  // Section: toolbar — actions, edge buttons, modes (block: toolbar)
+  // Section: toolbar — actions, modes, view toggles (block: toolbar)
   // ==========================================================================
 
   /**
@@ -359,13 +359,6 @@
     /** @param {any} s */
     function update(s) {
       const d = P.derive(s);
-      for (const btn of $$(root, '[data-action="edge"]')) {
-        const e = btn.dataset.edge;
-        const n = P.mainCount(s.points[e]);
-        btn.classList.toggle('toolbar__button--active', s.activeEdge === e);
-        btn.classList.toggle('toolbar__button--done', n >= P.MIN_POINTS);
-        $(btn, '[data-role="count"]').textContent = String(n);
-      }
       const eye = $(root, '[data-action="picks-toggle"]');
       eye.setAttribute('aria-pressed', String(!s.showPicks));
       eye.classList.toggle('toolbar__button--active', !s.showPicks);
@@ -748,6 +741,7 @@
       const left = Math.min(Math.max(0, drag.left + e.clientX - drag.x), pr.width - root.offsetWidth);
       const top = Math.min(Math.max(0, drag.top + e.clientY - drag.y), pr.height - root.offsetHeight);
       Object.assign(root.style, { left: `${left}px`, top: `${top}px`, right: 'auto' });
+      root.dataset.moved = 'true'; // placed by hand: automatic placement leaves it alone
     });
     const stop = () => { drag = null; };
     handle.addEventListener('pointerup', stop);
@@ -796,6 +790,38 @@
 
     draggable(root, header); // drag the preview around by its header
 
+    return { update };
+  }
+
+  // ==========================================================================
+  // Section: edge-panel — active edge and Clear, floating over the image (block: edge-panel)
+  // ==========================================================================
+
+  /**
+   * The edge buttons (with their point counts) and Clear. Shown with the points and lines (the
+   * eye), hidden in measure mode, where clicks measure and nothing is edited.
+   * @param {HTMLElement} root the .edge-panel element (inside the viewer)
+   * @param {any} store
+   * @param {(action: string, el: HTMLElement, value?: string) => void} onAction
+   */
+  function createEdgePanel(root, store, onAction) {
+    draggable(root, $(root, '[data-role="grip"]'));
+    root.addEventListener('click', (e) => {
+      const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
+      if (el && root.contains(el)) onAction(/** @type {string} */ (el.dataset.action), el);
+    });
+    function update() {
+      const s = store.getState();
+      root.hidden = !s.image || !s.showPicks || s.measure.on;
+      if (root.hidden) return;
+      for (const btn of $$(root, '[data-action="edge"]')) {
+        const e = btn.dataset.edge;
+        const n = P.mainCount(s.points[e]);
+        btn.classList.toggle('edge-panel__button--active', s.activeEdge === e);
+        btn.classList.toggle('edge-panel__button--done', n >= P.MIN_POINTS);
+        $(btn, '[data-role="count"]').textContent = String(n);
+      }
+    }
     return { update };
   }
 
@@ -1036,6 +1062,7 @@
       <h3 class="help__heading">Mouse and touch</h3>
       <ul class="help__list help__list--plain">
         <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
+        <li>The edges panel at the top left (drag it by ⠿) chooses the active edge, shows each edge's point count and clears all points. It shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
         <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
         <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b>: click two points for their distance (<kbd>Esc</kbd> clears). <b>Copy</b>: as text, for feedback. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
@@ -1052,5 +1079,5 @@
   }
 
   CS.ui = { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-    createSidePanel, createToasts, createDialog, createComboButton, createMeasurePanel, GRIDS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
+    createSidePanel, createToasts, createDialog, createComboButton, createEdgePanel, createMeasurePanel, GRIDS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
 })(/** @type {any} */ (globalThis).CS ??= {});

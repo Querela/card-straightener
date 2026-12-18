@@ -383,15 +383,15 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     n0 = pts()
     page.click('[data-action="picks-toggle"]')
     settle(page, '[data-role="hidden-badge"]:not([hidden])')
-    check("the eye hides points and lines", page.evaluate("() => CS.app.store.getState().showPicks") is False
-          and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 1)
+    check("the eye hides points and lines, and the edges panel", page.evaluate("() => CS.app.store.getState().showPicks") is False
+          and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 1 and page.locator(".edge-panel").is_hidden())
     shot("06b_hidden.png")
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     check("no invisible points are added while hidden", pts() == n0, f"{n0} -> {pts()}")
     page.keyboard.press("h")
     settle(page, '[data-role="hidden-badge"][hidden]', state="attached")
     check("H shows them again", page.evaluate("() => CS.app.store.getState().showPicks") is True
-          and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 0)
+          and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 0 and page.locator(".edge-panel").is_visible())
 
     page.click('[data-tab-button="layers"]')
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
@@ -632,6 +632,11 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     settle(page, ".measure-panel")
     check("the ruler button shows the measure panel", page.locator(".measure-panel").is_visible()
           and page.get_attribute('[data-action="measure-panel-toggle"]', "aria-pressed") == "true")
+    eb, mb = page.locator(".edge-panel").bounding_box(), page.locator(".measure-panel").bounding_box()
+    check("the measure panel opens just below the edges panel", eb and mb and 0 <= mb["y"] - (eb["y"] + eb["height"]) < 12
+          and abs(mb["x"] - eb["x"]) < 2, f"edges {eb}, measure {mb}")
+    page.click('.edge-panel [data-edge="right"]')
+    check("an edges panel button sets the active edge", page.evaluate("() => CS.app.store.getState().activeEdge") == "right")
     g = page.locator('.measure-panel [data-role="grip"]').bounding_box()
     p0 = page.locator(".measure-panel").bounding_box()
     page.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2)
@@ -702,6 +707,11 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     # two-point measure: no edge points added, distance as expected
     n0 = counts(page)
     page.keyboard.press("m")
+    settle(page, ".edge-panel", state="hidden")
+    edge0 = page.evaluate("() => CS.app.store.getState().activeEdge")
+    page.keyboard.press("1" if edge0 != "top" else "2")
+    check("measure mode hides the edges panel and ignores the edge keys", page.locator(".edge-panel").is_hidden()
+          and page.evaluate("() => CS.app.store.getState().activeEdge") == edge0)
     a, b = (cx - 50, cy - 30), (cx + 70, cy + 20)
     for x, y in (a, b):
         sp = to_screen(x, y)
@@ -720,7 +730,9 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     m = page.evaluate("() => CS.app.store.getState().measure")
     check("Esc clears the measurement first", m["on"] and m["a"] is None)
     page.keyboard.press("Escape")
-    check("a second Esc leaves measure mode", not page.evaluate("() => CS.app.store.getState().measure.on"))
+    settle(page, ".edge-panel")
+    check("a second Esc leaves measure mode, the edges panel comes back", not page.evaluate("() => CS.app.store.getState().measure.on")
+          and page.locator(".edge-panel").is_visible())
     page.keyboard.press("m")
     page.click('[data-action="measure-panel-toggle"]')
     settle(page, ".measure-panel", state="hidden")
@@ -729,8 +741,9 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     page.keyboard.press("g")
     settle(page, ".measure-panel")
     check("G shows the panel again", page.locator(".measure-panel").is_visible())
-    check("the measure panel stays clear of the minimap and the preview",
-          not boxes_overlap(page, ".measure-panel", ".minimap") and not boxes_overlap(page, ".measure-panel", ".mini-preview"))
+    check("the measure and edges panels stay clear of the minimap and the preview",
+          not any(boxes_overlap(page, a, b) for a in (".measure-panel", ".edge-panel") for b in (".minimap", ".mini-preview"))
+          and not boxes_overlap(page, ".measure-panel", ".edge-panel"))
     ctx.close()
 
 
@@ -755,8 +768,10 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
     page.wait_for_timeout(300)
     page.tap('[data-action="measure-panel-toggle"]')
     page.wait_for_timeout(200)
-    check("phone: the measure panel stays clear of the minimap, the preview and the toolbar", page.locator(".measure-panel").is_visible() and
-          not any(boxes_overlap(page, ".measure-panel", o) for o in (".minimap", ".mini-preview", ".toolbar")))
+    check("phone: the edges and measure panels stay clear of each other, the minimap, the preview and the toolbar",
+          page.locator(".measure-panel").is_visible() and page.locator(".edge-panel").is_visible()
+          and not boxes_overlap(page, ".measure-panel", ".edge-panel")
+          and not any(boxes_overlap(page, a, o) for a in (".measure-panel", ".edge-panel") for o in (".minimap", ".mini-preview", ".toolbar")))
     if shots:
         page.screenshot(path=str(shots / "11_phone.png"))
     ctx.close()
