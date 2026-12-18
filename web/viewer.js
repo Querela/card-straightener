@@ -212,6 +212,10 @@
         ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 6.5 : 5, 0, 2 * Math.PI);
         ctx.fillStyle = C[e]; ctx.fill();
         ctx.lineWidth = isSel ? 2.5 : 1.5; ctx.strokeStyle = isSel ? '#fff' : 'rgba(0,0,0,0.85)'; ctx.stroke();
+        if (!isSel && e === s.activeEdge) { // the active edge's points stand out: a white ring around the dark one
+          ctx.beginPath(); ctx.arc(q.x, q.y, 7.25, 0, 2 * Math.PI);
+          ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+        }
         if (env.loupe) { // centre dot for exact placement
           ctx.beginPath(); ctx.arc(q.x, q.y, 1, 0, 2 * Math.PI); ctx.fillStyle = '#000'; ctx.fill();
         }
@@ -347,7 +351,6 @@
    *   getImage: () => CanvasImageSource | null,
    *   getOverlays: () => {img: CanvasImageSource, opacity: number}[],
    *   onTapHit: (hit: Hit, screen: Point) => void,
-   *   onMenu: (hit: Hit, screen: Point) => void,
    *   onTapEmpty: () => boolean,
    *   onHiddenTap?: () => void,
    *   onViewChange?: () => void,
@@ -482,7 +485,7 @@
     const pointers = new Map();
     /**
      * @type {null | {
-     *   mode: 'pending' | 'drag' | 'pan' | 'pinch', id: number, type: string, button: number,
+     *   mode: 'pending' | 'drag' | 'pan' | 'pinch' | 'idle', id: number, type: string, button: number,
      *   start: Point, last: Point, hit: Hit | null, offset: Point, target: Point, moved: boolean,
      *   pinch?: {dist: number, mid: Point, view: View}
      * }}
@@ -509,7 +512,9 @@
       const p = local(e);
       pointers.set(e.pointerId, p);
       if (pointers.size === 2) { startPinch(); return; }
-      if (pointers.size > 2 || e.button === 2) return;
+      if (pointers.size > 2) return;
+      // Mouse: the right (or middle) button pans, the left one places, drags and opens points (a
+      // click opens a point's menu). Touch and pen: a drag on the background pans.
       const hit = e.button === 0 ? hitTest(p, e.pointerType) : null;
       const at = hit ? { x: hit.x, y: hit.y } : toImage(view, p);
       const ip = toImage(view, p);
@@ -546,8 +551,10 @@
       if (gesture.mode === 'pending') {
         const slop = DRAG_SLOP[/** @type {'mouse'} */ (gesture.type)] || 4;
         if (Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) < slop) return;
-        gesture.mode = gesture.hit ? 'drag' : 'pan';
+        const mouseLeft = gesture.type === 'mouse' && gesture.button === 0;
+        gesture.mode = gesture.button === 2 ? 'pan' : gesture.hit ? 'drag' : mouseLeft ? 'idle' : 'pan';
         if (gesture.mode === 'drag') beginDrag();
+        if (gesture.mode === 'pan' && gesture.type === 'mouse') canvas.style.cursor = 'grabbing';
       }
       if (gesture.mode === 'pan') {
         view = { ...view, tx: view.tx + p.x - gesture.last.x, ty: view.ty + p.y - gesture.last.y };
@@ -607,7 +614,8 @@
       gesture = null;
       if (e.type === 'pointercancel') { if (g.mode === 'drag') endDrag(g, false); requestDraw(); return; }
       if (g.mode === 'drag') { endDrag(g, true); requestDraw(); return; }
-      if (g.mode !== 'pending' || g.button !== 0) return;
+      if (g.mode === 'pan' && g.type === 'mouse') canvas.style.cursor = '';
+      if (g.mode !== 'pending' || g.button !== 0) return; // a left drag on the background does nothing
       if (g.hit) { env.onTapHit(g.hit, g.start); return; }
       if (env.onTapEmpty()) return; // e.g. a menu was closed by this tap
       const ip = toImage(view, g.start);
@@ -662,12 +670,9 @@
       return typeof wd === 'number' && wd !== 0 && Math.abs(wd) % 120 !== 0;
     }
 
-    canvas.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      const p = local(/** @type {any} */ (e));
-      const hit = hitTest(p, 'mouse');
-      if (hit) env.onMenu(hit, p);
-    });
+    // The right button pans: the browser's own menu never shows over the viewer (canvas, loupe,
+    // point menu, panels), whether the browser fires contextmenu on mouse-down or on mouse-up.
+    root.addEventListener('contextmenu', (e) => e.preventDefault());
 
     const ro = new ResizeObserver(resize);
     ro.observe(root);

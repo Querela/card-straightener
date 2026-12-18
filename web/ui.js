@@ -1017,7 +1017,7 @@
     return `<div class="help"><div class="help__column"><p class="help__intro">Click twice on every straight edge of the card (top, right, bottom, left). Each edge gets a line through its points; the corners are where neighbouring lines cross, so rounded or hidden corners do not matter.</p>
       <h3 class="help__heading">On the image</h3>
       <ul class="help__list">
-        ${row(symbol('edges'), 'Points of the top, right, bottom and left edge, with the edge line through them.')}
+        ${row(symbol('edges'), 'Points of the top, right, bottom and left edge, with the edge line through them. Points of the active edge have a white ring.')}
         ${row(symbol('residual', edge('top')), 'With 3 or more points on an edge: distance of each point from the edge\'s fitted line, in image pixels. <b>+</b> = outside the line (away from the card), <b>−</b> = inside. A point with a large value is probably off the edge.')}
         ${row(symbol('segments', edge('left')), '<b>Lines: neighbours</b> draws a line through each pair of neighbouring points instead. Lines that do not overlap show a bent edge or a stray point.')}
         ${row(symbol('ring'), 'Corner at the intersection of two edge lines (TL, TR, BR, BL).')}
@@ -1036,10 +1036,10 @@
       <h3 class="help__heading">Mouse and touch</h3>
       <ul class="help__list help__list--plain">
         <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
-        <li>Tap a point or corner for its menu (delete, move to another edge, unpin); right-click works too. Or drag it onto the trash at the bottom.</li>
+        <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
         <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b>: click two points for their distance (<kbd>Esc</kbd> clears). <b>Copy</b>: as text, for feedback. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
-        <li>Wheel or pinch zooms; drag the background, swipe the trackpad or use two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
+        <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       </ul>
       <h3 class="help__heading">Keys</h3>
       <ul class="help__list help__list--plain">

@@ -76,7 +76,6 @@
     getImage,
     getOverlays: () => layerPanel.overlays(),
     onTapHit: (/** @type {any} */ hit, /** @type {any} */ at) => menu.open(hit, at),
-    onMenu: (/** @type {any} */ hit, /** @type {any} */ at) => menu.open(hit, at),
     onTapEmpty: () => {
       if (menu.isOpen) { menu.close(); return true; }
       return false;

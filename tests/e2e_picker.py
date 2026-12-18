@@ -890,10 +890,25 @@ def navigation(browser, image: Path) -> None:
             page.mouse.down()
             page.mouse.move(cx + 80, cy + 50, steps=10)
             page.mouse.up()
+            vl = view()
+            npts = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")
+            check("a left drag on the background neither pans nor places a point", vl == v0 and npts == 0, f"{vl} vs {v0}")
+            page.mouse.down(button="right")
+            page.mouse.move(cx + 160, cy + 100, steps=10)
+            page.mouse.up(button="right")
         v1 = view()
         n = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")
-        kind = "touch" if touch else "mouse"
+        kind = "touch" if touch else "mouse (right button)"
         check(f"{kind} drag pans without placing a point", (round(v1["tx"] - v0["tx"]), round(v1["ty"] - v0["ty"])) == (80, 50) and n == 0)
+        if not touch:
+            page.mouse.click(cx, cy)
+            page.mouse.click(cx, cy, button="right")
+            page.wait_for_timeout(150)
+            check("a right click on a point neither opens its menu nor pans", page.locator(".radial-menu--open").count() == 0 and view() == v1)
+            blocked = page.evaluate("""() => [...document.querySelectorAll('.viewer__canvas, .loupe, .radial-menu, .minimap')].map(el => {
+                const e = new MouseEvent('contextmenu', {bubbles: true, cancelable: true}); el.dispatchEvent(e); return e.defaultPrevented; })""")
+            check("the browser menu is suppressed over the whole viewer", len(blocked) >= 3 and all(blocked), str(blocked))
+            page.keyboard.press("Control+z")
         if not touch:
             def step(fn):
                 a = view()
