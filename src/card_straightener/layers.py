@@ -172,9 +172,11 @@ def render_layer(r: Result, name: str) -> np.ndarray:
 
 def candidates_legend(r: Result, n: int = 6) -> list[dict]:
     """Rank colour (CSS hex), score and terms of the candidates drawn by `layer_candidates`."""
+    def num(v):  # most terms are numbers; some are per side (depth_support with --depth)
+        return [num(x) for x in v] if isinstance(v, (list, tuple, np.ndarray)) else round(float(v), 3)
     out = []
     for rank, c in enumerate(r.candidates[:n]):
         b, g, rr = RANK_COLORS[rank]
         out.append({"rank": rank, "color": f"#{rr:02x}{g:02x}{b:02x}", "score": round(float(c.score), 4),
-                    "source": c.source, "terms": {k: round(float(v), 3) for k, v in c.terms.items()}})
+                    "source": c.source, "terms": {k: num(v) for k, v in c.terms.items()}})
     return out

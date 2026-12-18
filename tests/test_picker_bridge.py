@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from card_straightener.feedback import upsert_annotation  # noqa: E402
-from card_straightener.layers import available_layers, render_layer  # noqa: E402
+from card_straightener.layers import available_layers, candidates_legend, render_layer  # noqa: E402
 from card_straightener.pipeline import Options, process  # noqa: E402
 from card_straightener.synth import make_scene  # noqa: E402
 from test_card_straightener import fake_card  # noqa: E402
@@ -58,6 +58,16 @@ def test_layers_render_as_bgra(scene_dir):
         assert img[..., 3].max() > 0, name
     with pytest.raises(KeyError):
         render_layer(r, "nope")
+
+
+def test_candidates_legend_is_json_with_per_side_terms(scene_dir):
+    """With --depth a candidate has a per-side term (depth_support, a list): the legend must still serialise."""
+    d, _ = scene_dir
+    r = process(d / "scene.jpg", Options(classify=False))
+    r.candidates[0].terms["depth_support"] = [0.51234, 0.2, np.float64(0.3), 0.4]
+    legend = candidates_legend(r)
+    assert legend[0]["terms"]["depth_support"] == [0.512, 0.2, 0.3, 0.4]
+    json.dumps(legend)
 
 
 # --------------------------------------------------------------------------- annotations
