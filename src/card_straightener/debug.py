@@ -7,6 +7,7 @@ back), so every tile can be compared directly with the input photo.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -243,6 +244,114 @@ def outline_points_image(r: Result, width: int = 520, rep: Representations | Non
     ]
     sep = np.zeros((panels[0].shape[0], 4, 3), np.uint8)
     return np.hstack([panels[0], sep, panels[1], sep, panels[2], sep, panels[3]])
+
+
+def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: int = 20) -> np.ndarray:
+    """Zoomed crops of the de-bent card at its corners and at 1/4, 1/2 and 3/4 of each side,
+    with a numbered pixel grid, for reporting where the real card edge is (`edge_grid.jpg`).
+
+    The crops sit around the border of a 5 x 5 layout like their place on the card (TL top
+    left, the left side's crops down the left column, ...); the legend fills the middle.
+    Grid lines are 5 output px apart, labelled every 10 px. Across a side the (yellow)
+    numbers are the distance from the output outline, positive outward: "BR: bottom -12,
+    right -2" means the card's bottom edge is 12 px inside the outline there. Along a side
+    the (white) numbers count from the crop's centre. Corner crops reach `corner_context` px
+    further into the card, at a smaller zoom, to show the arc turning into both sides. Red: the output outline with its
+    rounded corners; cyan: the straight sides' lines (offset 0).
+    """
+    w, h = r.card_size
+    m = half + corner_context + 4
+    img, _ = rectify(r.image.bgr, r.quad, r.card_size, m, r.bend)
+    rad = OutlineModel.of(r).radius
+    # The rounded outline in the padded card's pixel coordinates (clockwise from the TL arc).
+    outline = []
+    for (cx, cy), a0 in (((rad, rad), 180), ((w - rad, rad), 270), ((w - rad, h - rad), 0), ((rad, h - rad), 90)):
+        for a in np.radians(np.linspace(a0, a0 + 90, 16)):
+            outline.append((m + cx + rad * math.cos(a), m + cy + rad * math.sin(a)))
+    outline = np.array(outline)
+    # (name, point on the card, outward signs (sx, sy) with 0 = along the side, layout cell)
+    spots = [("TL", (0, 0), (-1, -1), (0, 0)), ("TR", (w, 0), (1, -1), (0, 4)),
+             ("BR", (w, h), (1, 1), (4, 4)), ("BL", (0, h), (-1, 1), (4, 0))]
+    for k, f in enumerate((0.25, 0.5, 0.75)):
+        pct = f"{round(f * 100)}%"
+        spots += [(f"top {pct} from left", (f * w, 0), (0, -1), (0, k + 1)),
+                  (f"bottom {pct} from left", (f * w, h), (0, 1), (4, k + 1)),
+                  (f"left {pct} from top", (0, f * h), (-1, 0), (k + 1, 0)),
+                  (f"right {pct} from top", (w, f * h), (1, 0), (k + 1, 4))]
+    cells = {}
+    size = 2 * half * zoom  # every crop is drawn at this size
+    for name, (px_, py_), (sx, sy), cell in spots:
+        corner = bool(sx and sy)
+        # Window per axis as offsets from the point: across a side `outer` px outward and
+        # `inner` inward (corners get more of the card, to see the arc turn into the sides);
+        # along a side symmetric. Corners are zoomed less so all crops have the same size.
+        inner = half + (corner_context if corner else 0)
+        outer = half
+        z = size / (inner + outer)
+
+        def span(sign: int) -> tuple[int, int]:  # pixel offsets (min, max) from the point on one axis
+            if sign == 0:
+                return -(inner + outer) // 2, (inner + outer) // 2
+            return (-outer, inner) if sign < 0 else (-inner, outer)
+
+        (ax0, ax1), (ay0, ay1) = span(sx), span(sy)
+        x0, y0 = int(round(m + px_)) + ax0, int(round(m + py_)) + ay0
+        nx, ny = ax1 - ax0, ay1 - ay0
+        crop = img[max(y0, 0):y0 + ny, max(x0, 0):x0 + nx]
+        crop = cv2.copyMakeBorder(crop, max(-y0, 0), ny - crop.shape[0] - max(-y0, 0),
+                                  max(-x0, 0), nx - crop.shape[1] - max(-x0, 0), cv2.BORDER_CONSTANT)
+        t = cv2.resize(crop, (size, size), interpolation=cv2.INTER_CUBIC)
+
+        def pos(k: int, a0: int) -> int:  # screen position of pixel offset k (the middle of its zoomed pixel)
+            return int(round((k - a0 + 0.5) * z))
+
+        grid = t.copy()
+        for k in range(ax0, ax1 + 1):
+            if k % 5 == 0:
+                cv2.line(grid, (pos(k, ax0), 0), (pos(k, ax0), size), (230, 230, 230) if k % 10 == 0 else (150, 150, 150), 1)
+        for k in range(ay0, ay1 + 1):
+            if k % 5 == 0:
+                cv2.line(grid, (0, pos(k, ay0)), (size, pos(k, ay0)), (230, 230, 230) if k % 10 == 0 else (150, 150, 150), 1)
+        t = cv2.addWeighted(grid, 0.35, t, 0.65, 0)
+        if sx:
+            cv2.line(t, (pos(0, ax0), 0), (pos(0, ax0), size), CYAN, 1)
+        if sy:
+            cv2.line(t, (0, pos(0, ay0)), (size, pos(0, ay0)), CYAN, 1)
+        pts = (outline - [x0, y0] + 0.5) * z
+        cv2.polylines(t, [pts.astype(np.int32)], True, RED, 2, cv2.LINE_AA)
+        # Labels every 10 px: across a side the outward distance (yellow), along it from the centre (white).
+        for k in range(ax0, ax1 + 1):
+            if k % 10 == 0 and 8 < pos(k, ax0) < size - 8:
+                put_text(t, f"{k * sx if sx else k:+d}" if k else "0", (pos(k, ax0) - 10, 14), YELLOW if sx else WHITE, 0.4)
+        for k in range(ay0, ay1 + 1):
+            if k % 10 == 0 and 20 < pos(k, ay0) < size - 4:
+                put_text(t, f"{k * sy if sy else k:+d}" if k else "0", (3, pos(k, ay0) + 4), YELLOW if sy else WHITE, 0.4)
+        cells[cell] = titled(t, name)
+    th, tw = cells[(0, 0)].shape[:2]
+    legend = np.full((3 * th, 3 * tw, 3), 40, np.uint8)
+    rows_ = [Path(r.path).name,
+             f"output px: card {w} x {h}; sides zoom x{zoom}: +-{half} px,",
+             f"corners zoom x{2 * half * zoom / (2 * half + corner_context):.0f}: {half} px out, {half + corner_context} px in",
+             "grid every 5 px, numbers every 10",
+             "",
+             "yellow numbers: distance from the outline across that side, + = outward",
+             "white numbers: px along the side, from the crop's centre",
+             "red: output outline (rounded corners)",
+             "cyan: offset 0 of the straight sides",
+             "",
+             "report e.g. 'BR: bottom -12, right -2'",
+             "or 'left 25% from top: -6 at +20'"]
+    for i, s_ in enumerate(rows_):
+        cv2.putText(legend, s_, (24, 60 + 34 * i), FONT, 0.7, WHITE, 1, cv2.LINE_AA)
+    blank = np.zeros_like(cells[(0, 0)])
+    rows = []
+    for rw in range(5):
+        if rw == 1:
+            rows.append(np.hstack([np.vstack([cells[(k, 0)] for k in (1, 2, 3)]), legend,
+                                   np.vstack([cells[(k, 4)] for k in (1, 2, 3)])]))
+        elif rw in (0, 4):
+            rows.append(np.hstack([cells.get((rw, c), blank) for c in range(5)]))
+    return np.vstack(rows)
 
 
 def tile_edges(r: Result, h: int) -> np.ndarray:

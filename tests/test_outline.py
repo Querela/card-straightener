@@ -131,7 +131,7 @@ def test_measured_outline_on_a_drawn_card():
 def test_debug_image_and_tile(tmp_path):
     from test_card_straightener import fake_card
 
-    from card_straightener.debug import build_row, outline_points_image
+    from card_straightener.debug import TITLE_H, build_row, edge_grid_image, outline_points_image
     from card_straightener.outline import representations
     from card_straightener.pipeline import Options, process
     from card_straightener.synth import make_scene
@@ -145,3 +145,5 @@ def test_debug_image_and_tile(tmp_path):
     img = outline_points_image(r, width=300, rep=rep)
     assert img.ndim == 3 and img.shape[1] == 4 * 300 + 3 * 4
     assert build_row(r, height=200).shape[0] == 226
+    grid = edge_grid_image(r, half=20, zoom=3)  # 5 x 5 crops of 2 * 20 * 3 px, each with a title bar
+    assert grid.shape == (5 * (120 + TITLE_H), 5 * 120, 3)

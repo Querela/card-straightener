@@ -54,7 +54,7 @@ Every script has `--help` with examples.
 - `--flat auto|yes|no` treat the input as an already-cropped scan (auto: card ratio and transparent or uniformly filled corners).
 - `--ratio-tolerance 0.04` warn when the measured ratio deviates more than this from 63:88.
 - `--depth` use a depth map as extra outline evidence (helps a dark border on a dark background; needs the depth model, adds ~0.7 s).
-- `--debug`, `--debug-dir`, `--json`. The debug grid starts with a *fit check*: the photo with the extracted card area whitened (70 %) and the rest tinted red, so missed card border or included background stands out. Tile 1c and `outline_points.jpg` show the outline as key points, the measured edge thinned by Douglas–Peucker, Bézier segments and a triangle mesh ([docs/outline.md](docs/outline.md)); where the measured edge leaves the outline, the detection is worth a look.
+- `--debug`, `--debug-dir`, `--json`. The debug grid starts with a *fit check*: the photo with the extracted card area whitened (70 %) and the rest tinted red, so missed card border or included background stands out. Tile 1c and `outline_points.jpg` show the outline as key points, the measured edge thinned by Douglas–Peucker, Bézier segments and a triangle mesh ([docs/outline.md](docs/outline.md)); where the measured edge leaves the outline, the detection is worth a look. `edge_grid.jpg` zooms into the de-bent card at the corners and at ¼, ½ and ¾ of each side, with a numbered 5 px grid relative to the output outline (+ = outward). Use it to report where the real edge is, e.g. "BR: bottom −12, right −2".
 - `--stress` add a bend-stress heat map to the debug grid (how far each part of the card is displaced by bending; implies `--debug`).
 
 ## Manual corner picker (`web/`)
