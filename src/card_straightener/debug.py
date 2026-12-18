@@ -19,7 +19,8 @@ from .outline import OutlineModel, Representations, representations
 TITLE_H = 26
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 GREEN, RED, YELLOW, CYAN, MAGENTA, WHITE, GRAY = (60, 220, 60), (60, 60, 230), (0, 220, 255), (255, 220, 0), (255, 0, 255), (255, 255, 255), (150, 150, 150)
-RANK_COLORS = [GREEN, YELLOW, (0, 140, 255), MAGENTA, CYAN, (200, 120, 255)]
+ORANGE = (0, 140, 255)
+RANK_COLORS = [GREEN, YELLOW, ORANGE, MAGENTA, CYAN, (200, 120, 255)]
 
 
 class Tile:
@@ -164,7 +165,7 @@ def tile_outline_points(r: Result, h: int) -> np.ndarray:
 
 def occlusion_overlay(r: Result) -> np.ndarray:
     """Review image of the occlusion mask: the fit check (card whitened, background red, a
-    little lighter) with covered parts magenta and the crossings on the outline yellow."""
+    little lighter) with covered parts magenta (crossings and edge crossings are drawn by the tile)."""
     img = fit_overlay(r, white=0.55)
     occ = r.occlusion
     if occ is None:
@@ -179,11 +180,18 @@ def tile_occlusion(r: Result, h: int) -> np.ndarray:
     occ = r.occlusion
     for line in occ.crossings:
         t.poly(line, YELLOW, 2, closed=False)
-    lines = [f"{rg.name} {rg.fraction:.1%}" + (" +depth" if rg.depth else "") for rg in occ.regions[:5]] or ["nothing found"]
+    for pts in occ.edges:
+        for p in pts:
+            t.dot(p, ORANGE, 1)
+    lines = [f"{rg.name} {rg.fraction:.1%}" + (" +depth" if rg.depth else "") + (" +edges" if "edges" in rg.cues else "")
+             for rg in occ.regions[:5]] or ["nothing found"]
     for k, s in enumerate(lines):
         put_text(t.img, s, (6, 18 + 18 * k), WHITE, 0.5)
-    depth = ", depth" if occ.depth_used else ""
-    return titled(t.img, f"1d occlusion: magenta, crossings yellow{depth}")
+    hb = t.img.shape[0]
+    put_text(t.img, "crossings: colour yellow,", (6, hb - 26), YELLOW, 0.45)
+    put_text(t.img, "edges orange", (6, hb - 8), ORANGE, 0.45)
+    depth = ", with depth" if occ.depth_used else ""
+    return titled(t.img, f"1d occlusion: magenta{depth}")
 
 
 def _panel(r: Result, rep: Representations, width: int, title: str, draw, crop_corners=(0, 2)) -> np.ndarray:

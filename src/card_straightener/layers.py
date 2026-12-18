@@ -13,7 +13,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from .debug import CYAN, GRAY, GREEN, MAGENTA, RANK_COLORS, RED, WHITE, YELLOW, card_outline, extend_line
+from .debug import CYAN, GRAY, GREEN, MAGENTA, ORANGE, RANK_COLORS, RED, WHITE, YELLOW, card_outline, extend_line
 from .pipeline import Result
 
 MAX_SIDE = 2048  # long side of vector layers
@@ -26,7 +26,7 @@ LAYER_INFO = {  # name -> short description for the layer panel
     "candidates": "top candidate quads (rank colours)",
     "fit": "fit check: card area white, background red",
     "depth": "relative depth (near = red)",
-    "occlusion": "what covers the card (finger, stand): magenta; crossings of the outline yellow",
+    "occlusion": "what covers the card (finger, stand): magenta; crossings of the outline yellow, edges crossing it orange",
 }
 LAYER_GROUPS = {  # name -> group heading in the layer panel (signals, then outlines, then masks)
     "edges": "signals",
@@ -153,7 +153,8 @@ def layer_fit(r: Result) -> np.ndarray:
 
 
 def layer_occlusion(r: Result) -> np.ndarray:
-    """Covered parts magenta, the rest transparent; where occluders cross the outline yellow."""
+    """Covered parts magenta, the rest transparent; where occluders cross the outline yellow, the
+    edges that cross it (clear stands) orange."""
     c = Canvas(r.image.size)
     h, w = c.img.shape[:2]
     mask = cv2.resize(r.occlusion.photo_mask, (w, h), interpolation=cv2.INTER_AREA)
@@ -161,6 +162,9 @@ def layer_occlusion(r: Result) -> np.ndarray:
     c.img[..., 3] = (mask.astype(np.float32) * (170 / 255)).astype(np.uint8)
     for line in r.occlusion.crossings:
         c.poly(line, YELLOW, 2, closed=False)
+    for pts in r.occlusion.edges:
+        for p in pts:
+            c.dot(p, ORANGE, 1)
     return c.img
 
 

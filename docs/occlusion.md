@@ -10,9 +10,9 @@ uv run scripts/serve_picker.py --occlusion --depth   # adds the "occlusion" laye
 Outputs:
 
 - `<output>/<name>_occlusion.png`: the mask aligned with the card image (same size and margin; white = covered).
-- `manifest.jsonl` / `analysis.json`: `metrics.occlusion` with the regions (name, covered `fraction` of the card, `beyond` the outline, `reach` into the card, photo `bbox`, `depth` confirmed), and an `occluded` note such as "something covers the card at bottom-left corner (1.6%, continues beyond the outline)".
-- With `--debug`: tile **1d** (the fit check with covered parts magenta and the crossings yellow) and `occlusion.png`, the mask in photo coordinates.
-- Picker: the `occlusion` layer (magenta, crossings yellow), the last in the list and so drawn on top. The detection layers end with `fit` (the final outline), and the mask is a check of that result.
+- `manifest.jsonl` / `analysis.json`: `metrics.occlusion` with the regions (name, covered `fraction` of the card, `beyond` the outline, `reach` into the card, photo `bbox`, `depth` confirmed, `cues`: found by `colour`, `edges` or both), and an `occluded` note such as "something covers the card at bottom-left corner (1.6%, continues beyond the outline)".
+- With `--debug`: tile **1d** (the fit check with covered parts magenta, the colour crossings yellow and the edge crossings orange) and `occlusion.png`, the mask in photo coordinates.
+- Picker: the `occlusion` layer (magenta, colour crossings yellow, edge crossings orange), the last in the list and so drawn on top. The detection layers end with `fit` (the final outline), and the mask is a check of that result.
 
 `--depth` makes it more reliable (fingers and stands are nearer than the card), but it also works without.
 
@@ -35,6 +35,19 @@ Every 4 px along the outline, two short profiles along its normal give a median 
 
 Glare changes only the inside; a background that changes behind the card only the outside. Neither is a crossing. A stand bar covering a whole side has no clean neighbours, so it is caught differently. There the card's edge vanishes (same hue inside and outside; lightness counts half, since the bar is often lit differently) over at least half the card width, in a colour whose hue or saturation is not the card's usual strip colour. The length requirement matters: a dark card on a dark background of a similar hue gives the same signal in short stretches.
 
+## Edge crossings: clear stands
+
+![Edges that cross the outline at a slant; a stand's lip between two of them](img/occlusion-edges.svg)
+
+Clear acrylic stands hardly change the colours, so the crossings above miss them. But they form visible shapes: in colour Canny, a stand's hooks or feet are lines that cross the card's bottom edge at a slant and continue on both sides of it. The same card space is used (a wider context of 50 % of the width was tried and found the same crossings at twice the cost: everything is decided within a few percent of the width of the outline).
+
+1. **Edges across the outline.** Colour Canny (`signals.color_gradients` + `canny_from_gradients`) in a band of 6 % of the width around the outline. Edge pixels running along the outline (within 25°) are removed first: the card's own edge, a sleeve, the stand's base, the card's frame lines. This also splits the T-junctions where a slanted line meets the card's edge.
+2. **Crossing chains.** A connected edge that reaches at least 0.8 % of the width into the card and 2 % out of it, crossing the outline at 30° or more. Printed lines and holo texture end at the card's edge, and background lines end where the card covers them. Only something in front of the card continues over it. The card's edge and its blur often interrupt the line right at the outline, so an inside and an outside piece whose ends meet there in line are joined.
+3. **Sanity checks.** The card's own edge must run along the outline (within 3 px) on at least one side of a crossing. Otherwise the outline is off there, and printed art that reaches the card's edge seems to cross it. Five or more crossings within ±12 % of the width are a texture (stripes behind the card), not an object.
+4. **Shapes.** Two crossings 1–8 % of the width apart, running in about the same direction, are the flanks of one thin object (a hook, a foot, a finger): the area between them, as far as they reach into the card. Two crossings further apart on the same side are the hooks of one stand if its **lip** shows: an edge along the outline that runs between them (over at least 35 % more of the outline than beside them) and is no higher than the hooks. A lip within 1 % of the width of the outline could be the card's own edge under a slightly wrong outline, so it must be clearer (50 %). The best lips are taken first; a pair inside an accepted stand is part of it (a printed line between the hooks can look like a lip). The strip from the outline up to the lip is the mask.
+
+These shapes are not grown with GrabCut (the plastic is clear, so the colour models would only find the card). They join the colour regions and go through the same keep rule; for them, the contact with the outline is the stretch between the crossings.
+
 ## Growth into the card and beyond the outline
 
 ![Seeds inside and outside, the GrabCut window and the ring beyond the outline](img/occlusion-growth.svg)
@@ -46,7 +59,7 @@ Crossings whose windows overlap are grouped, and each group gets two GrabCut run
 
 ## Which regions are kept
 
-A connected region must touch a crossing and cover at least 0.1 % of the card. On cards whose art or foil reaches the edge, short stretches of the strip can look foreign, so a region must also meet one of these:
+A connected region must touch a crossing (or be an edge shape) and cover at least 0.1 % of the card. On cards whose art or foil reaches the edge, short stretches of the strip can look foreign, so a region must also meet one of these:
 
 - it is mostly nearer than the card (depth);
 - it reaches at least 6 % of the card width into the card;
@@ -58,19 +71,22 @@ The kept regions are named by the card edges they touch ("bottom edge", "top-rig
 
 | photo | occluder | without depth | with depth |
 | --- | --- | --- | --- |
-| image04 | 3D-printed stand, two legs over the art | both legs (0.5 % + 0.4 % of the card) | both legs, also below the outline |
+| image04 | 3D-printed stand, two legs over the art | both legs (0.5 % + 0.4 % of the card; colour and edges) | both legs, also below the outline |
 | image15 | fingers at BL and TR | BL finger (1.6 %, also beyond the outline) | BL and TR (the TR thumb lies mostly beyond the outline: 0.5 % inside, 1.8 % beyond) |
-| image01, image13, image14 | clear acrylic stands | not found | not found |
+| image01 | clear stand, two feet and a lip about 2 % of the width high | the strip between the feet up to the lip (0.7 %, edges) | the same |
+| image13 | clear stand, hooks up to the rarity stars | both hooks and the strip between them (0.5 %, edges and colour) | the same |
+| image14 | clear stand | not found: the hooks cross, but no lip shows between them | not found |
 | image25 | corners cut off by the photo frame | nothing (correct) | nothing (correct) |
 | the other 20 photos | none | nothing | nothing |
 
-Time: 0.3 s per photo on average, at most 1.5 s.
+Time: 0.3–0.5 s per photo on average (timings on the test machine vary by that much between runs), at most 1.5 s; of this, the edge crossings take 0.12 s on average (at most 0.3 s).
 
-Synthetic scenes (`make_synthetic.py` now writes the occluder mask, `benchmark.py --occlusion` scores it; 48 scenes, 21 with an occluder): fingers are found (3 of 4 at 99 % of their area), and found pixels are mostly right (precision 84 %). Synthetic stand bars are not found: they usually end just a few pixels below the card's edge, so outside the outline is background again and nothing crosses. In one scene the pipeline's outline itself was wrong. Overall recall is 14 %; 3 of the 27 scenes without an occluder get a small false region (0.1 % of the card on average).
+Synthetic scenes (`make_synthetic.py` now writes the occluder mask, `benchmark.py --occlusion` scores it; 48 scenes, 21 with an occluder): fingers are found (3 of 4 at 99 % of their area), and found pixels are mostly right (precision 84 %). Synthetic stand bars are not found: they usually end just a few pixels below the card's edge, so outside the outline is background again and nothing crosses. In one scene the pipeline's outline itself was wrong. Overall recall is 14 %; 3 of the 27 scenes without an occluder get a small false region (0.1 % of the card on average). The edge crossings leave these numbers unchanged (the synthetic stands are opaque bars, not clear stands). On the way they showed where edges mislead: art breaking through the border where the outline is a few pixels off, and stripes behind the card; the sanity checks above come from these scenes.
 
 ## Limits
 
-- **Clear acrylic stands** (image01, image13, image14) change the border strip about as much as the printed text in it does, so they are not found. Only where a stand visibly alters the border could they be.
+- **Clear acrylic stands** are found only from their edges: where their hooks or feet show as edges across the outline and, for a stand wider than a thin hook, where its lip shows as an edge between them (image01, image13; not image14, whose card has a printed line along the whole bottom edge where the lip would be). Their colour hardly changes the border strip.
+- **Edge crossings and a wrong outline.** Where the outline is a few pixels off, printed art that reaches the card's edge (a character breaking through the border) crosses it like a finger would; the check for the card's own edge beside a crossing catches most such cases, not all.
 - **Objects lying entirely inside the card** are not found: without crossing the outline they look like card art. The depth map's blobs inside the card are too noisy to help (it marks raised-looking art, such as a character's face, as near).
 - Without depth, a finger that lies mostly beyond the detected outline is missed (image15 TR).
 - The mask follows the detected outline. Where that outline is wrong, the "occlusion" is often the missing card part or the included background.
@@ -93,3 +109,12 @@ All in `occlusion.py`, relative to the card width unless noted:
 | `MIN_AREA` | 0.001 of the card area | smallest region |
 | `MIN_REACH` / `MIN_CONTACT` | 0.06 / 0.2 | how far into the card / along the outline a region without depth support must go |
 | `NEAR` | 0.06 | depth residual (relative depth) that counts as nearer than the card |
+| `EDGE_BAND` | 0.06 | band around the outline searched for edge crossings |
+| `EDGE_IN` / `EDGE_OUT` | 0.008 / 0.02 | how far an edge crossing reaches into the card / out of it |
+| `PARALLEL` / `MIN_ANGLE` | 25° / 30° | edges along the outline are removed; crossings run at least this steeply |
+| `JOIN` | 0.008 | an inside and an outside piece whose ends meet this close are one edge |
+| `EDGE_IN_PLACE` | 0.5 | share of the outline beside a crossing where the card's edge must run along it |
+| `CROWD` | 5 | this many crossings within `NEIGHBOURS` are a texture |
+| `NARROW` / `NARROW_ANGLE` | 0.01–0.08 / 40° | spacing and agreement of the two flanks of a thin object |
+| `WIDE` / `LIP_FLANK` | 0.8 / 0.1 | largest spacing of a stand's hooks; outline beside them compared with the lip |
+| `LIP` / `SHALLOW_LIP` | 0.35 / 0.5 below 0.01 | how much more the lip shows between the hooks than beside them |

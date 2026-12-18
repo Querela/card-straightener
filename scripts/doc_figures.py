@@ -759,6 +759,45 @@ def fig_occlusion_crossings():
     svg("occlusion-crossings.svg", 900, 360, b)
 
 
+def fig_occlusion_edges():
+    b = []
+    chain = KEY["bend"]
+    # 1. clear stand: two hooks cross the outline at a slant, the lip runs between them
+    p, (x0, x1, y), v = _edge_panel(20, "clear stand", "hooks cross, lip between", True)
+    p.append(f'<path d="M{x0 + 40} {y - 4} L{x0 + 40} {y - 30} L{x0 + 150} {y - 30} L{x0 + 150} {y - 4}Z" fill="{OCC}" opacity="0.3"/>')
+    p.append(f'<path d="M{x0 + 36} 230 L{x0 + 40} {y - 30} L{x0 + 48} {y - 30} L{x0 + 48} {y - 14} L{x0 + 142} {y - 14} L{x0 + 142} {y - 30} L{x0 + 150} {y - 30} L{x0 + 156} 230Z" fill="#e3f2fd" opacity="0.55" stroke="#90a4ae"/>')
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    p.append(line((x0 + 36, 228), (x0 + 40, y - 30), chain, 2.6))
+    p.append(line((x0 + 156, 228), (x0 + 150, y - 30), chain, 2.6))
+    p.append(line((x0 + 48, y - 14), (x0 + 142, y - 14), ACCENT, 2.2, 'stroke-dasharray="4 3"'))
+    b += p + v
+    # 2. printed lines and holo texture end at the card's edge
+    p, (x0, x1, y), v = _edge_panel(240, "printed lines, holo", "end at the edge", False)
+    for k, xx in enumerate(range(x0 + 20, x1 - 10, 22)):
+        p.append(line((xx, y - 2), (xx + 8, y - 40 + 6 * (k % 3)), "#8d6e63", 1.4))
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    b += p + v
+    # 3. background lines end where the card covers them
+    p, (x0, x1, y), v = _edge_panel(460, "background lines", "end at the card", False)
+    for xx in range(x0 + 25, x1, 45):
+        p.append(line((xx, 220), (xx - 10, y + 2), "#607d8b", 2))
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    b += p + v
+    # 4. an edge along the outline (a sleeve, the stand's base, the card's frame line)
+    p, (x0, x1, y), v = _edge_panel(680, "lines along the outline", "not across it", False)
+    p.append(line((x0, y + 26), (x1, y + 26), "#607d8b", 2))
+    p.append(line((x0, y - 30), (x1, y - 30), "#8d6e63", 1.4))
+    p.append(line((x0, y), (x1, y), INK, 1.6))
+    b += p + v
+    b += lines((20, 285), [
+        "Orange: colour Canny edges that cross the outline at a slant (at least 30°) and continue on both sides of it. Printed lines",
+        "end at the card's edge, background lines where the card covers it, and edges along the outline are removed first. Two crossings",
+        "far apart belong to one stand when its lip (blue, an edge along the outline) runs between them but not beside them; the strip up",
+        "to the lip (magenta) is the mask. Two crossings close together are the flanks of a thin hook or foot; the area between them counts.",
+    ], "s")
+    svg("occlusion-edges.svg", 900, 360, b)
+
+
 def fig_occlusion_growth():
     b = []
     b.append(text((20, 32), "seeds and growth around one crossing", "h"))
@@ -797,5 +836,5 @@ if __name__ == "__main__":
     for fn in (fig_edge_lines, fig_model, fig_key_points, fig_profiles, fig_douglas_peucker, fig_bezier, fig_mesh,
                fig_pipeline_overview, fig_pipeline_candidates, fig_pipeline_refine, fig_pipeline_rectify,
                fig_pipeline_corners, fig_pipeline_anchor, fig_pipeline_analyse, fig_occlusion_crossings,
-               fig_occlusion_growth):
+               fig_occlusion_edges, fig_occlusion_growth):
         fn()

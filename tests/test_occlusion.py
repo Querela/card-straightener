@@ -20,13 +20,20 @@ W, H = 900, 1200
 
 
 def render(tmp_path: Path, name: str, quad: np.ndarray, occluder: np.ndarray | None = None,
-           color=(120, 150, 210)) -> tuple[Path, np.ndarray]:
-    """The card at `quad` on a calm background, optionally under an opaque polygon. Returns the
-    file and the true occluded card pixels."""
+           color=(120, 150, 210), clear: np.ndarray | None = None, stripes: bool = False) -> tuple[Path, np.ndarray]:
+    """The card at `quad` on a calm background, optionally under an opaque polygon or a clear
+    one (`clear`: only its outline darkens a little, its inside barely tints). `stripes` adds
+    vertical lines to the background and to the card's top border. Returns the file and the
+    true occluded card pixels."""
     rng = np.random.default_rng(0)
     bg = np.full((H, W, 3), (95, 110, 90), np.float32)
     bg += cv2.GaussianBlur(rng.normal(0, 25, (H, W, 1)).astype(np.float32), (0, 0), 6)[..., None]
     card = fake_card()
+    if stripes:  # like wooden planks behind a holo card: lines that end at the card's edge
+        for x in range(30, W, 70):
+            cv2.line(bg, (x, 0), (x, H), (50, 60, 45), 3)
+        for x in range(12, card.shape[1], 9):
+            cv2.line(card, (x, 3), (x, 22), (20, 150, 200, 255), 2)
     ch, cw = card.shape[:2]
     hom = cv2.getPerspectiveTransform(np.float32([[0, 0], [cw, 0], [cw, ch], [0, ch]]), quad.astype(np.float32))
     warped = cv2.warpPerspective(card, hom, (W, H), flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0, 0))
@@ -38,6 +45,14 @@ def render(tmp_path: Path, name: str, quad: np.ndarray, occluder: np.ndarray | N
         a = cv2.GaussianBlur(covered.astype(np.float32) / 255, (0, 0), 1.2)[..., None]
         shade = np.linspace(0.85, 1.1, W, dtype=np.float32)[None, :, None]  # a little shading, like a finger
         img = img * (1 - a) + np.array(color, np.float32) * shade * a
+    if clear is not None:
+        cv2.fillPoly(covered, [clear.astype(np.int32)], 255)
+        tint = (covered > 127)[..., None]
+        img = np.where(tint, img * 0.94 + 15, img)
+        rim = np.zeros((H, W), np.uint8)
+        cv2.polylines(rim, [clear.astype(np.int32)], True, 255, 2, cv2.LINE_AA)
+        a = (rim.astype(np.float32) / 255 * 0.7)[..., None]
+        img = img * (1 - a) + np.array((60, 60, 60), np.float32) * a
     img = cv2.GaussianBlur(np.clip(img, 0, 255).astype(np.uint8), (0, 0), 0.7)
     path = tmp_path / f"{name}.jpg"
     cv2.imwrite(str(path), img, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -73,6 +88,42 @@ def test_finger_over_the_edge(tmp_path):
     w, h = card_size(r.options.width)
     assert occ.card_mask.shape == (h, w)
     assert occ.card_mask[:, w // 2:].sum() > 10 * occ.card_mask[:, :w // 2].sum()
+
+
+def bottom_y(x: float) -> float:
+    """The card's bottom edge in the photo (between QUAD's bottom corners)."""
+    (x0, y0), (x1, y1) = QUAD[3], QUAD[2]
+    return y0 + (x - x0) / (x1 - x0) * (y1 - y0)
+
+
+def test_clear_stand_is_found_by_its_edges(tmp_path):
+    # A clear acrylic stand: two hooks rise over the card's bottom edge, a lip runs between them.
+    a, b = 300, 580
+    stand = np.array([[a, bottom_y(a) - 40], [a + 12, bottom_y(a + 12) - 40], [a + 12, bottom_y(a + 12) - 14],
+                      [b - 12, bottom_y(b - 12) - 14], [b - 12, bottom_y(b - 12) - 40], [b, bottom_y(b) - 40],
+                      [b + 25, 1000], [a - 25, 1000]])
+    path, true = render(tmp_path, "stand", QUAD, clear=stand)
+    r = run(path)
+    occ = r.occlusion
+    regions = [g for g in occ.regions if "edges" in g.cues]
+    assert regions, occ.to_json()
+    assert "bottom" in regions[0].name
+    found = occ.photo_mask > 127
+    t = true > 127
+    recall = (found & t).sum() / t.sum()
+    assert recall > 0.5, recall
+    assert occ.edges  # the crossings that bound it, for drawing
+    card = np.zeros((H, W), np.uint8)
+    cv2.fillConvexPoly(card, QUAD.astype(np.int32), 1)
+    assert (found & ~t & card.astype(bool)).sum() / card.sum() < 0.01
+
+
+def test_lines_ending_at_the_card_are_no_crossings(tmp_path):
+    # Background lines meet a striped card border: each side alone has lines across the outline,
+    # but nothing continues over it.
+    path, _ = render(tmp_path, "stripes", QUAD, stripes=True)
+    r = run(path)
+    assert r.occlusion is not None and not r.occlusion.regions, r.occlusion.to_json()
 
 
 def test_clean_card_gives_nothing(tmp_path):

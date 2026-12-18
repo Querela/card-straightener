@@ -1,6 +1,6 @@
 # Plan 07: occlusion mask
 
-Prompt: [07-prompt.md](07-prompt.md). Result: `--occlusion` for `extract_card.py` and `serve_picker.py`, described in [../occlusion.md](../occlusion.md). Later items: [todo.md](todo.md#07--occlusion-mask-07-occlusionmd).
+Prompt: [07-prompt.md](07-prompt.md). Result: `--occlusion` for `extract_card.py` and `serve_picker.py`, described in [../occlusion.md](../occlusion.md); clear stands from their edges since [07b](#extension-07b-edge-crossings-2026-12-19). Later items: [todo.md](todo.md#07--occlusion-mask-07-occlusionmd).
 
 ## Context
 
@@ -57,3 +57,48 @@ Results:
   - 3 of 27 clean scenes with a small false region.
 
 Tests: `tests/test_occlusion.py` (a finger over the edge is found with recall > 60 % and < 1 % false area; a clean card and a card cut off by the frame give nothing; off by default; the card mask follows the output margin) and a layer-order test in `tests/test_picker_bridge.py`.
+
+## Extension 07b: edge crossings (2026-12-19)
+
+Prompt: the second part of [07-prompt.md](07-prompt.md#extension-07b-edge-crossings). The colour crossings missed the clear acrylic stands (image01, image13, image14). In colour Canny, though, their hooks and feet are lines that cross the card's bottom edge at a slant and continue on both sides. The user's idea: take the fit outline as given and look for edge shapes that cross it at an unnatural angle. Models were to be researched, but only noted for later (see [todo.md](todo.md#07--occlusion-mask-07-occlusionmd)).
+
+Plan:
+- a wider perspective-corrected canvas (50 % context instead of 15 %), so the stands appear as whole objects;
+- colour Canny with the edges along the outline removed;
+- connected chains that cross the outline at ≥ 30° and reach a few percent of the width into the card and out of it;
+- chains followed outward to close shapes;
+- pairs of chains as the two flanks of an occluder;
+- the enclosed shape as the mask, without GrabCut.
+
+Outcome and deviations:
+
+- **No wider canvas (measured).** With 15 % and 50 % context, all 26 photos gave the same crossings at the same places, while 50 % took twice as long. Every decision falls within about 6 % of the width of the outline, and image01's photo ends 30 px below the card anyway. So the edge cue reuses the existing canvas. Following the chains outward was dropped for the same reason.
+- **Stands are smaller and wider than planned.** The hooks or feet rise only 2–6 % of the width into the card (the inside threshold became 0.8 % instead of 2.5 %). The two hooks of one stand are 42–47 % of the width apart, not ≤ 30 %.
+- **The lip decides wide pairs.** Measured per chain, edge density and the change of direction across the outline did not separate stands from background lines that happen to meet a striped holo border (image05's wooden planks). The stand's lip does: an edge along the outline that runs between the two hooks and not beside them.
+  - Lip scores: image01 0.66, image13 0.6, image05 0.10, image04 0.19 (its legs are found by colour anyway).
+  - A lip may not be higher than the hooks, and both hooks must be on the same side.
+  - A lip within 1 % of the outline needs a score of 0.5, since it could be the card's own edge under a slightly wrong outline.
+  - The best lips are taken first, and a pair inside an accepted stand is ignored. A printed box border between image13's hooks otherwise made a lip of its own.
+- **Narrow pairs.** Each hook or foot shows both flanks, 1–8 % of the width apart. The area between them is added, so image13's hooks are marked up to the rarity stars.
+- **Joining across the card's edge.** Removing the card's edge, and its blur, cuts a crossing line in two right at the outline (image14, the synthetic test). An inside and an outside piece whose ends meet in line are joined.
+- **Safeguards from the synthetic scenes.** The edge cue first lowered the synthetic precision from 84 % to 77 %. The cases and fixes:
+  - stripes behind the card: five or more crossings close together are a texture;
+  - art breaking through the border where the outline is off: the card's own edge must run along the outline beside a crossing;
+  - a lip deeper than the hooks: rejected by the height rule above;
+  - colour fragments merged into an edge shape: their contact with the outline no longer counts, only the edge shape's own.
+
+  Afterwards the precision was back at 84 %.
+- **Result fields.** Regions report `cues` (`colour`, `edges`). Tile 1d and the picker layer draw the edge crossings in orange. The tile's colour key moved to its bottom, since the title was cut.
+
+Results:
+- **image01:** the strip under the lip between the feet (0.7 %, edges only).
+- **image13:** both hooks up to the rarity stars and the strip between them (0.5 %).
+- **image04:** the legs, now also with edge crossings.
+- **image15:** the BL finger, unchanged.
+- **image14:** still missed. Its hooks cross the outline, but its card has a printed line along the whole bottom where the lip would be.
+- **Other photos:** no new region on the other 21 photos.
+- **Time:** +0.12 s per photo on average, at most +0.3 s.
+- **Regression check:** unchanged.
+- **Synthetic scenes:** unchanged (recall 14 %, precision 84 %, false area 0.10 %). The synthetic stands are opaque bars.
+
+Tests: a clear stand (outline only, almost no tint) is found from its edges with recall > 50 %, and background stripes meeting a striped card border give nothing.

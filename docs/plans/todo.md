@@ -40,11 +40,18 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - A card-aligned grid like `edge_grid.jpg`: lines parallel to each side of the outline, numbered by the distance from it. Not chosen for now (the measuring tool gives the offset to the outline instead).
 - The ruler numbers along the top of the image can sit under the measure panel at the top left.
+- "Measure" button: toggle mode between putting a single point on the image for simple coordinate measurement, 2 points for measuring distances (default selected), or N points for polygon (auto closed shape), copy copies the points; unsure about reseting for polygon, maybe here an optional clear functionality (on right click (delete last or all?; cancel action when moving the image) or as button in panel)
 
 ## 07 — Occlusion mask ([07-occlusion.md](07-occlusion.md))
 
 - Use the mask during detection: drop refinement samples and corner checks under an occluder, and let a side's fit ignore the stretch a finger covers. The mask is diagnostic only so far.
-- Clear acrylic stands (image01, image13, image14): their signal in the border strip is as weak as the printed text there. Ideas: the pair of parallel, bright edges of a plate crossing the outline at a steep angle; a veil (lighter, less saturated) over a run of the strip that is not round like glare.
+- Clear acrylic stands: found from their edges since 07b (image01, image13). image14 is still missed: its hooks cross the outline, but its card has a printed line along the whole bottom where the lip would be, so the lip test fails. Ideas: a veil (lighter, less saturated) over the strip between two crossings; the stand's legs below the card (they meet the base outside the card, which needs a wider view than the 15 % context).
+- Models for occlusion (not tried; all optional downloads like the depth model):
+  - learned edge detectors (TEED, about 58k parameters, MIT; PiDiNet; DexiNed): cleaner object contours than Canny on holo cards and busy backgrounds, as input to the edge crossings;
+  - promptable segmenters (MobileSAM or EfficientSAM, Apache-2.0, about 40 MB, a few hundred ms on CPU): prompt with points on the clean border; occluded = the expected card shape minus the visible card mask. May count clear plastic as card;
+  - MediaPipe hands: fingers only (the colour crossings already find them);
+  - transparent-object segmentation (Trans10K-style models): too heavy for this.
+- The wide canvas for the colour crossings: more background around the card for the outside GrabCut (the edge crossings did not need it; see 07b in the plan).
 - Objects lying entirely inside the card (a coin, a sticker): not found, since nothing crosses the outline. Needs examples first; likely many false positives on card art.
 - Occlusion in the output: flag or inpaint the covered pixels of the card image (the mask `<name>_occlusion.png` is already aligned with it), or hand it to the bleed tool as pixels to ignore.
 - Synthetic occluders: irregular shapes (fingers as curved blobs, stand legs, a second card, coins), and stand bars that reach further below the card (now they often end a few pixels below its edge, so nothing crosses the outline there). Changing the renderer changes the corner benchmark's scenes, so do it with a new baseline.

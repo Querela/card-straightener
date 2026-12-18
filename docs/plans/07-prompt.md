@@ -36,3 +36,19 @@ During the work:
 > I think the occlusion layer could be after the fit layer in the picker web app since the detection is done, right? The occlusion is diagnostics and would be better as some "quality" measure on top of the final fit.
 
 Also during the work (not about occlusion): new official scans `2M6P_*` were added to `examples/` (30th-anniversary stamp; a connected-art card, a BREAK card rotated by 90°, an e-reader-like card with wide borders), to be run through the pipeline and evaluated.
+
+## Extension 07b: edge crossings
+
+> I feel like this is not quite enough. What are other approaches used elsewhere that are not computationally expensive? Are there models we could use? Similar to depth which kind of works.
+>
+> I also feel like edge detection could be helpful. I noticed for `image01.jpg` that the stands cross the card edge at an angle. The clear stands also form a visible shape as their own objects. Maybe this could be used to distinguish them compared to colors/hues/... I believe your finger detection kind of works similar but on color.
+> So maybe the current edge detection or some other edge detection, or with more postprocessing to clean it up, might work? Using the final card fit outline as given, find all shapes from the edge detection that cross it an some unnatural angle?
+
+> With edge (detection) I mean colour Canny or similar approaches, not the card edge.
+
+(With a screenshot of image01's edges layer over the fit layer: the stand's feet as curved Canny lines crossing the bottom edge.)
+
+Decision: classical edges first; models go to `todo.md` with notes.
+
+> Maybe restricting to only card space is also a limitation? Extending it from the perspective corrected photo to see the occluding shapes better?
+
