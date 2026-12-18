@@ -271,9 +271,81 @@
     return inv.map((v) => v / det);
   }
 
+  // ==========================================================================
+  // Section: measuring — grid steps, signed offset to an outline
+  // ==========================================================================
+
+  /** Nice steps 1, 2, 5, 10, 20, 50, … at or above `v`. @param {number} v */
+  function niceStep(v) {
+    const k = Math.pow(10, Math.floor(Math.log10(Math.max(v, EPS))));
+    for (const m of [1, 2, 5, 10]) if (m * k >= v - EPS) return m * k;
+    return 10 * k;
+  }
+
+  /**
+   * Grid spacing in image px for a view scale (CSS px per image px).
+   * `mode` 'auto' takes the smallest nice step (1, 2, 5, 10, …) at least `minPx` CSS px apart on
+   * screen (8; 'fine': 4); a number is a fixed step, whose lines are skipped (`visible` false)
+   * when closer than 4 CSS px. Major lines (the ones with numbers) are the next step of the form
+   * 1·10^k or 5·10^k that is at least 5 × minor. Lines run through pixel centres (integer coordinates).
+   * @param {number} scale @param {'auto' | 'fine' | number} mode
+   * @returns {{minor: number, major: number, visible: boolean}}
+   */
+  function gridSteps(scale, mode) {
+    const minor = typeof mode === 'number' ? mode : Math.max(1, niceStep((mode === 'fine' ? 4 : 8) / scale));
+    let major = niceStep(5 * minor);
+    if (String(major).startsWith('2')) major = niceStep(major * 1.01); // 2·10^k -> 5·10^k
+    return { minor, major, visible: minor * scale >= 4 - EPS };
+  }
+
+  /** Nearest point of segment ab to p, and the parameter t in [0, 1]. @param {Point} p @param {Point} a @param {Point} b */
+  function closestOnSegment(p, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const L = dx * dx + dy * dy;
+    const t = L < EPS ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L));
+    return { x: a.x + t * dx, y: a.y + t * dy, t };
+  }
+
+  /** Is p inside the closed polygon (even-odd rule)? @param {Point} p @param {Point[]} poly */
+  function insidePolygon(p, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], b = poly[j];
+      if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
+    }
+    return inside;
+  }
+
+  /** Signed distance from p to a closed polygon: negative inside, positive outside (+ = outward),
+   * and the index i of the nearest segment (poly[i] -> poly[i + 1]).
+   * @param {Point} p @param {Point[]} poly @returns {{d: number, i: number}} */
+  function polygonOffset(p, poly) {
+    let best = Infinity, bi = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const c = closestOnSegment(p, poly[i], poly[(i + 1) % poly.length]);
+      const d = Math.hypot(p.x - c.x, p.y - c.y);
+      if (d < best) { best = d; bi = i; }
+    }
+    return { d: insidePolygon(p, poly) ? -best : best, i: bi };
+  }
+
+  /** The side of a quad (TL, TR, BR, BL) nearest to p, in picker order names.
+   * @param {Point} p @param {Point[]} quad @returns {'top' | 'right' | 'bottom' | 'left'} */
+  function nearestSide(p, quad) {
+    const names = /** @type {const} */ (['top', 'right', 'bottom', 'left']);
+    let best = Infinity, bi = 0;
+    for (let i = 0; i < 4; i++) {
+      const c = closestOnSegment(p, quad[i], quad[(i + 1) % 4]);
+      const d = Math.hypot(p.x - c.x, p.y - c.y);
+      if (d < best) { best = d; bi = i; }
+    }
+    return names[bi];
+  }
+
   const api = {
     EPS, normalizeLine, lineThrough, fitLine, signedDistance, intersect, clipLine, dist, sortAlong, neighbourLines,
     orderCorners, isConvex, quadDiagonal, sidePoints, solve, homography, applyH, invert3,
+    niceStep, gridSteps, closestOnSegment, insidePolygon, polygonOffset, nearestSide,
   };
   CS.geometry = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

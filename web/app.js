@@ -70,6 +70,8 @@
 
   /** @type {any} */
   let minimap = null;
+  /** @type {any} */
+  let measurePanel = null;
   const viewer = CS.viewer.createViewer(viewerRoot, store, {
     getImage,
     getOverlays: () => layerPanel.overlays(),
@@ -80,10 +82,12 @@
       return false;
     },
     onHiddenTap: () => toasts.show('Points and lines are hidden: press H or the eye to edit them again.', 'info'),
-    onViewChange: () => { if (minimap) minimap.update(); },
+    onViewChange: () => { if (minimap) minimap.update(); if (measurePanel) measurePanel.update(); },
+    onPointer: (/** @type {any} */ p) => { if (measurePanel) measurePanel.setPointer(p); },
   });
   minimap = CS.viewer.createMinimap(viewerRoot, store, viewer, getImage);
 
+  measurePanel = UI.createMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
   const toolbar = UI.createToolbar($('[data-role="toolbar"]'), store, onAction);
   const chip = UI.createStatusChip($('.backend-group'), () => checkBridge(true));
   const info = UI.createInfoPanel($('.info-panel'));
@@ -108,6 +112,7 @@
     uiFrame = 0;
     const s = store.getState();
     toolbar.update(s);
+    measurePanel.update();
     chip.update(s);
     if (side.current === 'info') info.update(s);
     if (side.current === 'layers') layerPanel.update(s);
@@ -568,6 +573,19 @@
       + '. Undo with Ctrl+Z.', 'ok');
   }
 
+  /** Copy the measurement, or the given pointer position, as text (feedback with exact numbers).
+   * @param {{x: number, y: number} | null} pointer @param {boolean} [pointerFirst] the pointer wins (key C) */
+  async function copyMeasure(pointer, pointerFirst = false) {
+    const text = P.measureText(store.getState(), pointer, pointerFirst);
+    if (!text) { toasts.show('Nothing to copy: point at the photo or measure two points first.', 'info'); return; }
+    try {
+      await navigator.clipboard.writeText(text);
+      toasts.show(`Copied: ${text}`, 'ok');
+    } catch {
+      toasts.show(`Copy failed (clipboard not allowed). Text: ${text}`, 'error');
+    }
+  }
+
   /** Set the context aid by its combo value; without one, step to the next. @param {string} [value] */
   function setAid(value) {
     const i = UI.AIDS.findIndex((a) => a.value === UI.aidValue(store.getState()));
@@ -585,6 +603,11 @@
       case 'edge': store.dispatch({ type: 'setActiveEdge', edge: el.dataset.edge }); break;
       case 'line-mode': store.dispatch(value ? { type: 'setLineMode', mode: value } : { type: 'toggleLineMode' }); break;
       case 'aid': setAid(value); break;
+      case 'grid': store.dispatch(value ? { type: 'setGrid', grid: value } : { type: 'cycleGrid' }); break;
+      case 'measure-toggle': store.dispatch({ type: 'setMeasureMode' }); break;
+      case 'hover-loupe': store.dispatch({ type: 'setHoverLoupe' }); break;
+      case 'measure-panel-toggle': store.dispatch({ type: 'setShowMeasure', show: !s.showMeasure }); break;
+      case 'measure-copy': copyMeasure(measurePanel.lastPointer); break;
       case 'help': dialog.info('Help', UI.helpHTML()); break;
       case 'picks-toggle': togglePicks(); break;
       case 'export': onAction(`export-${value}`, el); break;
@@ -684,7 +707,13 @@
     else if (k === 'f' || k === 'F') viewer.fit();
     else if (k === '+' || k === '=') viewer.zoomTo(viewer.getView().scale * 1.5);
     else if (k === '-') viewer.zoomTo(viewer.getView().scale / 1.5);
-    else if (k === 'Escape') { menu.close(); store.dispatch({ type: 'select', selection: null }); }
+    else if ((k === 'g' || k === 'G') && s.image) { store.dispatch({ type: 'setShowMeasure', show: true }); store.dispatch({ type: 'cycleGrid' }); }
+    else if ((k === 'm' || k === 'M') && s.image) { store.dispatch({ type: 'setShowMeasure', show: true }); store.dispatch({ type: 'setMeasureMode' }); }
+    else if ((k === 'z' || k === 'Z') && s.image) store.dispatch({ type: 'setHoverLoupe' });
+    else if ((k === 'c' || k === 'C') && s.image) copyMeasure(viewer.getPointer(), true);
+    else if (k === 'Escape' && s.measure.on) { // first the measurement, then measure mode
+      store.dispatch(s.measure.a ? { type: 'clearMeasure' } : { type: 'setMeasureMode', on: false });
+    } else if (k === 'Escape') { menu.close(); store.dispatch({ type: 'select', selection: null }); }
     else if (k === 'Delete' || k === 'Backspace') {
       const sel = s.selected;
       if (sel && sel.kind === 'point') store.dispatch({ type: 'deletePoint', edge: sel.edge, id: sel.id });

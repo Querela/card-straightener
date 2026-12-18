@@ -15,7 +15,7 @@ Setup once:   uv run --with playwright playwright install --only-shell chromium
 Run:          uv run tests/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
-save, restore by content), upload of a picture opened from disk, standalone file:// mode, navigation (drag, touch, trackpad
+save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, standalone file:// mode, navigation (drag, touch, trackpad
 swipe and pinch, mouse wheel), laptop width (toolbar fits, combo buttons, help, negative
 margin), phone layout with touch, and the
 bridge reconnect schedule (~40 s; skip with --skip-reconnect).
@@ -611,6 +611,129 @@ def import_picks(page, image: Path, tmp: Path) -> None:
     check("image and JSON opened together: no restore question, points imported", page.locator("dialog[open]").count() == 0)
 
 
+def boxes_overlap(page, a: str, b: str) -> bool:
+    """Do the bounding boxes of two visible elements intersect?"""
+    return page.evaluate("""([a, b]) => {
+        const [p, q] = [a, b].map(s => document.querySelector(s).getBoundingClientRect());
+        return p.width > 0 && q.width > 0 && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom; }""", [a, b])
+
+
+def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None:
+    """Measuring grid, pointer readout, two-point measure, copy (http: the clipboard needs a secure context)."""
+    ctx = browser.new_context(viewport={"width": 1300, "height": 850}, permissions=["clipboard-read", "clipboard-write"])
+    page = ctx.new_page()
+    watch(page)
+    page.goto(f"{base}/?image={image}")
+    page.wait_for_selector("dialog[open]", timeout=15000)
+    page.click("dialog .dialog__button--primary")  # the saved annotation: a quad to measure against
+    page.wait_for_timeout(300)
+    check("the measure panel starts hidden", page.locator(".measure-panel").is_hidden())
+    page.click('[data-action="measure-panel-toggle"]')
+    settle(page, ".measure-panel")
+    check("the ruler button shows the measure panel", page.locator(".measure-panel").is_visible()
+          and page.get_attribute('[data-action="measure-panel-toggle"]', "aria-pressed") == "true")
+    g = page.locator('.measure-panel [data-role="grip"]').bounding_box()
+    p0 = page.locator(".measure-panel").bounding_box()
+    page.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(g["x"] + 120, g["y"] + 90, steps=5)
+    page.mouse.up()
+    p1 = page.locator(".measure-panel").bounding_box()
+    check("the grip moves the measure panel", abs(p1["x"] - p0["x"] - 120 + g["width"] / 2) < 3 and abs(p1["y"] - p0["y"] - 90 + g["height"] / 2) < 3,
+          f"moved by {p1['x'] - p0['x']:.0f}, {p1['y'] - p0['y']:.0f}")
+    box = page.locator(".viewer__canvas").bounding_box()
+    to_screen = lambda x, y: page.evaluate("([x, y]) => CS.app.viewer.toScreen({x, y})", [x, y])  # noqa: E731
+
+    # grid: G turns it on; the canvas changes along a major line
+    st = page.evaluate("() => CS.geometry.gridSteps(CS.app.viewer.getView().scale, 'auto')")
+    cx, cy = (truth[0][0] + truth[2][0]) / 2, (truth[0][1] + truth[2][1]) / 2
+    gx = round(cx / st["major"]) * st["major"]
+    col = lambda: page.evaluate("""([x]) => { const c = document.querySelector('.viewer__canvas'), d = devicePixelRatio;
+        const px = Math.round((x + 0.5) * d) - 1; return [...c.getContext('2d').getImageData(px, 0, 3, c.height).data]; }""",
+        [to_screen(gx, cy)["x"]])  # noqa: E731
+    before = col()
+    page.keyboard.press("g")
+    page.wait_for_timeout(150)
+    after = col()
+    changed = sum(1 for u, v in zip(before, after) if abs(u - v) > 8) / len(before)
+    check("G turns on the grid: the canvas changes along a major line", page.evaluate("() => CS.app.store.getState().grid") == "auto"
+          and changed > 0.2, f"{changed:.0%} of the column changed, major {st['major']} px")
+    step0 = page.text_content('.measure-panel [data-role="step"]')
+    for _ in range(4):
+        page.keyboard.press("+")
+    page.wait_for_timeout(150)
+    step1 = page.text_content('.measure-panel [data-role="step"]')
+    check("the Auto grid step follows the zoom", step0 and step1 and float(step1.split()[0]) < float(step0.split()[0]), f"{step0} -> {step1}")
+    page.keyboard.press("f")
+    page.wait_for_timeout(100)
+
+    # pointer readout: offset sign inside (−) and outside (+) the quad
+    s_in = to_screen(cx, (truth[2][1] + truth[3][1]) / 2 - 20)  # 20 px above the bottom side
+    page.mouse.move(box["x"] + s_in["x"], box["y"] + s_in["y"])
+    page.wait_for_timeout(100)
+    r_in = page.text_content('.measure-panel [data-role="readout"]') or ""
+    s_out = to_screen(cx, (truth[2][1] + truth[3][1]) / 2 + 20)
+    page.mouse.move(box["x"] + s_out["x"], box["y"] + s_out["y"])
+    page.wait_for_timeout(100)
+    r_out = page.text_content('.measure-panel [data-role="readout"]') or ""
+    check("the readout gives the offset to the outline: − inside, + outside", "bottom −" in r_in and "bottom +" in r_out, f"{r_in} | {r_out}")
+    page.keyboard.press("c")
+    page.wait_for_timeout(200)
+    clip = page.evaluate("() => navigator.clipboard.readText()")
+    check("C copies the position under the pointer", clip.startswith(Path(image).name) and "bottom +" in clip, clip)
+
+    # hover loupe: Z makes the magnifier follow the mouse; leaving the canvas hides it
+    loupe_on = lambda: page.locator(".loupe.loupe--visible").count() == 1  # noqa: E731
+    check("no loupe while hovering by default", not loupe_on())
+    page.keyboard.press("z")
+    page.mouse.move(box["x"] + s_in["x"] + 3, box["y"] + s_in["y"] + 3)
+    page.wait_for_timeout(200)
+    lb = page.locator(".loupe").bounding_box()
+    near = lb and abs(lb["x"] - (box["x"] + s_in["x"])) < 220 and abs(lb["y"] - (box["y"] + s_in["y"])) < 220
+    check("Z: the loupe follows the mouse", loupe_on() and near and page.get_attribute('[data-action="hover-loupe"]', "aria-pressed") == "true")
+    page.mouse.move(5, 5)  # over the toolbar: off the canvas
+    page.wait_for_timeout(200)
+    check("leaving the canvas hides the hover loupe", not loupe_on())
+    page.keyboard.press("z")
+    page.mouse.move(box["x"] + s_in["x"], box["y"] + s_in["y"])
+    page.wait_for_timeout(200)
+    check("Z again turns the hover loupe off", not loupe_on())
+
+    # two-point measure: no edge points added, distance as expected
+    n0 = counts(page)
+    page.keyboard.press("m")
+    a, b = (cx - 50, cy - 30), (cx + 70, cy + 20)
+    for x, y in (a, b):
+        sp = to_screen(x, y)
+        page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+        page.wait_for_timeout(50)
+    m = page.evaluate("() => CS.app.store.getState().measure")
+    got = math.dist((m["a"]["x"], m["a"]["y"]), (m["b"]["x"], m["b"]["y"])) if m["a"] and m["b"] else -1
+    check("measure mode: two clicks measure, no edge point is added", counts(page) == n0 and abs(got - 130) < 1.5, f"{got:.1f} px (130 expected)")
+    page.click('[data-action="measure-copy"]')
+    page.wait_for_timeout(200)
+    clip = page.evaluate("() => navigator.clipboard.readText()")
+    check("Copy puts the measurement on the clipboard", f"distance {got:.1f} px" in clip and " A (" in clip, clip)
+    if shots:
+        page.screenshot(path=str(shots / "14_measuring.png"))
+    page.keyboard.press("Escape")
+    m = page.evaluate("() => CS.app.store.getState().measure")
+    check("Esc clears the measurement first", m["on"] and m["a"] is None)
+    page.keyboard.press("Escape")
+    check("a second Esc leaves measure mode", not page.evaluate("() => CS.app.store.getState().measure.on"))
+    page.keyboard.press("m")
+    page.click('[data-action="measure-panel-toggle"]')
+    settle(page, ".measure-panel", state="hidden")
+    check("the ruler button hides the panel and ends measure mode", page.locator(".measure-panel").is_hidden()
+          and not page.evaluate("() => CS.app.store.getState().measure.on"))
+    page.keyboard.press("g")
+    settle(page, ".measure-panel")
+    check("G shows the panel again", page.locator(".measure-panel").is_visible())
+    check("the measure panel stays clear of the minimap and the preview",
+          not boxes_overlap(page, ".measure-panel", ".minimap") and not boxes_overlap(page, ".measure-panel", ".mini-preview"))
+    ctx.close()
+
+
 def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page = ctx.new_page()
@@ -630,6 +753,10 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
     page.tap('.side-panel [data-role="collapse"]')
     pick_aid(page, "preview")
     page.wait_for_timeout(300)
+    page.tap('[data-action="measure-panel-toggle"]')
+    page.wait_for_timeout(200)
+    check("phone: the measure panel stays clear of the minimap, the preview and the toolbar", page.locator(".measure-panel").is_visible() and
+          not any(boxes_overlap(page, ".measure-panel", o) for o in (".minimap", ".mini-preview", ".toolbar")))
     if shots:
         page.screenshot(path=str(shots / "11_phone.png"))
     ctx.close()
@@ -716,7 +843,8 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
         page.screenshot(path=str(shots / "13_help.png"))
     fit = page.evaluate("""() => { const d = document.querySelector('dialog[open]');
         return [d.scrollHeight - d.clientHeight, d.scrollWidth - d.clientWidth, d.scrollTop, d.scrollLeft]; }""")
-    check("the help shows in full at 1280x760 (no scrolling)", fit == [0, 0, 0, 0], f"overflow y, x, scroll: {fit}")
+    check("the help fits the width at 1280x760 and opens at the top (scrolling down is fine)", fit[1] == 0 and fit[2:] == [0, 0],
+          f"overflow y, x, scroll: {fit}")
     page.click("dialog[open] .dialog__close")
     page.click('[data-action="help"]')
     check("the help button opens the help", page.locator("dialog[open] .help__item").count() >= 5)
@@ -849,6 +977,8 @@ def main() -> int:
                 browser = pw.chromium.launch()
                 print("-- bridge mode")
                 bridge_mode(browser, f"http://127.0.0.1:{port}", args.image, truth, ann, args.shots)
+                print("-- measuring")
+                measuring(browser, f"http://127.0.0.1:{port}", args.image, truth, args.shots)
                 print("-- upload of an opened picture")
                 upload_mode(browser, f"http://127.0.0.1:{port}", image)
                 print("-- standalone file:// mode")

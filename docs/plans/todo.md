@@ -18,7 +18,6 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Output warp with a bend in the browser: port `warp.output_maps` with `Bend` (Coons blend, then the inverse homography) to JS, recommended, since it is small and the picker already warps with a homography. Alternatives: Pyodide (has opencv-python and could run the pipeline code unchanged, but a large download) or OpenCV.js (fast remap, but the bend maps still need writing). A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) is a later option for strongly bent cards.
 - Curve editing in the picker: drag Bézier handles and corner arcs (the 8-segment form of [../outline.md](../outline.md#bézier-segments)).
 - Type checking for the web code: the files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it.
-- Measuring grid (from 05, like `edge_grid.jpg` of `--debug`): overlay a pixel grid on the image, with a configurable spacing that is tied to the zoom level, so more subdivisions appear the closer you zoom in. Numbers can be photo coordinates, or offsets from the current outline (+ = outward), so feedback is exact. The pointer shows its coordinate, and two points give their distance.
 - Snap to grid / snap to line intersections. Automatic corner detection from a sharp angle change.
 - Offline auto-detect in the browser (OpenCV.js), and packaging as a PWA or mobile app.
 
@@ -37,8 +36,14 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - image15: the left side's upper two thirds follow a blurred blue object behind the card (`outer` peak rule). Ideas: reject an `outer` peak whose edge is much blurrier than the card's other sides, or check that the strip it adds looks like the card.
 - image08: `--align auto` rotates by −0.59° to level the print, which shows background at TR and on the upper left. With `--align edges` the print measures −0.33°, but the same card in image09 gives +0.13°, so the skew comes from image08's outline, not from the print. `--align edges` removes the background, but the lower-left side then looks slightly distorted. Postponed; until then pass `--align edges` by hand if needed. Then record image08 in `data/regression.jsonl`.
 
+## 06 — Measuring grid in the picker ([06-measure-grid.md](06-measure-grid.md))
+
+- A card-aligned grid like `edge_grid.jpg`: lines parallel to each side of the outline, numbered by the distance from it. Not chosen for now (the measuring tool gives the offset to the outline instead).
+- The ruler numbers along the top of the image can sit under the measure panel at the top left.
+
 ---
 
 ## Spontaneous ideas
 
 - occlusion detection and masking, similar to "fit" layer, create a masking layer to mask everything that covers any part of the cards like fingers/stands/...
+- gradient field as heatmap?

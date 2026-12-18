@@ -8,6 +8,7 @@
 
   const P = CS.picker;
   const W = CS.warp;
+  const G = CS.geometry;
 
   /** @param {ParentNode} root @param {string} sel @returns {any} */
   const $ = (root, sel) => root.querySelector(sel);
@@ -369,6 +370,11 @@
       eye.setAttribute('aria-pressed', String(!s.showPicks));
       eye.classList.toggle('toolbar__button--active', !s.showPicks);
       eye.title = s.showPicks ? 'Hide points and lines, to look at the photo or the layers alone (H)' : 'Show points and lines (H)';
+      const ruler = $(root, '[data-action="measure-panel-toggle"]');
+      ruler.classList.toggle('toolbar__button--active', s.showMeasure);
+      ruler.setAttribute('aria-pressed', String(s.showMeasure));
+      ruler.title = s.showMeasure ? 'Hide the measuring panel (ends measure mode)'
+        : 'Show the measuring panel: pointer position, grid, measure, copy (G, M)';
       lineCombo.set(s.lineMode);
       aidCombo.set(aidValue(s));
       undoBtn.update(store.history.pastLabels);
@@ -577,6 +583,7 @@
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
         <li>Drag a corner to pin it; drag a point onto the trash to delete it; tap a point for its menu.</li>
         <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> help and legend</li>
+        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
       </ul></details>`;
     }
 
@@ -721,6 +728,32 @@
     };
   }
 
+  /**
+   * Move a floating panel by dragging `handle` (not its buttons), kept inside its positioned parent.
+   * Used by the mini preview (its header) and the measure panel (its grip).
+   * @param {HTMLElement} root the panel (position: absolute) @param {HTMLElement} handle
+   */
+  function draggable(root, handle) {
+    /** @type {{x: number, y: number, left: number, top: number} | null} */
+    let drag = null;
+    handle.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+      if (/** @type {HTMLElement} */ (e.target).closest('button')) return;
+      const r = root.getBoundingClientRect(), pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
+      drag = { x: e.clientX, y: e.clientY, left: r.left - pr.left, top: r.top - pr.top };
+      handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+      if (!drag) return;
+      const pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
+      const left = Math.min(Math.max(0, drag.left + e.clientX - drag.x), pr.width - root.offsetWidth);
+      const top = Math.min(Math.max(0, drag.top + e.clientY - drag.y), pr.height - root.offsetHeight);
+      Object.assign(root.style, { left: `${left}px`, top: `${top}px`, right: 'auto' });
+    });
+    const stop = () => { drag = null; };
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  }
+
   // ==========================================================================
   // Section: mini-preview — small live rectified card while picking (block: mini-preview)
   // ==========================================================================
@@ -761,27 +794,89 @@
       update();
     });
 
-    // drag the preview around by its header
-    /** @type {{x: number, y: number, left: number, top: number} | null} */
-    let drag = null;
-    header.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('button')) return;
-      const r = root.getBoundingClientRect(), pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
-      drag = { x: e.clientX, y: e.clientY, left: r.left - pr.left, top: r.top - pr.top };
-      header.setPointerCapture(e.pointerId);
-    });
-    header.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
-      if (!drag) return;
-      const pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
-      const left = Math.min(Math.max(0, drag.left + e.clientX - drag.x), pr.width - root.offsetWidth);
-      const top = Math.min(Math.max(0, drag.top + e.clientY - drag.y), pr.height - root.offsetHeight);
-      Object.assign(root.style, { left: `${left}px`, top: `${top}px`, right: 'auto' });
-    });
-    const stop = () => { drag = null; };
-    header.addEventListener('pointerup', stop);
-    header.addEventListener('pointercancel', stop);
+    draggable(root, header); // drag the preview around by its header
 
     return { update };
+  }
+
+  // ==========================================================================
+  // Section: measure-panel — pointer readout, grid, two-point measure (block: measure-panel)
+  // ==========================================================================
+
+  /** Measuring grid settings (G steps through them; Auto follows the zoom). */
+  const GRIDS = [
+    { value: 'off', label: 'Off', title: 'No grid' },
+    { value: 'auto', label: 'Auto', title: 'Spacing follows the zoom (at least 8 screen px)' },
+    { value: 'fine', label: 'Auto (fine)', title: 'Spacing follows the zoom, twice as dense' },
+    { value: '1', label: '1 px', title: 'Every photo pixel (shown when zoomed in far enough)' },
+    { value: '5', label: '5 px', title: 'Every 5 photo pixels' },
+    { value: '10', label: '10 px', title: 'Every 10 photo pixels' },
+    { value: '50', label: '50 px', title: 'Every 50 photo pixels' },
+    { value: '100', label: '100 px', title: 'Every 100 photo pixels' },
+  ];
+
+  /** @param {number} v */
+  const signedPx = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)} px`;
+
+  /**
+   * @param {HTMLElement} root the .measure-panel element (inside the viewer)
+   * @param {any} store
+   * @param {(action: string, el: HTMLElement, value?: string) => void} onAction
+   * @param {() => number} getScale the viewer's current scale (screen px per photo px)
+   */
+  function createMeasurePanel(root, store, onAction, getScale) {
+    const readout = $(root, '[data-role="readout"]');
+    const stepEl = $(root, '[data-role="step"]');
+    const toggle = $(root, '[data-action="measure-toggle"]');
+    const gridEl = $(root, '[data-combo="grid"]');
+    const grid = createComboButton(gridEl, { label: 'Grid', key: 'G', options: GRIDS, onSelect: (v) => onAction('grid', gridEl, v) });
+    root.addEventListener('click', (e) => {
+      const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
+      if (el && root.contains(el) && !gridEl.contains(el)) onAction(/** @type {string} */ (el.dataset.action), el);
+    });
+    /** @type {{x: number, y: number} | null} */
+    let pointer = null;
+    /** @type {{x: number, y: number} | null} */
+    let lastPointer = null;
+    draggable(root, $(root, '[data-role="grip"]'));
+
+    function render() {
+      const s = store.getState();
+      root.hidden = !s.image || !s.showMeasure;
+      if (root.hidden) return;
+      const { a, b } = s.measure;
+      const p = pointer;
+      let text = 'Move over the photo';
+      if (p) {
+        const o = P.offsetToOutline(s, p);
+        text = `x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)}` + (o ? ` · ${o.side} ${signedPx(o.d)}` : '');
+      } else if (a && b) {
+        const dx = b.x - a.x, dy = b.y - a.y;
+        text = `A→B ${Math.hypot(dx, dy).toFixed(1)} px (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)})`;
+      } else if (s.measure.on) {
+        text = a ? 'Click the second point' : 'Click the first point';
+      }
+      readout.textContent = text;
+      grid.set(s.grid);
+      if (s.grid === 'off') stepEl.textContent = '';
+      else {
+        const st = G.gridSteps(getScale(), s.grid === 'auto' || s.grid === 'fine' ? s.grid : Number(s.grid));
+        stepEl.textContent = st.visible ? `${st.minor} px` : 'zoom in';
+      }
+      toggle.classList.toggle('measure-panel__button--active', s.measure.on);
+      const loupe = $(root, '[data-action="hover-loupe"]');
+      loupe.classList.toggle('measure-panel__button--active', s.hoverLoupe);
+      loupe.setAttribute('aria-pressed', String(s.hoverLoupe));
+      toggle.setAttribute('aria-pressed', String(s.measure.on));
+    }
+
+    return {
+      update: render,
+      /** Pointer over the photo (null: left the canvas). @param {{x: number, y: number} | null} p */
+      setPointer(p) { pointer = p; if (p) lastPointer = p; render(); },
+      /** The pointer position Copy uses without a measurement. */
+      get lastPointer() { return lastPointer; },
+    };
   }
 
   // ==========================================================================
@@ -943,20 +1038,19 @@
         <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
         <li>Tap a point or corner for its menu (delete, move to another edge, unpin); right-click works too. Or drag it onto the trash at the bottom.</li>
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
-        <li>Wheel or pinch zooms; drag the background, swipe the trackpad or use two fingers to pan. The minimap (bottom right) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
+        <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b>: click two points for their distance (<kbd>Esc</kbd> clears). <b>Copy</b>: as text, for feedback. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
+        <li>Wheel or pinch zooms; drag the background, swipe the trackpad or use two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       </ul>
       <h3 class="help__heading">Keys</h3>
       <ul class="help__list help__list--plain">
-        <li><kbd>1</kbd>–<kbd>4</kbd> active edge (top, right, bottom, left)</li>
-        <li><kbd>L</kbd> help lines: fitted / neighbours · <kbd>A</kbd> next aid</li>
-        <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
-        <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
-        <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
+        <li><kbd>1</kbd>–<kbd>4</kbd> active edge · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+        <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
         <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
+        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
       </ul></div></div>`;
   }
 
   CS.ui = { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-    createSidePanel, createToasts, createDialog, createComboButton, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
+    createSidePanel, createToasts, createDialog, createComboButton, createMeasurePanel, GRIDS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
 })(/** @type {any} */ (globalThis).CS ??= {});

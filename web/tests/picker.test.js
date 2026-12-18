@@ -382,3 +382,90 @@ test('Adopt corners and outline are independent: re-adopting keeps guides, remov
   store.dispatch({ type: 'adoptQuad', quad: quad, detected: false }); // reference corners are not "adopted"
   assert.ok(store.getState().points.top.every((p) => !p.detected));
 });
+
+// ---------------------------------------------------------------- measuring (grid, offsets, measure mode)
+
+test('gridSteps: auto follows the zoom, fine is denser, a fixed step too dense is hidden', () => {
+  assert.deepEqual(G.gridSteps(1, 'auto'), { minor: 10, major: 50, visible: true });
+  assert.deepEqual(G.gridSteps(4, 'auto'), { minor: 2, major: 10, visible: true });
+  assert.deepEqual(G.gridSteps(40, 'auto'), { minor: 1, major: 5, visible: true }); // never below one pixel
+  assert.deepEqual(G.gridSteps(0.1, 'auto'), { minor: 100, major: 500, visible: true });
+  assert.equal(G.gridSteps(1, 'fine').minor, 5);
+  for (const sc of [0.05, 0.3, 1, 2.5, 7, 13]) {
+    const { minor, major } = G.gridSteps(sc, 'auto');
+    assert.ok(minor * sc >= 8 - 1e-9 && (minor === 1 || (minor / 2.5) * sc < 8 + 1e-9), `auto minor ${minor} at ${sc}`);
+    assert.ok(major >= 5 * minor && /^[15]0*$/.test(String(major)), `major ${major} for minor ${minor}`);
+  }
+  assert.deepEqual(G.gridSteps(0.5, 1), { minor: 1, major: 5, visible: false });
+  assert.equal(G.gridSteps(1, 5).visible, true);
+});
+
+test('polygonOffset and nearestSide: negative inside, positive outside, nearest segment', () => {
+  const sq = [pt(0, 0), pt(10, 0), pt(10, 10), pt(0, 10)];
+  assert.deepEqual(G.polygonOffset(pt(5, 2), sq), { d: -2, i: 0 });
+  assert.deepEqual(G.polygonOffset(pt(5, -3), sq), { d: 3, i: 0 });
+  close(G.polygonOffset(pt(13, 14), sq).d, 5); // to the corner
+  assert.equal(G.polygonOffset(pt(1, 5), sq).i, 3);
+  assert.equal(G.nearestSide(pt(9, 5), sq), 'right');
+  assert.equal(G.nearestSide(pt(5, 11), sq), 'bottom');
+  assert.equal(G.nearestSide(pt(-1, 5), sq), 'left');
+});
+
+test('measure mode: A, B, then over; view only; grid kept and measurement cleared on a new image', () => {
+  const store = P.createStore();
+  store.dispatch({ type: 'loadImage', image: { name: 'a.jpg', sha256: 'x', width: 100, height: 100, source: 'file', path: null, orientation: 'browser' } });
+  store.dispatch({ type: 'setGrid', grid: '5' });
+  store.dispatch({ type: 'setMeasureMode' });
+  assert.equal(store.getState().measure.on, true);
+  store.dispatch({ type: 'measurePoint', x: 1, y: 2 });
+  store.dispatch({ type: 'measurePoint', x: 4, y: 6 });
+  assert.deepEqual(store.getState().measure, { on: true, a: pt(1, 2), b: pt(4, 6) });
+  store.dispatch({ type: 'measurePoint', x: 7, y: 7 });
+  assert.deepEqual(store.getState().measure, { on: true, a: pt(7, 7), b: null });
+  assert.equal(store.history.canUndo, false); // nothing of it is undoable
+  store.dispatch({ type: 'cycleGrid' });
+  assert.equal(store.getState().grid, '10');
+  store.dispatch({ type: 'loadImage', image: { name: 'b.jpg', sha256: 'y', width: 100, height: 100, source: 'file', path: null, orientation: 'browser' } });
+  assert.equal(store.getState().grid, '10');
+  assert.deepEqual(store.getState().measure, { on: true, a: null, b: null });
+  store.dispatch({ type: 'setGrid', grid: '100' });
+  store.dispatch({ type: 'cycleGrid' });
+  assert.equal(store.getState().grid, 'off');
+});
+
+test('offsetToOutline: adopted outline first, else the picked quad, else the hint; measureText', () => {
+  let s = { ...P.initialState(), image: { name: 'c.jpg', sha256: 'z', width: 200, height: 200, source: 'file', path: null, orientation: 'browser' } };
+  assert.equal(P.offsetToOutline(s, pt(50, 50)), null);
+  s = { ...s, hint: { quad: [[10, 10], [110, 10], [110, 150], [10, 150]] } };
+  assert.deepEqual(P.offsetToOutline(s, pt(60, 145)), { d: -5, side: 'bottom', ref: 'hint' });
+  s = P.reduce(s, { type: 'adoptQuad', quad: [pt(20, 20), pt(100, 20), pt(100, 140), pt(20, 140)] });
+  assert.deepEqual(P.offsetToOutline(s, pt(60, 145)), { d: 5, side: 'bottom', ref: 'quad' });
+  const outline = [pt(25, 25), pt(95, 25), pt(95, 135), pt(25, 135)];
+  s = { ...s, outline };
+  assert.deepEqual(P.offsetToOutline(s, pt(60, 145)), { d: 10, side: 'bottom', ref: 'outline' });
+  s = { ...s, measure: { on: true, a: pt(60, 130), b: pt(60, 145) } };
+  assert.equal(P.measureText(s, null),
+    'c.jpg  A (60.0, 130.0) bottom −5.0 px [outline] · B (60.0, 145.0) bottom +10.0 px [outline] · distance 15.0 px (dx 0.0, dy 15.0, 90.0°)');
+  assert.equal(P.measureText(s, pt(30, 60), true), 'c.jpg  (30.0, 60.0) left −5.0 px [outline]');
+  assert.equal(P.measureText({ ...s, measure: { on: false, a: null, b: null } }, pt(1, 60)), 'c.jpg  (1.0, 60.0) left +24.0 px [outline]');
+});
+
+test('measure panel: hidden by default, kept for the next image; hiding ends measure mode', () => {
+  const img = (n) => ({ name: n, sha256: n, width: 10, height: 10, source: 'file', path: null, orientation: 'browser' });
+  const store = P.createStore();
+  store.dispatch({ type: 'loadImage', image: img('a') });
+  assert.equal(store.getState().showMeasure, false);
+  store.dispatch({ type: 'setShowMeasure', show: true });
+  store.dispatch({ type: 'setMeasureMode' });
+  store.dispatch({ type: 'measurePoint', x: 1, y: 1 });
+  store.dispatch({ type: 'loadImage', image: img('b') });
+  assert.equal(store.getState().showMeasure, true);
+  store.dispatch({ type: 'measurePoint', x: 2, y: 2 });
+  store.dispatch({ type: 'setShowMeasure', show: false });
+  assert.deepEqual(store.getState().measure, { on: false, a: null, b: null });
+  store.dispatch({ type: 'setHoverLoupe' });
+  assert.equal(store.getState().hoverLoupe, true);
+  store.dispatch({ type: 'loadImage', image: img('c') });
+  assert.equal(store.getState().hoverLoupe, true); // a view setting, kept for the next image
+  assert.equal(store.history.canUndo, false);
+});

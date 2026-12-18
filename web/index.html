@@ -19,6 +19,7 @@
     </div>
 
     <div class="toolbar__group" role="group" aria-label="Active edge">
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="measure-panel-toggle" data-needs="image" aria-pressed="false" title="Show the measuring panel: pointer position, grid, measure, copy"><svg class="toolbar__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.5 7.5 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2M6 15l1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       <button type="button" class="toolbar__button toolbar__button--icon" data-action="picks-toggle" data-needs="image" aria-pressed="false" title="Hide points and lines (H)"><svg class="toolbar__icon toolbar__icon--shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg></button>
       <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--top" data-action="edge" data-edge="top" title="Top edge (1)"><span class="toolbar__edge-name">Top</span><span class="toolbar__edge-short">T</span> <span class="toolbar__count" data-role="count">0</span></button>
       <button type="button" class="toolbar__button toolbar__button--edge toolbar__button--right" data-action="edge" data-edge="right" title="Right edge (2)"><span class="toolbar__edge-name">Right</span><span class="toolbar__edge-short">R</span> <span class="toolbar__count" data-role="count">0</span></button>
@@ -59,6 +60,16 @@
         <p class="viewer__empty-text">Click on each edge of the card twice (top, right, bottom, left). The edge lines meet in the corners, even when the card's corners are rounded or hidden.</p>
         <p class="viewer__empty-text">To restore points saved with <i>Save: JSON</i>, drop that file on the image (or together with it).</p>
       </div>
+
+      <section class="measure-panel" data-role="measure" aria-label="Measuring" hidden>
+        <span class="measure-panel__grip" data-role="grip" title="Drag to move the panel" aria-hidden="true">⠿</span>
+        <output class="measure-panel__readout" data-role="readout" title="Photo pixel under the pointer (pixel centres at whole numbers) and its distance to the card outline, + = outward">Move over the photo</output>
+        <div class="combo-button" data-combo="grid" role="group" aria-label="Measuring grid"></div>
+        <span class="measure-panel__step" data-role="step"></span>
+        <button type="button" class="measure-panel__button" data-action="measure-toggle" aria-pressed="false" title="Measure: click two points for their distance; clicks add no edge points (M)">Measure</button>
+        <button type="button" class="measure-panel__button" data-action="hover-loupe" aria-pressed="false" title="Loupe: a magnified view follows the mouse, for placing points precisely while zoomed out (Z)">Loupe</button>
+        <button type="button" class="measure-panel__button" data-action="measure-copy" title="Copy the measurement, or the last pointer position, as text (C copies the position under the pointer)">Copy</button>
+      </section>
 
       <section class="mini-preview" aria-label="Live preview">
         <header class="mini-preview__header">

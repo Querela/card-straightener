@@ -43,12 +43,20 @@
    *   showHint: boolean,
    *   showPicks: boolean, // points, help lines, corners and masks drawn (off: look at the photo / layers alone)
    *   layers: Record<string, {on: boolean, opacity: number}>,
+   *   grid: GridMode, // measuring grid over the photo; kept for the next image
+   *   showMeasure: boolean, // the measure panel (readout, grid, measure, copy) is shown; kept for the next image
+   *   hoverLoupe: boolean, // the loupe follows the mouse (not only while dragging); kept for the next image
+   *   measure: {on: boolean, a: Point | null, b: Point | null}, // measure mode and its two points (view only, not saved)
    *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'unavailable', lastCheck: number, failures: number},
    *   dirty: boolean,
    * }} State
    */
 
+  /** @typedef {'off' | 'auto' | 'fine' | '1' | '5' | '10' | '50' | '100'} GridMode */
+
   const EDGES = /** @type {Edge[]} */ (['top', 'right', 'bottom', 'left']);
+  /** Grid settings in the order G steps through them. */
+  const GRID_MODES = /** @type {GridMode[]} */ (['off', 'auto', 'fine', '1', '5', '10', '50', '100']);
   const CORNERS = /** @type {Corner[]} */ (['TL', 'TR', 'BR', 'BL']);
   /** The two edges whose lines meet at each corner. */
   const CORNER_EDGES = /** @type {Record<Corner, [Edge, Edge]>} */ ({
@@ -88,6 +96,10 @@
       showHint: true,
       showPicks: true,
       layers: {},
+      grid: 'off',
+      showMeasure: false,
+      hoverLoupe: false,
+      measure: { on: false, a: null, b: null },
       bridge: { status: 'offline', lastCheck: 0, failures: 0 },
       dirty: false,
     };
@@ -286,6 +298,7 @@
     switch (a.type) {
       case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
         return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, bridge: s.bridge,
+          grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, measure: { on: s.measure.on, a: null, b: null },
           nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
       case 'setImagePath': // a picture opened from disk was uploaded to the bridge
         return s.image ? { ...s, image: { ...s.image, path: a.path, uploaded: a.uploaded } } : s;
@@ -381,6 +394,23 @@
         const cur = s.layers[a.name] || { on: false, opacity: 0.6 };
         return { ...s, layers: { ...s.layers, [a.name]: { ...cur, ...a.patch } } };
       }
+      case 'setShowMeasure': // hiding the panel also ends measure mode: clicks add points again
+        return a.show ? { ...s, showMeasure: true } : { ...s, showMeasure: false, measure: { on: false, a: null, b: null } };
+      case 'setHoverLoupe':
+        return { ...s, hoverLoupe: a.on ?? !s.hoverLoupe };
+      case 'setGrid':
+        return { ...s, grid: a.grid };
+      case 'cycleGrid':
+        return { ...s, grid: GRID_MODES[(GRID_MODES.indexOf(s.grid) + 1) % GRID_MODES.length] };
+      case 'setMeasureMode': // leaving measure mode keeps the points visible until cleared
+        return { ...s, measure: { ...s.measure, on: a.on ?? !s.measure.on }, selected: null };
+      case 'measurePoint': { // 1st click: A, 2nd: B, 3rd starts over
+        const p = { x: a.x, y: a.y };
+        const m = s.measure;
+        return { ...s, measure: !m.a || m.b ? { ...m, a: p, b: null } : { ...m, b: p } };
+      }
+      case 'clearMeasure':
+        return { ...s, measure: { ...s.measure, a: null, b: null } };
       case 'setBridge':
         return { ...s, bridge: { ...s.bridge, ...a.bridge } };
       case 'markSaved':
@@ -523,6 +553,59 @@
   }
 
   // ==========================================================================
+  // Section: measuring — offset to the outline, text for feedback
+  // ==========================================================================
+
+  /**
+   * Signed distance of p to the card outline (+ = outward) and the nearest side. The reference is
+   * the detected outline adopted with the guides (rounded corners, bend), else the picked quad,
+   * else the detection hint's quad. Null without any of them.
+   * @param {State} s @param {Point} p
+   * @returns {{d: number, side: Edge, ref: 'outline' | 'quad' | 'hint'} | null}
+   */
+  function offsetToOutline(s, p) {
+    const d = derive(s);
+    const hintQuad = s.hint && s.hint.quad ? s.hint.quad.map((/** @type {number[]} */ q) => ({ x: q[0], y: q[1] })) : null;
+    const quad = d.quad || hintQuad;
+    if (s.outline && s.outline.length > 2 && quad) {
+      return { d: G.polygonOffset(p, s.outline).d, side: G.nearestSide(p, quad), ref: 'outline' };
+    }
+    for (const [q, ref] of /** @type {[Point[] | null, 'quad' | 'hint'][]} */ ([[d.quad, 'quad'], [hintQuad, 'hint']])) {
+      if (q) return { d: G.polygonOffset(p, q).d, side: G.nearestSide(p, q), ref };
+    }
+    return null;
+  }
+
+  /** @param {number} v */
+  const signed = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)}`;
+
+  /** "(x, y) side ±d px [ref]" for one point. @param {State} s @param {Point} p */
+  function describePoint(s, p) {
+    const o = offsetToOutline(s, p);
+    return `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})` + (o ? ` ${o.side} ${signed(o.d)} px [${o.ref}]` : '');
+  }
+
+  /**
+   * Text for feedback: the measurement (A, B, distance, dx, dy, angle) when there is one, else the
+   * given pointer position. Coordinates are photo pixels (pixel centres at integers).
+   * With `pointerFirst` (key C) the pointer position wins over the measurement.
+   * @param {State} s @param {Point | null} [pointer] @param {boolean} [pointerFirst] @returns {string}
+   */
+  function measureText(s, pointer, pointerFirst = false) {
+    const name = s.image ? `${s.image.name}  ` : '';
+    if (pointerFirst && pointer) return `${name}${describePoint(s, pointer)}`;
+    const { a, b } = s.measure;
+    if (a && b) {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      return `${name}A ${describePoint(s, a)} · B ${describePoint(s, b)} · distance ${Math.hypot(dx, dy).toFixed(1)} px`
+        + ` (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)}, ${angle.toFixed(1)}°)`;
+    }
+    const p = a || pointer;
+    return p ? `${name}${a ? 'A ' : ''}${describePoint(s, p)}` : '';
+  }
+
+  // ==========================================================================
   // Section: store — single state, dispatch, subscribers
   // ==========================================================================
 
@@ -578,7 +661,7 @@
   }
 
   const api = {
-    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE,
+    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE, GRID_MODES, offsetToOutline, measureText,
     initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
     reduce, derive, cardCentre, describe, createHistory, createStore,
   };
