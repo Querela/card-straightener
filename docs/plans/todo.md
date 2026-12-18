@@ -6,7 +6,7 @@ Collected from the plans, which now link here. Each section names the plan the i
 
 - A learned card segmenter. The pipeline accepts extra candidate sources, so one can be added without touching scoring.
 - Multiple cards per photo: only one card is extracted (two side by side: the best outlined one, with a warning).
-- Using the corner evaluator to move the outline (e.g. outer black border on a dark background, image26).
+- Using the corner evaluator to move the outline (e.g. outer black border on a dark background, image26). Partly done in 05: the corner anchor moves a side's end onto a clearly visible corner; image26 is fixed with `--depth`.
 - Folded or creased cards: de-bending models one smooth (cubic) profile per side.
 
 ## 02 — Interactive edge/corner picker ([02-picker.md](02-picker.md))
@@ -29,3 +29,15 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - The "not now" items of section 3 (curve editing with Bézier handles and rounded corners, using guides for the browser output warp, a mesh warp) are merged into the 02 items above: *Curved edges*, *Output warp with a bend in the browser* and *Curve editing in the picker*.
 - Investigate image10 (from the outcome notes): the detected left side (upper half) includes background; the measured outline shows it.
+
+## 05 — Regression guard and corner anchor ([05-corner-anchor.md](05-corner-anchor.md))
+
+- image01 (top-loader): the bottom's middle and BR end still sit 4–6 px out, on the loader's inner line. The BR corner gives no clear arc to anchor on. Main idea (the user's original intent for corner-based detection): choose the line by the corners. A sleeve, top-loader or frame adds parallel lines outside the card, and they can be stronger than the card edge. The rounded corners belong to the card, so the card's edge joins its corner arcs smoothly, while a line further out meets them with an offset or a break. Score each candidate line of a side (refine's `max` / `outer` / `near` peaks, or every strong parallel line) by how well it continues into the visible arcs at both ends, and take the line that joins them. This changes which line is fitted; the corner anchor only bends a side's end afterwards. Other ideas: prefer the `near` rule when `outer` wins only a near-tie, or let an anchored corner pull the whole side, not only its end.
+- image15: the left side's upper two thirds follow a blurred blue object behind the card (`outer` peak rule). Ideas: reject an `outer` peak whose edge is much blurrier than the card's other sides, or check that the strip it adds looks like the card.
+- image08: `--align auto` rotates by −0.59° to level the print, which shows background at TR and on the upper left. With `--align edges` the print measures −0.33°, but the same card in image09 gives +0.13°, so the skew comes from image08's outline, not from the print. `--align edges` removes the background, but the lower-left side then looks slightly distorted. Postponed; until then pass `--align edges` by hand if needed. Then record image08 in `data/regression.jsonl`.
+
+---
+
+## Spontaneous ideas
+
+- occlusion detection and masking, similar to "fit" layer, create a masking layer to mask everything that covers any part of the cards like fingers/stands/...

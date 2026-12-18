@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 390" width="880" height="390">
+<style>
+text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; }
+.s { font-size: 11px; fill: #666; }
+.h { font-size: 14px; font-weight: 600; }
+.m { font-family: ui-monospace, monospace; font-size: 12px; }
+</style>
+<defs>
+<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="dim" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#222"/></marker>
+<marker id="arrow-muted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M0 0L10 5L0 10z" fill="#666"/></marker>
+</defs>
+<rect width="880" height="390" rx="8" fill="#fff"/>
+<text x="20" y="32" text-anchor="start" class="h">Corner anchor: move a side's end onto a clearly visible corner</text>
+<clipPath id="anc"><rect x="30" y="60" width="230" height="200"/></clipPath>
+<rect x="30" y="60" width="230" height="200" fill="#e9ecef"/>
+<g clip-path="url(#anc)">
+<path d="M80 40 L80 186 L80 186 L80.2 189.6 L80.7 193.1 L81.7 196.5 L82.9 199.8 L84.6 203 L86.5 206 L88.7 208.8 L91.2 211.3 L94 213.5 L97 215.4 L100.2 217.1 L103.5 218.3 L106.9 219.3 L110.4 219.8 L114 220 L280 220 L280 40Z" fill="#f4c7c7" stroke="none" stroke-width="0" stroke-linejoin="round" />
+<path d="M80 40 L80 164 L80 164 L80.2 167.6 L80.7 171.1 L81.7 174.5 L82.9 177.8 L84.6 181 L86.5 184 L88.7 186.8 L91.2 189.3 L94 191.5 L97 193.4 L100.2 195.1 L103.5 196.3 L106.9 197.3 L110.4 197.8 L114 198 L114 198 L118.3 199.4 L122.5 200.7 L126.8 202 L131 203.2 L135.3 204.3 L139.5 205.4 L143.8 206.4 L148.1 207.4 L152.3 208.4 L156.6 209.3 L160.8 210.1 L165.1 210.9 L169.3 211.7 L173.6 212.4 L177.8 213.1 L182.1 213.7 L186.4 214.3 L190.6 214.8 L194.9 215.4 L199.1 215.8 L203.4 216.3 L207.6 216.7 L211.9 217.1 L216.2 217.4 L220.4 217.7 L224.7 218 L228.9 218.3 L233.2 218.5 L237.4 218.8 L241.7 219 L245.9 219.1 L250.2 219.3 L254.5 219.4 L258.7 219.5 L263 219.6 L267.2 219.7 L271.5 219.8 L275.7 219.8 L280 219.9 L280 40Z" fill="#f6eccf" stroke="#6b6250" stroke-width="1.5" stroke-linejoin="round" />
+<path d="M80 40 L80 186 L80 186 L80.2 189.6 L80.7 193.1 L81.7 196.5 L82.9 199.8 L84.6 203 L86.5 206 L88.7 208.8 L91.2 211.3 L94 213.5 L97 215.4 L100.2 217.1 L103.5 218.3 L106.9 219.3 L110.4 219.8 L114 220 L280 220" fill="none" stroke="#e03131" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="5 4"/>
+</g>
+<path d="M80 134 L80 164 L80.2 167.6 L80.7 171.1 L81.7 174.5 L82.9 177.8 L84.6 181 L86.5 184 L88.7 186.8 L91.2 189.3 L94 191.5 L97 193.4 L100.2 195.1 L103.5 196.3 L106.9 197.3 L110.4 197.8 L114 198 L144 198" fill="none" stroke="#1971c2" stroke-width="2.4" stroke-linejoin="round" />
+<line x1="90" y1="210" x2="90" y2="190" stroke="#222" stroke-width="1.3" marker-end="url(#arrow)" />
+<text x="84" y="203" text-anchor="end" class="m">m</text>
+<text x="30" y="284" text-anchor="start" class="s">dashed: the outline after bending</text>
+<text x="30" y="300" text-anchor="start" class="s">blue: the corner template (arc + 2 edges)</text>
+<text x="30" y="316" text-anchor="start" class="s">red: background inside the outline</text>
+<text x="320" y="70" text-anchor="start" class="h">the correction along the side</text>
+<line x1="320" y1="200" x2="550" y2="200" stroke="#9a9a9a" stroke-width="1" />
+<path d="M550 200 L546.1 200 L542.2 200 L538.3 200 L534.4 200 L530.5 199.9 L526.6 199.9 L522.7 199.8 L518.8 199.8 L514.9 199.7 L511 199.6 L507.1 199.4 L503.2 199.2 L499.3 199 L495.4 198.8 L491.5 198.5 L487.6 198.2 L483.7 197.8 L479.8 197.4 L475.9 197 L472 196.5 L468.1 195.9 L464.2 195.3 L460.3 194.7 L456.4 193.9 L452.5 193.2 L448.6 192.3 L444.7 191.4 L440.8 190.4 L436.9 189.3 L433.1 188.2 L429.2 186.9 L425.3 185.6 L421.4 184.3 L417.5 182.8 L413.6 181.2 L409.7 179.6 L405.8 177.8 L401.9 176 L398 174 L394.1 172 L390.2 169.8 L386.3 167.5 L382.4 165.2 L378.5 162.7 L374.6 160.1 L370.7 157.3 L366.8 154.5 L362.9 151.5 L359 148.4 L355.1 145.2 L351.2 141.9 L347.3 138.4 L343.4 134.8 L339.5 131 L335.6 127.1 L331.7 123 L327.8 118.8 L323.9 114.5 L320 110" fill="none" stroke="#f08c00" stroke-width="2.2" stroke-linejoin="round" />
+<text x="320" y="218" text-anchor="start" class="s">BL (t = 1)</text>
+<text x="550" y="218" text-anchor="end" class="s">BR (t = 0)</text>
+<text x="326" y="114" text-anchor="start" class="m">m</text>
+<text x="320" y="246" text-anchor="start" class="s">m·t³ (or m·(1−t)³ at the other end) is added to</text>
+<text x="320" y="262" text-anchor="start" class="s">the side's bend profile: the full shift at the</text>
+<text x="320" y="278" text-anchor="start" class="s">corner, fading out before the other corner.</text>
+<text x="320" y="294" text-anchor="start" class="s">Repeated up to 3 times on the new rectification.</text>
+<text x="610" y="70" text-anchor="start" class="h">moving in: is the strip background?</text>
+<rect x="610" y="90" width="120" height="26" fill="#ced4da" stroke="#adb5bd"/>
+<text x="740" y="108" text-anchor="start" class="s">outside</text>
+<rect x="610" y="124" width="120" height="26" fill="#ced4da" stroke="#adb5bd"/>
+<text x="740" y="142" text-anchor="start" class="s">strip</text>
+<rect x="610" y="158" width="120" height="26" fill="#f6eccf" stroke="#adb5bd"/>
+<text x="740" y="176" text-anchor="start" class="s">card</text>
+<text x="785" y="142" text-anchor="start" class="s">≈ outside → move</text>
+<text x="610" y="216" text-anchor="start" class="s">Colours sampled along the side, next to the</text>
+<text x="610" y="232" text-anchor="start" class="s">corner. A strip like the card means the arc</text>
+<text x="610" y="248" text-anchor="start" class="s">found is an inner frame line (rounded print</text>
+<text x="610" y="264" text-anchor="start" class="s">frame, image23): the side stays. Outward</text>
+<text x="610" y="280" text-anchor="start" class="s">moves need no colour test.</text>
+<text x="30" y="350" text-anchor="start" class="s">Gates: the template scores clearly better at the shift than at the outline (both straight parts and the arc), the corner is visible,</text>
+<text x="30" y="366" text-anchor="start" class="s">and 4 px ≤ |m| ≤ 3 % of the card width. On the 23 confirmed photos of data/regression.jsonl it fires only on curled corners.</text>
+</svg>

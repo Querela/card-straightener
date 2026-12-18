@@ -11,6 +11,7 @@ low_confidence      weak winner or close runner-up hypothesis
 cutoff              card touches or leaves the image border (lists missing corners/edges)
 multiple_cards      several cards side by side; the best outlined one was extracted
 border_snap         a side sat on the inner border line and was moved onto the card edge
+corner_anchor       a side's end was moved onto a clearly visible rounded corner (curled corner)
 corner_hidden       corner evaluator (corners.py): no rounded corner outline visible (finger, stand)
 corner_off          corner evaluator: the rounded outline fits clearly better a few px away
 occluded_edge       a side has little edge evidence (stand, finger, sleeve, glare)

@@ -32,6 +32,7 @@ uv run scripts/download_models.py depth   # depth map: extra outline evidence wi
 | `scripts/extract_title.py` | OCR of title, HP, collector number and illustrator from extracted cards. |
 | `scripts/find_images.py` | Find (and download) listing images from eBay pages, other pages or saved HTML. |
 | `scripts/feedback.py` | Record your verdict on a result (`add`, `list`) and re-check rated images after code changes (`check`). |
+| `scripts/regression.py` | Store the outline of results you confirmed as good (`record`) and fail when a code change moves any of them (`check`). |
 | `scripts/make_synthetic.py` | Render synthetic photos from official scans with ground-truth corners. |
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run. |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off ([docs/ablation.md](docs/ablation.md)). |
@@ -98,18 +99,27 @@ Tests: `node --test web/tests/` (geometry, model, back-off, hashing), the pytest
 
 ## Warnings
 
-Each result carries warnings (printed, and stored in `manifest.jsonl` and `analysis.json`), for example `ratio` (non-standard card ratio), `cutoff` (lists the corners/edges outside the photo), `multiple_cards`, `border_snap` (a side was moved from the inner border line onto the card edge), `corner_hidden` / `corner_off` (corner evaluator), `occluded_edge` (stand, finger), `curved_edge`, `heavy_tilt`, `glare`, `uneven_light`, `blurry`, `content_skew`, `extra_content`, and the layout classes `art_only` (painted / art-only custom card) and `nonstandard_layout`. The full list is documented in `src/card_straightener/analysis.py`.
+Each result carries warnings (printed, and stored in `manifest.jsonl` and `analysis.json`), for example `ratio` (non-standard card ratio), `cutoff` (lists the corners/edges outside the photo), `multiple_cards`, `border_snap` (a side was moved from the inner border line onto the card edge), `corner_anchor` (a side's end was moved onto a clearly visible rounded corner), `corner_hidden` / `corner_off` (corner evaluator), `occluded_edge` (stand, finger), `curved_edge`, `heavy_tilt`, `glare`, `uneven_light`, `blurry`, `content_skew`, `extra_content`, and the layout classes `art_only` (painted / art-only custom card) and `nonstandard_layout`. The full list is documented in `src/card_straightener/analysis.py`.
 
 ## Tracking quality over time
 
 - `data/annotations.jsonl`: checked reference corners for real photos.
 - `data/feedback.jsonl`: your verdicts (`good`/`ok`/`bad` with notes), with a snapshot of the result and the git commit.
 - `data/benchmarks/*.json`: one file per benchmark run with a label; each run is compared image by image with the previous one.
+- `data/regression.jsonl`: the final outlines of results confirmed as good (84 points along the output crop, in photo coordinates, plus quad, bend and corner radius). `regression.py check` exits with an error when any outline moves by more than 2 px or 0.15 % of the card diagonal.
+
+Record a result once you have checked it (add `--depth` if it needs the depth model; recording again replaces the entry):
+
+```bash
+uv run scripts/regression.py record --note "why it is good" examples/image05.jpg
+uv run scripts/regression.py record --depth examples/image26.webp
+```
 
 Typical loop after a code change:
 
 ```bash
 uv run scripts/run_tests.py
+uv run scripts/regression.py check        # confirmed results must not move (about 2 min)
 uv run scripts/make_synthetic.py --links examples/links.jsonl -n 4 -o out/synthetic   # once
 uv run scripts/benchmark.py --synthetic out/synthetic --label "what changed"
 uv run scripts/feedback.py check

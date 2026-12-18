@@ -39,5 +39,5 @@ text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; 
 <text x="636" y="80" text-anchor="start" class="s">image border</text>
 <text x="630" y="230" text-anchor="start" class="s">cut: outside the photo</text>
 <text x="30" y="270" text-anchor="start" class="s">A rounded-corner template (dashed) is searched over radius and small shifts. When three corners agree on</text>
-<text x="30" y="286" text-anchor="start" class="s">a radius, it is used for the transparent output and for the outline (tile 1b). Diagnostic: it does not move the quad.</text>
+<text x="30" y="286" text-anchor="start" class="s">a radius, it is used for the transparent output and for the outline (tile 1b). The verdicts do not move the quad.</text>
 </svg>

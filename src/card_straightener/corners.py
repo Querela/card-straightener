@@ -185,3 +185,131 @@ def card_radius(checks: list[CornerCheck]) -> float | None:
     mid = good[len(good) // 2]  # median of the good radii (upper middle for an even count)
     agree = [g for g in good if abs(g - mid) <= 0.0101]
     return float(np.median(agree)) if len(agree) >= 3 else None
+
+
+# ---------------------------------------------------------------------------- corner anchors
+
+# Which side ends meet at each corner (TL TR BR BL): (side index, end t) for the horizontal
+# side (top/bottom, moved by the corner's y shift) and the vertical one (left/right, x shift).
+# Sides run clockwise as in warp.Bend: top TL->TR, right TR->BR, bottom BR->BL, left BL->TL.
+CORNER_SIDES = (((0, 0), (3, 1)), ((0, 1), (1, 0)), ((2, 0), (1, 1)), ((2, 1), (3, 0)))
+SIDE_NAMES = ("top", "right", "bottom", "left")
+
+
+@dataclass
+class Anchor:
+    """A side end that the rounded corner places elsewhere than the outline does."""
+
+    corner: str
+    side: int  # side index (top, right, bottom, left)
+    end: int  # 0: the side's start (t = 0), 1: its end (t = 1)
+    shift: float  # px in the rectified card, outward positive
+    gain: float  # template score gained by the shift (score units 0..6)
+
+    def describe(self) -> str:
+        return f"{SIDE_NAMES[self.side]} at {self.corner} {self.shift:+.0f}px"
+
+
+def _sharp_support(field_: GradientField, pts: np.ndarray, normals: np.ndarray, shifts: np.ndarray) -> np.ndarray:
+    """Edge strength of every template point for every shift, (S, P): like `_support`, but
+    within +-1 px of the outline and clipped at 3 edge units instead of 1, so a clear edge
+    and a faint one (or a strong one 2 px away) are told apart."""
+    s = field_.scale
+    offs = np.arange(-1.0, 1.5, 1.0)
+    tang = np.stack([-normals[:, 1], normals[:, 0]], 1)
+    p = (pts[None, :, None, :] + shifts[:, None, None, :] + offs[None, None, :, None] * normals[None, :, None, :]) * s
+    g = sample(field_.g, p[..., 0], p[..., 1])
+    across = np.abs(g[..., 0] * normals[None, :, None, 0] + g[..., 1] * normals[None, :, None, 1])
+    along = np.abs(g[..., 0] * tang[None, :, None, 0] + g[..., 1] * tang[None, :, None, 1])
+    return np.clip(np.where(across > along, across, 0.0).max(axis=2) / EDGE_UNIT, 0, 3)
+
+
+def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int, int], margin: int,
+                   reach_ratio: float = 0.03, min_shift: float = 4.0) -> list[Anchor]:
+    """Side ends to move so the outline meets clearly visible rounded corners.
+
+    A card corner is a quarter circle joining two straight edges. Where the outline's side
+    sits on another line near a corner (a top-loader edge, a curled or bent corner, an
+    inner line), the rounded corner itself is often still clearly visible a few px away.
+    Per corner, the rounded template (arc plus the start of both sides, `_template`) is
+    searched over radius and shift with a sharp score: the arc's support plus the weaker of
+    the two straight parts, so the arc must connect to edge lines on both sides. A shift
+    component becomes an anchor when:
+
+    - the corner lies in the photo, the best shift is inside the search window and at least
+      `min_shift` px along that side's normal;
+    - the template is clearly better there (gain >= 1 score unit, arc >= 1.5, both lines
+      >= 1.2 out of 3) than at the outline's corner;
+    - for an inward move: the strip given up looks like the outside beyond the current
+      side, not like the card inside the new one. Otherwise the shifted template is an
+      inner line of the print (the inner border's rounded frame looks just like a corner).
+    """
+    w, h = size
+    field_ = GradientField(rectified)
+    lab = cv2.cvtColor(cv2.GaussianBlur(rectified, (0, 0), 1.0), cv2.COLOR_BGR2Lab).astype(np.float32)
+    cov = coverage.astype(np.float32) / 255.0
+    reach = max(4, round(reach_ratio * w))
+    grid = np.arange(-reach, reach + 1, 1.0)
+    shifts = np.stack(np.meshgrid(grid, grid), -1).reshape(-1, 2)
+    zero = int(np.argmin(np.abs(shifts).sum(1)))
+    coarse = np.all(np.mod(shifts, 2) == 0, axis=1)
+    corners = np.array([[margin, margin], [margin + w, margin], [margin + w, margin + h], [margin, margin + h]], float)
+    anchors = []
+    for k, (name, c, (sx, sy)) in enumerate(zip(CORNER_NAMES, corners, CORNER_SIGNS)):
+        r0 = CORNER_RADIUS_RATIO * w
+        patch = np.stack(np.meshgrid(np.linspace(0, 1.5 * r0, 8), np.linspace(-0.5 * r0, 1.5 * r0, 8)), -1).reshape(-1, 2)
+        if sample(cov, c[0] - sx * patch[:, 0], c[1] - sy * patch[:, 1]).mean() < 0.95:
+            continue  # cut off by the photo border
+        best = None  # (score - penalty, total score, shift index, arc, weaker line, score at zero)
+        for ratio in RADII:
+            pts, normals = _template(c, sx, sy, ratio * w)
+            pen = 0.01 * np.abs(shifts).sum(1) + 3 * abs(ratio - CORNER_RADIUS_RATIO)
+            # Coarse-to-fine as in `_search`: every second shift, then the neighbours of the best.
+            tot = np.full(len(shifts), -np.inf)
+            parts = {}
+            for sel in (coarse, None):
+                if sel is None:
+                    b = shifts[int(np.argmax(tot - pen))]
+                    sel = np.all(np.abs(shifts - b) <= 1, axis=1) & ~coarse
+                sel = sel.copy()
+                sel[zero] = True
+                v = _sharp_support(field_, pts, normals, shifts[sel])
+                arc, lines = v[:, :24].mean(1), np.minimum(v[:, 24:36].mean(1), v[:, 36:].mean(1))
+                tot[sel] = arc + lines
+                for i, a_, l_ in zip(np.flatnonzero(sel), arc, lines):
+                    parts[int(i)] = (float(a_), float(l_))
+            i = int(np.argmax(tot - pen))
+            if best is None or tot[i] - pen[i] > best[0]:
+                best = (tot[i] - pen[i], float(tot[i]), i, *parts[i], float(tot[zero]))
+        _, total, i, arc, lines, at_zero = best
+        gain = total - at_zero
+        if gain < 1.0 or arc < 1.5 or lines < 1.2:
+            continue
+        dx, dy = shifts[i] * np.array([sx, sy])  # outward positive
+        for (side, end), m, horizontal in ((CORNER_SIDES[k][0], dy, True), (CORNER_SIDES[k][1], dx, False)):
+            if abs(m) < min_shift or abs(m) > reach - 1:
+                continue
+            if m < 0 and not _strip_like_outside(lab, c, sx, sy, float(m), horizontal, r0):
+                continue
+            anchors.append(Anchor(name, side, end, float(m), float(gain)))
+    return anchors
+
+
+def _strip_like_outside(lab: np.ndarray, c: np.ndarray, sx: int, sy: int, m: float, horizontal: bool,
+                        r: float, limit: float = 0.8) -> bool:
+    """Does the strip between the current side and the side moved inward by -m px look like
+    the outside beyond the current side (rather than like the card inside the moved one)?
+    Sampled along the straight part next to the corner (1.5 to 4 corner radii from it)."""
+    along = np.linspace(1.5 * r, 4 * r, 12)
+
+    def band(o0: float, o1: float) -> np.ndarray:
+        o = np.linspace(o0, o1, 4)  # offsets across the side, outward positive
+        if horizontal:
+            pts = np.stack(np.meshgrid(c[0] - sx * along, c[1] + sy * o), -1).reshape(-1, 2)
+        else:
+            pts = np.stack(np.meshgrid(c[0] + sx * o, c[1] - sy * along), -1).reshape(-1, 2)
+        return np.median(sample(lab, pts[:, 0], pts[:, 1]), axis=0)
+
+    strip, outside, card = band(-1.5, m + 1.5), band(3, 8), band(m - 3, m - 8)
+    d_out, d_card = float(np.linalg.norm(strip - outside)), float(np.linalg.norm(strip - card))
+    return d_card / (d_out + d_card + 1e-6) >= limit

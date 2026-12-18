@@ -18,7 +18,7 @@ import numpy as np
 from . import CARD_RATIO, CORNER_RADIUS_RATIO, __version__
 from .analysis import Analysis, analyze, content_skew
 from .candidates import Candidate, generate_candidates, sample
-from .corners import CornerCheck, card_radius, evaluate_corners
+from .corners import Anchor, CornerCheck, card_radius, corner_anchors, evaluate_corners
 from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
 from .imageio import LoadedImage, load_image
 from .layout import Layout, classify_layout
@@ -42,6 +42,7 @@ STEPS = {
     "border_snap": "move sides out by one border width (border as a ruler)",
     "level": "level a weakly supported top/bottom side by the printed layout",
     "content_align": "rotate to level the printed layout",
+    "corner_anchor": "move side ends onto clearly visible rounded corners (curled corner, top-loader edge)",
     "corners": "evaluate the rounded corners (card radius for the transparent cut-out)",
 }
 
@@ -469,6 +470,38 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
     return best[1], f"{weak} side turned {best[2]:+.2f} deg to level the print (side weakly supported)"
 
 
+def anchor_to_corners(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, bend: Bend,
+                      iterations: int = 3) -> tuple[Bend, list[Anchor]]:
+    """Bend side ends onto the rounded corners where those are clearly visible elsewhere.
+
+    `corners.corner_anchors` finds side ends that miss a clear rounded corner by a few px
+    (a curled corner, or a side fitted to a top-loader edge next to the card). Each one adds
+    a correction m * t^3 to its side's bend profile (t = 0 at the side's other end), so the
+    end moves fully and the effect fades quickly along the side; the side's middle, which
+    the edge fit measured, stays. Repeated on the corrected image until no anchor is left,
+    because one pass moves the straight start of the side next to the corner only partly.
+    Returns the bend and the anchors applied (summed per side end).
+    """
+    applied: dict[tuple[int, int], Anchor] = {}
+    for _ in range(iterations):
+        rectified, coverage = rectify(bgr, quad, size, margin, bend)
+        anchors = corner_anchors(rectified, coverage, size, margin)
+        if not anchors:
+            break
+        profiles = [(0.0,)] * 4
+        for a in anchors:
+            # m t^3 reaches m at t = 1; for the side's start use m (1 - t)^3 = m (-t^3 + 3t^2 - 3t + 1).
+            coef = np.array([1.0, 0.0, 0.0, 0.0]) if a.end == 1 else np.array([-1.0, 3.0, -3.0, 1.0])
+            old = np.asarray(profiles[a.side], np.float64)
+            profiles[a.side] = tuple(np.pad(old, (4 - len(old), 0)) + a.shift * coef)
+            key = (a.side, a.end)
+            prev = applied.get(key)
+            applied[key] = Anchor(a.corner, a.side, a.end, a.shift + (prev.shift if prev else 0.0),
+                                  max(a.gain, prev.gain if prev else 0.0))
+        bend = bend.plus(Bend(tuple(profiles)))
+    return bend, list(applied.values())
+
+
 def bend_and_snap(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, dewarp: str, snap: bool,
                   timings: dict[str, float]) -> tuple[np.ndarray, Bend, list[SideFit], list[str]]:
     """Measure and settle the bend of a quad's sides, then move sides that sit on the inner
@@ -504,7 +537,8 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     5. Measure and settle the residual bend of the sides, then use the printed border as a
        ruler to move sides that sit on the inner border line (re-measuring the bend if so).
     6. Optionally level a weak top/bottom side and the printed layout (align=content/auto).
-    7. Rectify: the debug image with context margin and the output card; check the rounded
+    7. Bend side ends onto clearly visible rounded corners (`anchor_to_corners`).
+       Rectify: the debug image with context margin and the output card; check the rounded
        corners and cut the output to the measured corner radius (official one if unclear).
     8. Analyse the result (warnings, metrics), add the notes of the steps above, missing
        parts, layout classification and depth metrics.
@@ -596,7 +630,13 @@ def process(path: str | Path, options: Options | None = None) -> Result:
             quad, content_rotation = align_to_content(image.bgr, quad, size, bend, strict=opts.align == "auto")
         pose = estimate_pose(quad, (w, h))
         timings["align"] = time.perf_counter() - t
-    # 7. Rectification, corner check and final output (alpha cut-out if transparent).
+    # 7. Side ends onto clearly visible rounded corners, then rectification, corner check and
+    # final output (alpha cut-out if transparent).
+    anchors: list[Anchor] = []
+    if not flat and "corner_anchor" not in opts.skip:
+        t = time.perf_counter()
+        bend, anchors = anchor_to_corners(image.bgr, quad, size, dbg_margin, bend)
+        timings["corner_anchor"] = time.perf_counter() - t
     t = time.perf_counter()
     rectified_dbg, dbg_coverage = rectify(image.bgr, quad, size, dbg_margin, bend)
     card_img, coverage = rectify(image.bgr, quad, size, opts.margin, bend)
@@ -624,6 +664,9 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     if border_notes:
         undone = f"; this explains the card ratio, so the refinement's ratio fix ({referee_undone}) was undone" if referee_undone else ""
         analysis.warn("border_snap", "moved onto the card edge outside the inner border line: " + ", ".join(border_notes) + undone, "info")
+    if anchors:
+        analysis.warn("corner_anchor", "side ends moved onto the rounded corners: "
+                      + ", ".join(a.describe() for a in anchors), "info")
     if keystone_note:
         analysis.warn("content_aligned", keystone_note, "info")
     if content_rotation:

@@ -425,7 +425,7 @@ def fig_pipeline_overview():
         ("Signals", "colour edges, LSD lines,", "background model, depth", "tiles 2 3 4 5 8"),
         ("Candidates", "quads from contours, line", "pairs; scored and ranked", "tiles 6 · 1 (yellow)"),
         ("Refine", "each side: search along", "its normal, robust line", "tile 7"),
-        ("Rectify", "border snap, bend profiles,", "content alignment, warp", "tiles 9 9b · 1b 1c"),
+        ("Rectify", "border snap, bend, content", "alignment, corner anchor", "tiles 9 9b · 1b 1c"),
         ("Corner check", "rounded-corner template", "per corner: ok/cut/off…", "tile 9 (colours)"),
         ("Analyse", "pose, ratio, glare,", "sharpness, text layout", "tiles 11 · 10"),
     ]
@@ -596,9 +596,85 @@ def fig_pipeline_corners():
         b.append(text((ox, oy + s + 20), name, "s"))
     b += lines((30, 270), [
         "A rounded-corner template (dashed) is searched over radius and small shifts. When three corners agree on",
-        "a radius, it is used for the transparent output and for the outline (tile 1b). Diagnostic: it does not move the quad.",
+        "a radius, it is used for the transparent output and for the outline (tile 1b). The verdicts do not move the quad.",
     ], "s")
     svg("pipeline-corners.svg", 830, 310, b)
+
+
+def fig_pipeline_anchor():
+    b = []
+    b.append(text((20, 32), "Corner anchor: move a side's end onto a clearly visible corner", "h"))
+    # panel A: a curled bottom-left corner on the rectified card (outward: down is out)
+    ox, oy, s = 30, 60, 230
+    xl, yb, r, m, span = ox + 50, oy + 160, 34, 22, 200
+    b.append(f'<clipPath id="anc"><rect x="{ox}" y="{oy}" width="{s}" height="{s - 30}"/></clipPath>')
+    b.append(f'<rect x="{ox}" y="{oy}" width="{s}" height="{s - 30}" fill="#e9ecef"/>')
+
+    def bottom(x):  # real bottom edge: rises by m towards the left corner, fading as (1 - u)^3
+        u = np.clip((x - xl - r) / span, 0, 1)
+        return yb - m * (1 - u) ** 3
+
+    def outline(yc):  # left side, the corner arc at height yc, then the bottom edge
+        pts = [(xl, oy - 20), (xl, yc - r)]
+        pts += [(xl + r + r * math.cos(a), yc - r + r * math.sin(a)) for a in np.linspace(math.pi, 0.5 * math.pi, 16)]
+        return pts
+
+    real = outline(yb - m) + [(x, bottom(x)) for x in np.linspace(xl + r, ox + s + 20, 40)]
+    fit = outline(yb) + [(ox + s + 20, yb)]
+    b.append('<g clip-path="url(#anc)">')
+    # the old outline's area, tinted: what the card does not cover is background inside the outline
+    b.append(poly(fit + [(ox + s + 20, oy - 20)], "none", 0, "#f4c7c7", True))
+    b.append(poly(real + [(ox + s + 20, oy - 20)], CARD_LINE, 1.5, CARD, True))
+    b.append(poly(fit, "#e03131", 1.6, extra='stroke-dasharray="5 4"'))
+    b.append("</g>")
+    # the template found at the real corner: arc plus a straight piece on each side
+    c = (xl + r, yb - m - r)
+    arc = [(c[0] + r * math.cos(a), c[1] + r * math.sin(a)) for a in np.linspace(math.pi, 0.5 * math.pi, 16)]
+    b.append(poly([(xl, c[1] - 30)] + arc + [(c[0] + 30, yb - m)], ACCENT, 2.4))
+    p0 = (xl + r - r * math.sqrt(0.5), yb - r + r * math.sqrt(0.5))
+    p1 = (p0[0], p0[1] - m)
+    b.append(arrow(p0, (p1[0], p1[1] + 2)))
+    b.append(text((p0[0] - 6, p0[1] - m / 2 + 4), "m", "m", "end"))
+    b += lines((ox, oy + s - 6), [
+        "dashed: the outline after bending",
+        "blue: the corner template (arc + 2 edges)",
+        "red: background inside the outline",
+    ], "s")
+    # panel B: the correction along the side
+    bx, by, bw, bh = 320, 110, 230, 90
+    b.append(text((bx, 70), "the correction along the side", "h"))
+    b.append(line((bx, by + bh), (bx + bw, by + bh), GUIDE, 1))
+    t = np.linspace(0, 1, 60)
+    b.append(poly(np.c_[bx + bw - t * bw, by + bh - bh * t ** 3], KEY["bend"], 2.2))
+    b.append(text((bx, by + bh + 18), "BL (t = 1)", "s"))
+    b.append(text((bx + bw, by + bh + 18), "BR (t = 0)", "s", "end"))
+    b.append(text((bx + 6, by + 4), "m", "m"))
+    b += lines((bx, by + bh + 46), [
+        "m·t³ (or m·(1−t)³ at the other end) is added to",
+        "the side's bend profile: the full shift at the",
+        "corner, fading out before the other corner.",
+        "Repeated up to 3 times on the new rectification.",
+    ], "s")
+    # panel C: the colour test for inward moves
+    cx, cy = 610, 90
+    b.append(text((cx, 70), "moving in: is the strip background?", "h"))
+    bands = [("outside", "#ced4da"), ("strip", "#ced4da"), ("card", CARD)]
+    for k, (name, col) in enumerate(bands):
+        b.append(f'<rect x="{cx}" y="{cy + k * 34}" width="120" height="26" fill="{col}" stroke="#adb5bd"/>')
+        b.append(text((cx + 130, cy + k * 34 + 18), name, "s"))
+    b.append(text((cx + 175, cy + 52), "≈ outside → move", "s"))
+    b += lines((cx, cy + 126), [
+        "Colours sampled along the side, next to the",
+        "corner. A strip like the card means the arc",
+        "found is an inner frame line (rounded print",
+        "frame, image23): the side stays. Outward",
+        "moves need no colour test.",
+    ], "s")
+    b += lines((30, 350), [
+        "Gates: the template scores clearly better at the shift than at the outline (both straight parts and the arc), the corner is visible,",
+        "and 4 px ≤ |m| ≤ 3 % of the card width. On the 23 confirmed photos of data/regression.jsonl it fires only on curled corners.",
+    ], "s")
+    svg("pipeline-anchor.svg", 880, 390, b)
 
 
 def fig_pipeline_analyse():
@@ -629,5 +705,5 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for fn in (fig_edge_lines, fig_model, fig_key_points, fig_profiles, fig_douglas_peucker, fig_bezier, fig_mesh,
                fig_pipeline_overview, fig_pipeline_candidates, fig_pipeline_refine, fig_pipeline_rectify,
-               fig_pipeline_corners, fig_pipeline_analyse):
+               fig_pipeline_corners, fig_pipeline_anchor, fig_pipeline_analyse):
         fn()

@@ -37,6 +37,9 @@ Each side is searched along its normal at full resolution, skipping the rounded-
 - A homography maps the quad to 750 × 1048 (63:88).
 - **Bending** (the model is explained with figures in [outline.md](outline.md#the-outline-of-tile-1b-a-model-not-points)): on the rectified card each side is measured again and its edge described by a smooth profile (cubic when the side is well supported along its whole length, else quadratic, because a cubic on a partly hidden side oscillates into an S-shape) relative to the card rectangle, extrapolated into the rounded-corner zone. This covers bulges and curled corners. The four profiles are blended across the card (Coons patch; the sides move along perpendicular normals, so corners stay consistent) and removed by a remap. The correction is iterated until the edges are straight and on the rectangle. `--stress` visualises the displacement field.
 - **Content alignment**: the print of metal or proxy cards is often slightly rotated relative to the cut. Long horizontal lines inside the card (attack bars, weakness row) measure this skew separately in the top and bottom half. If they disagree and the top or bottom side is weakly supported (stand, finger), that side is re-tilted until its half of the print is as level as the other (a keystone error of the outline). If they agree, `--align auto` rotates the whole card.
+- **Corner anchor** (`pipeline.anchor_to_corners`, `corners.corner_anchors`): a side's bend profile is one smooth curve, so it cannot follow a corner that curls on its own (image05, image08), and a side fitted to a top-loader's inner line runs past the card's corner (image01). A rounded corner that is clearly visible, with its arc and both edges joining it, fixes where the side has to end. On the rectified card, the corner template is searched over shifts of up to 3 % of the card width. When it fits clearly better at least 4 px away from the outline, the side's end is bent onto it: m·t³ is added to the side's profile, so the shift fades out before the other corner. This repeats up to three times. A move inwards also needs the strip it gives up to look like the background next to the card, because a rounded inner print frame (image23) gives the same arc. Reported as the info warning `corner_anchor`.
+
+  ![Corner anchor: template at the real corner, the m·t³ correction, the colour test](img/pipeline-anchor.svg)
 - **Output**: optional margin filled with the real surroundings, or transparency with rounded corners (radius 4.7 % of the width, measured on official scans).
 - Already-cropped inputs (transparent corners, or a digital render with uniformly filled corner pockets) are passed through flat.
 
@@ -44,7 +47,7 @@ Each side is searched along its normal at full resolution, skipping the rounded-
 
 ![Corner verdicts: ok, off, hidden, cut](img/pipeline-corners.svg)
 
-Each corner is examined in the rectified canvas (only local context, no distractions from the rest of the photo): edge evidence along a rounded-corner template, searched over radius (custom cards are not always cut like official ones) and over small shifts, plus visibility. Verdicts: `ok`, `cut` (outside the photo), `hidden` (finger, stand), `off` (the outline fits clearly better a few px away: curled or chipped corner). When three corners agree on a radius, it is used for the rounded transparent output. A "pocket" score (does the area outside the arc look like background) is reported but not used, because dark backgrounds and black card borders make it unreliable.
+Each corner is examined in the rectified canvas (only local context, no distractions from the rest of the photo): edge evidence along a rounded-corner template, searched over radius (custom cards are not always cut like official ones) and over small shifts, plus visibility. Verdicts: `ok`, `cut` (outside the photo), `hidden` (finger, stand), `off` (the outline fits clearly better a few px away: curled or chipped corner). When three corners agree on a radius, it is used for the rounded transparent output. A "pocket" score (does the area outside the arc look like background) is reported but not used, because dark backgrounds and black card borders make it unreliable. The verdicts do not move the outline; the corner anchor (section 3) does, with a sharper template and stricter gates.
 
 ## 5. Analyse (`analysis.py`, `layout.py`, `geometry.py`)
 
@@ -65,10 +68,12 @@ The debug grid's first tiles show the photo with the final quad, and a *fit chec
 - The ablation study (`scripts/ablation.py`, report in [ablation.md](ablation.md)) switches each step off in turn (`Options.skip`) and reports error, edge residual (remaining curvature of the output's sides) and time per step.
 - The benchmark reports corner error (largest corner distance / card diagonal) on synthetic scenes and on annotated real photos, stores each run with a label, and lists per-image changes against the previous run.
 - User verdicts (`scripts/feedback.py add`) store a snapshot of the result. `feedback.py check` re-runs rated images and shows whether they changed.
+- Regression guard (`scripts/regression.py`, `data/regression.jsonl`): the final outline of each photo you have confirmed as good is stored as 84 points along the output crop's outline in photo coordinates. `check` re-runs them all and fails when any point moves more than 2 px or 0.15 % of the card diagonal, and names where (a corner or a side). A pipeline change must pass it before it lands.
 
 ## Known limits
 
 - Overlapping cards: a low-contrast edge against the card behind (grey on grey) may be missed, so the result can sit on the inner border line (image24).
 - Strongly curled or folded cards: each side is modelled by one smooth profile (at most cubic), blended across the card; a fold or a wave along a side is not.
 - Very low contrast between card border and background (grey border on a grey table, black border on a dark background as in image26) relies on the line evidence alone; the inner frame can win. `--depth` fixes image26.
-- The corner evaluator is diagnostic: it does not move the outline yet.
+- The corner anchor needs a clearly visible corner. Where the side runs on a top-loader's inner line and the far corner gives no clear arc, only the anchored end moves (image01: the bottom right still sits about 5 px out).
+- A side fitted to a blurred background object close to the card is not caught (image15, left side).
