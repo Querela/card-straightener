@@ -276,9 +276,19 @@ class Bridge:
         return {"path": rel_path(p), "name": p.name, "sha256": sha, "kept": self.keep_uploads}
 
     def images(self) -> dict[str, Any]:
+        """Every image of the served folders, with its annotation and whether it is an official scan.
+
+        Official: flagged `"official": true` in the `links.jsonl` of its folder (as for
+        `extract_card.py --links`); the picker lists them apart from the photos. That file's
+        `url` (the image) and `page` (where it was found) come along as `link`, for the info panel."""
         rows = {r["path"]: r for r in self.annotation_rows()}
+        links: dict[Path, dict[str, dict[str, Any]]] = {}
         out = []
         for p in iter_images(self.dirs):
+            if p.parent not in links:
+                links[p.parent] = {str(r.get("name")): r for r in read_jsonl(p.parent / "links.jsonl")}
+            meta = links[p.parent].get(p.name) or {}
+            link = {k: meta[k] for k in ("url", "page") if isinstance(meta.get(k), str)}
             key = rel_path(p)
             try:
                 w, h = oriented_size(p)
@@ -286,7 +296,7 @@ class Bridge:
                 continue
             ann = rows.get(key)
             out.append({"path": key, "name": p.name, "sha256": self.sha256(p), "size": [w, h],
-                        "annotation": ann})
+                        "official": meta.get("official") is True, "link": link or None, "annotation": ann})
         return {"images": out}
 
     def picks(self, sha256: str) -> dict[str, Any]:
@@ -372,7 +382,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     Routes (all answered by `bridge`; errors come back as {"error": ...} with a status code):
 
     * GET /api/ping: server status, served folders, whether uploads are kept.
-    * GET /api/images: the images in the served folders with their saved annotations.
+    * GET /api/images: the images in the served folders with their saved annotations, and from
+      the folder's links.jsonl whether each is an official scan and its source links.
     * GET /api/picks?sha256=: the saved annotation of an image identified by its content.
     * GET /api/image?path=: the image as PNG (EXIF orientation applied).
     * GET /api/detect?path=: run the pipeline: quad, side hints, candidates, warnings, layer names.

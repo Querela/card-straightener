@@ -187,8 +187,32 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     sel = page.locator(menu + " .combo-button__option--selected")
     check("the open image stays marked in the list while hovering", sel.count() == 1 and sel.get_attribute("data-value") == image
           , f"{opts.count()} images, selected: {sel.count()} {sel.first.get_attribute('data-value') if sel.count() else ''}")
+    # groups and filters: official scans (links.jsonl) apart from the photos
+    heads = page.locator(menu + " .combo-button__heading").all_text_contents()
+    check("the image list groups photos and official scans", [h.split()[0] for h in heads] == ["Photos", "Official"], str(heads))
+    shown = lambda: page.locator(menu + " [data-value]").evaluate_all("els => els.map(e => e.dataset.value)")  # noqa: E731
+    n_all = len(shown())
+    official = set(page.evaluate("() => fetch('/api/images').then(r => r.json()).then(d => d.images.filter(i => i.official).map(i => i.path))"))
+    page.click(menu + ' [data-filter="kind"][data-filter-value="official"]')
+    only = shown()
+    check("the Official filter shows only the official scans, without headings", set(only) == official and len(official) > 0
+          and page.locator(menu + " .combo-button__heading").count() == 0, f"{len(only)} shown, {len(official)} official")
+    page.click(menu + ' [data-filter="kind"][data-filter-value="photo"]')
+    page.click(menu + ' [data-filter="state"][data-filter-value="annotated"]')
+    texts = page.locator(menu + " [data-value]").evaluate_all("els => els.map(e => e.textContent)")
+    check("Photos + Annotated: only annotated photos, the open one among them", image in shown() and not set(shown()) & official
+          and all("not annotated" not in t for t in texts), f"{len(texts)} shown")
+    if shots:
+        page.screenshot(path=str(shots / "01b_image_filters.png"))
     page.keyboard.press("Escape")
     check("Esc closes the image list", page.locator(menu + "[hidden]").count() == 1)
+    page.click('[data-role="images"] [data-role="toggle"]')
+    page.wait_for_selector(menu + ":not([hidden])")
+    check("the filters are kept when the list opens again", len(shown()) == len(texts))
+    page.click(menu + ' [data-filter="kind"][data-filter-value="all"]')
+    page.click(menu + ' [data-filter="state"][data-filter-value="all"]')
+    check("All + All shows every image again", len(shown()) == n_all)
+    page.keyboard.press("Escape")
 
     page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && (h.quad || h.error); }", timeout=90000)
     page.click('[data-combo="adopt"] [data-role="main"]')
@@ -237,6 +261,11 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     settle(page, ".info-panel:has-text('arc r')")
     info = page.text_content(".info-panel") or ""
     check("the info panel lists the corner radius (and the bend)", "arc r ≈" in info and (n_samples == 0 or "bend" in info))
+    links = page.locator(".info-panel .info-panel__link").evaluate_all("els => els.map(e => [e.href, e.target, e.rel])")
+    rows = {r["name"]: r for r in map(json.loads, (ln for ln in (ROOT / "examples" / "links.jsonl").read_text().splitlines() if ln.strip() and not ln.startswith("#")))}
+    want = [rows[Path(image).name][k] for k in ("url", "page") if k in rows.get(Path(image).name, {})]
+    check("the info panel links the image's source from links.jsonl (new tab)", [h for h, _, _ in links] == want
+          and all(t == "_blank" and "noopener" in r for _, t, r in links), str(links))
     page.click('[data-tab-button="output"]')
     shot("02b_outline_guides.png")
     if n_samples:

@@ -100,19 +100,26 @@
    * @param {HTMLElement} root the .combo-button (anchor) @param {HTMLElement} toggle the ▾ button
    * @param {string} label @param {(value: string) => void} onPick
    * @param {() => {value: string, label: string, text?: string, mod?: string}[]} [itemsOnOpen] rebuild the items when opening
+   * @param {HTMLElement} [head] fixed content above the items (e.g. filters); it stays when the list scrolls
    */
-  function createPopupMenu(root, toggle, label, onPick, itemsOnOpen) {
+  function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head) {
     const menu = document.createElement('div');
     menu.className = 'combo-button__menu';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', label);
     menu.dataset.combo = root.dataset.combo || '';
     menu.hidden = true;
+    if (head) menu.appendChild(head);
+    const list = document.createElement('div');
+    list.className = 'combo-button__list';
+    menu.appendChild(list);
     document.body.appendChild(menu);
 
-    /** @param {{value: string, label: string, text?: string, mod?: string}[]} items */
+    /** Items; mod 'heading' is a group title, not choosable. @param {{value: string, label: string, text?: string, mod?: string}[]} items */
     function setItems(items) {
-      menu.innerHTML = items.map((o) => `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}" role="menuitemradio" aria-checked="false" data-value="${esc(o.value)}">`
+      list.innerHTML = items.map((o) => o.mod === 'heading'
+        ? `<div class="combo-button__heading" role="presentation">${esc(o.label)}${o.text ? ` <span class="combo-button__heading-count">${esc(o.text)}</span>` : ''}</div>`
+        : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}" role="menuitemradio" aria-checked="false" data-value="${esc(o.value)}">`
         + `<span class="combo-button__option-label">${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
     }
 
@@ -295,11 +302,54 @@
     /** @param {any} im */
     const state = (im) => (!im.annotation ? 'not annotated'
       : im.annotation.points ? 'annotated, with points' : 'reference corners');
-    const items = () => (list.length ? list.map((im) => ({
-      value: im.path, label: im.name, text: `${dir(im.path)} · ${state(im)}`,
-      mod: im.path === current ? 'selected' : im.annotation ? 'annotated' : undefined,
-    })) : [{ value: '', label: 'No images', text: 'The backend serves none', mod: 'muted' }]);
-    const popup = createPopupMenu(root, button, 'Images from the backend', (v) => { if (v && v !== current) onPick(v); }, items);
+    // Filters (kept across reloads): kind = all | photo | official, state = all | annotated | open
+    const KEY = 'cs.imageFilter';
+    let filter = { kind: 'all', state: 'all' };
+    try { filter = { ...filter, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* default */ }
+    const kindOf = (/** @type {any} */ im) => (im.official ? 'official' : 'photo');
+    const GROUPS = [{ kind: 'photo', label: 'Photos' }, { kind: 'official', label: 'Official scans' }];
+    const head = document.createElement('div');
+    head.className = 'image-picker__filters';
+    const chip = (/** @type {string} */ name, /** @type {string} */ value, /** @type {string} */ label, /** @type {number} */ n) => `<button type="button"`
+      + ` class="image-picker__filter${filter[/** @type {'kind' | 'state'} */ (name)] === value ? ' image-picker__filter--on' : ''}"`
+      + ` data-filter="${name}" data-filter-value="${value}" aria-pressed="${filter[/** @type {'kind' | 'state'} */ (name)] === value}">${esc(label)} <span class="image-picker__filter-count">${n}</span></button>`;
+    function renderHead() {
+      const count = (/** @type {(im: any) => boolean} */ f) => list.filter(f).length;
+      const both = GROUPS.every((g) => list.some((im) => kindOf(im) === g.kind)); // one kind only: no kind filter
+      const byKind = (/** @type {any} */ im) => filter.kind === 'all' || kindOf(im) === filter.kind;
+      head.innerHTML = (both ? `<div class="image-picker__filter-row" role="group" aria-label="Kind">${chip('kind', 'all', 'All', list.length)}`
+        + `${chip('kind', 'photo', 'Photos', count((im) => !im.official))}${chip('kind', 'official', 'Official', count((im) => im.official))}</div>` : '')
+        + `<div class="image-picker__filter-row" role="group" aria-label="Annotation">${chip('state', 'all', 'All', count(byKind))}`
+        + `${chip('state', 'annotated', 'Annotated', count((im) => byKind(im) && !!im.annotation))}`
+        + `${chip('state', 'open', 'Not annotated', count((im) => byKind(im) && !im.annotation))}</div>`;
+      head.hidden = !list.length;
+    }
+    const items = () => {
+      renderHead();
+      if (!list.length) return [{ value: '', label: 'No images', text: 'The backend serves none', mod: 'muted' }];
+      const both = GROUPS.every((g) => list.some((im) => kindOf(im) === g.kind));
+      const shown = list.filter((im) => (filter.kind === 'all' || !both || kindOf(im) === filter.kind)
+        && (filter.state === 'all' || (filter.state === 'annotated') === !!im.annotation));
+      if (!shown.length) return [{ value: '', label: 'No images match', text: 'Change the filters above', mod: 'muted' }];
+      const row = (/** @type {any} */ im) => ({
+        value: im.path, label: im.name, text: `${dir(im.path)} · ${state(im)}`,
+        mod: im.path === current ? 'selected' : im.annotation ? 'annotated' : undefined,
+      });
+      if (!both || filter.kind !== 'all') return shown.map(row); // one kind shown: no headings
+      return GROUPS.flatMap((g) => {
+        const of = shown.filter((im) => kindOf(im) === g.kind);
+        return of.length ? [{ value: '', label: g.label, text: String(of.length), mod: 'heading' }, ...of.map(row)] : [];
+      });
+    };
+    const popup = createPopupMenu(root, button, 'Images from the backend', (v) => { if (v && v !== current) onPick(v); }, items, head);
+    head.addEventListener('click', (e) => {
+      const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-filter]'));
+      if (!el) return;
+      filter = { ...filter, [/** @type {string} */ (el.dataset.filter)]: el.dataset.filterValue };
+      try { localStorage.setItem(KEY, JSON.stringify(filter)); } catch { /* private mode */ }
+      popup.setItems(items());
+      /** @type {HTMLElement} */ ($(head, `[data-filter="${el.dataset.filter}"][data-filter-value="${el.dataset.filterValue}"]`)).focus();
+    });
 
     function render() {
       const im = list.find((x) => x.path === current);
@@ -509,8 +559,25 @@
   // Section: info-panel — picks, corners, detection details (block: info-panel)
   // ==========================================================================
 
-  /** @param {HTMLElement} root the .info-panel element */
-  function createInfoPanel(root) {
+  /**
+   * @param {HTMLElement} root the .info-panel element
+   * @param {(image: any) => any} [getEntry] the backend's list entry of the open image (source links), or null
+   */
+  function createInfoPanel(root, getEntry = () => null) {
+    /** Where the picture came from (links.jsonl of its folder): only http(s) links. @param {any} entry */
+    function source(entry) {
+      const link = entry && entry.link;
+      if (!link) return '';
+      const a = (/** @type {string} */ label, /** @type {string | undefined} */ href) => {
+        if (!href || !/^https?:\/\//i.test(href)) return '';
+        let host = href;
+        try { host = new URL(href).host; } catch { /* keep the text */ }
+        return `${label} <a class="info-panel__link" href="${esc(href)}" title="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(host)}</a>`;
+      };
+      const parts = [a('image', link.url), a('found on', link.page)].filter(Boolean);
+      return parts.length ? `<p class="info-panel__meta">Source: ${parts.join(' · ')}${entry.official ? ' · official scan' : ''}</p>` : '';
+    }
+
     /** @param {any} s */
     function update(s) {
       if (!s.image) { root.innerHTML = '<p class="info-panel__empty">No image loaded.</p>' + shortcuts(); return; }
@@ -544,6 +611,7 @@
       root.innerHTML = `
         <h3 class="info-panel__title">${esc(im.name)}</h3>
         <p class="info-panel__meta">${im.width} × ${im.height} px · sha256 ${esc(im.sha256.slice(0, 12))}… · ${im.source === 'bridge' ? 'from backend (EXIF applied by the pipeline)' : 'local file (EXIF applied by the browser)'}</p>
+        ${source(getEntry(im))}
         <table class="info-panel__table"><tbody>${edgeRows}</tbody></table>
         <table class="info-panel__table"><tbody>${cornerRows}</tbody></table>
         <p class="info-panel__status">Quad: ${quadState}</p>

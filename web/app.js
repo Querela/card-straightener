@@ -90,7 +90,8 @@
   measurePanel = UI.createMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
   const toolbar = UI.createToolbar($('[data-role="toolbar"]'), store, onAction);
   const chip = UI.createStatusChip($('.backend-group'), () => checkBridge(true));
-  const info = UI.createInfoPanel($('.info-panel'));
+  // the backend's list entry of the open image (by path, or by content for a file opened from disk): its source links
+  const info = UI.createInfoPanel($('.info-panel'), (/** @type {any} */ im) => bridgeImages.find((e) => (im.path && e.path === im.path) || e.sha256 === im.sha256) || null);
   const preview = UI.createPreviewPanel($('.preview-panel'), store, getSource);
   const mini = UI.createMiniPreview($('.mini-preview'), store, getSource);
   const layerPanel = CS.layers.createLayerPanel($('.layer-panel'), store, bridge, {
@@ -412,6 +413,7 @@
       bridgeImages = data.images || [];
       const s = store.getState();
       toolbar.setImages(bridgeImages, s.image && s.image.path);
+      scheduleUI(); // the info panel shows the open image's source links from this list
     } catch (err) {
       toasts.show(`Image list failed: ${/** @type {Error} */ (err).message}`, 'error');
     }

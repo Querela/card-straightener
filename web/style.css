@@ -225,6 +225,57 @@ kbd {
   color: var(--color-muted);
 }
 
+/* Filters at the top of the image list (inside the combo-button__menu); they stay while it scrolls */
+.image-picker__filters {
+  position: sticky;
+  top: calc(-1 * var(--space-1));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) var(--space-1);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.image-picker__filters[hidden] {
+  display: none;
+}
+
+.image-picker__filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.image-picker__filter {
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.image-picker__filter:hover,
+.image-picker__filter:focus-visible {
+  color: var(--color-text);
+  outline: none;
+  border-color: var(--color-text);
+}
+
+.image-picker__filter--on {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 25%, transparent);
+  color: var(--color-text);
+}
+
+.image-picker__filter-count {
+  opacity: 0.7;
+}
+
 /* ==========================================================================
    Block: combo-button — click cycles through options, ▾ opens the list
    ========================================================================== */
@@ -358,6 +409,25 @@ kbd {
 .combo-button__option-text {
   color: var(--color-muted);
   font-size: 12px;
+}
+
+.combo-button__list {
+  display: flex;
+  flex-direction: column;
+}
+
+/* a group title in a list (e.g. Photos, Official scans): not choosable */
+.combo-button__heading {
+  padding: var(--space-2) 10px var(--space-1);
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.combo-button__heading-count {
+  font-weight: 400;
 }
 
 /* ==========================================================================
@@ -1190,6 +1260,10 @@ kbd {
   margin: var(--space-1) 0 var(--space-3);
   color: var(--color-muted);
   font-size: 12px;
+}
+
+.info-panel__link {
+  color: var(--color-accent);
 }
 
 .info-panel__heading {

@@ -87,6 +87,24 @@ def test_upsert_annotation_extras(tmp_path):
 
 # --------------------------------------------------------------------------- bridge
 
+def test_bridge_images_official_and_links(scene_dir, tmp_path):
+    """The folder's links.jsonl marks official scans and gives the source links."""
+    mod = load_server_module()
+    d, _ = scene_dir
+    folder = tmp_path / "imgs"
+    folder.mkdir()
+    for name in ("photo.jpg", "scan.jpg", "bare.jpg"):
+        (folder / name).write_bytes((d / "scene.jpg").read_bytes())
+    (folder / "links.jsonl").write_text("# sources\n"
+        + json.dumps({"name": "photo.jpg", "url": "https://x.test/p.jpg", "page": "https://x.test/item"}) + "\n"
+        + json.dumps({"name": "scan.jpg", "url": "https://x.test/s.png", "official": True}) + "\n")
+    images = {im["name"]: im for im in mod.Bridge([folder], tmp_path / "ann.jsonl").images()["images"]}
+    assert images["photo.jpg"]["official"] is False
+    assert images["photo.jpg"]["link"] == {"url": "https://x.test/p.jpg", "page": "https://x.test/item"}
+    assert images["scan.jpg"]["official"] is True and images["scan.jpg"]["link"] == {"url": "https://x.test/s.png"}
+    assert images["bare.jpg"]["official"] is False and images["bare.jpg"]["link"] is None
+
+
 def test_bridge_paths_detect_and_save(scene_dir, tmp_path):
     mod = load_server_module()
     d, truth = scene_dir
