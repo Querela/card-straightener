@@ -53,7 +53,14 @@ class Tile:
 
 
 def put_text(img, s, org, color=WHITE, scale=0.45, thickness=1):
-    cv2.putText(img, s, org, FONT, scale, (0, 0, 0), thickness + 2, cv2.LINE_AA)
+    """Text with a dark outline for contrast on any background. The outline is the same text,
+    shifted by a pixel in each direction: a thicker stroke would be drawn with wider glyph
+    advances by some OpenCV builds, so it would drift away from the text along the line."""
+    x, y = org
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            if dx or dy:
+                cv2.putText(img, s, (x + dx, y + dy), FONT, scale, (0, 0, 0), thickness, cv2.LINE_AA)
     cv2.putText(img, s, org, FONT, scale, color, thickness, cv2.LINE_AA)
 
 
