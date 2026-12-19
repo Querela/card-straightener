@@ -310,38 +310,87 @@
   }
 
   /**
-   * Measure overlay: points A and B as crosshairs with the line between them, its length, and each
-   * point's offset to the outline; while only A is set, a live line to the pointer.
+   * Measure overlay, by mode. Point: a crosshair with its offset to the outline. Distance: A and B
+   * with the line between them, its length and each point's offset; while only A is set, a live
+   * line to the pointer. Polygon: the closed shape (light fill), points numbered 1…n, perimeter and
+   * area at the centroid; while measuring, live lines from the last point to the pointer and back to
+   * the first.
    * @param {CanvasRenderingContext2D} ctx @param {View} v @param {any} s State @param {Point | null} pointer
    */
   function drawMeasure(ctx, v, s, pointer) {
-    const { a, b } = s.measure || {};
-    if (!a) return;
-    const end = b || (s.measure.on ? pointer : null);
+    const m = s.measure;
+    if (!m || !m.points.length) return;
+    const pts = /** @type {Point[]} */ (m.points);
+    const live = P.measureLive(s) ? pointer : null;
+    const yellow = '#ffe066';
     ctx.save();
     ctx.font = '11px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
-    const A = toScreen(v, a);
-    if (end) {
-      const B = toScreen(v, end);
-      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+    /** @param {Point[]} path screen points @param {boolean} dashed @param {boolean} closed */
+    const stroke = (path, dashed, closed = false) => {
+      ctx.beginPath();
+      path.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+      if (closed) ctx.closePath();
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
-      ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffe066'; ctx.setLineDash(b ? [] : [5, 4]); ctx.stroke(); ctx.setLineDash([]);
-      const dx = end.x - a.x, dy = end.y - a.y;
-      ctx.textAlign = 'center';
-      outlinedText(ctx, `${Math.hypot(dx, dy).toFixed(1)} px`, (A.x + B.x) / 2, (A.y + B.y) / 2 - 12, '#ffe066');
-    }
-    ctx.textAlign = 'left';
-    for (const [p, name] of /** @type {[Point | null, string][]} */ ([[a, 'A'], [b, 'B']])) {
-      if (!p) continue;
-      const q = toScreen(v, p);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = yellow; ctx.setLineDash(dashed ? [5, 4] : []); ctx.stroke(); ctx.setLineDash([]);
+    };
+    /** @param {Point} q screen point */
+    const cross = (q) => {
       ctx.beginPath();
       ctx.moveTo(q.x - 7, q.y); ctx.lineTo(q.x + 7, q.y); ctx.moveTo(q.x, q.y - 7); ctx.lineTo(q.x, q.y + 7);
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.stroke();
-      ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffe066'; ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = yellow; ctx.stroke();
+    };
+    /** @param {Point} p image point */
+    const offset = (p) => {
       const o = P.offsetToOutline(s, p);
-      const off = o ? ` ${o.side} ${o.d < 0 ? '−' : '+'}${Math.abs(o.d).toFixed(1)}` : '';
-      outlinedText(ctx, `${name}${off}`, q.x + 9, q.y + 10, '#ffe066');
+      return o ? ` ${o.side} ${o.d < 0 ? '−' : '+'}${Math.abs(o.d).toFixed(1)}` : '';
+    };
+    const S = pts.map((p) => toScreen(v, p));
+
+    if (m.mode === 'polygon') {
+      if (pts.length > 2) {
+        ctx.beginPath();
+        S.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(255,224,102,0.12)';
+        ctx.fill();
+      }
+      if (pts.length > 1) stroke(S, false, pts.length > 2 && !live);
+      if (live) {
+        const L = toScreen(v, live);
+        stroke([S[S.length - 1], L], true);
+        if (pts.length > 1) stroke([L, S[0]], true);
+      }
+      ctx.textAlign = 'left';
+      S.forEach((q, i) => { cross(q); outlinedText(ctx, String(i + 1), q.x + 9, q.y + 10, yellow); });
+      if (pts.length > 2) {
+        const c = S.reduce((acc, q) => ({ x: acc.x + q.x / S.length, y: acc.y + q.y / S.length }), { x: 0, y: 0 });
+        ctx.textAlign = 'center';
+        outlinedText(ctx, `${G.polygonArea(pts).toFixed(0)} px²`, c.x, c.y - 7, yellow);
+        outlinedText(ctx, `perimeter ${G.pathLength(pts, true).toFixed(1)} px`, c.x, c.y + 7, yellow);
+      }
+      ctx.restore();
+      return;
+    }
+
+    const a = pts[0], b = m.mode === 'distance' ? pts[1] || null : null;
+    const end = b || live;
+    if (end) {
+      const A = S[0], B = toScreen(v, end);
+      stroke([A, B], !b);
+      const dx = end.x - a.x, dy = end.y - a.y;
+      ctx.textAlign = 'center';
+      outlinedText(ctx, `${Math.hypot(dx, dy).toFixed(1)} px`, (A.x + B.x) / 2, (A.y + B.y) / 2 - 12, yellow);
+    }
+    ctx.textAlign = 'left';
+    const named = /** @type {[Point | null, string][]} */ (m.mode === 'point' ? [[a, '']] : [[a, 'A'], [b, 'B']]);
+    for (const [p, name] of named) {
+      if (!p) continue;
+      const q = toScreen(v, p);
+      cross(q);
+      const label = m.mode === 'point' ? `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})${offset(p)}` : `${name}${offset(p)}`;
+      outlinedText(ctx, label, q.x + 9, q.y + 10, yellow);
     }
     ctx.restore();
   }
@@ -361,6 +410,7 @@
    *   onHiddenTap?: () => void,
    *   onViewChange?: () => void,
    *   onPointer?: (p: Point | null) => void,
+   *   onHintContext?: (ctx: {hover: 'point' | 'corner' | null, dragging: boolean, trash: boolean, touch: boolean}) => void,
    * }} env
    */
   function createViewer(root, store, env) {
@@ -380,6 +430,31 @@
     let pointer = null;
     /** @type {Point | null} screen point of the mouse while hovering (the hover loupe follows it, also through zooms) */
     let hoverScreen = null;
+    /** Shift is held: the next measure point is kept horizontal or vertical to the last one. */
+    let shiftHeld = false;
+    /** The pointer as the next measure point would be placed (Shift constrains it). @param {Point | null} p */
+    const measured = (p) => (p && shiftHeld ? P.constrainMeasure(store.getState(), p) : p);
+    /** @param {boolean} on */
+    function setShift(on) {
+      if (on === shiftHeld) return;
+      shiftHeld = on;
+      if (P.measureLive(store.getState())) {
+        requestDraw();
+        if (pointer && env.onPointer) env.onPointer(measured(pointer));
+      }
+    }
+    addEventListener('keydown', (e) => { if (e.key === 'Shift') setShift(true); });
+    addEventListener('keyup', (e) => { if (e.key === 'Shift') setShift(false); });
+    addEventListener('blur', () => setShift(false));
+    /** What the status bar hints depend on besides the state: kept here, not in the store, like the pointer. */
+    let hintCtx = { hover: /** @type {'point' | 'corner' | null} */ (null), dragging: false, trash: false, touch: false };
+    /** @param {Partial<typeof hintCtx>} patch */
+    function setHint(patch) {
+      const next = { ...hintCtx, ...patch };
+      if (next.hover === hintCtx.hover && next.dragging === hintCtx.dragging && next.trash === hintCtx.trash && next.touch === hintCtx.touch) return;
+      hintCtx = next;
+      if (env.onHintContext) env.onHintContext(hintCtx);
+    }
 
     // ---------------------------------------------------------------- drawing
     function requestDraw() {
@@ -403,13 +478,13 @@
       drawScene(ctx, view, box, env_);
       if (hoverScreen) { // a zoom or pan moves the image under the mouse: keep the readout in step
         pointer = toImage(view, hoverScreen);
-        if (env.onPointer && !gesture) env.onPointer(pointer);
+        if (env.onPointer && !gesture) env.onPointer(measured(pointer));
       }
-      drawMeasure(ctx, view, env_.state, pointer);
+      drawMeasure(ctx, view, env_.state, measured(pointer));
       if (gesture && gesture.mode === 'drag') loupe.draw(view, sceneEnv({ loupe: true }), gesture.target);
       else if (hoverLoupeOn() && pointer) {
         loupe.place(/** @type {Point} */ (hoverScreen), 'mouse', box);
-        loupe.draw(view, sceneEnv({ loupe: true }), pointer);
+        loupe.draw(view, sceneEnv({ loupe: true, measurePointer: measured(pointer) }), pointer);
       }
       loupe.show(!!(gesture && gesture.mode === 'drag') || (hoverLoupeOn() && !!pointer));
       if (env.onViewChange) env.onViewChange();
@@ -517,6 +592,7 @@
       canvas.setPointerCapture(e.pointerId);
       const p = local(e);
       pointers.set(e.pointerId, p);
+      setHint({ touch: e.pointerType === 'touch' });
       if (pointers.size === 2) { startPinch(); return; }
       if (pointers.size > 2) return;
       // Mouse: the right (or middle) button pans, the left one places, drags and opens points (a
@@ -535,11 +611,14 @@
       if (!gesture) { // hover feedback (mouse)
         const s = store.getState();
         if (e.pointerType === 'mouse' && s.image) {
-          canvas.style.cursor = hitTest(p, 'mouse') ? 'grab' : 'crosshair';
+          const hit = hitTest(p, 'mouse');
+          canvas.style.cursor = hit ? 'grab' : 'crosshair';
+          setHint({ hover: hit ? hit.kind : null, touch: false });
           hoverScreen = p;
           pointer = toImage(view, p);
-          if (env.onPointer) env.onPointer(pointer);
-          if (s.hoverLoupe || (s.measure.on && s.measure.a && !s.measure.b)) requestDraw(); // loupe, live line from A
+          setShift(e.shiftKey);
+          if (env.onPointer) env.onPointer(measured(pointer));
+          if (s.hoverLoupe || P.measureLive(s)) requestDraw(); // loupe, live line to the pointer
         }
         return;
       }
@@ -587,7 +666,9 @@
       const label = h.kind === 'point' ? `move point (${h.edge})` : pinned ? `move pinned corner ${h.name}` : `pin corner ${h.name}`;
       store.dispatch({ type: 'checkpoint', label }); // one undo step for the whole drag
       store.dispatch({ type: 'select', selection: h.kind === 'point' ? { kind: 'point', edge: h.edge, id: h.id } : { kind: 'corner', name: h.name } });
-      trash.show(h.kind === 'point' || !!store.getState().pinned[/** @type {any} */ (h).name]);
+      const canTrash = h.kind === 'point' || !!store.getState().pinned[/** @type {any} */ (h).name];
+      trash.show(canTrash);
+      setHint({ dragging: true, trash: canTrash });
       loupe.place(gesture.last, gesture.type, box);
       loupe.show(true);
       canvas.style.cursor = 'grabbing';
@@ -605,6 +686,7 @@
       trash.show(false);
       loupe.show(false);
       canvas.style.cursor = '';
+      setHint({ dragging: false, trash: false });
     }
 
     /** @param {PointerEvent} e */
@@ -621,14 +703,19 @@
       if (e.type === 'pointercancel') { if (g.mode === 'drag') endDrag(g, false); requestDraw(); return; }
       if (g.mode === 'drag') { endDrag(g, true); requestDraw(); return; }
       if (g.mode === 'pan' && g.type === 'mouse') canvas.style.cursor = '';
+      if (g.mode === 'pending' && g.button === 2) { // a right click (no drag) in measure mode removes the last point
+        if (store.getState().measure.on) store.dispatch({ type: 'removeMeasurePoint' });
+        return;
+      }
       if (g.mode !== 'pending' || g.button !== 0) return; // a left drag on the background does nothing
       if (g.hit) { env.onTapHit(g.hit, g.start); return; }
       if (env.onTapEmpty()) return; // e.g. a menu was closed by this tap
       const ip = toImage(view, g.start);
       const s = store.getState();
       if (s.image && s.measure.on) {
-        store.dispatch({ type: 'measurePoint', x: ip.x, y: ip.y });
-        if (env.onPointer) env.onPointer(ip); // phones have no hover: the readout shows the tap
+        const mp = e.shiftKey ? P.constrainMeasure(s, ip) : ip; // Shift: horizontal or vertical to the last point
+        store.dispatch({ type: 'measurePoint', x: mp.x, y: mp.y });
+        if (env.onPointer) env.onPointer(mp); // phones have no hover: the readout shows the tap
         return;
       }
       if (!s.showPicks) { if (s.image && env.onHiddenTap) env.onHiddenTap(); return; }
@@ -640,10 +727,11 @@
       if (e.pointerType !== 'mouse') return;
       pointer = null;
       hoverScreen = null;
+      setHint({ hover: null });
       requestDraw(); // hides the hover loupe
       if (env.onPointer) env.onPointer(null);
       const s = store.getState();
-      if (s.measure.on && s.measure.a && !s.measure.b) requestDraw();
+      if (P.measureLive(s)) requestDraw();
     });
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointercancel', onUp);
@@ -700,6 +788,7 @@
       getBox: () => box,
       toImage: (/** @type {Point} */ s) => toImage(view, s),
       getPointer: () => pointer,
+      getHintContext: () => hintCtx,
       toScreen: (/** @type {Point} */ p) => toScreen(view, p),
       get dragging() { return !!gesture && gesture.mode === 'drag'; },
       destroy() { ro.disconnect(); unsubscribe(); canvas.remove(); },
@@ -739,7 +828,7 @@
         const lv = { scale, tx: SIZE / 2 - center.x * scale, ty: SIZE / 2 - center.y * scale };
         drawScene(ctx, lv, { w: SIZE, h: SIZE, dpr: r }, { ...sceneEnv, photoAlpha: 1 }); // the loupe is for placing points: always the full photo
         ctx.setTransform(r, 0, 0, r, 0, 0);
-        drawMeasure(ctx, lv, sceneEnv.state, center);
+        drawMeasure(ctx, lv, sceneEnv.state, sceneEnv.measurePointer || center);
         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
         ctx.lineWidth = 1;
         ctx.beginPath();

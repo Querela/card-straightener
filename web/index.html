@@ -70,9 +70,11 @@
         <output class="measure-panel__readout" data-role="readout" title="Photo pixel under the pointer (pixel centres at whole numbers) and its distance to the card outline, + = outward">Move over the photo</output>
         <div class="combo-button" data-combo="grid" role="group" aria-label="Measuring grid"></div>
         <span class="measure-panel__step" data-role="step"></span>
-        <button type="button" class="measure-panel__button" data-action="measure-toggle" aria-pressed="false" title="Measure: click two points for their distance; clicks add no edge points (M)">Measure</button>
+        <div class="combo-button measure-panel__combo" data-combo="measure" role="group" aria-label="Measure"></div>
+        <button type="button" class="measure-panel__button" data-action="measure-remove-last" title="Remove the last measure point (right click, Backspace)" hidden>Remove last</button>
+        <button type="button" class="measure-panel__button" data-action="measure-clear" title="Remove all measure points (Esc)" hidden>Clear</button>
         <button type="button" class="measure-panel__button" data-action="hover-loupe" aria-pressed="false" title="Loupe: a magnified view follows the mouse, for placing points precisely while zoomed out (Z)">Loupe</button>
-        <button type="button" class="measure-panel__button" data-action="measure-copy" title="Copy the measurement, or the last pointer position, as text (C copies the position under the pointer)">Copy</button>
+        <div class="combo-button measure-panel__combo" data-combo="copy" role="group" aria-label="Copy the measurement" title="Copy the measurement, or the last pointer position (C copies the position under the pointer)"></div>
       </section>
 
       <section class="mini-preview" aria-label="Live preview">
@@ -125,6 +127,7 @@
       <section class="side-panel__section layer-panel" data-tab="layers" hidden></section>
     </aside>
   </main>
+  <footer class="status-bar" data-role="status"></footer>
 
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
   <dialog class="dialog" data-role="dialog"></dialog>

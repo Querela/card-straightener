@@ -416,21 +416,71 @@ test('measure mode: A, B, then over; view only; grid kept and measurement cleare
   store.dispatch({ type: 'loadImage', image: { name: 'a.jpg', sha256: 'x', width: 100, height: 100, source: 'file', path: null, orientation: 'browser' } });
   store.dispatch({ type: 'setGrid', grid: '5' });
   store.dispatch({ type: 'setMeasureMode' });
-  assert.equal(store.getState().measure.on, true);
+  assert.deepEqual(store.getState().measure, { on: true, mode: 'distance', points: [] }); // distance is the default
   store.dispatch({ type: 'measurePoint', x: 1, y: 2 });
   store.dispatch({ type: 'measurePoint', x: 4, y: 6 });
-  assert.deepEqual(store.getState().measure, { on: true, a: pt(1, 2), b: pt(4, 6) });
+  assert.deepEqual(store.getState().measure.points, [pt(1, 2), pt(4, 6)]);
   store.dispatch({ type: 'measurePoint', x: 7, y: 7 });
-  assert.deepEqual(store.getState().measure, { on: true, a: pt(7, 7), b: null });
+  assert.deepEqual(store.getState().measure.points, [pt(7, 7)]);
   assert.equal(store.history.canUndo, false); // nothing of it is undoable
   store.dispatch({ type: 'cycleGrid' });
   assert.equal(store.getState().grid, '10');
+  store.dispatch({ type: 'setMeasureMode', mode: 'polygon' });
   store.dispatch({ type: 'loadImage', image: { name: 'b.jpg', sha256: 'y', width: 100, height: 100, source: 'file', path: null, orientation: 'browser' } });
   assert.equal(store.getState().grid, '10');
-  assert.deepEqual(store.getState().measure, { on: true, a: null, b: null });
+  assert.deepEqual(store.getState().measure, { on: true, mode: 'polygon', points: [] }); // the kind is kept
   store.dispatch({ type: 'setGrid', grid: '100' });
   store.dispatch({ type: 'cycleGrid' });
   assert.equal(store.getState().grid, 'off');
+});
+
+test('measure kinds: point replaces, polygon appends; remove last, clear; a new kind clears the points', () => {
+  const store = P.createStore();
+  store.dispatch({ type: 'loadImage', image: { name: 'a.jpg', sha256: 'x', width: 100, height: 100, source: 'file', path: null, orientation: 'browser' } });
+  store.dispatch({ type: 'setMeasureMode', mode: 'point' }); // choosing a kind turns measuring on
+  assert.equal(store.getState().measure.on, true);
+  store.dispatch({ type: 'measurePoint', x: 1, y: 1 });
+  store.dispatch({ type: 'measurePoint', x: 2, y: 3 });
+  assert.deepEqual(store.getState().measure.points, [pt(2, 3)]);
+  store.dispatch({ type: 'setMeasureMode', mode: 'point' }); // the same kind keeps the points
+  assert.equal(store.getState().measure.points.length, 1);
+  store.dispatch({ type: 'setMeasureMode', mode: 'polygon' });
+  assert.deepEqual(store.getState().measure.points, []);
+  for (const [x, y] of [[0, 0], [10, 0], [10, 10], [0, 10]]) store.dispatch({ type: 'measurePoint', x, y });
+  assert.equal(store.getState().measure.points.length, 4);
+  assert.equal(P.measureLive(store.getState()), true);
+  store.dispatch({ type: 'removeMeasurePoint' });
+  assert.deepEqual(store.getState().measure.points, [pt(0, 0), pt(10, 0), pt(10, 10)]);
+  const before = store.getState();
+  store.dispatch({ type: 'clearMeasure' });
+  assert.deepEqual(store.getState().measure.points, []);
+  store.dispatch({ type: 'removeMeasurePoint' }); // nothing left: no change
+  store.dispatch({ type: 'clearMeasure' });
+  assert.notEqual(before, store.getState());
+  store.dispatch({ type: 'setMeasureMode' }); // M leaves measuring, the kind stays
+  assert.deepEqual(store.getState().measure, { on: false, mode: 'polygon', points: [] });
+  assert.equal(store.history.canUndo, false);
+});
+
+test('constrainMeasure: Shift keeps the next point horizontal or vertical to the last one', () => {
+  const m = (mode, pts, on = true) => ({ ...P.initialState(), measure: { on, mode, points: pts } });
+  assert.deepEqual(P.constrainMeasure(m('polygon', [pt(0, 0), pt(10, 10)]), pt(30, 14)), pt(30, 10)); // mostly sideways: horizontal
+  assert.deepEqual(P.constrainMeasure(m('polygon', [pt(10, 10)]), pt(13, -20)), pt(10, -20)); // mostly up: vertical
+  assert.deepEqual(P.constrainMeasure(m('distance', [pt(5, 5)]), pt(9, 7)), pt(9, 5));
+  assert.deepEqual(P.constrainMeasure(m('distance', [pt(5, 5), pt(9, 9)]), pt(9, 7)), pt(9, 7)); // starts over: free
+  assert.deepEqual(P.constrainMeasure(m('distance', []), pt(9, 7)), pt(9, 7));
+  assert.deepEqual(P.constrainMeasure(m('point', [pt(5, 5)]), pt(9, 7)), pt(9, 7));
+  assert.deepEqual(P.constrainMeasure(m('polygon', [pt(5, 5)], false), pt(9, 7)), pt(9, 7)); // not measuring
+});
+
+test('polygonArea and pathLength', () => {
+  const sq = [pt(0, 0), pt(10, 0), pt(10, 10), pt(0, 10)];
+  assert.equal(G.polygonArea(sq), 100);
+  assert.equal(G.polygonArea([...sq].reverse()), 100); // either orientation
+  assert.equal(G.polygonArea(sq.slice(0, 2)), 0);
+  assert.equal(G.pathLength(sq), 30);
+  assert.equal(G.pathLength(sq, true), 40);
+  assert.equal(G.pathLength(sq.slice(0, 2), true), 10); // two points: no closing segment
 });
 
 test('offsetToOutline: adopted outline first, else the picked quad, else the hint; measureText', () => {
@@ -443,11 +493,44 @@ test('offsetToOutline: adopted outline first, else the picked quad, else the hin
   const outline = [pt(25, 25), pt(95, 25), pt(95, 135), pt(25, 135)];
   s = { ...s, outline };
   assert.deepEqual(P.offsetToOutline(s, pt(60, 145)), { d: 10, side: 'bottom', ref: 'outline' });
-  s = { ...s, measure: { on: true, a: pt(60, 130), b: pt(60, 145) } };
+  s = { ...s, measure: { on: true, mode: 'distance', points: [pt(60, 130), pt(60, 145)] } };
   assert.equal(P.measureText(s, null),
     'c.jpg  A (60.0, 130.0) bottom −5.0 px [outline] · B (60.0, 145.0) bottom +10.0 px [outline] · distance 15.0 px (dx 0.0, dy 15.0, 90.0°)');
   assert.equal(P.measureText(s, pt(30, 60), true), 'c.jpg  (30.0, 60.0) left −5.0 px [outline]');
-  assert.equal(P.measureText({ ...s, measure: { on: false, a: null, b: null } }, pt(1, 60)), 'c.jpg  (1.0, 60.0) left +24.0 px [outline]');
+  assert.equal(P.measureText({ ...s, measure: { on: false, mode: 'distance', points: [] } }, pt(1, 60)), 'c.jpg  (1.0, 60.0) left +24.0 px [outline]');
+  assert.equal(P.measureText({ ...s, measure: { on: true, mode: 'distance', points: [pt(60, 130)] } }, null), 'c.jpg  A (60.0, 130.0) bottom −5.0 px [outline]');
+  assert.equal(P.measureText({ ...s, measure: { on: true, mode: 'point', points: [pt(60, 130)] } }, null), 'c.jpg  (60.0, 130.0) bottom −5.0 px [outline]');
+  const poly = { ...s, measure: { on: true, mode: 'polygon', points: [pt(30, 30), pt(90, 30), pt(90, 130)] } };
+  assert.equal(P.measureText(poly, null), 'c.jpg  polygon 3 points · P1 (30.0, 30.0) top −5.0 px [outline] · P2 (90.0, 30.0) top −5.0 px [outline]'
+    + ' · P3 (90.0, 130.0) bottom −5.0 px [outline] · perimeter 276.6 px · area 3000 px²');
+  assert.match(P.measureText({ ...poly, measure: { ...poly.measure, points: poly.measure.points.slice(0, 2) } }, null), /polygon 2 points .* perimeter 60\.0 px$/);
+  assert.equal(P.measureJSON(poly, pt(1, 1)), '[[30,30],[90,30],[90,130]]');
+  assert.equal(P.measureJSON(poly, pt(1.234, 5.66), true), '[[1.2,5.7]]');
+  assert.equal(P.measureJSON({ ...s, measure: { on: false, mode: 'distance', points: [] } }, null), '');
+});
+
+test('statusHint: no image, drag, measure kinds, hidden points, hover, editing; touch wording', () => {
+  const flat = (segs) => segs.map((seg) => seg.map((x) => x.kbd ? `[${x.kbd}]` : x.text).join('')).join(' · ');
+  let s = P.initialState();
+  assert.match(flat(P.statusHint(s)), /^Open an image/);
+  s = { ...s, image: { name: 'c.jpg', sha256: 'z', width: 200, height: 200, source: 'file', path: null, orientation: 'browser' } };
+  assert.match(flat(P.statusHint(s)), /^Click adds a point to the Top edge · \[1\]–\[4\] choose the edge · right drag pans/);
+  assert.match(flat(P.statusHint(s, { touch: true })), /^Tap adds a point to the Top edge · drag pans · pinch zooms$/);
+  assert.match(flat(P.statusHint(s, { hover: 'point' })), /^Drag to move the point · click for its menu · drop it on the trash/);
+  assert.match(flat(P.statusHint(s, { hover: 'corner' })), /^Drag to pin the corner/);
+  assert.match(flat(P.statusHint(s, { hover: 'point', dragging: true, trash: true })), /^Drop on the trash/);
+  assert.match(flat(P.statusHint(s, { dragging: true })), /^Release to pin the corner/);
+  assert.match(flat(P.statusHint({ ...s, showPicks: false })), /^Points are hidden: \[H\] shows them/);
+  const m = (mode, n) => ({ ...s, measure: { on: true, mode, points: Array.from({ length: n }, (_, i) => pt(i, i)) } });
+  assert.match(flat(P.statusHint(m('distance', 0))), /^Click the first point · \[C\] copies .* · \[Esc\] or \[M\] ends measuring/);
+  assert.match(flat(P.statusHint(m('distance', 1))), /^Click the second point · \[Shift\] keeps it horizontal or vertical · Right click or \[Backspace\] removes the last point · \[Esc\] clears all/);
+  assert.doesNotMatch(flat(P.statusHint(m('distance', 2))), /Shift/); // the next click starts over: nothing to align to
+  assert.match(flat(P.statusHint(m('distance', 2))), /^A third click starts over/);
+  assert.match(flat(P.statusHint(m('point', 1))), /^Click to place the point · Right click or \[Backspace\] removes it/);
+  assert.match(flat(P.statusHint(m('polygon', 4))), /^Click to add more points · .* · Copy \(▾ JSON\) copies the points/);
+  const touch = flat(P.statusHint(m('polygon', 2), { touch: true }));
+  assert.match(touch, /Remove last removes the last point · Clear removes all/);
+  assert.doesNotMatch(touch, /Right click|Esc|wheel/);
 });
 
 test('measure panel: hidden by default, kept for the next image; hiding ends measure mode', () => {
@@ -462,7 +545,7 @@ test('measure panel: hidden by default, kept for the next image; hiding ends mea
   assert.equal(store.getState().showMeasure, true);
   store.dispatch({ type: 'measurePoint', x: 2, y: 2 });
   store.dispatch({ type: 'setShowMeasure', show: false });
-  assert.deepEqual(store.getState().measure, { on: false, a: null, b: null });
+  assert.deepEqual(store.getState().measure, { on: false, mode: 'distance', points: [] });
   store.dispatch({ type: 'setHoverLoupe' });
   assert.equal(store.getState().hoverLoupe, true);
   store.dispatch({ type: 'loadImage', image: img('c') });

@@ -706,6 +706,15 @@ kbd {
   background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
 }
 
+/* the measure combo while measuring: its main part looks pressed, like an active button */
+.measure-panel__combo--active {
+  border-color: var(--color-accent);
+}
+
+.measure-panel__combo--active .combo-button__main {
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
+}
+
 /* narrow viewers: below the centred "points hidden" badge */
 @media (max-width: 760px) {
   .edge-panel {
@@ -721,6 +730,38 @@ kbd {
     min-width: 0;
     white-space: normal;
   }
+}
+
+/* ==========================================================================
+   Block: status-bar — one line of hints at the bottom of the page
+   ========================================================================== */
+
+.status-bar {
+  flex: none;
+  box-sizing: border-box;
+  /* a fixed height: a hint with keys must not be taller than one without, or the viewer resizes
+     (and the canvas flickers) whenever the hint changes, e.g. on hovering a point */
+  height: calc(25px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  padding: 3px var(--space-3);
+  padding-bottom: calc(3px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.status-bar kbd {
+  padding: 0 4px;
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.status-bar__sep {
+  opacity: 0.6;
 }
 
 /* ==========================================================================

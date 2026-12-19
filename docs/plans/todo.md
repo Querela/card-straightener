@@ -40,7 +40,6 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - A card-aligned grid like `edge_grid.jpg`: lines parallel to each side of the outline, numbered by the distance from it. Not chosen for now (the measuring tool gives the offset to the outline instead).
 - The ruler numbers along the top of the image can sit under the measure panel at the top left.
-- "Measure" button: toggle mode between putting a single point on the image for simple coordinate measurement, 2 points for measuring distances (default selected), or N points for polygon (auto closed shape), copy copies the points; unsure about reseting for polygon, maybe here an optional clear functionality (on right click (delete last or all?; cancel action when moving the image) or as button in panel)
 
 ## 07 — Occlusion mask ([07-occlusion.md](07-occlusion.md))
 

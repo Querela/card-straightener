@@ -342,10 +342,27 @@
     return names[bi];
   }
 
+  /** Area of a polygon (shoelace formula, absolute value; 0 below 3 points). @param {Point[]} poly */
+  function polygonArea(poly) {
+    if (poly.length < 3) return 0;
+    let a = 0;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) a += (poly[j].x + poly[i].x) * (poly[j].y - poly[i].y);
+    return Math.abs(a) / 2;
+  }
+
+  /** Length of a path through the points; `closed` adds the segment back to the first point.
+   * @param {Point[]} pts @param {boolean} [closed] */
+  function pathLength(pts, closed = false) {
+    let L = 0;
+    for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    if (closed && pts.length > 2) L += Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y);
+    return L;
+  }
+
   const api = {
     EPS, normalizeLine, lineThrough, fitLine, signedDistance, intersect, clipLine, dist, sortAlong, neighbourLines,
     orderCorners, isConvex, quadDiagonal, sidePoints, solve, homography, applyH, invert3,
-    niceStep, gridSteps, closestOnSegment, insidePolygon, polygonOffset, nearestSide,
+    niceStep, gridSteps, closestOnSegment, insidePolygon, polygonOffset, nearestSide, polygonArea, pathLength,
   };
   CS.geometry = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

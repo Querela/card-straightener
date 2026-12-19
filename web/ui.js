@@ -142,9 +142,11 @@
       const el = /** @type {HTMLElement} */ (e.target).closest('[data-value]');
       if (!el) return;
       open(false);
+      toggle.focus(); // not the hidden item: its keydown handler would swallow Esc meant for the app
       onPick(/** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value));
     });
     menu.addEventListener('keydown', (e) => {
+      if (menu.hidden) return;
       const items = $$(menu, '[data-value]');
       const i = items.indexOf(document.activeElement);
       if (e.key === 'Escape') { open(false); toggle.focus(); }
@@ -232,7 +234,8 @@
    * Two kinds: a cycling toggle (click = next option) and, with `split`, a split button
    * (click = run the shown option; choosing one in the list runs it and makes it the default).
    * @param {HTMLElement} root an empty .combo-button element
-   * @param {{label: string, options: {value: string, label: string, title?: string}[], onSelect: (value: string) => void, key?: string, split?: boolean}} opts
+   * @param {{label: string, options: {value: string, label: string, title?: string}[], onSelect: (value: string) => void, onMain?: (value: string) => void, key?: string, split?: boolean, more?: string}} opts
+   *   `onMain`: the main part runs this instead (e.g. a toggle), the list still chooses
    */
   function createComboButton(root, opts) {
     const keyHint = opts.key ? ` (${opts.key})` : '';
@@ -250,6 +253,7 @@
     popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title })));
 
     main.addEventListener('click', () => {
+      if (opts.onMain) { opts.onMain(value); return; } // the main part does something else than choosing (e.g. a toggle)
       if (opts.split) { opts.onSelect(value); return; }
       const i = opts.options.findIndex((o) => o.value === value);
       opts.onSelect(opts.options[(i + 1) % opts.options.length].value);
@@ -644,7 +648,7 @@
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
         <li>Drag a corner to pin it; drag a point onto the trash to delete it; tap a point for its menu.</li>
         <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> help and legend</li>
-        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
+        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
       </ul></details>`;
     }
 
@@ -909,6 +913,19 @@
     { value: '100', label: '100 px', title: 'Every 100 photo pixels' },
   ];
 
+  /** Measure kinds (the measure combo's list). */
+  const MEASURES = [
+    { value: 'point', label: 'Point', title: 'one point: its coordinate and its distance to the outline' },
+    { value: 'distance', label: 'Distance', title: 'two points: their distance (a third click starts over)' },
+    { value: 'polygon', label: 'Polygon', title: 'any number of points, closed: perimeter and area' },
+  ];
+
+  /** Copy formats (the copy combo's list). */
+  const COPY_FORMATS = [
+    { value: 'text', label: 'Text', title: 'readable: points with their offsets, distance or perimeter and area' },
+    { value: 'json', label: 'JSON', title: 'only the points, as [[x, y], …]' },
+  ];
+
   /** @param {number} v */
   const signedPx = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)} px`;
 
@@ -921,12 +938,24 @@
   function createMeasurePanel(root, store, onAction, getScale) {
     const readout = $(root, '[data-role="readout"]');
     const stepEl = $(root, '[data-role="step"]');
-    const toggle = $(root, '[data-action="measure-toggle"]');
+    const removeLast = $(root, '[data-action="measure-remove-last"]');
+    const clear = $(root, '[data-action="measure-clear"]');
     const gridEl = $(root, '[data-combo="grid"]');
+    const measureEl = $(root, '[data-combo="measure"]');
+    const copyEl = $(root, '[data-combo="copy"]');
     const grid = createComboButton(gridEl, { label: 'Grid', key: 'G', options: GRIDS, onSelect: (v) => onAction('grid', gridEl, v) });
+    const measure = createComboButton(measureEl, {
+      label: 'Measure', split: true, more: 'the other kinds', options: MEASURES,
+      onSelect: (v) => onAction('measure', measureEl, v), onMain: () => onAction('measure-toggle', measureEl),
+    });
+    const copy = createComboButton(copyEl, {
+      label: 'Copy', split: true, more: 'the other format', options: COPY_FORMATS,
+      onSelect: (v) => onAction('measure-copy', copyEl, v),
+    });
+    const combos = [gridEl, measureEl, copyEl];
     root.addEventListener('click', (e) => {
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
-      if (el && root.contains(el) && !gridEl.contains(el)) onAction(/** @type {string} */ (el.dataset.action), el);
+      if (el && root.contains(el) && !combos.some((c) => c.contains(el))) onAction(/** @type {string} */ (el.dataset.action), el);
     });
     /** @type {{x: number, y: number} | null} */
     let pointer = null;
@@ -934,22 +963,37 @@
     let lastPointer = null;
     draggable(root, $(root, '[data-role="grip"]'));
 
+    /** @param {any} s */
+    function measurementText(s) {
+      const { mode, points, on } = s.measure;
+      const n = points.length;
+      if (mode === 'polygon' && n) {
+        return `${n} point${n === 1 ? '' : 's'} · perimeter ${G.pathLength(points, n > 2).toFixed(1)} px`
+          + (n > 2 ? ` · area ${G.polygonArea(points).toFixed(0)} px²` : '');
+      }
+      if (mode === 'distance' && n === 2) {
+        const [a, b] = points;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        return `A→B ${Math.hypot(dx, dy).toFixed(1)} px (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)})`;
+      }
+      if (n) {
+        const p = points[0], o = P.offsetToOutline(s, p);
+        return `${mode === 'distance' ? 'A ' : ''}x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)}` + (o ? ` · ${o.side} ${signedPx(o.d)}` : '');
+      }
+      if (!on) return 'Move over the photo';
+      return mode === 'point' ? 'Click a point' : mode === 'distance' ? 'Click the first point' : 'Click to add points';
+    }
+
     function render() {
       const s = store.getState();
       root.hidden = !s.image || !s.showMeasure;
       if (root.hidden) return;
-      const { a, b } = s.measure;
       const p = pointer;
-      let text = 'Move over the photo';
+      let text;
       if (p) {
         const o = P.offsetToOutline(s, p);
         text = `x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)}` + (o ? ` · ${o.side} ${signedPx(o.d)}` : '');
-      } else if (a && b) {
-        const dx = b.x - a.x, dy = b.y - a.y;
-        text = `A→B ${Math.hypot(dx, dy).toFixed(1)} px (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)})`;
-      } else if (s.measure.on) {
-        text = a ? 'Click the second point' : 'Click the first point';
-      }
+      } else text = measurementText(s);
       readout.textContent = text;
       grid.set(s.grid);
       if (s.grid === 'off') stepEl.textContent = '';
@@ -957,11 +1001,18 @@
         const st = G.gridSteps(getScale(), s.grid === 'auto' || s.grid === 'fine' ? s.grid : Number(s.grid));
         stepEl.textContent = st.visible ? `${st.minor} px` : 'zoom in';
       }
-      toggle.classList.toggle('measure-panel__button--active', s.measure.on);
+      measure.set(s.measure.mode);
+      measureEl.classList.toggle('measure-panel__combo--active', s.measure.on);
+      const main = $(measureEl, '[data-role="main"]');
+      main.setAttribute('aria-pressed', String(s.measure.on));
+      main.title = s.measure.on ? `Measuring (${s.measure.mode}): click to stop (M). ▾ for the other kinds.`
+        : `Measure ${s.measure.mode === 'point' ? 'a point' : s.measure.mode === 'distance' ? 'a distance' : 'a polygon'}: clicks add no edge points (M). ▾ for the other kinds.`;
+      const hasPoints = s.measure.on && s.measure.points.length > 0;
+      removeLast.hidden = !hasPoints;
+      clear.hidden = !hasPoints;
       const loupe = $(root, '[data-action="hover-loupe"]');
       loupe.classList.toggle('measure-panel__button--active', s.hoverLoupe);
       loupe.setAttribute('aria-pressed', String(s.hoverLoupe));
-      toggle.setAttribute('aria-pressed', String(s.measure.on));
     }
 
     return {
@@ -970,6 +1021,31 @@
       setPointer(p) { pointer = p; if (p) lastPointer = p; render(); },
       /** The pointer position Copy uses without a measurement. */
       get lastPointer() { return lastPointer; },
+      /** The chosen copy format. */
+      get copyFormat() { return copy.value; },
+    };
+  }
+
+  // ==========================================================================
+  // Section: status-bar — hints for what a click and the keys do now (block: status-bar)
+  // ==========================================================================
+
+  /**
+   * The bar at the bottom of the page. `update` takes the segments of `picker.statusHint`.
+   * @param {HTMLElement} root the .status-bar element
+   */
+  function createStatusBar(root) {
+    let last = '';
+    return {
+      /** @param {{text?: string, kbd?: string}[][]} segments */
+      update(segments) {
+        const html = segments.map((seg) => seg.map((x) => (x.kbd ? `<kbd>${esc(x.kbd)}</kbd>` : esc(x.text || ''))).join(''))
+          .join('<span class="status-bar__sep"> · </span>');
+        if (html === last) return;
+        last = html;
+        root.innerHTML = html;
+        root.title = root.textContent || '';
+      },
     };
   }
 
@@ -1133,7 +1209,7 @@
         <li>The edges panel at the top left (drag it by ⠿) chooses the active edge, shows each edge's point count and clears all points. It shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
         <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
-        <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b>: click two points for their distance (<kbd>Esc</kbd> clears). <b>Copy</b>: as text, for feedback. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
+        <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
         <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       </ul>
       <h3 class="help__heading">Keys</h3>
@@ -1142,10 +1218,10 @@
         <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
         <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
-        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
+        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
       </ul></div></div>`;
   }
 
   CS.ui = { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-    createSidePanel, createToasts, createDialog, createComboButton, createEdgePanel, createMeasurePanel, GRIDS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
+    createSidePanel, createToasts, createDialog, createComboButton, createEdgePanel, createMeasurePanel, createStatusBar, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
 })(/** @type {any} */ (globalThis).CS ??= {});

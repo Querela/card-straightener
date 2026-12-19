@@ -46,17 +46,20 @@
    *   grid: GridMode, // measuring grid over the photo; kept for the next image
    *   showMeasure: boolean, // the measure panel (readout, grid, measure, copy) is shown; kept for the next image
    *   hoverLoupe: boolean, // the loupe follows the mouse (not only while dragging); kept for the next image
-   *   measure: {on: boolean, a: Point | null, b: Point | null}, // measure mode and its two points (view only, not saved)
+   *   measure: {on: boolean, mode: MeasureMode, points: Point[]}, // measure mode, its kind and points (view only, not saved; the kind is kept for the next image)
    *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'unavailable', lastCheck: number, failures: number},
    *   dirty: boolean,
    * }} State
    */
 
   /** @typedef {'off' | 'auto' | 'fine' | '1' | '5' | '10' | '50' | '100'} GridMode */
+  /** @typedef {'point' | 'distance' | 'polygon'} MeasureMode */
 
   const EDGES = /** @type {Edge[]} */ (['top', 'right', 'bottom', 'left']);
   /** Grid settings in the order G steps through them. */
   const GRID_MODES = /** @type {GridMode[]} */ (['off', 'auto', 'fine', '1', '5', '10', '50', '100']);
+  /** Measure modes: one point (its coordinate), two points (their distance), a closed polygon of N points. */
+  const MEASURE_MODES = /** @type {MeasureMode[]} */ (['point', 'distance', 'polygon']);
   const CORNERS = /** @type {Corner[]} */ (['TL', 'TR', 'BR', 'BL']);
   /** The two edges whose lines meet at each corner. */
   const CORNER_EDGES = /** @type {Record<Corner, [Edge, Edge]>} */ ({
@@ -99,7 +102,7 @@
       grid: 'off',
       showMeasure: false,
       hoverLoupe: false,
-      measure: { on: false, a: null, b: null },
+      measure: { on: false, mode: 'distance', points: [] },
       bridge: { status: 'offline', lastCheck: 0, failures: 0 },
       dirty: false,
     };
@@ -298,7 +301,7 @@
     switch (a.type) {
       case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
         return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, bridge: s.bridge,
-          grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, measure: { on: s.measure.on, a: null, b: null },
+          grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, measure: { ...s.measure, points: [] },
           nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
       case 'setImagePath': // a picture opened from disk was uploaded to the bridge
         return s.image ? { ...s, image: { ...s.image, path: a.path, uploaded: a.uploaded } } : s;
@@ -395,22 +398,29 @@
         return { ...s, layers: { ...s.layers, [a.name]: { ...cur, ...a.patch } } };
       }
       case 'setShowMeasure': // hiding the panel also ends measure mode: clicks add points again
-        return a.show ? { ...s, showMeasure: true } : { ...s, showMeasure: false, measure: { on: false, a: null, b: null } };
+        return a.show ? { ...s, showMeasure: true } : { ...s, showMeasure: false, measure: { ...s.measure, on: false, points: [] } };
       case 'setHoverLoupe':
         return { ...s, hoverLoupe: a.on ?? !s.hoverLoupe };
       case 'setGrid':
         return { ...s, grid: a.grid };
       case 'cycleGrid':
         return { ...s, grid: GRID_MODES[(GRID_MODES.indexOf(s.grid) + 1) % GRID_MODES.length] };
-      case 'setMeasureMode': // leaving measure mode keeps the points visible until cleared
-        return { ...s, measure: { ...s.measure, on: a.on ?? !s.measure.on }, selected: null };
-      case 'measurePoint': { // 1st click: A, 2nd: B, 3rd starts over
+      case 'setMeasureMode': { // {on?, mode?}: a new mode clears the points and turns measuring on; leaving keeps them visible
+        const m = s.measure;
+        const mode = a.mode && MEASURE_MODES.includes(a.mode) ? a.mode : m.mode;
+        const on = a.on ?? (a.mode ? true : !m.on);
+        return { ...s, measure: { on, mode, points: mode === m.mode ? m.points : [] }, selected: null };
+      }
+      case 'measurePoint': { // point: replaces; distance: A, B, then over; polygon: appends
         const p = { x: a.x, y: a.y };
         const m = s.measure;
-        return { ...s, measure: !m.a || m.b ? { ...m, a: p, b: null } : { ...m, b: p } };
+        const points = m.mode === 'point' ? [p] : m.mode === 'distance' && m.points.length >= 2 ? [p] : [...m.points, p];
+        return { ...s, measure: { ...m, points } };
       }
+      case 'removeMeasurePoint':
+        return s.measure.points.length ? { ...s, measure: { ...s.measure, points: s.measure.points.slice(0, -1) } } : s;
       case 'clearMeasure':
-        return { ...s, measure: { ...s.measure, a: null, b: null } };
+        return s.measure.points.length ? { ...s, measure: { ...s.measure, points: [] } } : s;
       case 'setBridge':
         return { ...s, bridge: { ...s.bridge, ...a.bridge } };
       case 'markSaved':
@@ -585,24 +595,111 @@
     return `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})` + (o ? ` ${o.side} ${signed(o.d)} px [${o.ref}]` : '');
   }
 
+  /** A live line from the last measure point to the pointer is drawn: distance with only A, or a polygon.
+   * @param {State} s */
+  function measureLive(s) {
+    const m = s.measure;
+    return m.on && ((m.mode === 'distance' && m.points.length === 1) || (m.mode === 'polygon' && m.points.length > 0));
+  }
+
   /**
-   * Text for feedback: the measurement (A, B, distance, dx, dy, angle) when there is one, else the
-   * given pointer position. Coordinates are photo pixels (pixel centres at integers).
+   * With Shift held: the next measure point lies on the horizontal or the vertical through the last
+   * one, whichever is nearer to p. Unchanged when no live line is drawn (no point yet, or a distance
+   * already has both points and the next click starts over).
+   * @param {State} s @param {Point} p @returns {Point}
+   */
+  function constrainMeasure(s, p) {
+    if (!measureLive(s)) return p;
+    const last = s.measure.points[s.measure.points.length - 1];
+    return Math.abs(p.x - last.x) >= Math.abs(p.y - last.y) ? { x: p.x, y: last.y } : { x: last.x, y: p.y };
+  }
+
+  /**
+   * Text for feedback: the measurement when there is one, else the given pointer position.
+   * Point: its coordinate; distance: A, B, distance, dx, dy, angle; polygon: P1…Pn, perimeter, area.
+   * Coordinates are photo pixels (pixel centres at integers).
    * With `pointerFirst` (key C) the pointer position wins over the measurement.
    * @param {State} s @param {Point | null} [pointer] @param {boolean} [pointerFirst] @returns {string}
    */
   function measureText(s, pointer, pointerFirst = false) {
     const name = s.image ? `${s.image.name}  ` : '';
     if (pointerFirst && pointer) return `${name}${describePoint(s, pointer)}`;
-    const { a, b } = s.measure;
-    if (a && b) {
+    const { mode, points } = s.measure;
+    if (mode === 'polygon' && points.length) {
+      const parts = points.map((p, i) => `P${i + 1} ${describePoint(s, p)}`);
+      const closed = points.length > 2;
+      const tail = `perimeter ${G.pathLength(points, closed).toFixed(1)} px` + (closed ? ` · area ${G.polygonArea(points).toFixed(0)} px²` : '');
+      return `${name}polygon ${points.length} point${points.length === 1 ? '' : 's'} · ${parts.join(' · ')} · ${tail}`;
+    }
+    if (mode === 'distance' && points.length === 2) {
+      const [a, b] = points;
       const dx = b.x - a.x, dy = b.y - a.y;
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       return `${name}A ${describePoint(s, a)} · B ${describePoint(s, b)} · distance ${Math.hypot(dx, dy).toFixed(1)} px`
         + ` (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)}, ${angle.toFixed(1)}°)`;
     }
+    const a = points[0] || null;
     const p = a || pointer;
-    return p ? `${name}${a ? 'A ' : ''}${describePoint(s, p)}` : '';
+    return p ? `${name}${a && mode === 'distance' ? 'A ' : ''}${describePoint(s, p)}` : '';
+  }
+
+  /**
+   * The measure points as JSON, `[[x, y], …]` rounded to 0.1 px; without points the pointer alone.
+   * Empty string when there is nothing to copy.
+   * @param {State} s @param {Point | null} [pointer] @param {boolean} [pointerFirst] @returns {string}
+   */
+  function measureJSON(s, pointer, pointerFirst = false) {
+    const r = (/** @type {number} */ v) => Math.round(v * 10) / 10;
+    const pts = pointerFirst && pointer ? [pointer] : s.measure.points.length ? s.measure.points : pointer ? [pointer] : [];
+    return pts.length ? JSON.stringify(pts.map((p) => [r(p.x), r(p.y)])) : '';
+  }
+
+  /**
+   * Hints for the status bar: what a click, the keys and the mouse do right now. First match wins:
+   * no image, a drag, measure mode (by kind), hidden points, a point or corner under the mouse, editing.
+   * Touch swaps right click, wheel and keys for the panel buttons and finger gestures.
+   * @param {State} s
+   * @param {{hover?: 'point' | 'corner' | null, dragging?: boolean, trash?: boolean, touch?: boolean}} [ctx]
+   * @returns {{text?: string, kbd?: string}[][]} segments (joined with " · "), each a run of text and keys
+   */
+  function statusHint(s, ctx = {}) {
+    const touch = !!ctx.touch;
+    /** @param {...(string | [string])} parts plain text, or [key] */
+    const seg = (...parts) => parts.map((x) => (Array.isArray(x) ? { kbd: x[0] } : { text: x }));
+    if (!s.image) return [seg('Open an image (Open…, drop or paste) to start')];
+    if (ctx.dragging) {
+      return [seg(ctx.trash ? 'Drop on the trash at the bottom to delete' : 'Release to pin the corner here'),
+        touch ? seg('Undo takes the drag back') : seg(['Ctrl'], '+', ['Z'], ' takes the drag back')];
+    }
+    const m = s.measure;
+    if (m.on) {
+      const n = m.points.length;
+      /** @type {{text?: string, kbd?: string}[][]} */
+      const out = [];
+      if (m.mode === 'point') out.push(seg(touch ? 'Tap to place the point' : 'Click to place the point'));
+      else if (m.mode === 'distance') out.push(seg(n === 0 ? 'Click the first point' : n === 1 ? 'Click the second point' : 'A third click starts over'));
+      else out.push(seg(n < 3 ? 'Click to add points (closed from 3 on)' : 'Click to add more points'));
+      if (!touch && measureLive(s)) out.push(seg(['Shift'], ' keeps it horizontal or vertical'));
+      if (n) {
+        const what = m.mode === 'point' ? 'removes it' : 'removes the last point';
+        out.push(touch ? seg(`Remove last ${what}`) : seg('Right click or ', ['Backspace'], ` ${what}`));
+        out.push(touch ? seg('Clear removes all') : seg(['Esc'], ' clears all'));
+        out.push(m.mode === 'polygon' ? seg('Copy (▾ JSON) copies the points') : seg('Copy copies the measurement'));
+      } else if (!touch) {
+        out.push(seg(['C'], ' copies the position under the pointer'));
+        out.push(seg(['Esc'], ' or ', ['M'], ' ends measuring'));
+      }
+      out.push(touch ? seg('drag pans · pinch zooms') : seg('right drag pans · wheel zooms'));
+      return out;
+    }
+    if (!s.showPicks) return [seg('Points are hidden: ', ['H'], ' shows them'), touch ? seg('drag pans · pinch zooms') : seg('right drag pans · wheel zooms')];
+    if (ctx.hover === 'point') return [seg('Drag to move the point'), seg('click for its menu'), seg('drop it on the trash to delete it')];
+    if (ctx.hover === 'corner') return [seg('Drag to pin the corner'), seg('click for its menu')];
+    const edge = s.activeEdge[0].toUpperCase() + s.activeEdge.slice(1);
+    return touch
+      ? [seg(`Tap adds a point to the ${edge} edge`), seg('drag pans · pinch zooms')]
+      : [seg(`Click adds a point to the ${edge} edge`), seg(['1'], '–', ['4'], ' choose the edge'), seg('right drag pans · wheel zooms'),
+        seg(['M'], ' measures'), seg(['?'], ' help')];
   }
 
   // ==========================================================================
@@ -661,7 +758,7 @@
   }
 
   const api = {
-    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE, GRID_MODES, offsetToOutline, measureText,
+    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
     initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
     reduce, derive, cardCentre, describe, createHistory, createStore,
   };

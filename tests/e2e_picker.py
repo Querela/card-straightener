@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import shutil
 import socket
 import subprocess
@@ -655,7 +656,8 @@ def boxes_overlap(page, a: str, b: str) -> bool:
 
 
 def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None:
-    """Measuring grid, pointer readout, two-point measure, copy (http: the clipboard needs a secure context)."""
+    """Measuring grid, pointer readout, measure kinds (point, distance, polygon), copy as text and JSON, status bar
+    (http: the clipboard needs a secure context)."""
     ctx = browser.new_context(viewport={"width": 1300, "height": 850}, permissions=["clipboard-read", "clipboard-write"])
     page = ctx.new_page()
     watch(page)
@@ -664,6 +666,22 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     page.click("dialog .dialog__button--primary")  # the saved annotation: a quad to measure against
     page.wait_for_timeout(300)
     check("the measure panel starts hidden", page.locator(".measure-panel").is_hidden())
+    status = lambda: page.text_content('[data-role="status"]') or ""  # noqa: E731
+    check("the status bar shows a hint for editing", page.locator(".status-bar").is_visible() and "adds a point to the" in status(), status())
+    check("the status bar stays clear of the minimap", not boxes_overlap(page, ".status-bar", ".minimap"))
+    # hovering a point changes the hint; the bar must keep its height, or the canvas resizes and flickers
+    bar_h = lambda: page.locator(".status-bar").bounding_box()["height"]  # noqa: E731
+    h0, w0 = bar_h(), page.evaluate("() => CS.app.viewer.getBox().h")
+    cbox = page.locator(".viewer__canvas").bounding_box()
+    sp = page.evaluate("([x, y]) => CS.app.viewer.toScreen({x, y})", [truth[0][0] + (truth[1][0] - truth[0][0]) / 3, truth[0][1] + (truth[1][1] - truth[0][1]) / 3])
+    pts = page.evaluate("() => CS.app.store.getState().points.top")
+    tp = page.evaluate("(p) => CS.app.viewer.toScreen(p)", pts[0]) if pts else sp
+    page.mouse.move(cbox["x"] + tp["x"], cbox["y"] + tp["y"])
+    page.wait_for_timeout(150)
+    hover_hint = status()
+    check("hovering a point keeps the status bar and the viewer at their height", "Drag to move" in hover_hint and bar_h() == h0
+          and page.evaluate("() => CS.app.viewer.getBox().h") == w0, f"{hover_hint} | {h0} -> {bar_h()}")
+    page.mouse.move(5, 5)
     page.click('[data-action="measure-panel-toggle"]')
     settle(page, ".measure-panel")
     check("the ruler button shows the measure panel", page.locator(".measure-panel").is_visible()
@@ -744,6 +762,7 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     n0 = counts(page)
     page.keyboard.press("m")
     settle(page, ".edge-panel", state="hidden")
+    check("the status bar follows measure mode", "Click the first point" in status() and "ends measuring" in status(), status())
     edge0 = page.evaluate("() => CS.app.store.getState().activeEdge")
     page.keyboard.press("1" if edge0 != "top" else "2")
     check("measure mode hides the edges panel and ignores the edge keys", page.locator(".edge-panel").is_hidden()
@@ -754,9 +773,12 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
         page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
         page.wait_for_timeout(50)
     m = page.evaluate("() => CS.app.store.getState().measure")
-    got = math.dist((m["a"]["x"], m["a"]["y"]), (m["b"]["x"], m["b"]["y"])) if m["a"] and m["b"] else -1
-    check("measure mode: two clicks measure, no edge point is added", counts(page) == n0 and abs(got - 130) < 1.5, f"{got:.1f} px (130 expected)")
-    page.click('[data-action="measure-copy"]')
+    pts = m["points"]
+    got = math.dist((pts[0]["x"], pts[0]["y"]), (pts[1]["x"], pts[1]["y"])) if len(pts) == 2 else -1
+    check("measure mode: two clicks measure, no edge point is added", m["mode"] == "distance" and counts(page) == n0 and abs(got - 130) < 1.5,
+          f"{got:.1f} px (130 expected)")
+    copy_main = '.measure-panel [data-combo="copy"] [data-role="main"]'
+    page.click(copy_main)
     page.wait_for_timeout(200)
     clip = page.evaluate("() => navigator.clipboard.readText()")
     check("Copy puts the measurement on the clipboard", f"distance {got:.1f} px" in clip and " A (" in clip, clip)
@@ -764,7 +786,85 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
         page.screenshot(path=str(shots / "14_measuring.png"))
     page.keyboard.press("Escape")
     m = page.evaluate("() => CS.app.store.getState().measure")
-    check("Esc clears the measurement first", m["on"] and m["a"] is None)
+    check("Esc clears the measurement first", m["on"] and not m["points"])
+
+    # polygon: chosen from ▾, 4 clicks on a known rectangle; right click removes the last point, a right drag pans
+    page.click('.measure-panel [data-combo="measure"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="measure"] [data-value="polygon"]')
+    m = page.evaluate("() => CS.app.store.getState().measure")
+    check("▾ Polygon chooses the kind and keeps measuring", m["on"] and m["mode"] == "polygon" and not m["points"], str(m))
+    remove_btn, clear_btn = '.measure-panel [data-action="measure-remove-last"]', '.measure-panel [data-action="measure-clear"]'
+    check("Remove last and Clear are hidden without points", page.locator(remove_btn).is_hidden() and page.locator(clear_btn).is_hidden())
+    rect = [(cx - 60, cy - 40), (cx + 60, cy - 40), (cx + 60, cy + 40), (cx - 60, cy + 40)]
+    for x, y in rect:
+        sp = to_screen(x, y)
+        page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+        page.wait_for_timeout(50)
+    page.mouse.move(5, 5)  # off the canvas: the readout shows the measurement
+    page.wait_for_timeout(100)
+    r = page.text_content('.measure-panel [data-role="readout"]') or ""
+    area = re.search(r"area (\d+) px²", r)
+    per = re.search(r"perimeter ([\d.]+) px", r)
+    check("polygon: the readout gives the area and perimeter, no edge point is added",
+          counts(page) == n0 and "4 points" in r and area and abs(int(area.group(1)) - 9600) < 60 and per and abs(float(per.group(1)) - 400) < 2, r)
+    if shots:
+        sp = to_screen(cx + 20, cy + 70)
+        page.mouse.move(box["x"] + sp["x"], box["y"] + sp["y"])  # the live lines to the pointer
+        page.wait_for_timeout(100)
+        page.screenshot(path=str(shots / "15_polygon.png"))
+        page.mouse.move(5, 5)
+    check("the status bar tells how to remove and copy polygon points", "removes the last point" in status() and "JSON" in status(), status())
+    check("Remove last and Clear show with points", page.locator(remove_btn).is_visible() and page.locator(clear_btn).is_visible())
+    page.click('.measure-panel [data-combo="copy"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="copy"] [data-value="json"]')
+    page.wait_for_timeout(200)
+    clip = page.evaluate("() => navigator.clipboard.readText()")
+    try:
+        js = json.loads(clip)
+    except ValueError:
+        js = None
+    check("Copy ▾ JSON puts the polygon's points on the clipboard",
+          isinstance(js, list) and len(js) == 4 and all(abs(p[0] - q[0]) < 1.5 and abs(p[1] - q[1]) < 1.5 for p, q in zip(js, rect)), clip)
+    check("the copy format stays JSON for the main part", "JSON" in (page.text_content(copy_main) or ""))
+    view0 = page.evaluate("() => CS.app.viewer.getView()")
+    centre = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.move(*centre)
+    page.mouse.down(button="right")
+    page.mouse.move(centre[0] + 60, centre[1] + 30, steps=5)
+    page.mouse.up(button="right")
+    view1 = page.evaluate("() => CS.app.viewer.getView()")
+    n_pts = len(page.evaluate("() => CS.app.store.getState().measure.points"))
+    check("a right drag pans and removes no measure point", n_pts == 4 and abs(view1["tx"] - view0["tx"] - 60) < 2, f"{n_pts} points")
+    page.mouse.click(*centre, button="right")
+    page.wait_for_timeout(50)
+    n_pts = len(page.evaluate("() => CS.app.store.getState().measure.points"))
+    check("a right click removes the last measure point", n_pts == 3, f"{n_pts} points")
+    sp = to_screen(cx + 50, cy + 90)  # Shift: kept on the vertical through the last point (cx + 60, cy + 40)
+    page.keyboard.down("Shift")
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+    page.keyboard.up("Shift")
+    last = page.evaluate("() => CS.app.store.getState().measure.points.at(-1)")
+    check("Shift keeps the next measure point vertical to the last one", abs(last["x"] - (cx + 60)) < 0.01 and abs(last["y"] - (cy + 90)) < 1.5, str(last))
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Backspace")
+    page.click(remove_btn)
+    n_pts = len(page.evaluate("() => CS.app.store.getState().measure.points"))
+    check("Backspace and Remove last each remove the last point", n_pts == 1, f"{n_pts} points")
+    page.click(clear_btn)
+    check("Clear removes all measure points", not page.evaluate("() => CS.app.store.getState().measure.points"))
+
+    # point: a single point, replaced by the next click
+    page.click('.measure-panel [data-combo="measure"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="measure"] [data-value="point"]')
+    for x, y in rect[:2]:
+        sp = to_screen(x, y)
+        page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+        page.wait_for_timeout(50)
+    m = page.evaluate("() => CS.app.store.getState().measure")
+    check("Point mode keeps a single point", m["mode"] == "point" and len(m["points"]) == 1 and abs(m["points"][0]["x"] - rect[1][0]) < 1.5, str(m["points"]))
+    page.keyboard.press("Escape")
+    page.click('.measure-panel [data-combo="measure"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="measure"] [data-value="distance"]')
     page.keyboard.press("Escape")
     settle(page, ".edge-panel")
     check("a second Esc leaves measure mode, the edges panel comes back", not page.evaluate("() => CS.app.store.getState().measure.on")
@@ -810,6 +910,23 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
           and not any(boxes_overlap(page, a, o) for a in (".measure-panel", ".edge-panel") for o in (".minimap", ".mini-preview", ".toolbar")))
     if shots:
         page.screenshot(path=str(shots / "11_phone.png"))
+    # measuring by tap: Remove last and Clear stand in for the right click and Esc
+    n0 = counts(page)
+    page.tap('.measure-panel [data-combo="measure"] [data-role="main"]')
+    box = page.locator(".viewer__canvas").bounding_box()
+    for fx, fy in ((0.4, 0.45), (0.6, 0.55)):
+        page.touchscreen.tap(box["x"] + box["width"] * fx, box["y"] + box["height"] * fy)
+        page.wait_for_timeout(100)
+    hint = page.text_content('[data-role="status"]') or ""
+    check("phone: the status bar names the panel buttons, not the right click", "Remove last" in hint and "Right click" not in hint, hint)
+    page.tap('.measure-panel [data-action="measure-remove-last"]')
+    m = page.evaluate("() => CS.app.store.getState().measure")
+    check("phone: taps measure, Remove last removes one point", counts(page) == n0 and m["on"] and len(m["points"]) == 1, str(m))
+    page.tap('.measure-panel [data-action="measure-clear"]')
+    page.wait_for_timeout(100)
+    check("phone: Clear removes the rest and hides the buttons", not page.evaluate("() => CS.app.store.getState().measure.points")
+          and page.locator('.measure-panel [data-action="measure-clear"]').is_hidden())
+    check("phone: the status bar stays clear of the minimap", page.locator(".status-bar").is_visible() and not boxes_overlap(page, ".status-bar", ".minimap"))
     ctx.close()
 
 
