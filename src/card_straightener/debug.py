@@ -190,7 +190,8 @@ def tile_occlusion(r: Result, h: int) -> np.ndarray:
     for pts in occ.edges:
         for p in pts:
             t.dot(p, ORANGE, 1)
-    lines = [f"{rg.name} {rg.fraction:.1%}" + (" +depth" if rg.depth else "") + (" +edges" if "edges" in rg.cues else "")
+    lines = [f"{rg.name} " + (f"{rg.fraction:.1%}" if rg.fraction >= 0.001 else f"{rg.fraction:.2%}")
+             + (" +depth" if rg.depth else "") + (" +edges" if "edges" in rg.cues else "")
              for rg in occ.regions[:5]] or ["nothing found"]
     for k, s in enumerate(lines):
         put_text(t.img, s, (6, 18 + 18 * k), WHITE, 0.5)

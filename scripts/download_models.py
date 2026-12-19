@@ -11,6 +11,7 @@
 Models:
   ocr    PP-OCRv4 text detection/recognition (~16 MB): title OCR + layout classification
   depth  Depth Anything V2 Small, int8 (~27 MB): depth map in the debug grid (--depth)
+  edges  TEED edge detector (~0.25 MB): filters the occlusion's edge crossings (--edge-model)
 """
 
 from __future__ import annotations

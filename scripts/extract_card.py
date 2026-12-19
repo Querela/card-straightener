@@ -5,7 +5,7 @@
 #   "numpy>=1.26",
 #   "opencv-python-headless>=4.10",
 #   "pillow>=11.3",  # AVIF support
-#   "onnxruntime>=1.18",  # only used with --depth
+#   "onnxruntime>=1.18",  # only used with --depth and --edge-model
 # ]
 # ///
 """Detect a Pokemon card in photos and write a flat, perspective-corrected scan.
@@ -56,9 +56,13 @@ def parse_args() -> argparse.Namespace:
                    help="detect what covers the card (fingers, stands): writes <name>_occlusion.png (white = covered, "
                         "aligned with the card image), an 'occluded' note and, with --debug, a grid tile and the photo mask; "
                         "better with --depth")
+    p.add_argument("--edge-model", action="store_true",
+                   help="occlusion (implies --occlusion): filter the edge crossings with a learned edge detector, which "
+                        "also keeps small edge shapes such as a clear stand's hooks (needs: download_models.py edges; ~0.3 s)")
     p.add_argument("--json", action="store_true", help="print one JSON record per image to stdout")
     args = p.parse_args()
     args.debug = args.debug or args.stress
+    args.occlusion = args.occlusion or args.edge_model
     return args
 
 
@@ -68,7 +72,8 @@ def main() -> int:
     base = Options(width=args.width, margin=args.margin, transparent=args.transparent,
                    ratio_tolerance=args.ratio_tolerance, dewarp=args.dewarp, align=args.align,
                    rotate=args.rotate // 90,
-                   flat=args.flat, depth=args.depth, occlusion=args.occlusion)
+                   flat=args.flat, depth=args.depth, occlusion=args.occlusion,
+                   edge_model=args.edge_model)
     rows = []
     failures = 0
     args.output.mkdir(parents=True, exist_ok=True)

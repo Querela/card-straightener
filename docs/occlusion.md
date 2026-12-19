@@ -48,6 +48,15 @@ Clear acrylic stands hardly change the colours, so the crossings above miss them
 
 These shapes are not grown with GrabCut (the plastic is clear, so the colour models would only find the card). They join the colour regions and go through the same keep rule; for them, the contact with the outline is the stretch between the crossings.
 
+## Learned edges (optional, `--edge-model`)
+
+Colour Canny also fires on holo sparkle, printed texture and noise, and the keep rule has to be strict because of that: a stand's small hooks without a visible lip (image14) reach only 11 px into the card and are dropped. With `--edge-model` (download once with `uv run scripts/download_models.py edges`), a learned edge detector checks the edges first:
+
+- **TEED** ("Tiny and Efficient Edge Detector", Soria et al. 2023; MIT, 58k parameters, 0.25 MB ONNX) runs on the four strips of the canvas around the outline. A Canny edge counts only within 2 px of where TEED sees an edge (probability above 0.72; TEED's output never drops below about 0.44). TEED answers mostly on object outlines, so texture edges drop out, while Canny keeps the exact position and direction.
+- **Looser keep rule for edge shapes.** A shape from edge crossings alone is kept from 0.02 % of the card area, without the reach and contact test, if at least two of its flanks reach 3.3 % of the width out of the card. A stand or a finger continues past the card. Printed art that seems to cross a slightly wrong outline ends just past it: on the synthetic scenes such art reached 13–17 px out, real hooks 23 px or more. Colour fragments attached to such a shape still need the normal test; if they fail, only the edge shape is kept.
+
+Without the model, nothing changes. If the model is missing, an `edge-model` note says so.
+
 ## Growth into the card and beyond the outline
 
 ![Seeds inside and outside, the GrabCut window and the ring beyond the outline](img/occlusion-growth.svg)
@@ -74,18 +83,20 @@ The kept regions are named by the card edges they touch ("bottom edge", "top-rig
 | image04 | 3D-printed stand, two legs over the art | both legs (0.5 % + 0.4 % of the card; colour and edges) | both legs, also below the outline |
 | image15 | fingers at BL and TR | BL finger (1.6 %, also beyond the outline) | BL and TR (the TR thumb lies mostly beyond the outline: 0.5 % inside, 1.8 % beyond) |
 | image01 | clear stand, two feet and a lip about 2 % of the width high | the strip between the feet up to the lip (0.7 %, edges) | the same |
-| image13 | clear stand, hooks up to the rarity stars | both hooks and the strip between them (0.5 %, edges and colour) | the same |
-| image14 | clear stand | not found: the hooks cross, but no lip shows between them | not found |
+| image13 | clear stand, hooks up to the rarity stars | both hooks and the strip between them (0.5 %, edges and colour) | the same; with `--edge-model` the strip up to the stand's front plate (1.9 %, slightly too high) |
+| image14 | clear stand | not found: the hooks cross, but no lip shows between them | not found; with `--edge-model` both hooks (0.08 % + 0.03 %, edges) |
 | image25 | corners cut off by the photo frame | nothing (correct) | nothing (correct) |
 | the other 20 photos | none | nothing | nothing |
 
-Time: 0.3–0.5 s per photo on average (timings on the test machine vary by that much between runs), at most 1.5 s; of this, the edge crossings take 0.12 s on average (at most 0.3 s).
+Time: 0.3–0.5 s per photo on average (timings on the test machine vary by that much between runs), at most 1.5 s; of this, the edge crossings take 0.12 s on average (at most 0.3 s). `--edge-model` adds about 0.5 s (TEED on the strips around the outline; not optimised yet).
 
-Synthetic scenes (`make_synthetic.py` now writes the occluder mask, `benchmark.py --occlusion` scores it; 48 scenes, 21 with an occluder): fingers are found (3 of 4 at 99 % of their area), and found pixels are mostly right (precision 84 %). Synthetic stand bars are not found: they usually end just a few pixels below the card's edge, so outside the outline is background again and nothing crosses. In one scene the pipeline's outline itself was wrong. Overall recall is 14 %; 3 of the 27 scenes without an occluder get a small false region (0.1 % of the card on average). The edge crossings leave these numbers unchanged (the synthetic stands are opaque bars, not clear stands). On the way they showed where edges mislead: art breaking through the border where the outline is a few pixels off, and stripes behind the card; the sanity checks above come from these scenes.
+Measured against hand-traced outlines of the 10 occluders in image01, 04, 13, 14 and 15 (ignoring a band at the card's edge and the stand lips, where the truth is unclear): without options 7 of 10 are found (64 % of their area); with `--depth` 8; with `--edge-model` 9; with both all 10 (79 %). None of the 21 other photos gets a region in any of these settings.
+
+Synthetic scenes (`make_synthetic.py` now writes the occluder mask, `benchmark.py --occlusion` scores it; 48 scenes, 21 with an occluder): fingers are found (3 of 4 at 99 % of their area), and found pixels are mostly right (precision 84 %). Synthetic stand bars are not found: they usually end just a few pixels below the card's edge, so outside the outline is background again and nothing crosses. In one scene the pipeline's outline itself was wrong. Overall recall is 14 %; 3 of the 27 scenes without an occluder get a small false region (0.1 % of the card on average). The edge crossings leave these numbers unchanged (the synthetic stands are opaque bars, not clear stands). On the way they showed where edges mislead: art breaking through the border where the outline is a few pixels off, and stripes behind the card; the sanity checks above come from these scenes. With `--edge-model` the numbers stay the same (recall 14 %, precision 84 %, 11 % of the clean scenes with a region); in one scene the false area shrinks.
 
 ## Limits
 
-- **Clear acrylic stands** are found only from their edges: where their hooks or feet show as edges across the outline and, for a stand wider than a thin hook, where its lip shows as an edge between them (image01, image13; not image14, whose card has a printed line along the whole bottom edge where the lip would be). Their colour hardly changes the border strip.
+- **Clear acrylic stands** are found only from their edges: where their hooks or feet show as edges across the outline and, for a stand wider than a thin hook, where its lip shows as an edge between them (image01, image13). Small hooks without a visible lip (image14) need `--edge-model`. Their colour hardly changes the border strip.
 - **Edge crossings and a wrong outline.** Where the outline is a few pixels off, printed art that reaches the card's edge (a character breaking through the border) crosses it like a finger would; the check for the card's own edge beside a crossing catches most such cases, not all.
 - **Objects lying entirely inside the card** are not found: without crossing the outline they look like card art. The depth map's blobs inside the card are too noisy to help (it marks raised-looking art, such as a character's face, as near).
 - Without depth, a finger that lies mostly beyond the detected outline is missed (image15 TR).
@@ -108,6 +119,9 @@ All in `occlusion.py`, relative to the card width unless noted:
 | `BEYOND` | 0.06 | ring beyond the outline |
 | `MIN_AREA` | 0.001 of the card area | smallest region |
 | `MIN_REACH` / `MIN_CONTACT` | 0.06 / 0.2 | how far into the card / along the outline a region without depth support must go |
+| `MIN_EDGE_AREA` | 0.0002 of the card area | with the edge model: smallest edge shape kept without the reach / contact test ... |
+| `EDGE_FAR_OUT` | 0.033 | ... if two of its flanks reach this far out of the card |
+| `EDGE_MODEL_MIN` | 0.72 | TEED probability from which a Canny edge counts |
 | `NEAR` | 0.06 | depth residual (relative depth) that counts as nearer than the card |
 | `EDGE_BAND` | 0.06 | band around the outline searched for edge crossings |
 | `EDGE_IN` / `EDGE_OUT` | 0.008 / 0.02 | how far an edge crossing reaches into the card / out of it |

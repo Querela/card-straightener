@@ -32,6 +32,12 @@ MODELS: dict[str, dict] = {
                             "depth/depth-anything-v2-small-q8.onnx",
                             "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d", 26.7)],
     },
+    "edges": {
+        "description": "TEED edge detector (ONNX export of xavysp/TEED, MIT, 58k parameters): filters the occlusion's edge crossings",
+        "files": [ModelFile(f"{HF}/Shaboomi/teed-onnx/resolve/21b62020eba372c54ef1d9c07f9a3eb8adc364ab/teed.onnx",
+                            "edges/teed.onnx",
+                            "b81f5787d21a6021a3608f9db2e0bbb5d8c1df0ed0938abd9522128f3dba1f98", 0.25)],
+    },
     "ocr": {
         "description": "PP-OCRv4 detection/recognition + angle classifier (ONNX, Apache-2.0) for RapidOCR",
         "files": [

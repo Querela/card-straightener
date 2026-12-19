@@ -22,6 +22,7 @@ Optional models (checksums are verified):
 ```bash
 uv run scripts/download_models.py ocr     # title OCR + layout classification (~16 MB)
 uv run scripts/download_models.py depth   # depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image)
+uv run scripts/download_models.py edges   # TEED edge detector for --edge-model (~0.25 MB, ~0.5 s per image)
 ```
 
 ## Scripts
@@ -57,6 +58,7 @@ Every script has `--help` with examples.
 - `--debug`, `--debug-dir`, `--json`. The debug grid starts with a *fit check*: the photo with the extracted card area whitened (70 %) and the rest tinted red, so missed card border or included background stands out. Tile 1c and `outline_points.jpg` show the outline as key points, the measured edge thinned by Douglas–Peucker, Bézier segments and a triangle mesh ([docs/outline.md](docs/outline.md)); where the measured edge leaves the outline, the detection is worth a look. `edge_grid.jpg` zooms into the de-bent card at the corners and at ¼, ½ and ¾ of each side, with a numbered 5 px grid relative to the output outline (+ = outward). Use it to report where the real edge is, e.g. "BR: bottom −12, right −2".
 - `--stress` add a bend-stress heat map to the debug grid (how far each part of the card is displaced by bending; implies `--debug`).
 - `--occlusion` mark what covers the card (fingers, stands, another card): writes `<name>_occlusion.png` (white = covered, aligned with the card image), an `occluded` note with the regions in the manifest, and with `--debug` tile 1d and `occlusion.png` (photo coordinates). Diagnostic only; better with `--depth`. Clear acrylic stands are found from their edges where their hooks and lip show ([docs/occlusion.md](docs/occlusion.md)).
+- `--edge-model` (implies `--occlusion`) checks the occlusion's edge crossings with a learned edge detector (TEED, ~0.5 s) and then also keeps small edge shapes such as a stand's hooks without a visible lip.
 
 ## Manual corner picker (`web/`)
 

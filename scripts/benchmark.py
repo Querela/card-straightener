@@ -5,6 +5,7 @@
 #   "numpy>=1.26",
 #   "opencv-python-headless>=4.10",
 #   "pillow>=11.3",  # AVIF support
+#   "onnxruntime>=1.18",  # only used with --edge-model
 # ]
 # ///
 """Measure corner accuracy and compare with the previous benchmark run.
@@ -88,6 +89,7 @@ def main() -> int:
     p.add_argument("--no-save", action="store_true")
     p.add_argument("--compare", type=Path, help="benchmark file to compare with (default: latest)")
     p.add_argument("--occlusion", action="store_true", help="also score the occlusion mask on synthetic scenes")
+    p.add_argument("--edge-model", action="store_true", help="occlusion with the learned edge detector (implies --occlusion)")
     args = p.parse_args()
 
     todo = items(args)
@@ -99,7 +101,8 @@ def main() -> int:
     for key, path, truth, occluder in todo:
         try:
             r = process(path, Options(dewarp="off", align="edges", classify=False,
-                                      occlusion=args.occlusion and key.startswith("synthetic")))
+                                      occlusion=(args.occlusion or args.edge_model) and key.startswith("synthetic"),
+                                      edge_model=args.edge_model))
             err = corner_error(r.quad, truth)
             codes = r.analysis.codes
             t = r.timings.get("total", 0.0)

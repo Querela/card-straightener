@@ -5,7 +5,7 @@
 #   "numpy>=1.26",
 #   "opencv-python-headless>=4.10",
 #   "pillow>=11.3",  # AVIF support
-#   "onnxruntime>=1.18",  # only used with --depth
+#   "onnxruntime>=1.18",  # only used with --depth and --edge-model
 # ]
 # ///
 """Serve the manual corner picker (web/) with the optional bridge to the Python pipeline.
@@ -165,7 +165,7 @@ class Bridge:
     """The API behind the HTTP handler (kept separate so it can be tested without a server)."""
 
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
-                 cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False):
+                 cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False, edge_model: bool = False):
         self.dirs = [d.resolve() for d in dirs]
         # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
         self.keep_uploads = uploads is not None
@@ -177,7 +177,7 @@ class Bridge:
         else:
             self.uploads = Path(tempfile.mkdtemp(prefix="card-picker-uploads-")).resolve()
         self.annotations = annotations
-        self.options = Options(depth=depth, occlusion=occlusion)
+        self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model)
         self.cache_size = cache_size
         self._results: OrderedDict[str, Result] = OrderedDict()
         self._outlines: dict[str, dict[str, Any]] = {}  # per path, for the results still cached
@@ -491,6 +491,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--depth", action="store_true", help="compute depth maps (needs the optional model)")
     p.add_argument("--occlusion", action="store_true",
                    help="compute the occlusion mask (what covers the card) as a layer; better with --depth")
+    p.add_argument("--edge-model", action="store_true",
+                   help="occlusion with the learned edge detector (implies --occlusion; needs the optional model)")
     p.add_argument("--annotations", type=Path, default=ANNOTATIONS_FILE, help="where saved corners go")
     p.add_argument("--uploads", type=Path, help="keep pictures uploaded from the browser in this folder "
                    "(default: a temporary folder, removed on exit; uploads cannot be annotated then)")
@@ -499,7 +501,8 @@ def main(argv: list[str] | None = None) -> int:
     dirs = [d for d in args.dirs if d.is_dir()]
     if not dirs:
         p.error("no existing image folder given")
-    bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion)
+    bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion,
+                    edge_model=args.edge_model)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))

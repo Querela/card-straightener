@@ -22,6 +22,7 @@ the card outline is a fixed rounded rectangle:
    stops at it (a finger over a corner). With depth, nearer-than-card pixels in a narrow ring
    outside the outline that touch it are added.
 7. Edge crossings, for clear stands, which hardly change the colours: colour Canny edges
+   (optionally, `--edge-model`, only where a learned edge detector sees an object edge too)
    that run across the outline at a slant and continue on both sides of it (printed lines and
    holo texture end at the card's edge, background lines where the card covers them). Where
    the card's own edge is missing beside a crossing the outline is off, and many crossings
@@ -30,7 +31,9 @@ the card outline is a fixed rounded rectangle:
    its lip, an edge parallel to the outline, runs between them and stops at them. The shape
    they enclose is the mask: no colour growth (clear plastic).
 8. Clean-up (components that touch a crossing or the outline and are not tiny), then the mask
-   is mapped back to the photo through the outline model (exact, with bend).
+   is mapped back to the photo through the outline model (exact, with bend). With the edge
+   model, a shape from edge crossings alone is kept even when small and shallow (a stand's
+   hooks): the model has removed the texture that makes such shapes unreliable otherwise.
 
 Limits: a clear stand is found only where its edges are visible in the colour gradients and,
 for a wide stand, where its lip shows as an edge between the hooks.
@@ -58,6 +61,11 @@ BEYOND = 0.06  # depth of the ring outside the outline where depth-near occluder
 MIN_AREA = 0.001  # smallest kept region, relative to the card area
 MIN_REACH = 0.06  # a region without depth support must reach this far into the card (relative to the width) ...
 MIN_CONTACT = 0.2  # ... or cross the outline over this length (relative to the width)
+MIN_EDGE_AREA = 0.0002  # with the edge model: a shape from edge crossings alone is kept from this area
+#                         (relative to the card area) without the reach / contact test (a stand's hooks)
+EDGE_FAR_OUT = 0.033  # ... if at least two of its flanks reach this far out of the card (relative to the width):
+#                       printed art that seems to cross a slightly wrong outline ends just past it
+EDGE_MODEL_MIN = 0.72  # TEED probability (its floor is about 0.44) from which a Canny edge counts
 LONG_RUN = 0.5  # length (relative to the width) of an occluder along a side, such as a stand bar
 FOREIGN = 12.0  # Lab distance from the usual strip colour nearby: something else covers the strip
 OUTSIDE_CHANGE = 8.0  # the same for the colour just outside the outline
@@ -101,7 +109,8 @@ class Region:
 
     def describe(self) -> str:
         extra = ", continues beyond the outline" if self.beyond > 0.2 * max(self.fraction, 1e-9) else ""
-        return f"{self.name} ({self.fraction:.1%}{extra})"
+        share = f"{self.fraction:.1%}" if self.fraction >= 0.001 else f"{self.fraction:.2%}"
+        return f"{self.name} ({share}{extra})"
 
 
 @dataclass
@@ -112,13 +121,14 @@ class Occlusion:
     crossings: list[np.ndarray] = field(default_factory=list)  # photo polylines where occluders cross the outline
     edges: list[np.ndarray] = field(default_factory=list)  # photo points of the edge crossings (chains) of kept regions
     depth_used: bool = False
+    edge_model_used: bool = False
 
     @property
     def fraction(self) -> float:
         return float(sum(r.fraction for r in self.regions))
 
     def to_json(self) -> dict:
-        return {"fraction": round(self.fraction, 4), "depth": self.depth_used,
+        return {"fraction": round(self.fraction, 4), "depth": self.depth_used, "edge_model": self.edge_model_used,
                 "regions": [r.to_json() for r in self.regions]}
 
     def describe(self) -> str:
@@ -266,15 +276,19 @@ class Chain:
     reach: float
     at: int
     direction: np.ndarray
+    out: float = 0.0  # how far it reaches out of the card (px)
 
 
 def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np.ndarray, fine_nrm: np.ndarray,
-                w: int) -> tuple[list[Chain], np.ndarray]:
+                w: int, learned: np.ndarray | None = None) -> tuple[list[Chain], np.ndarray]:
     """Colour Canny edges that cross the outline at a slant (canvas with signed distance `sd`
     to the outline, negative inside). Also returns the edge pixels along the outline (dilated
-    by a pixel; the lip test looks for them)."""
+    by a pixel; the lip test looks for them). `learned`: an edge probability map (TEED); a
+    Canny edge then counts only near (2 px) where it sees an edge too."""
     gx, gy, mag = color_gradients(lab)
     edges = (canny_from_gradients(gx, gy) > 0) & valid
+    if learned is not None:
+        edges &= cv2.dilate((learned > EDGE_MODEL_MIN).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
     # Outline normal at every pixel: the gradient of the (smoothed) signed distance.
     sdb = cv2.GaussianBlur(sd, (0, 0), 3)
     nx, ny = cv2.Sobel(sdb, cv2.CV_32F, 1, 0), cv2.Sobel(sdb, cv2.CV_32F, 0, 1)
@@ -336,7 +350,7 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
             in_place.append(sample(along_d, p).any(1).mean())
         if max(in_place) < EDGE_IN_PLACE:
             continue
-        chains.append(Chain(xs, ys, max(0.0, -float(d.min())), at, v))
+        chains.append(Chain(xs, ys, max(0.0, -float(d.min())), at, v, max(0.0, float(d.max()))))
     # Many crossings close together are a texture (stripes behind the card), not an object.
     ats = np.array([c.at for c in chains])
     near = NEIGHBOURS * w
@@ -429,10 +443,11 @@ def region_name(comp: np.ndarray, size: tuple[int, int], margin: int) -> str:
 def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio: float,
                      out_size: tuple[int, int], out_margin: int = 0,
                      depth: np.ndarray | None = None, depth_quad: np.ndarray | None = None,
-                     debug: dict | None = None) -> Occlusion:
+                     edge_model: bool = False, debug: dict | None = None) -> Occlusion:
     """Mask of whatever covers the card given by `quad` + `bend` (photo coordinates; the bend
     in output card pixels of `out_size`). `depth` with `depth_quad` (the quad in the depth
-    map's coordinates) adds depth evidence. `debug` receives intermediate images."""
+    map's coordinates) adds depth evidence. `edge_model` filters the edge crossings with the
+    learned edge detector (if installed). `debug` receives intermediate images."""
     # 1. Card space with context.
     size = card_size(WORK_WIDTH)
     w, h = size
@@ -511,7 +526,16 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     # 7 (independent of the colours). Edge crossings: clear stands show mostly as edges.
     sd = np.where(card, -dist_in, outside_dist).astype(np.float32)  # signed distance to the outline
     fine_pts, fine_nrm, fine_side = outline_samples(size, m, radius_ratio * w, 1.0)
-    chains, along = edge_chains(lab, valid, sd, fine_pts, fine_nrm, w)
+    learned = None
+    if edge_model:
+        from . import edge_model as em
+
+        if em.available():
+            b = int(np.ceil(EDGE_BAND * w)) + 2  # only the band around the outline is searched
+            hc, wc = card.shape
+            learned = em.edge_probability(img, [(0, m - b, wc, m + b), (0, m + h - b, wc, m + h + b),
+                                                (m - b, 0, m + b, hc), (m + w - b, 0, m + w + b, hc)])
+    chains, along = edge_chains(lab, valid, sd, fine_pts, fine_nrm, w, learned)
     pairs: list = []
     edge_mask, edge_used = edge_shapes(chains, along, card, sd, fine_pts, fine_nrm, fine_side, w, pairs)
     beyond = np.zeros_like(card)
@@ -611,7 +635,8 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     regions: list[Region] = []
     for i in range(1, n):
         comp = lbl == i
-        if stats[i, cv2.CC_STAT_AREA] < MIN_AREA * card_area or not (comp & (zone_all | beyond | edge_mask)).any():
+        edge_ok = learned is not None and (comp & edge_mask).sum() >= MIN_EDGE_AREA * card_area
+        if (stats[i, cv2.CC_STAT_AREA] < MIN_AREA * card_area and not edge_ok) or not (comp & (zone_all | beyond | edge_mask)).any():
             continue
         # How it was found (small colour fragments next to an edge shape do not count).
         cues = tuple(c for c, part, least in (("colour", (colour_part | beyond) & ~edge_mask, MIN_AREA * card_area),
@@ -628,7 +653,18 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
         # Art or foil reaching the card's edge can look foreign in the strip; an occluder is
         # nearer than the card, reaches well into it, or runs along the outline for a while.
         if not confirmed and reach_in < MIN_REACH and contact < MIN_CONTACT:
-            continue
+            shape = comp & edge_mask
+            near_shape = cv2.dilate(shape.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+            flanks = [c for c in edge_used if near_shape[c.ys, c.xs].any() and c.out >= EDGE_FAR_OUT * w]
+            if not edge_ok or len(flanks) < 2:
+                continue
+            # The edge shape alone: colour fragments attached to it need the test above.
+            comp = shape
+            cues = ("edges",)
+            contours, _ = cv2.findContours(comp.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+            filled = (cv2.drawContours(np.zeros_like(canvas), contours, -1, 255, -1) > 0) & (card | ring)
+            inside = filled & card
+            reach_in = float(dist_in[inside].max() / w) if inside.any() else 0.0
         canvas[filled] = 255
         # Card -> photo through the outline model (with bend, exactly as the output).
         polys = [model.to_photo((cnt.reshape(-1, 2).astype(np.float64) - m) / s) for cnt in contours]
@@ -655,8 +691,9 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     edge_points = [model.to_photo((np.stack([c.xs, c.ys], 1)[::2].astype(np.float64) - m) / s)
                    for c in edge_used if kept[c.ys, c.xs].any()]
     if debug is not None:
-        debug.update(img=img, card=card, near=near, mask=canvas, points=pts, crossing=crossing,
+        debug.update(img=img, card=card, near=near, mask=canvas, learned=learned, points=pts, crossing=crossing,
                      foreign=foreign, outside_changes=outside_changes, edge_gone=edge_gone, runs=crossing_runs,
                      occ_seed=occ_seed, card_seed=card_seed, margin=m, valid=valid, beyond=beyond,
                      chains=chains, edge_used=edge_used, pairs=pairs, edge_mask=edge_mask, along=along)
-    return Occlusion(photo_mask, card_mask, regions, crossings, edges=edge_points, depth_used=depth_used)
+    return Occlusion(photo_mask, card_mask, regions, crossings, edges=edge_points, depth_used=depth_used,
+                     edge_model_used=learned is not None)

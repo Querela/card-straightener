@@ -60,6 +60,7 @@ class Options:
     depth: bool = False  # depth map as extra outline evidence (needs the optional model, ~1 s)
     align: str = "auto"  # edges | content | auto: level the outline, the printed layout, or the layout if clearly skewed
     occlusion: bool = False  # occlusion mask: what covers the card (fingers, stands); diagnostic only
+    edge_model: bool = False  # occlusion: filter the edge crossings with a learned edge detector (optional model)
     classify: bool = True  # layout classification (needs the optional OCR models; skipped if missing)
     skip: frozenset[str] = frozenset()  # ablation: steps to switch off, see STEPS
     work_size: int = 1024  # long side of the detection working image
@@ -716,10 +717,13 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     if opts.occlusion and not flat:
         t = time.perf_counter()
         occlusion = detect_occlusion(image.bgr, quad, bend, radius if radius is not None else CORNER_RADIUS_RATIO,
-                                     size, opts.margin, depth_map, image.to_work(quad) if depth_map is not None else None)
+                                     size, opts.margin, depth_map, image.to_work(quad) if depth_map is not None else None,
+                                     edge_model=opts.edge_model)
         analysis.metrics["occlusion"] = occlusion.to_json()
         if occlusion.regions:
             analysis.warn("occluded", occlusion.describe(), "info")
+        if opts.edge_model and not occlusion.edge_model_used:
+            analysis.warn("edge-model", "edge model not installed (uv run scripts/download_models.py edges)", "info")
         timings["occlusion"] = time.perf_counter() - t
     timings["total"] = time.perf_counter() - t0
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,

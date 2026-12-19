@@ -12,6 +12,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from card_straightener import edge_model  # noqa: E402
 from card_straightener.pipeline import Options, corner_error, process  # noqa: E402
 from card_straightener.warp import card_size  # noqa: E402
 from test_card_straightener import fake_card  # noqa: E402
@@ -116,6 +117,37 @@ def test_clear_stand_is_found_by_its_edges(tmp_path):
     card = np.zeros((H, W), np.uint8)
     cv2.fillConvexPoly(card, QUAD.astype(np.int32), 1)
     assert (found & ~t & card.astype(bool)).sum() / card.sum() < 0.01
+
+
+@pytest.mark.skipif(not edge_model.available(), reason="edge model not installed (download_models.py edges)")
+def test_small_hooks_need_the_edge_model(tmp_path):
+    # A clear stand whose two small hooks rise over the card's bottom edge, joined by a base far
+    # below it: no lip on the card. From Canny edges alone the hooks are too small and shallow
+    # for the keep rule; confirmed by the learned edge detector they are kept as edge shapes.
+    a, b, rise = 320, 560, 22
+    stand = np.array([[a, bottom_y(a) - rise], [a + 12, bottom_y(a + 12) - rise], [a + 16, 1150], [b - 16, 1150],
+                      [b - 12, bottom_y(b - 12) - rise], [b, bottom_y(b) - rise], [b + 6, 1190], [a - 6, 1190]])
+    path, true = render(tmp_path, "hooks", QUAD, clear=stand)
+    plain = run(path).occlusion
+    assert not plain.regions, plain.to_json()
+    occ = process(path, Options(classify=False, occlusion=True, edge_model=True)).occlusion
+    assert occ.edge_model_used
+    assert [g for g in occ.regions if g.cues == ("edges",)], occ.to_json()
+    found = occ.photo_mask > 127
+    t = true > 127
+    card = np.zeros((H, W), np.uint8)
+    cv2.fillConvexPoly(card, QUAD.astype(np.int32), 1)
+    inside = t & card.astype(bool)
+    assert (found & inside).sum() > 0.3 * inside.sum(), ((found & inside).sum(), inside.sum())
+    assert (found & ~t & card.astype(bool)).sum() / card.sum() < 0.005
+
+
+def test_edge_model_missing_is_noted(tmp_path, monkeypatch):
+    monkeypatch.setattr(edge_model, "available", lambda: False)
+    path, _ = render(tmp_path, "clean", QUAD)
+    r = process(path, Options(classify=False, occlusion=True, edge_model=True))
+    assert not r.occlusion.edge_model_used
+    assert "edge-model" in r.analysis.codes
 
 
 def test_lines_ending_at_the_card_are_no_crossings(tmp_path):

@@ -45,12 +45,12 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 07 — Occlusion mask ([07-occlusion.md](07-occlusion.md))
 
 - Use the mask during detection: drop refinement samples and corner checks under an occluder, and let a side's fit ignore the stretch a finger covers. The mask is diagnostic only so far.
-- Clear acrylic stands: found from their edges since 07b (image01, image13). image14 is still missed: its hooks cross the outline, but its card has a printed line along the whole bottom where the lip would be, so the lip test fails. Ideas: a veil (lighter, less saturated) over the strip between two crossings; the stand's legs below the card (they meet the base outside the card, which needs a wider view than the 15 % context).
-- Models for occlusion (not tried; all optional downloads like the depth model):
-  - learned edge detectors (TEED, about 58k parameters, MIT; PiDiNet; DexiNed): cleaner object contours than Canny on holo cards and busy backgrounds, as input to the edge crossings;
-  - promptable segmenters (MobileSAM or EfficientSAM, Apache-2.0, about 40 MB, a few hundred ms on CPU): prompt with points on the clean border; occluded = the expected card shape minus the visible card mask. May count clear plastic as card;
-  - MediaPipe hands: fingers only (the colour crossings already find them);
-  - transparent-object segmentation (Trans10K-style models): too heavy for this.
+- Clear acrylic stands: found from their edges since 07b (image01, image13); image14's small hooks only with `--edge-model` (07c). Without the model, ideas for image14: a veil (lighter, less saturated) over the strip between two crossings; the stand's legs below the card.
+- `--edge-model` speed: TEED takes about 0.5 s on the four strips around the outline (corners are run twice; strips could be cut to the sides' middle parts, or run at half resolution). Its effect was measured on 10 occluders only: watch for edge shapes on new photos (the flank rule `EDGE_FAR_OUT` separates real hooks, 23 px or more out, from art breaking through the frame, 13–17 px, by a small margin).
+- image13 with `--edge-model`: the lip strip reaches about 8 px higher than the stand's front plate.
+- Segmenters as refiners (07c): MobileSAM, prompted with a point inside a found region and negative points on the clean card nearby, grew image14's hooks to their full area (33 % → 85 %) and changed nothing else; +1.1 s. Worth another look with more clear-stand photos. On their own (box prompt: occluded = card minus segment) segmenters are unreliable: they treat a card's border as an object of its own (image03, image16).
+- A "possible" level in the mask (grey) for candidates the keep rule rejects: measured in 07c, it adds recall only without the edge model, and marks holo cards (image05, 06, 10) and image25. Reconsider with more examples.
+- Not tried: MediaPipe hands (fingers are found by colour; the palm detector needs a visible palm), transparent-object segmentation (Trans10K-style models: too heavy).
 - The wide canvas for the colour crossings: more background around the card for the outside GrabCut (the edge crossings did not need it; see 07b in the plan).
 - Objects lying entirely inside the card (a coin, a sticker): not found, since nothing crosses the outline. Needs examples first; likely many false positives on card art.
 - Occlusion in the output: flag or inpaint the covered pixels of the card image (the mask `<name>_occlusion.png` is already aligned with it), or hand it to the bleed tool as pixels to ignore.

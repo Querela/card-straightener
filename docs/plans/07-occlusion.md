@@ -102,3 +102,48 @@ Results:
 - **Synthetic scenes:** unchanged (recall 14 %, precision 84 %, false area 0.10 %). The synthetic stands are opaque bars.
 
 Tests: a clear stand (outline only, almost no tint) is found from its edges with recall > 50 %, and background stripes meeting a striped card border give nothing.
+
+## Extension 07c: models (2026-12-19)
+
+Prompt: the third part of [07-prompt.md](07-prompt.md#extension-07c-models). Investigate the lightweight models from the todo list; integrate one only if it brings a substantial gain. Precision counts most.
+
+**Ground truth.** The 10 occluders of image01, 04, 13, 14 and 15 were traced by hand as polygons in card space, with an ignore band at the card's edge and over the stand lips (where the truth is unclear). The other 21 photos count as clean. Scores: objects found (≥ 30 % of an occluder's area), area recall, false area, and clean photos with any region. Baseline (no options): 7 of 10, 64 % area, 0 clean photos with a region. image14's two hooks and image15's TR finger (found with `--depth`) were missed.
+
+**Candidates tried** (all ONNX on CPU through onnxruntime or OpenCV DNN, on the 780 × 1018 px canvas):
+
+| model | licence | size | time | result |
+| --- | --- | --- | --- | --- |
+| TEED (edges) | MIT | 0.25 MB | 0.7 s full canvas, ~0.5 s on the band | clean object outlines, thin lines |
+| PiDiNet (edges) | MIT text, but "research purpose; commercial use: contact the authors" | 3 MB | 1.7 s | the cleanest maps, but lines 4–6 px wide |
+| DexiNed (edges, OpenCV zoo) | MIT | 47 MB | 1.9 s | wide lines; needs OpenCV DNN |
+| MobileSAM (segmenter) | Apache-2.0 | 45 MB | 1.1 s + 0.2 s | see below |
+| EfficientSAM-Ti (OpenCV zoo) | Apache-2.0 | 48 MB | 2.3 s | see below |
+| SlimSAM-77, int8 | Apache-2.0 | 14 MB | 4.9 s | points only; many false gaps |
+| EdgeSAM | S-Lab (non-commercial) | 38 MB | 1.3 s | reference only |
+
+Not tried: MediaPipe hands (the fingers are found by colour; the palm detector needs a visible palm), U²-Net-p saliency (no way to tell card from occluder).
+
+Findings:
+
+- **Learned edges instead of Canny change nothing.** TEED thinned to 1 px gave the same 7 objects; PiDiNet and DexiNed thinned lost the stands (their thick lines merge the lip with the card's edge). Canny masked by any learned map gave the same as Canny. The bottleneck is the keep rule: image14's hooks are found as edge pairs, but they reach only 11 px into the card (`MIN_REACH` is 36 px) and have no lip for the contact length.
+- **Loosening the keep rule for edge shapes** finds image14's hooks. With plain Canny it adds a false region on image05 (holo) and three small ones on the synthetic scenes; with Canny masked by TEED or PiDiNet, image05 stays clean. The synthetic ones are printed art breaking through the frame (Mimikyu's tail over a GX border): a learned detector rightly calls that an object edge. What separates them is how far the flanks reach out of the card: 13–17 px for the art (it ends just past a slightly wrong outline), 23 px or more for real hooks. Hence `EDGE_FAR_OUT` = 0.033.
+- **Promptable segmenters, prompted with the card's box,** find all 10 occluders (MobileSAM 89 %, EfficientSAM 96 % of the area). But 8–9 of the 21 clean photos lose some card (1 % on average). SAM treats a card's border as an object of its own: on image16 (black border) and image03 (silver border) it returns only the inner card, and the border looks occluded. Keeping only gaps that a crossing or an edge chain supports still leaves image16 at 11–13 %. Not reliable enough on their own.
+- **Segmenters as refiners** of regions the detector found (a point inside the region, negative points on the clean card nearby, the segment accepted only if it covers ≥ 60 % of the region and grows at most 4×): MobileSAM improved only image14 (33 % → 85 % of the hooks' area) and changed nothing else; EfficientSAM's segments never passed. +1.1 s for one photo: parked in todo.
+- **A "possible" level (grey in the mask)** for candidates the keep rule rejects: without the edge model it would add image14's hooks, but also grey areas on 4 of the 21 clean photos (holo cards image05, 06, 10 and image25, 0.1–0.7 % of the card). With the edge model it adds no recall, only those false areas. Not built.
+- **Ensemble with a final decision:** the detector already is one (colour crossings, edge crossings, depth, now TEED, with a rule-based keep decision). A learned decision would need far more than 10 labelled occluders.
+
+Implemented: `--edge-model` (`extract_card.py`, `serve_picker.py`, `benchmark.py`; `Options.edge_model`). The model is registered as `edges` in `models.py` (`download_models.py edges`, pinned revision, SHA-256 checked); `edge_model.py` runs TEED on the four strips around the outline. In `occlusion.py`: Canny edges count only near TEED edges, and with the model a shape from edge crossings alone is kept from `MIN_EDGE_AREA` without the reach / contact test if two flanks reach `EDGE_FAR_OUT` out (colour fragments attached to it still need the normal test, or are dropped). `Occlusion.to_json` reports `edge_model`; a missing model gives an `edge-model` note. Small regions print with two decimals.
+
+Results (against the traced outlines):
+
+| options | objects | area | clean photos with a region |
+| --- | --- | --- | --- |
+| none | 7 / 10 | 64 % | 0 |
+| `--depth` | 8 | 67 % | 0 |
+| `--edge-model` | 9 | 76 % | 0 |
+| both | 10 | 79 % | 0 |
+
+- image14: both hooks (0.08 % + 0.03 %). image13: the strip between the hooks now reaches the stand's front plate (1.9 %; about 8 px higher than traced).
+- Synthetic scenes with `--edge-model`: one scene's false area shrinks (SM8_149_00, precision 79 % → 88 %); nothing else changes.
+- Time: about +0.5 s per photo with the model. Tests: small hooks without a lip are found only with the model (skipped if it is not installed); a missing model gives the note. Regression check unchanged.
+

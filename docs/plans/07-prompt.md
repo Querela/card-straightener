@@ -52,3 +52,19 @@ Decision: classical edges first; models go to `todo.md` with notes.
 
 > Maybe restricting to only card space is also a limitation? Extending it from the perspective corrected photo to see the occluding shapes better?
 
+## Extension 07c: models
+
+> I think it would be beneficial to at least also investigate the (lightweight) model approaches. Not sure if I want to integrate it just yet in the pipeline but if it brings substantical quality/coverage improvements, then yes.
+
+During the investigation:
+
+> Maybe also adjust the keep rules then if the edge detectors look good but the rules are the bottlenect. I also can take a slight performance hit (optimizing later is okay) for an optional component. Promptable segmenter feels a bit sketchy (are they reliable?) and should only really be considered if they work well above the others. But give your verdict when you are done and we can decide.
+
+After the verdict (segmenters not reliable alone; the keep rule is the bottleneck; loosened keep rule plus an optional TEED filter recommended):
+
+> [Segmenters as refiners of found regions:] Maybe test that.
+>
+> [Loosened keep rule plus optional TEED filter:] Sounds good. Start implementing.
+>
+> You can also switch from the original approach if models alone work better. I also thought about it a bit, and maybe an assemble of approaches + final decision could work? Overall, I thinkg precision should count most, when undecided, maybe for higher recall, color potential occlusions differently in the mask (or grey)?
+
