@@ -100,28 +100,30 @@
    * Warp the quad (TL TR BR BL, image coordinates) onto a card of `width` px (height from 63:88),
    * plus `margin` px on every side (negative: crop into the card).
    * Pixels outside the photo are transparent; with `transparent`, so are the margin
-   * and the rounded corners.
+   * and the rounded corners. With `bend` (any card size, see web/bend.js) the bent sides are
+   * straightened: each output pixel is first moved by the bend, then mapped into the photo
+   * (as warp.output_maps in the pipeline).
    * @param {Pixels} src
    * @param {Point[]} quad
-   * @param {{width?: number, margin?: number, transparent?: boolean, radiusRatio?: number}} [opts]
+   * @param {{width?: number, margin?: number, transparent?: boolean, radiusRatio?: number, bend?: any}} [opts]
    * @returns {ImageData | null}
    */
   function rectify(src, quad, opts = {}) {
+    const B = CS.bend;
     const { w, h } = cardSize(opts.width || 750);
     const m = clampMargin(opts.margin || 0, w, h);
-    const rect = [{ x: m, y: m }, { x: m + w, y: m }, { x: m + w, y: m + h }, { x: m, y: m + h }];
-    const H = G.homography(rect, quad); // output -> source
-    if (!H) return null;
+    const bend = opts.bend && B.isActive(opts.bend) ? B.scaleBend(opts.bend, [w, h]) : null;
+    const map = B.sourceMapper(quad, [w, h], m, bend); // output -> source
+    if (!map) return null;
     const W = w + 2 * m, Hh = h + 2 * m;
     const out = new ImageData(W, Hh);
     const o = out.data, s = src.data, sw = src.width, sh = src.height;
     const r = (opts.radiusRatio ?? CORNER_RADIUS_RATIO) * w;
-    const [h0, h1, h2, h3, h4, h5, h6, h7, h8] = H;
     for (let y = 0; y < Hh; y++) {
       for (let x = 0; x < W; x++) {
         const k = (y * W + x) * 4;
-        const den = h6 * x + h7 * y + h8;
-        const sx = (h0 * x + h1 * y + h2) / den, sy = (h3 * x + h4 * y + h5) / den;
+        const q = map(x, y);
+        const sx = q.x, sy = q.y;
         if (!(sx >= -0.5 && sy >= -0.5 && sx <= sw - 0.5 && sy <= sh - 0.5)) continue; // outside: transparent
         const xc = Math.min(Math.max(sx, 0), sw - 1), yc = Math.min(Math.max(sy, 0), sh - 1);
         const x0 = Math.floor(xc), y0 = Math.floor(yc);
@@ -213,6 +215,22 @@
   }
 
   /**
+   * The curved edges of the picks, for the corner record and the bridge save: `bend` in the form of
+   * warp.Bend.to_json ({size, profiles}; Bend.from_json rescales it to any card size) when an edge is
+   * bent, and `radius_ratio` (corner radius over the card width) when there are arc guides.
+   * @param {any} state @returns {{bend?: {size: number[], profiles: number[][]}, radius_ratio?: number}}
+   */
+  function bendRecord(state) {
+    const b = CS.picker.deriveBend(state);
+    if (!b) return {};
+    const sig = (/** @type {number} */ v) => Number(v.toPrecision(6));
+    return {
+      ...(b.active ? { bend: { size: [...b.size], profiles: b.bend.profiles.map((c) => c.map(sig)) } } : {}),
+      ...(b.radiusRatio !== null ? { radius_ratio: Number(b.radiusRatio.toFixed(5)) } : {}),
+    };
+  }
+
+  /**
    * The corner record: quad in the TL TR BR BL convention of data/annotations.jsonl,
    * plus the picks that produced it.
    * @param {any} state @param {any} derived
@@ -221,6 +239,7 @@
     const img = state.image;
     const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
     return {
+      ...bendRecord(state),
       name: img.name,
       path: img.path,
       sha256: img.sha256,
@@ -240,5 +259,5 @@
   }
 
   CS.warp = { CARD_RATIO, CORNER_RADIUS_RATIO, sourcePixels, dpiWidth, widthDpi, nativeWidth, withDpi, cardSize, clampMargin, outputSize, roundedCoverage, rectify, putImage,
-    downloadBlob, downloadPNG, downloadJSON, cornerRecord, stem };
+    downloadBlob, downloadPNG, downloadJSON, bendRecord, cornerRecord, stem };
 })(/** @type {any} */ (globalThis).CS ??= {});

@@ -7,6 +7,7 @@
   'use strict';
 
   const G = /** @type {typeof import('./geometry.js')} */ (CS.geometry || (typeof require !== 'undefined' ? require('./geometry.js') : null));
+  const B = /** @type {typeof import('./bend.js')} */ (CS.bend || (typeof require !== 'undefined' ? require('./bend.js') : null));
 
   /** @typedef {{x: number, y: number}} Point */
   /**
@@ -285,7 +286,7 @@
 
   /** Actions that change the picks; they are recorded in the undo history. */
   const UNDOABLE = new Set(['addPoint', 'movePoint', 'deletePoint', 'setPointEdge', 'pinCorner', 'unpinCorner',
-    'clearPoints', 'adoptQuad', 'restorePicks', 'promoteSample', 'removeGuides', 'setGuides', 'removeAdopted']);
+    'clearPoints', 'adoptQuad', 'restorePicks', 'promoteSample', 'demotePoint', 'removeGuides', 'setGuides', 'removeAdopted']);
 
   /** @param {State} s @param {Edge} edge @param {(pts: EdgePoint[]) => EdgePoint[]} fn @returns {State} */
   function withEdge(s, edge, fn) {
@@ -333,6 +334,8 @@
         return { ...s, pinned: { ...s.pinned, [a.name]: null }, dirty: true };
       case 'promoteSample': // a guide becomes a point of the edge line
         return withEdge(s, a.edge, (pts) => pts.map((p) => (p.id === a.id ? { id: p.id, x: p.x, y: p.y } : p)));
+      case 'demotePoint': // a point of the edge line becomes a bend guide (the reverse of promoteSample)
+        return withEdge(s, a.edge, (pts) => pts.map((p) => (p.id === a.id ? { id: p.id, x: p.x, y: p.y, sample: true } : p)));
       case 'removeGuides': { // all outline guides: bend, arc and the outline line
         const points = emptyPoints();
         for (const e of EDGES) points[e] = mainPoints(s.points[e]);
@@ -495,6 +498,67 @@
     return value;
   }
 
+  /**
+   * @typedef {{
+   *   size: [number, number],
+   *   bend: {size: [number, number], profiles: number[][]},
+   *   active: boolean,
+   *   guides: number[],
+   *   maxAbs: number[],
+   *   peak: number[],
+   *   rejected: boolean[],
+   *   radius: number | null,
+   *   radiusRatio: number | null,
+   *   outline: {sides: Point[][], arcs: Point[][]},
+   * }} DerivedBend
+   * size: the card size the bend is fitted at (the card's own resolution in the photo, see bend.nativeSize);
+   * guides: bend guides per side (top right bottom left); maxAbs: the largest displacement per side in
+   * photo px, peak: the same with its sign (+ = outward); rejected: sides whose guides were ignored because their fit moved the edge too far;
+   * radius: the corner radius from the arc guides in card px (null without), radiusRatio: it over the width;
+   * outline: the bent, rounded outline in the photo (the standard radius without arc guides).
+   */
+
+  /** A side's fit may move it by at most this share of its length; more means a stray guide. */
+  const MAX_BEND = 0.15;
+
+  /** @type {{points: EdgePoints | null, pinned: Pinned | null, arcs: Arcs | null, value: DerivedBend | null}} */
+  const bendMemo = { points: null, pinned: null, arcs: null, value: null };
+
+  /**
+   * The curved edges: each side's bend fitted from its bend guides relative to the quad (straight
+   * edge lines give the corners), and the corner radius from the arc guides. Null without a convex quad.
+   * @param {State} s @returns {DerivedBend | null}
+   */
+  function deriveBend(s) {
+    if (bendMemo.points === s.points && bendMemo.pinned === s.pinned && bendMemo.arcs === s.arcs) return bendMemo.value;
+    const d = derive(s);
+    /** @type {DerivedBend | null} */
+    let value = null;
+    if (d.quad && d.convex) {
+      const quad = d.quad;
+      const size = B.nativeSize(quad);
+      /** @type {Record<string, Point[]>} */
+      const guides = {};
+      for (const e of EDGES) guides[e] = s.points[e].filter((p) => p.sample);
+      const rejected = [false, false, false, false];
+      let bend = B.fitBend(quad, size, guides) || B.flat(size);
+      // a stray guide can fold the output: drop the sides whose fit runs off, and fit the rest again
+      EDGES.forEach((e, i) => { if (B.maxAbs(bend, i) > MAX_BEND * size[i % 2]) { rejected[i] = true; guides[e] = []; } });
+      if (rejected.some(Boolean)) bend = B.fitBend(quad, size, guides) || B.flat(size);
+      const radius = B.arcRadius(quad, size, bend, s.arcs || {});
+      value = {
+        size, bend, active: B.isActive(bend), rejected,
+        guides: EDGES.map((e) => s.points[e].filter((p) => p.sample).length),
+        maxAbs: EDGES.map((_, i) => B.maxAbs(bend, i) * B.sideScale(quad, size, i)),
+        peak: EDGES.map((_, i) => B.peak(bend, i) * B.sideScale(quad, size, i)),
+        radius, radiusRatio: radius === null ? null : radius / size[0],
+        outline: B.outline(quad, size, bend, radius ?? B.CORNER_RADIUS_RATIO * size[0]),
+      };
+    }
+    bendMemo.points = s.points; bendMemo.pinned = s.pinned; bendMemo.arcs = s.arcs; bendMemo.value = value;
+    return value;
+  }
+
   // ==========================================================================
   // Section: history — undo/redo over snapshots of the picks
   // ==========================================================================
@@ -556,6 +620,7 @@
       case 'setGuides': return 'adopt the outline guides';
       case 'removeAdopted': return 'remove the adopted points';
       case 'promoteSample': return `use guide as point (${a.edge})`;
+      case 'demotePoint': return `use as bend guide (${a.edge})`;
       case 'removeGuides': return 'remove the outline guides';
       case 'restorePicks': return a.merge ? 'add imported points' : a.imported ? 'import points' : 'restore points';
       default: return a.type;
@@ -760,7 +825,7 @@
   const api = {
     EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
     initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
-    reduce, derive, cardCentre, describe, createHistory, createStore,
+    reduce, derive, deriveBend, MAX_BEND, cardCentre, describe, createHistory, createStore,
   };
   CS.picker = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

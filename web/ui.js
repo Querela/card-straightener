@@ -513,6 +513,7 @@
         items.push({ action: 'menu-remove-samples', label: '⋯', title: 'Remove all outline guides', mod: 'promote' });
       } else if (hit.kind === 'point') {
         items.push({ action: 'menu-delete', label: '🗑', title: 'Delete point (Del)', mod: 'delete' });
+        items.push({ action: 'menu-demote', label: '○', title: 'Use as bend guide: it shapes the curved edge instead of the straight line', mod: 'promote' });
         for (const e of P.EDGES) {
           items.push({ action: 'menu-edge', edge: e, label: e[0].toUpperCase(), title: `Move to the ${e} edge`,
             mod: e === hit.edge ? 'edge radial-menu__item--current' : 'edge' });
@@ -547,6 +548,7 @@
       switch (btn.dataset.action) {
         case 'menu-delete': store.dispatch({ type: 'deletePoint', edge: t.edge, id: t.id }); break;
         case 'menu-promote': store.dispatch({ type: 'promoteSample', edge: t.edge, id: t.id }); break;
+        case 'menu-demote': store.dispatch({ type: 'demotePoint', edge: t.edge, id: t.id }); break;
         case 'menu-remove-samples': store.dispatch({ type: 'removeGuides' }); break;
         case 'menu-edge': store.dispatch({ type: 'setPointEdge', edge: t.edge, id: t.id, to: btn.dataset.edge }); break;
         case 'menu-unpin': store.dispatch({ type: 'unpinCorner', name: t.name }); break;
@@ -586,17 +588,24 @@
     function update(s) {
       if (!s.image) { root.innerHTML = '<p class="info-panel__empty">No image loaded.</p>' + shortcuts(); return; }
       const d = P.derive(s);
+      const bent = P.deriveBend(s);
       const im = s.image;
-      const edgeRows = P.EDGES.map((e) => {
+      const edgeRows = P.EDGES.map((e, ei) => {
         const fit = d.lines[e];
         const pts = s.points[e];
         const main = fit ? fit.residuals.filter((/** @type {number} */ _r, /** @type {number} */ i) => !pts[i].sample) : [];
         const guide = fit ? fit.residuals.filter((/** @type {number} */ _r, /** @type {number} */ i) => pts[i].sample) : [];
         const nMain = P.mainCount(pts), nSamples = pts.length - nMain;
         const rms = main.length >= 3 ? Math.sqrt(main.reduce((a, r) => a + r * r, 0) / main.length) : NaN;
-        // bend guides: how far the detected edge strays from the line at most (+ outside, − inside)
-        const peak = guide.reduce((a, r) => (Math.abs(r) > Math.abs(a) ? r : a), 0);
-        const spread = guide.length ? ` · bend ${peak >= 0 ? '+' : '−'}${fmt(Math.abs(peak), 1)} px` : '';
+        // bend guides: how far the fitted curve strays from the line at most (+ outside, − inside);
+        // without a complete quad, the farthest guide
+        let spread = '';
+        if (guide.length && bent && bent.rejected[ei]) {
+          spread = ' · <strong class="info-panel__warn" title="The fitted curve would move the edge by more than 15 % of its length: check for a guide far off the edge">bend guides ignored</strong>';
+        } else if (guide.length) {
+          const peak = bent ? bent.peak[ei] : guide.reduce((a, r) => (Math.abs(r) > Math.abs(a) ? r : a), 0);
+          spread = ` · bend ${peak >= 0 ? '+' : '−'}${fmt(Math.abs(peak), 1)} px`;
+        }
         return `<tr><th scope="row"><span class="info-panel__swatch info-panel__swatch--${e}"></span>${EDGE_LABEL[e]}</th>
           <td>${nMain} pts${nSamples ? ` + ${nSamples} bend ${nSamples === 1 ? 'guide' : 'guides'}` : ''}</td><td>${fit ? (nMain >= 3 ? `rms ${fmt(rms, 2)} px` : 'exact') : 'needs 2'}${spread}</td></tr>`;
       }).join('');
@@ -667,8 +676,11 @@
   function createPreviewPanel(root, store, getSource) {
     const canvas = $(root, '[data-role="output"]');
     const empty = $(root, '[data-role="empty"]');
-    const inputs = { width: $(root, '[name="width"]'), margin: $(root, '[name="margin"]'), transparent: $(root, '[name="transparent"]'), radius: $(root, '[name="radius"]') };
+    const inputs = { width: $(root, '[name="width"]'), margin: $(root, '[name="margin"]'), transparent: $(root, '[name="transparent"]'), radius: $(root, '[name="radius"]'), debend: $(root, '[name="debend"]') };
     const radiusInfo = $(root, '[data-role="radius-info"]');
+    const debendField = $(root, '[data-role="debend-field"]');
+    const debendInfo = $(root, '[data-role="debend-info"]');
+    const resetRadius = $(root, '[data-reset="radius"]');
     const size = $(root, '[data-role="size"]');
     const warning = $(root, '[data-role="upscale"]');
     // the resolution select is the source of truth for the width: "original" follows the quad,
@@ -689,9 +701,41 @@
         margin: Math.min(500, Math.max(-500, parseInt(inputs.margin.value, 10) || 0)),
         transparent: inputs.transparent.checked,
         // corner radius in % of a standard card's (100 % ≈ 3 mm, 0 % = square)
-        radiusRatio: W.CORNER_RADIUS_RATIO * Math.min(100, Math.max(0, Number(inputs.radius.value) || 0)) / 100,
+        radiusRatio: W.CORNER_RADIUS_RATIO * Math.min(200, Math.max(0, Number(inputs.radius.value) || 0)) / 100,
+        bend: bend(),
       };
     }
+
+    /** The fitted bend for the output, or null (no bent edge, or Straighten bends is off). */
+    function bend() {
+      const b = P.deriveBend(store.getState());
+      return b && b.active && inputs.debend.checked ? b.bend : null;
+    }
+
+    /**
+     * The curved-edge controls: Straighten bends only when an edge is bent; the corner radius
+     * defaults to the arc guides' radius when there are any (a value typed by hand is kept).
+     */
+    function syncBend() {
+      const b = P.deriveBend(store.getState());
+      debendField.hidden = !(b && b.active);
+      if (b && b.active) {
+        const bent = P.EDGES.filter((_, i) => b.maxAbs[i] >= 0.05);
+        const peak = Math.max(...b.maxAbs);
+        debendInfo.textContent = `up to ${peak.toFixed(1)} px: ${bent.join(', ')}`;
+      }
+      const pct = b && b.radiusRatio !== null ? String(Math.round(100 * b.radiusRatio / W.CORNER_RADIUS_RATIO)) : '100';
+      const input = inputs.radius;
+      if (input.defaultValue !== pct) {
+        const following = input.value === input.defaultValue;
+        input.defaultValue = pct;
+        if (following) input.value = pct;
+      }
+      fromArcs = !!b && b.radiusRatio !== null;
+      resetRadius.title = fromArcs ? `Back to ${pct} % (from the arc guides)` : 'Back to 100 % (standard card)';
+      resetRadius.setAttribute('aria-label', `Reset the corner radius to ${pct} %`);
+    }
+    let fromArcs = false;
 
     /** Set the width from the chosen resolution. */
     function syncWidth() {
@@ -713,6 +757,7 @@
       native = d.quad ? W.nativeWidth(d.quad) : null;
       originalOption.textContent = native ? `Original (${native} px)` : 'Original';
       syncWidth();
+      syncBend();
       updateResets(); // also catches fields the browser restored on reload without an input event
       const src = d.quad && d.convex ? getSource() : null;
       const o = options();
@@ -722,7 +767,8 @@
       warning.hidden = !f;
       inputs.radius.disabled = !o.transparent;
       const rpx = o.radiusRatio * o.width;
-      radiusInfo.textContent = o.transparent ? `= ${rpx.toFixed(rpx < 10 ? 1 : 0)} px · ${(o.radiusRatio * 63).toFixed(1)} mm` : '';
+      const arcs = fromArcs && inputs.radius.value === inputs.radius.defaultValue ? ', from arc guides' : '';
+      radiusInfo.textContent = o.transparent ? `= ${rpx.toFixed(rpx < 10 ? 1 : 0)} px · ${(o.radiusRatio * 63).toFixed(1)} mm${arcs}` : '';
       if (f) warning.textContent = `Upscaled ×${f.toFixed(2)}: the card is only ${native} px wide in the photo, so the extra pixels add no detail.`;
       last = src ? W.rectify(src, d.quad, o) : null;
       canvas.hidden = !last;
@@ -782,6 +828,7 @@
 
     return {
       update: schedule,
+      bend,
       /** @param {boolean} on */
       setVisible(on) { visible = on; if (on) schedule(); },
       /** Current output, rendered now if needed. */
@@ -828,8 +875,9 @@
    * @param {HTMLElement} root the .mini-preview element (inside the viewer)
    * @param {any} store
    * @param {() => any} getSource
+   * @param {() => any} [getBend] the bend to straighten (the output panel's choice), or null
    */
-  function createMiniPreview(root, store, getSource) {
+  function createMiniPreview(root, store, getSource, getBend = () => null) {
     const canvas = $(root, '[data-role="mini"]');
     const header = $(root, '.mini-preview__header');
     const toggle = $(root, '[data-action="mini-toggle"]');
@@ -845,7 +893,7 @@
       root.classList.toggle('mini-preview--collapsed', collapsed);
       if (!on || collapsed || !s.image) return;
       const src = d.quad && d.convex ? getSource() : null;
-      const img = src ? W.rectify(src, d.quad, { width: 160 }) : null;
+      const img = src ? W.rectify(src, d.quad, { width: 160, bend: getBend() }) : null;
       root.classList.toggle('mini-preview--empty', !img);
       if (img) W.putImage(canvas, img);
     }
@@ -1194,8 +1242,8 @@
         ${row(symbol('diamond'), 'Pinned corner: dragged by hand, it no longer follows the edge lines. Unpin it from its menu (tap it) or drag it onto the trash.')}
         ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
         ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
-        ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin line, with guides where an edge curves (bend). The lines use only the points; tap a guide to use it as a point.')}
-        ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline. It shows the corner radius (info panel) and is saved with the points, but never moves a corner.')}
+        ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin line, with bend guides where an edge curves. The lines use only the points; the bend guides bend the edge: its fitted curve is drawn in the edge colour, and the output straightens it (<i>Straighten bends</i> in the Output tab). Tap a guide to use it as a point; tap a point and ○ to use it as a bend guide (also without the backend).')}
+        ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline. It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.')}
         ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
       </ul></div>
       <div class="help__column"><h3 class="help__heading">Aid and output</h3>

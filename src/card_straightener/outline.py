@@ -134,7 +134,8 @@ def fit_profile(t: np.ndarray, p: np.ndarray) -> np.ndarray:
     With few samples the shape family is restricted, so that each point count still fixes
     the profile: 1 point = a symmetric bulge c·t(1-t) (zero at both corners); 2 points = a
     bulge plus a lean, a·t(1-t) + b·t²(1-t); 3-4 points = a free polynomial of degree k-1
-    (needed for a curled corner, whose profile does not return to zero).
+    (needed for a curled corner, whose profile does not return to zero). More points (guides
+    placed by hand) give a least-squares cubic: a `Bend` profile is at most cubic.
     """
     t, p = np.asarray(t, np.float64), np.asarray(p, np.float64)
     if len(t) == 1:
@@ -144,7 +145,7 @@ def fit_profile(t: np.ndarray, p: np.ndarray) -> np.ndarray:
         basis = np.stack([t * (1 - t), t * t * (1 - t)], 1)
         a, b = np.linalg.lstsq(basis, p, rcond=None)[0]
         return np.array([-b, b - a, a, 0.0])  # a t - a t² + b t² - b t³, highest power first
-    return np.polyfit(t, p, len(t) - 1)
+    return np.polyfit(t, p, min(len(t) - 1, 3))
 
 
 def _bend_samples(prof: np.ndarray, t0: float, t1: float, k: int) -> np.ndarray:
@@ -214,13 +215,71 @@ def _side_coords(i: int, c: np.ndarray, size: tuple[int, int]) -> tuple[np.ndarr
             (1 - c[:, 1] / h, -c[:, 0])][i]
 
 
+def fit_bend(quad: np.ndarray, size: tuple[int, int], bend_points: dict[str, np.ndarray]) -> Bend:
+    """The bend profiles that bend points (photo coordinates, per side name) describe,
+    relative to the quad. Sides without points stay straight.
+
+    The points are mapped into card space through the quad's homography and fitted per side
+    (`fit_profile`). A bent neighbour also shifts them *along* the side (the Coons blend moves
+    x by the left/right profiles, y by top/bottom), which skews their t: two more rounds remove
+    that shift with the current estimate and fit again, converging to well under 0.1 px.
+    The picker's JS port (`web/bend.js` fitBend) follows this step by step.
+    """
+    model = OutlineModel(np.asarray(quad, np.float64), size, Bend(), 0.0)
+    w, h = size
+    cards = {s: model.to_card(np.asarray(p, np.float64)) for s, p in bend_points.items() if len(p)}
+
+    def fit(shift: bool) -> Bend:
+        profiles = []
+        for i, s in enumerate(SIDES):
+            if s not in cards:
+                profiles.append((0.0,))
+                continue
+            c = cards[s]
+            if shift:
+                dx, dy = bend_offset(size, model.bend, c[:, 0] / w, c[:, 1] / h)
+                along = dx if i % 2 == 0 else dy  # the shift along the side (top/bottom: x)
+                c = c - np.stack([along, 0 * along] if i % 2 == 0 else [0 * along, along], 1)
+            t, off = _side_coords(i, c, size)
+            profiles.append(tuple(fit_profile(t, off)))
+        return Bend(tuple(profiles))
+
+    model.bend = fit(False)
+    for _ in range(2):
+        model.bend = fit(True)
+    return model.bend
+
+
+def arc_radius(quad: np.ndarray, size: tuple[int, int], bend: Bend,
+               corner_points: dict[str, np.ndarray]) -> float | None:
+    """The corner radius (card px) that corner points (photo coordinates, per corner name)
+    describe: on the 45° line through a corner, a point at distance d from the corner (along x
+    and y) lies on an arc of radius d / (1 - 1/√2). Mean over the given corners; None without.
+    """
+    model = OutlineModel(np.asarray(quad, np.float64), size, bend, 0.0)
+    w, h = size
+    radii = []
+    for k, name in enumerate(CORNERS):
+        if name not in corner_points:
+            continue
+        bent = model.to_card(np.asarray(corner_points[name], np.float64))[0]
+        # Undo the bend displacement: find q with q + offset(q) = bent (fixed-point iteration;
+        # the offset changes slowly, so a few rounds converge).
+        q = bent.copy()
+        for _ in range(6):
+            dx, dy = bend_offset(size, bend, np.array([q[0] / w]), np.array([q[1] / h]))
+            q = bent - np.array([dx[0], dy[0]])
+        corner = np.array([[0, 0], [w, 0], [w, h], [0, h]][k], np.float64)
+        radii.append(float(np.mean(np.abs(q - corner))) / (1 - INV_SQRT2))
+    return float(np.mean(radii)) if radii else None
+
+
 def rebuild(points: list[KeyPoint], size: tuple[int, int], radius: float | None = None) -> OutlineModel:
     """The outline model that a set of key points describes (the inverse of `key_points`).
 
-    The edge points give four lines, their intersections the quad. Bend points, mapped into
-    card space through that quad, give each side's profile (`fit_profile`). Corner points
-    give the radius: on the 45° line through a corner, a point at distance d from the corner
-    (along x and y) lies on an arc of radius d / (1 - 1/√2).
+    The edge points give four lines, their intersections the quad. Bend points give each
+    side's profile (`fit_bend`), corner points the radius (`arc_radius`; without them
+    `radius`, else the standard ratio).
     """
     by = {(p.kind, p.where): [] for p in points}
     for p in points:
@@ -231,52 +290,12 @@ def rebuild(points: list[KeyPoint], size: tuple[int, int], radius: float | None 
     for a, b in ((0, 3), (0, 1), (2, 1), (2, 3)):
         x = np.cross(lines[a], lines[b])
         quad.append(x[:2] / x[2])
-    model = OutlineModel(np.array(quad), size, Bend(), radius if radius is not None else CORNER_RADIUS_RATIO * size[0])
-    w, h = size
-    profiles = []
-    for i, s in enumerate(SIDES):
-        pts = by.get(("bend", s))
-        if not pts:
-            profiles.append((0.0,))
-            continue
-        t, off = _side_coords(i, model.to_card(np.asarray(pts)), size)
-        profiles.append(tuple(fit_profile(t, off)))
-    model.bend = Bend(tuple(profiles))
-    # A bent neighbour also shifts these points *along* the side (the Coons blend moves x by
-    # the left/right profiles, y by top/bottom), which skews their t. Remove that shift with
-    # the current estimate and fit again; two rounds converge to well under 0.1 px.
-    for _ in range(2):
-        profiles = []
-        for i, s in enumerate(SIDES):
-            pts = by.get(("bend", s))
-            if not pts:
-                profiles.append((0.0,))
-                continue
-            c = model.to_card(np.asarray(pts))
-            dx, dy = bend_offset(size, model.bend, c[:, 0] / w, c[:, 1] / h)
-            along = dx if i % 2 == 0 else dy  # the shift along the side (top/bottom: x)
-            c = c - np.stack([along, 0 * along] if i % 2 == 0 else [0 * along, along], 1)
-            t, off = _side_coords(i, c, size)
-            profiles.append(tuple(fit_profile(t, off)))
-        model.bend = Bend(tuple(profiles))
-    radii = []
-    for k, (c, _, _) in enumerate(model.arcs()):
-        pts = by.get(("corner", CORNERS[k]))
-        if not pts:
-            continue
-        bent = model.to_card(np.asarray(pts))[0]
-        # Undo the bend displacement: find q with q + offset(q) = bent (fixed-point iteration;
-        # the offset changes slowly, so a few rounds converge).
-        q = bent.copy()
-        for _ in range(6):
-            dx, dy = bend_offset(size, model.bend, np.array([q[0] / w]), np.array([q[1] / h]))
-            q = bent - np.array([dx[0], dy[0]])
-        corner = np.array([[0, 0], [w, 0], [w, h], [0, h]][k], np.float64)
-        d = float(np.mean(np.abs(q - corner)))
-        radii.append(d / (1 - INV_SQRT2))
-    if radii:
-        model.radius = float(np.mean(radii))
-    return model
+    quad = np.array(quad)
+    bend = fit_bend(quad, size, {s: np.asarray(by[("bend", s)]) for s in SIDES if ("bend", s) in by})
+    r = arc_radius(quad, size, bend, {c: np.asarray(by[("corner", c)]) for c in CORNERS if ("corner", c) in by})
+    if r is None:
+        r = radius if radius is not None else CORNER_RADIUS_RATIO * size[0]
+    return OutlineModel(quad, size, bend, r)
 
 
 # ---------------------------------------------------------------------------- comparison

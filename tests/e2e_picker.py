@@ -269,16 +269,47 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
           and all(t == "_blank" and "noopener" in r for _, t, r in links), str(links))
     page.click('[data-tab-button="output"]')
     shot("02b_outline_guides.png")
+    # curved edges (plan 09): the bend guides bend the edges, the output straightens them
+    bent = page.evaluate("""() => { const b = CS.picker.deriveBend(CS.app.store.getState());
+        return b && { active: b.active, maxAbs: b.maxAbs, ratio: b.radiusRatio }; }""")
+    radius = page.input_value('[name="radius"]')
+    want = str(round(100 * bent["ratio"] / 0.047)) if bent and bent["ratio"] else "100"
+    check("the arc guides set the default corner radius", radius == want, f"{radius} % vs {want} % ({bent})")
+    rec = page.evaluate("() => CS.warp.cornerRecord(CS.app.store.getState(), CS.picker.derive(CS.app.store.getState()))")
+    check("the corner JSON has the radius ratio (and the bend when an edge is bent)", "radius_ratio" in rec
+          and (("bend" in rec and len(rec["bend"]["profiles"]) == 4) if bent["active"] else "bend" not in rec), str({k: rec.get(k) for k in ("bend", "radius_ratio")}))
+    if bent["active"]:
+        output_png = lambda: page.evaluate("() => document.querySelector('[data-role=output]').toDataURL()")  # noqa: E731
+        settle(page, '[data-role="debend-field"]')
+        page.wait_for_timeout(600)
+        on = output_png()
+        page.uncheck('[name="debend"]')
+        page.wait_for_timeout(600)
+        off = output_png()
+        check("Straighten bends changes the output, and is shown for a bent card", on != off
+              and "px:" in (page.text_content('[data-role="debend-info"]') or ""), page.text_content('[data-role="debend-info"]') or "")
+        page.check('[name="debend"]')
+        page.wait_for_timeout(600)
+        check("Straighten bends on again gives the same output", output_png() == on)
+    else:
+        check("no bend: Straighten bends is hidden", page.locator('[data-role="debend-field"]').is_hidden())
     if n_samples:
         edge = page.evaluate("() => CS.picker.EDGES.find(e => CS.app.store.getState().points[e].some(p => p.sample))")
         box = page.locator(".viewer__canvas").bounding_box()
-        sp = page.evaluate("""(e) => { const p = CS.app.store.getState().points[e].find(p => p.sample);
-            return CS.app.viewer.toScreen(p); }""", edge)
+        gid = page.evaluate("(e) => CS.app.store.getState().points[e].find(p => p.sample).id", edge)
+        sp = page.evaluate("""([e, id]) => CS.app.viewer.toScreen(CS.app.store.getState().points[e].find(p => p.id === id))""", [edge, gid])
         page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
         check("a bend guide opens its own menu", page.locator('.radial-menu--open [data-action="menu-promote"]').count() == 1)
         page.click('.radial-menu [data-action="menu-promote"]')
         check("a promoted guide becomes a point of the line", samples() == n_samples - 1
               and page.evaluate("(e) => CS.picker.mainCount(CS.app.store.getState().points[e])", edge) == 3)
+        sp = page.evaluate("""([e, id]) => CS.app.viewer.toScreen(CS.app.store.getState().points[e].find(p => p.id === id))""", [edge, gid])
+        page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+        page.click('.radial-menu--open [data-action="menu-demote"]', timeout=3000)
+        check("a point's menu turns it into a bend guide", samples() == n_samples
+              and page.evaluate("(e) => CS.picker.mainCount(CS.app.store.getState().points[e])", edge) == 2)
+        page.evaluate("() => CS.app.store.dispatch({ type: 'undo' })")
+        check("undo makes it a point again", samples() == n_samples - 1)
     else:
         print("  (no bend guides on this photo: promote not tested)")
     if samples():
@@ -327,7 +358,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     box = page.locator(".viewer__canvas").bounding_box()
     s = page.evaluate("() => CS.app.viewer.toScreen(CS.app.store.getState().points.top[0])")
     page.mouse.click(box["x"] + s["x"], box["y"] + s["y"])
-    check("tap on a point opens the radial menu", page.locator(".radial-menu--open .radial-menu__item").count() == 6)
+    check("tap on a point opens the radial menu", page.locator(".radial-menu--open .radial-menu__item").count() == 7)  # delete, use as bend guide, 4 edges, close
     page.wait_for_timeout(200)
     shot("04_radial_menu.png")
     page.click('.radial-menu__item[data-edge="left"]')

@@ -154,6 +154,30 @@ def save_guides(payload: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in (("bend", bend), ("arc", arc)) if v}
 
 
+def save_bend(payload: dict[str, Any]) -> dict[str, Any]:
+    """The curved edges of a save request, checked: `bend` in the form of `warp.Bend.to_json`
+    ({size: [w, h], profiles: 4 lists of 1-4 coefficients}; `Bend.from_json` rescales it) and
+    `radius_ratio` (corner radius over the card width, from the arc guides). Malformed values
+    are dropped: they describe the output, not the annotation's quad."""
+    out: dict[str, Any] = {}
+    b = payload.get("bend")
+    try:
+        size = [int(v) for v in b["size"]]
+        profiles = [[float(c) for c in p] for p in b["profiles"]]
+        if len(size) == 2 and min(size) > 0 and len(profiles) == 4 and all(1 <= len(p) <= 4 for p in profiles) \
+                and np.isfinite(sum(profiles, [])).all():
+            out["bend"] = {"size": size, "profiles": profiles}
+    except (TypeError, KeyError, ValueError):
+        pass
+    try:
+        r = float(payload.get("radius_ratio"))
+        if 0 <= r < 0.5:
+            out["radius_ratio"] = round(r, 5)
+    except (TypeError, ValueError):
+        pass
+    return out
+
+
 def encode_png(img: np.ndarray) -> bytes:
     ok, buf = cv2.imencode(".png", img, [cv2.IMWRITE_PNG_COMPRESSION, 3])
     if not ok:
@@ -372,6 +396,7 @@ class Bridge:
         pinned = {c: [round(float(pinned[c][0]), 2), round(float(pinned[c][1]), 2)] for c in CORNERS if pinned.get(c)}
         extra = {"sha256": self.sha256(p), "points": points, "pinned": pinned,
                  **({"guides": guides} if guides else {}),
+                 **save_bend(payload),
                  "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
         record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations_for(p),
                                    checked_by="manual (web picker)", extra=extra)
@@ -392,7 +417,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     * GET /api/outline?path=: the detected outline as guides ("Adopt: outline").
     * GET /api/layer?path=&name=: one debug layer as PNG.
     * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
-    * POST /api/save: JSON annotation (quad, edge points, pins, guides, note); replaces the image's record.
+    * POST /api/save: JSON annotation (quad, edge points, pins, guides, bend, note); replaces the image's record.
 
     With `allowed_hosts`, API requests with another Host header are refused (DNS rebinding).
     """

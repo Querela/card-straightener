@@ -97,7 +97,8 @@
   // the backend's list entry of the open image (by path, or by content for a file opened from disk): its source links
   const info = UI.createInfoPanel($('.info-panel'), (/** @type {any} */ im) => bridgeImages.find((e) => (im.path && e.path === im.path) || e.sha256 === im.sha256) || null);
   const preview = UI.createPreviewPanel($('.preview-panel'), store, getSource);
-  const mini = UI.createMiniPreview($('.mini-preview'), store, getSource);
+  const mini = UI.createMiniPreview($('.mini-preview'), store, getSource, () => preview.bend());
+  $('[name="debend"]').addEventListener('change', () => mini.update()); // the mini preview follows Straighten bends
   const layerPanel = CS.layers.createLayerPanel($('.layer-panel'), store, bridge, {
     onChange: () => viewer.requestDraw(),
     onError: (/** @type {string} */ msg) => toasts.show(msg, 'error'),
@@ -142,7 +143,7 @@
     if (!action || !action.nudge) nudgeGroup = null; // anything else (an undo too) ends the group
     scheduleUI();
     mini.update();
-    if (s.points !== prev.points || s.pinned !== prev.pinned || s.image !== prev.image) preview.update();
+    if (s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs || s.image !== prev.image) preview.update();
     if (s.image && s.image === prev.image && (s.points !== prev.points || s.pinned !== prev.pinned)) autosave();
     if (menu.isOpen && (s.image !== prev.image || s.measure.on)) menu.close(); // measure mode edits nothing
   });
@@ -468,7 +469,7 @@
       buttons: [{ label: 'Save anyway', value: 'yes' }, { label: 'Cancel', value: 'no', primary: true }] })) !== 'yes') return;
     try {
       const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
-      const res = await bridge.save({ path, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...P.picks(s), note: '' });
+      const res = await bridge.save({ path, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...P.picks(s), ...W.bendRecord(s), note: '' });
       store.dispatch({ type: 'markSaved' });
       const entry = bridgeImages.find((im) => im.path === path);
       if (entry) { entry.annotation = res.annotation; toolbar.setImages(bridgeImages, path); }

@@ -561,3 +561,56 @@ test('the photo is a layer: on and opaque by default, dimmable like the others',
   s = P.reduce(s, { type: 'setLayer', name: 'edges', patch: { on: true } });
   assert.deepEqual(s.layers.edges, { on: true, opacity: 0.6 });
 });
+
+// ---------------------------------------------------------------- curved edges (plan 09)
+
+test('deriveBend: bend guides give a bulge, straight lines keep the corners; memo; stray guides rejected', () => {
+  const store = P.createStore();
+  const quad = [pt(0, 0), pt(630, 0), pt(630, 880), pt(0, 880)];
+  store.dispatch({ type: 'adoptQuad', quad });
+  assert.equal(P.deriveBend(store.getState()).active, false);
+  store.dispatch({ type: 'setGuides', bend: { top: [pt(315, -6)] }, arc: { BR: pt(621, 871) } });
+  const s = store.getState();
+  const b = P.deriveBend(s);
+  assert.equal(P.deriveBend(s), b); // memoised
+  assert.deepEqual(b.size, [630, 880]);
+  assert.equal(b.active, true);
+  assert.deepEqual(b.guides, [1, 0, 0, 0]);
+  close(b.maxAbs[0], 6, 1e-6); // the bulge peaks at the guide
+  close(b.maxAbs[1], 0, 1e-9);
+  close(b.radius, 9 / (1 - Math.SQRT1_2), 0.02); // the 45° point 9 px from the corner (BR: far from the bulge)
+  close(b.radiusRatio, b.radius / 630, 1e-12);
+  close(b.outline.sides[0][24].y, -6, 0.05); // the top side's middle lies on the bulge
+  close(P.derive(s).corners.TL.x, 0, 1e-9); // corners still from the edge lines
+  // one stray guide 200 px off the right edge: ignored, flagged
+  store.dispatch({ type: 'setGuides', bend: { top: [pt(315, -6)], right: [pt(830, 440)] } });
+  const r = P.deriveBend(store.getState());
+  assert.deepEqual(r.rejected, [false, true, false, false]);
+  close(r.maxAbs[1], 0, 1e-9);
+  close(r.maxAbs[0], 6, 1e-6);
+  assert.equal(r.radius, null); // no arc guides any more
+});
+
+test('demotePoint: a point becomes a bend guide, undoable', () => {
+  const store = P.createStore();
+  store.dispatch({ type: 'adoptQuad', quad: [pt(0, 0), pt(630, 0), pt(630, 880), pt(0, 880)] });
+  const id = store.getState().points.top[0].id;
+  store.dispatch({ type: 'addPoint', edge: 'top', x: 300, y: -5 });
+  const extra = store.getState().points.top.at(-1).id;
+  store.dispatch({ type: 'demotePoint', edge: 'top', id: extra });
+  let s = store.getState();
+  assert.equal(P.mainCount(s.points.top), 2);
+  assert.equal(P.sampleCount(s.points), 1);
+  assert.equal(store.history.undoLabel, 'use as bend guide (top)');
+  assert.ok(P.deriveBend(s).active);
+  assert.deepEqual(P.picks(s).guides.bend.top, [[300, -5]]);
+  store.dispatch({ type: 'undo' });
+  s = store.getState();
+  assert.equal(P.sampleCount(s.points), 0);
+  assert.equal(P.mainCount(s.points.top), 3);
+  // below 2 points the edge loses its line, as with delete
+  store.dispatch({ type: 'demotePoint', edge: 'top', id });
+  store.dispatch({ type: 'demotePoint', edge: 'top', id: extra });
+  assert.equal(P.derive(store.getState()).lines.top, null);
+  assert.equal(P.deriveBend(store.getState()), null);
+});

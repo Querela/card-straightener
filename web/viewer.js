@@ -150,6 +150,28 @@
       ctx.setLineDash([]);
     }
 
+    // curved edges (fitted line mode): each bent side's fitted curve in its edge colour, between the
+    // corner arcs; the straight lines above still give the corners. Arcs (from the arc guides) neutral.
+    const bent = s.lineMode === 'fitted' ? P.deriveBend(s) : null;
+    const hasArcs = P.CORNERS.some((c) => s.arcs && s.arcs[c]);
+    if (bent && (bent.active || hasArcs)) {
+      /** @param {Point[]} pts */
+      const poly = (pts) => {
+        ctx.beginPath();
+        pts.forEach((p, i) => { const q = toScreen(v, p); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
+      };
+      P.EDGES.forEach((/** @type {string} */ e, /** @type {number} */ i) => {
+        if (!bent.guides[i] || bent.rejected[i]) return;
+        poly(bent.outline.sides[i]);
+        ctx.strokeStyle = C[e]; ctx.lineWidth = e === s.activeEdge ? 2 : 1.5; ctx.stroke();
+      });
+      if (hasArcs) {
+        ctx.globalAlpha = 0.8;
+        for (const arc of bent.outline.arcs) { poly(arc); ctx.strokeStyle = C.text; ctx.lineWidth = 1.25; ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      }
+    }
+
     ctx.font = '11px system-ui, sans-serif';
     ctx.textBaseline = 'middle';
     /** @param {string} text @param {number} x @param {number} y @param {string} color */

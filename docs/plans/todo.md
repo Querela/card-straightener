@@ -13,9 +13,10 @@ Collected from the plans, which now link here. Each section names the plan the i
 
 Kept in [02-ideas.md](02-ideas.md) order.
 
+- Done in [09-curved-edges.md](09-curved-edges.md): curved edges (a bend fitted from the bend guides, drawn per edge, exported in the form of `warp.Bend`) and the output warp with the bend in the browser (JS port of the Coons blend). The mesh warp below stays a later option.
+
 - Snap-to-edge: drag a corridor, points snap to the strongest gradient (needs a JS gradient pass or a bridge endpoint using `refine.fit_side`), then thin the points to a few distinctive ones while keeping the full set.
-- Curved edges: a quadratic fit per edge for display and de-bending, but straight end segments for the corners. Export a bend to `warp.Bend`. The outline guides of `Adopt: outline` ([04-outline.md](04-outline.md), [../outline.md](../outline.md)) are the input this needs: bend guides are the key points of each side's bend profile, so `outline.fit_profile` / `rebuild` turn them back into a `Bend` (to port to JS). Still missing: the fit in the browser, its display, and the output warp with it (next item).
-- Output warp with a bend in the browser: port `warp.output_maps` with `Bend` (Coons blend, then the inverse homography) to JS, recommended, since it is small and the picker already warps with a homography. Alternatives: Pyodide (has opencv-python and could run the pipeline code unchanged, but a large download) or OpenCV.js (fast remap, but the bend maps still need writing). A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) is a later option for strongly bent cards.
+- A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) for strongly bent cards, as an alternative to homography + bend.
 - Curve editing in the picker: drag Bézier handles and corner arcs (the 8-segment form of [../outline.md](../outline.md#bézier-segments)).
 - Type checking for the web code: the files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it.
 - Snap to grid / snap to line intersections. Automatic corner detection from a sharp angle change.
@@ -27,7 +28,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 04 — Card outline representations ([04-outline.md](04-outline.md))
 
-- The "not now" items of section 3 (curve editing with Bézier handles and rounded corners, using guides for the browser output warp, a mesh warp) are merged into the 02 items above: *Curved edges*, *Output warp with a bend in the browser* and *Curve editing in the picker*.
+- The "not now" items of section 3 (curve editing with Bézier handles and rounded corners, using guides for the browser output warp, a mesh warp) are merged into the 02 items above. The guides now drive the browser output ([09-curved-edges.md](09-curved-edges.md)); curve editing and the mesh warp remain.
 - Investigate image10 (from the outcome notes): the detected left side (upper half) includes background; the measured outline shows it.
 
 ## 05 — Regression guard and corner anchor ([05-corner-anchor.md](05-corner-anchor.md))
@@ -57,6 +58,11 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - A picker legend for the occlusion layer: region names and sizes, like the candidates legend.
 - A glare or lighting quality map of the card image (not an occlusion, and not part of the detection): where highlights clip, where light is uneven. Related: the `glare` warning fires on 8 of the 9 official `2M6P_*` scans. These are digital renders without real glare, so the warning reacts to bright artwork (foil, gold). Skip the lighting checks for official / flat digital renders, or tell bright print from clipped light.
 - Observed on the new official scans (`2M6P_*`, flat, all extracted correctly): the layout classification finds no text on the BREAK card (`2M6P_Classic_EN_9-2x`, text rotated by 90°, labelled `art_only`) and only part of it on the connected-art card (`2M6P_Classic_EN_20-2x`, horizontal and vertical text). A stamp detector (the 30th-anniversary Pikachu stamp) is a later idea.
+
+## 09 — Curved edges in the picker ([09-curved-edges.md](09-curved-edges.md))
+
+- Arc guides added or moved by hand (now only from *Adopt ▾ Outline*), so the corner radius can be set from the photo without the backend.
+- Python CLI input of a picker record: `extract_card.py` taking a quad and `bend` (via `warp.Bend.from_json`) from a corner JSON, to render a picked card with the pipeline's output options.
 
 ---
 

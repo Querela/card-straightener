@@ -295,6 +295,19 @@ def test_save_guides_reads_new_and_old_formats():
     assert mod.save_guides({}) == {}
 
 
+def test_save_bend_checks_the_form():
+    mod = load_server_module()
+    from card_straightener.warp import Bend
+    good = {"bend": Bend(((-8, 8, 0), (0.0,), (0.0,), (1, -2, 1, 0))).to_json((630, 880)), "radius_ratio": 0.0471234}
+    out = mod.save_bend(good)
+    assert out["bend"]["size"] == [630, 880] and out["bend"]["profiles"][3] == [1.0, -2.0, 1.0, 0.0]
+    assert out["radius_ratio"] == 0.04712
+    assert Bend.from_json(out["bend"]).active
+    assert mod.save_bend({}) == {}
+    assert mod.save_bend({"bend": {"size": [630, 880], "profiles": [[1]] * 3}, "radius_ratio": "x"}) == {}
+    assert mod.save_bend({"bend": {"size": [630, 880], "profiles": [[float("nan")]] * 4}}) == {}
+
+
 def test_bridge_outline_and_guides_saved(scene_dir, tmp_path):
     mod = load_server_module()
     d, _ = scene_dir
@@ -312,7 +325,9 @@ def test_bridge_outline_and_guides_saved(scene_dir, tmp_path):
     arc = {k["where"]: [k["x"], k["y"]] for k in out["key"] if k["kind"] == "corner"}
     points = {e: [quad[i], quad[(i + 1) % 4]] for i, e in enumerate(["top", "right", "bottom", "left"])}
     guides = {"bend": {"top": [[quad[0][0] + 50, quad[0][1] - 1]]}, "arc": arc}
-    bridge.save({"path": path, "quad": quad, "points": points, "pinned": {}, "guides": guides})
+    bend = {"size": [630, 880], "profiles": [[-8, 8, 0], [0], [0], [0]]}
+    bridge.save({"path": path, "quad": quad, "points": points, "pinned": {}, "guides": guides, "bend": bend, "radius_ratio": 0.05})
     row = [json.loads(line) for line in ann.read_text().splitlines() if line.startswith("{")][-1]
     assert len(row["guides"]["arc"]) == 4 and len(row["guides"]["bend"]["top"]) == 1
     assert sum(map(len, row["points"].values())) == 8 and "samples" not in row
+    assert row["bend"] == {"size": [630, 880], "profiles": [[-8.0, 8.0, 0.0], [0.0], [0.0], [0.0]]} and row["radius_ratio"] == 0.05

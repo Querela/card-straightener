@@ -110,8 +110,9 @@
           </select></label>
           <label class="preview-panel__field" title="Width of the straightened card in px; the height follows the 63:88 card ratio. Scales the card, does not crop.">Card width <input class="preview-panel__input" name="width" type="number" min="50" max="6000" step="1" value="750"><button type="button" class="preview-panel__reset" data-reset="width" title="Back to the original resolution" aria-label="Reset the card width to the original resolution" hidden>↺</button></label>
           <label class="preview-panel__field" title="Pixels of the photo around the card on every side. Negative values cut into the card.">Margin <input class="preview-panel__input" name="margin" type="number" min="-500" max="500" step="1" value="0"><button type="button" class="preview-panel__reset" data-reset="margin" title="Back to 0 px" aria-label="Reset the margin to 0 px" hidden>↺</button></label>
+          <label class="preview-panel__field preview-panel__field--check" data-role="debend-field" title="Bend guides say how far each edge curves away from its straight line. Straightened, the edges come out straight; without, only the perspective is corrected." hidden><input name="debend" type="checkbox" checked> Straighten bends <span class="preview-panel__hint" data-role="debend-info"></span></label>
           <label class="preview-panel__field preview-panel__field--check"><input name="transparent" type="checkbox"> Transparent, rounded corners</label>
-          <label class="preview-panel__field" title="Corner rounding of the transparent output: 100 % is a standard card (about 3 mm), 0 % square corners.">Corner radius <input class="preview-panel__input preview-panel__input--short" name="radius" type="number" min="0" max="100" step="5" value="100" disabled> %<button type="button" class="preview-panel__reset" data-reset="radius" title="Back to 100 % (standard card)" aria-label="Reset the corner radius to 100 %" hidden>↺</button>
+          <label class="preview-panel__field" title="Corner rounding of the transparent output: 100 % is a standard card (about 3 mm), 0 % square corners.">Corner radius <input class="preview-panel__input preview-panel__input--short" name="radius" type="number" min="0" max="200" step="5" value="100" disabled> %<button type="button" class="preview-panel__reset" data-reset="radius" title="Back to 100 % (standard card)" aria-label="Reset the corner radius to 100 %" hidden>↺</button>
             <span class="preview-panel__hint" data-role="radius-info"></span></label>
           <p class="preview-panel__size" data-role="size"></p>
           <p class="preview-panel__warning" data-role="upscale" hidden></p>
@@ -135,6 +136,7 @@
 
   <!-- classic scripts in dependency order (ES modules do not load from file://) -->
   <script src="geometry.js"></script>
+  <script src="bend.js"></script>
   <script src="picker.js"></script>
   <script src="storage.js"></script>
   <script src="warp.js"></script>

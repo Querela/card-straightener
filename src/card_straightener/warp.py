@@ -58,6 +58,23 @@ class Bend:
         # Largest displacement of side i in px, sampled at 41 points along t.
         return float(np.abs(self.side(i, np.linspace(0, 1, 41))).max())
 
+    def to_json(self, size: tuple[int, int]) -> dict:
+        """{"size": [w, h], "profiles": [[c3 .. c0] x 4]}: the coefficients (highest power first)
+        in rectified px of a card of `size`, sides clockwise from the top. The picker exports
+        this form (web/bend.js)."""
+        return {"size": [int(size[0]), int(size[1])],
+                "profiles": [[float(c) for c in np.atleast_1d(p)] for p in self.profiles]}
+
+    @classmethod
+    def from_json(cls, d: dict, size: tuple[int, int] | None = None) -> "Bend":
+        """Inverse of `to_json`, rescaled to a card of `size` (default: the recorded size). A
+        profile moves its side along the normal: top/bottom in y (scale h'/h), left/right in x
+        (scale w'/w)."""
+        w0, h0 = d["size"]
+        w, h = size or (w0, h0)
+        scale = (h / h0, w / w0, h / h0, w / w0)
+        return cls(tuple(tuple(float(c) * f for c in p) for p, f in zip(d["profiles"], scale)))
+
     def plus(self, other: "Bend") -> "Bend":
         # Sum of two corrections: add polynomials coefficient-wise, left-padding the shorter one
         # with zeros so equal powers line up (coefficients are highest power first).
