@@ -9,7 +9,7 @@ uv run scripts/serve_picker.py --occlusion --depth   # adds the "occlusion" laye
 
 Outputs:
 
-- `<output>/<name>_occlusion.png`: the mask aligned with the card image (same size and margin; white = covered).
+- `<output>/<name>_occlusion.png`: the mask aligned with the card image (same size and margin; white = covered). Only written when something is found; an older file of the same name is removed otherwise.
 - `manifest.jsonl` / `analysis.json`: `metrics.occlusion` with the regions (name, covered `fraction` of the card, `beyond` the outline, `reach` into the card, photo `bbox`, `depth` confirmed, `cues`: found by `colour`, `edges` or both), and an `occluded` note such as "something covers the card at bottom-left corner (1.6%, continues beyond the outline)".
 - With `--debug`: tile **1d** (the fit check with covered parts magenta, the colour crossings yellow and the edge crossings orange) and `occlusion.png`, the mask in photo coordinates.
 - Picker: the `occlusion` layer (magenta, colour crossings yellow, edge crossings orange), the last in the list and so drawn on top. The detection layers end with `fit` (the final outline), and the mask is a check of that result.

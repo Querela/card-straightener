@@ -53,7 +53,7 @@ def parse_args() -> argparse.Namespace:
                    help="add a bend-stress heat map to the debug grid (implies --debug)")
     p.add_argument("--depth", action="store_true", help="use a depth map as extra outline evidence, shown in the debug grid (needs: download_models.py depth; ~0.7 s)")
     p.add_argument("--occlusion", action="store_true",
-                   help="detect what covers the card (fingers, stands): writes <name>_occlusion.png (white = covered, "
+                   help="detect what covers the card (fingers, stands): writes <name>_occlusion.png if something is found (white = covered, "
                         "aligned with the card image), an 'occluded' note and, with --debug, a grid tile and the photo mask; "
                         "better with --depth")
     p.add_argument("--edge-model", action="store_true",
@@ -92,8 +92,11 @@ def main() -> int:
         out_path = save_image(args.output / f"{path.stem}{ext}", result.output)
         record = result.to_json() | {"output": str(out_path)}
         if result.occlusion is not None:
-            mask_path = save_image(args.output / f"{path.stem}_occlusion.png", result.occlusion.card_mask)
-            record["occlusion_mask"] = str(mask_path)
+            mask_file = args.output / f"{path.stem}_occlusion.png"
+            if result.occlusion.regions:
+                record["occlusion_mask"] = str(save_image(mask_file, result.occlusion.card_mask))
+            else:
+                mask_file.unlink(missing_ok=True)  # nothing covers the card: no mask (and none left from an earlier run)
         manifest.write(json.dumps(record, default=to_jsonable) + "\n")
 
         for w in result.analysis.warnings:
