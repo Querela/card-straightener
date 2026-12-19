@@ -27,16 +27,17 @@ the card outline is a fixed rounded rectangle:
    holo texture end at the card's edge, background lines where the card covers them). Where
    the card's own edge is missing beside a crossing the outline is off, and many crossings
    close together are a texture; both are ignored. Two crossings close together are the
-   flanks of one thin object (a stand's hook or foot); two far apart belong to one stand when
-   its lip, an edge parallel to the outline, runs between them and stops at them. The shape
-   they enclose is the mask: no colour growth (clear plastic).
+   flanks of one thin object (a stand's hook or foot); the shape they enclose is the mask: no
+   colour growth (clear plastic). A stand's lip between its hooks is not marked: it is only a
+   thin strip along the edge, and taking an edge parallel to the outline for one marked strips
+   that were not covered.
 8. Clean-up (components that touch a crossing or the outline and are not tiny), then the mask
    is mapped back to the photo through the outline model (exact, with bend). With the edge
    model, a shape from edge crossings alone is kept even when small and shallow (a stand's
    hooks): the model has removed the texture that makes such shapes unreliable otherwise.
 
-Limits: a clear stand is found only where its edges are visible in the colour gradients and,
-for a wide stand, where its lip shows as an edge between the hooks.
+Limits: a clear stand is found only where its hooks or feet show as edges across the outline,
+and in practice only with the edge model: without it, these small shapes fail the keep rule.
 """
 
 from __future__ import annotations
@@ -79,12 +80,6 @@ MIN_ANGLE = 30.0  # an edge crossing runs at least this steeply across the outli
 JOIN = 0.008  # an inside and an outside piece of edge whose ends meet this close at the outline join
 NARROW = (0.01, 0.08)  # spacing of two crossings that are the flanks of one thin object (relative to the width)
 NARROW_ANGLE = 40.0  # ... which run in about the same direction (degrees)
-WIDE = 0.8  # largest spacing of the two hooks of one stand (relative to the width)
-LIP_FLANK = 0.1  # length of the outline on either side of the hooks compared with the lip (relative to the width)
-LIP = 0.35  # share of the outline between two hooks along which the stand's lip shows as an edge,
-#             minus the share on either side of them
-SHALLOW_LIP = (0.01, 0.5)  # a lip closer to the outline than this (relative to the width) may be the card's
-#                            own edge under a slightly wrong outline: it needs this clearer score
 CROWD = 5  # this many crossings within NEIGHBOURS along the outline are texture (stripes), not objects
 EDGE_IN_PLACE = 0.5  # share of the outline next to a crossing where the card's edge runs along it (within 3 px)
 SIDES = ("top", "right", "bottom", "left")
@@ -283,7 +278,7 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
                 w: int, learned: np.ndarray | None = None) -> tuple[list[Chain], np.ndarray]:
     """Colour Canny edges that cross the outline at a slant (canvas with signed distance `sd`
     to the outline, negative inside). Also returns the edge pixels along the outline (dilated
-    by a pixel; the lip test looks for them). `learned`: an edge probability map (TEED); a
+    by a pixel; the card's own edge beside a crossing is checked with them). `learned`: an edge probability map (TEED); a
     Canny edge then counts only near (2 px) where it sees an edge too."""
     gx, gy, mag = color_gradients(lab)
     edges = (canny_from_gradients(gx, gy) > 0) & valid
@@ -359,20 +354,15 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
     return chains, along_d
 
 
-def edge_shapes(chains: list[Chain], along: np.ndarray, card: np.ndarray, sd: np.ndarray,
-                fine_pts: np.ndarray, fine_nrm: np.ndarray, fine_side: np.ndarray, w: int,
+def edge_shapes(chains: list[Chain], card: np.ndarray, sd: np.ndarray, n: int, w: int,
                 debug: list | None = None) -> tuple[np.ndarray, list[Chain]]:
     """The card area enclosed by pairs of edge crossings, and the chains used.
 
     Two crossings close together are the flanks of one thin object (a stand's hook or foot):
-    the area between them, as far as they reach into the card. Two far apart on one side are
-    the hooks of one stand if its lip (an edge along the outline, no higher than the hooks)
-    runs between them but not beside them: the strip from the outline to the lip."""
-    n = len(fine_pts)
+    the area between them, as far as they reach into the card. A stand's lip between two hooks
+    is not marked: it covers only a thin strip along the edge, and the edge there is unclear."""
     mask = np.zeros(card.shape, np.uint8)
     used: set[int] = set()
-    flank = int(LIP_FLANK * w)
-    wide = []
     for a in range(len(chains)):
         for b in range(a + 1, len(chains)):
             ia, ib = a, b
@@ -393,32 +383,6 @@ def edge_shapes(chains: list[Chain], along: np.ndarray, card: np.ndarray, sd: np
                 used.update((ia, ib))
                 if debug is not None:
                     debug.append(("narrow", ca.at, cb.at, round(ca.reach), round(cb.reach)))
-            elif NARROW[1] * w < span <= WIDE * w and fine_side[ca.at] == fine_side[cb.at]:
-                # (a stand holds one side; its hooks rise at least as high as its lip)
-                between = (ca.at + np.arange(3, span - 2)) % n
-                flanks = np.r_[ca.at - np.arange(3, flank), cb.at + np.arange(3, flank)] % n
-                best, depth = 0.0, 0
-                for dl in range(3, int(min(EDGE_BAND * w, min(ca.reach, cb.reach) + 2)) + 1):
-                    score = (sample(along, fine_pts[between] - fine_nrm[between] * dl).mean()
-                             - sample(along, fine_pts[flanks] - fine_nrm[flanks] * dl).mean())
-                    if score > best:
-                        best, depth = float(score), dl
-                if best >= (SHALLOW_LIP[1] if depth < SHALLOW_LIP[0] * w else LIP):
-                    wide.append((best, ia, ib, span, depth))
-    # The best lips first; a pair inside an accepted stand is part of it (a printed line between
-    # its hooks can look like a lip of its own).
-    accepted: list[tuple[int, int]] = []
-    for best, ia, ib, span, depth in sorted(wide, key=lambda t: -t[0]):
-        ca, cb = chains[ia], chains[ib]
-        if any((ca.at - a0) % n <= sp and (cb.at - a0) % n <= sp for a0, sp in accepted):
-            continue
-        accepted.append((ca.at, span))
-        idx = (ca.at + np.arange(span + 1)) % n
-        poly = np.concatenate([fine_pts[idx] + fine_nrm[idx], (fine_pts[idx] - fine_nrm[idx] * (depth + 1))[::-1]])
-        cv2.fillPoly(mask, [np.round(poly).astype(np.int32)], 1)
-        used.update((ia, ib))
-        if debug is not None:
-            debug.append(("wide", ca.at, cb.at, depth, round(best, 2)))
     return mask.astype(bool) & card, [chains[i] for i in sorted(used)]
 
 
@@ -525,7 +489,7 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
 
     # 7 (independent of the colours). Edge crossings: clear stands show mostly as edges.
     sd = np.where(card, -dist_in, outside_dist).astype(np.float32)  # signed distance to the outline
-    fine_pts, fine_nrm, fine_side = outline_samples(size, m, radius_ratio * w, 1.0)
+    fine_pts, fine_nrm, _ = outline_samples(size, m, radius_ratio * w, 1.0)
     learned = None
     if edge_model:
         from . import edge_model as em
@@ -537,7 +501,7 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
                                                 (m - b, 0, m + b, hc), (m + w - b, 0, m + w + b, hc)])
     chains, along = edge_chains(lab, valid, sd, fine_pts, fine_nrm, w, learned)
     pairs: list = []
-    edge_mask, edge_used = edge_shapes(chains, along, card, sd, fine_pts, fine_nrm, fine_side, w, pairs)
+    edge_mask, edge_used = edge_shapes(chains, card, sd, len(fine_pts), w, pairs)
     beyond = np.zeros_like(card)
 
     # 5. Growth into the card: one GrabCut per group of crossings whose windows overlap, at half
@@ -622,7 +586,7 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     occ8 = cv2.morphologyEx(occ8, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
     occ8 = occ8.astype(bool) & card
     colour_part = occ8.copy()
-    occ8 |= edge_mask  # added after the smoothing: a stand's lip may be only a few pixels deep
+    occ8 |= edge_mask  # added after the smoothing: a stand's hook may be only a few pixels wide
     # Outside parts count only where they hang together with an occluded part inside.
     n_b, lbl_b = cv2.connectedComponents((occ8 | beyond).astype(np.uint8), connectivity=8)
     keep = np.unique(lbl_b[occ8 | (beyond & near)])

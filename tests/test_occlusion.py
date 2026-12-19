@@ -97,33 +97,32 @@ def bottom_y(x: float) -> float:
     return y0 + (x - x0) / (x1 - x0) * (y1 - y0)
 
 
-def test_clear_stand_is_found_by_its_edges(tmp_path):
-    # A clear acrylic stand: two hooks rise over the card's bottom edge, a lip runs between them.
+def test_clear_stand_lip_is_not_marked(tmp_path):
+    # A clear acrylic stand whose body (the lip) covers a strip along the card's bottom edge, with
+    # two hooks rising above it. Only the hooks' outer sides cross the outline, so no pair of
+    # crossings encloses a hook; the lip strip between them is deliberately not marked (on real
+    # photos an edge along the outline taken for a lip marked strips that were not covered).
     a, b = 300, 580
     stand = np.array([[a, bottom_y(a) - 40], [a + 12, bottom_y(a + 12) - 40], [a + 12, bottom_y(a + 12) - 14],
                       [b - 12, bottom_y(b - 12) - 14], [b - 12, bottom_y(b - 12) - 40], [b, bottom_y(b) - 40],
                       [b + 25, 1000], [a - 25, 1000]])
     path, true = render(tmp_path, "stand", QUAD, clear=stand)
-    r = run(path)
-    occ = r.occlusion
-    regions = [g for g in occ.regions if "edges" in g.cues]
-    assert regions, occ.to_json()
-    assert "bottom" in regions[0].name
+    occ = run(path).occlusion
     found = occ.photo_mask > 127
-    t = true > 127
-    recall = (found & t).sum() / t.sum()
-    assert recall > 0.5, recall
-    assert occ.edges  # the crossings that bound it, for drawing
+    xs = np.arange(W)[None, :]
+    lip = (true > 127) & (xs > a + 20) & (xs < b - 20)
+    assert not (found & lip).any(), occ.to_json()
     card = np.zeros((H, W), np.uint8)
     cv2.fillConvexPoly(card, QUAD.astype(np.int32), 1)
-    assert (found & ~t & card.astype(bool)).sum() / card.sum() < 0.01
+    assert (found & ~(true > 127) & card.astype(bool)).sum() / card.sum() < 0.005
 
 
 @pytest.mark.skipif(not edge_model.available(), reason="edge model not installed (download_models.py edges)")
 def test_small_hooks_need_the_edge_model(tmp_path):
     # A clear stand whose two small hooks rise over the card's bottom edge, joined by a base far
-    # below it: no lip on the card. From Canny edges alone the hooks are too small and shallow
-    # for the keep rule; confirmed by the learned edge detector they are kept as edge shapes.
+    # below it: both sides of each hook cross the outline. From Canny edges alone the hooks are
+    # too small and shallow for the keep rule; confirmed by the learned edge detector they are
+    # kept as edge shapes.
     a, b, rise = 320, 560, 22
     stand = np.array([[a, bottom_y(a) - rise], [a + 12, bottom_y(a + 12) - rise], [a + 16, 1150], [b - 16, 1150],
                       [b - 12, bottom_y(b - 12) - rise], [b, bottom_y(b) - rise], [b + 6, 1190], [a - 6, 1190]])

@@ -35,7 +35,7 @@ uv run scripts/download_models.py edges   # TEED edge detector for --edge-model 
 | `scripts/feedback.py` | Record your verdict on a result (`add`, `list`) and re-check rated images after code changes (`check`). |
 | `scripts/regression.py` | Store the outline of results you confirmed as good (`record`) and fail when a code change moves any of them (`check`). |
 | `scripts/make_synthetic.py` | Render synthetic photos from official scans with ground-truth corners (and occluder masks). |
-| `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask. |
+| `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off ([docs/ablation.md](docs/ablation.md)). |
 | `scripts/download_models.py` | Download the optional ONNX models into `.models/`. |
 | `scripts/bleed.py` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
@@ -58,7 +58,7 @@ Every script has `--help` with examples.
 - `--debug`, `--debug-dir`, `--json`. The debug grid starts with a *fit check*: the photo with the extracted card area whitened (70 %) and the rest tinted red, so missed card border or included background stands out. Tile 1c and `outline_points.jpg` show the outline as key points, the measured edge thinned by Douglas–Peucker, Bézier segments and a triangle mesh ([docs/outline.md](docs/outline.md)); where the measured edge leaves the outline, the detection is worth a look. `edge_grid.jpg` zooms into the de-bent card at the corners and at ¼, ½ and ¾ of each side, with a numbered 5 px grid relative to the output outline (+ = outward). Use it to report where the real edge is, e.g. "BR: bottom −12, right −2".
 - `--stress` add a bend-stress heat map to the debug grid (how far each part of the card is displaced by bending; implies `--debug`).
 - `--occlusion` mark what covers the card (fingers, stands, another card): writes `<name>_occlusion.png` if something is found (white = covered, aligned with the card image), an `occluded` note with the regions in the manifest, and with `--debug` tile 1d and `occlusion.png` (photo coordinates). Diagnostic only; better with `--depth`. Clear acrylic stands are found from their edges where their hooks and lip show ([docs/occlusion.md](docs/occlusion.md)).
-- `--edge-model` (implies `--occlusion`) checks the occlusion's edge crossings with a learned edge detector (TEED, ~0.5 s) and then also keeps small edge shapes such as a stand's hooks without a visible lip.
+- `--edge-model` (implies `--occlusion`) checks the occlusion's edge crossings with a learned edge detector (TEED, ~0.5 s) and then also keeps small edge shapes such as a stand's hooks; clear stands are in practice found only with it.
 
 ## Manual corner picker (`web/`)
 

@@ -18,13 +18,15 @@ text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; 
 <rect x="20" y="60" width="190" height="80" fill="#f6eccf"/>
 <rect x="20" y="118" width="190" height="22" fill="#e9c46a"/>
 <rect x="20" y="140" width="190" height="80" fill="#cfd8dc"/>
-<path d="M60 136 L60 110 L170 110 L170 136Z" fill="#c2255c" opacity="0.3"/>
+<path d="M60 140 L60 110 L68 110 L68 140Z" fill="#c2255c" opacity="0.5"/>
+<path d="M162 140 L162 110 L170 110 L170 140Z" fill="#c2255c" opacity="0.5"/>
 <path d="M56 230 L60 110 L68 110 L68 126 L162 126 L162 110 L170 110 L176 230Z" fill="#e3f2fd" opacity="0.55" stroke="#90a4ae"/>
 <line x1="20" y1="140" x2="210" y2="140" stroke="#222" stroke-width="1.6" />
 <line x1="56" y1="228" x2="60" y2="110" stroke="#f08c00" stroke-width="2.6" />
 <line x1="176" y1="228" x2="170" y2="110" stroke="#f08c00" stroke-width="2.6" />
-<line x1="68" y1="126" x2="162" y2="126" stroke="#1971c2" stroke-width="2.2" stroke-dasharray="4 3"/>
-<text x="20" y="250" text-anchor="start">hooks cross, lip between</text>
+<line x1="68" y1="228" x2="68" y2="110" stroke="#f08c00" stroke-width="2.6" />
+<line x1="162" y1="228" x2="162" y2="110" stroke="#f08c00" stroke-width="2.6" />
+<text x="20" y="250" text-anchor="start">hooks cross</text>
 <text x="200" y="250" text-anchor="end" class="h">✓</text>
 <text x="240" y="32" text-anchor="start" class="h">printed lines, holo</text>
 <rect x="240" y="60" width="190" height="80" fill="#f6eccf"/>
@@ -63,6 +65,6 @@ text { font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #222; 
 <text x="860" y="250" text-anchor="end" class="h">✗</text>
 <text x="20" y="285" text-anchor="start" class="s">Orange: colour Canny edges that cross the outline at a slant (at least 30°) and continue on both sides of it. Printed lines</text>
 <text x="20" y="301" text-anchor="start" class="s">end at the card's edge, background lines where the card covers it, and edges along the outline are removed first. Two crossings</text>
-<text x="20" y="317" text-anchor="start" class="s">far apart belong to one stand when its lip (blue, an edge along the outline) runs between them but not beside them; the strip up</text>
-<text x="20" y="333" text-anchor="start" class="s">to the lip (magenta) is the mask. Two crossings close together are the flanks of a thin hook or foot; the area between them counts.</text>
+<text x="20" y="317" text-anchor="start" class="s">close together are the flanks of a thin hook or foot; the area between them (magenta) is the mask. The stand's lip between the</text>
+<text x="20" y="333" text-anchor="start" class="s">hooks is not marked.</text>
 </svg>

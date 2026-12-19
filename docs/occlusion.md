@@ -37,20 +37,20 @@ Glare changes only the inside; a background that changes behind the card only th
 
 ## Edge crossings: clear stands
 
-![Edges that cross the outline at a slant; a stand's lip between two of them](img/occlusion-edges.svg)
+![Edges that cross the outline at a slant; a stand's hooks between two of them](img/occlusion-edges.svg)
 
 Clear acrylic stands hardly change the colours, so the crossings above miss them. But they form visible shapes: in colour Canny, a stand's hooks or feet are lines that cross the card's bottom edge at a slant and continue on both sides of it. The same card space is used (a wider context of 50 % of the width was tried and found the same crossings at twice the cost: everything is decided within a few percent of the width of the outline).
 
 1. **Edges across the outline.** Colour Canny (`signals.color_gradients` + `canny_from_gradients`) in a band of 6 % of the width around the outline. Edge pixels running along the outline (within 25°) are removed first: the card's own edge, a sleeve, the stand's base, the card's frame lines. This also splits the T-junctions where a slanted line meets the card's edge.
 2. **Crossing chains.** A connected edge that reaches at least 0.8 % of the width into the card and 2 % out of it, crossing the outline at 30° or more. Printed lines and holo texture end at the card's edge, and background lines end where the card covers them. Only something in front of the card continues over it. The card's edge and its blur often interrupt the line right at the outline, so an inside and an outside piece whose ends meet there in line are joined.
 3. **Sanity checks.** The card's own edge must run along the outline (within 3 px) on at least one side of a crossing. Otherwise the outline is off there, and printed art that reaches the card's edge seems to cross it. Five or more crossings within ±12 % of the width are a texture (stripes behind the card), not an object.
-4. **Shapes.** Two crossings 1–8 % of the width apart, running in about the same direction, are the flanks of one thin object (a hook, a foot, a finger): the area between them, as far as they reach into the card. Two crossings further apart on the same side are the hooks of one stand if its **lip** shows: an edge along the outline that runs between them (over at least 35 % more of the outline than beside them) and is no higher than the hooks. A lip within 1 % of the width of the outline could be the card's own edge under a slightly wrong outline, so it must be clearer (50 %). The best lips are taken first; a pair inside an accepted stand is part of it (a printed line between the hooks can look like a lip). The strip from the outline up to the lip is the mask.
+4. **Shapes.** Two crossings 1–8 % of the width apart, running in about the same direction, are the flanks of one thin object (a hook, a foot, a finger): the area between them, as far as they reach into the card. A stand's **lip** between its hooks is not marked. An earlier version took two crossings far apart on one side as the hooks of one stand if an edge along the outline ran between them, and marked the strip up to it. Against the hand-painted masks (below) that strip was mostly wrong (precision 14 % in image01, 30 % in image13): the lip is a thin, unclear sliver, and the edge taken for it was often the card's own edge or a printed line. Without it, the hooks are found with `--edge-model` only, which is the setting to use for clear stands anyway.
 
 These shapes are not grown with GrabCut (the plastic is clear, so the colour models would only find the card). They join the colour regions and go through the same keep rule; for them, the contact with the outline is the stretch between the crossings.
 
 ## Learned edges (optional, `--edge-model`)
 
-Colour Canny also fires on holo sparkle, printed texture and noise, and the keep rule has to be strict because of that: a stand's small hooks without a visible lip (image14) reach only 11 px into the card and are dropped. With `--edge-model` (download once with `uv run scripts/download_models.py edges`), a learned edge detector checks the edges first:
+Colour Canny also fires on holo sparkle, printed texture and noise, and the keep rule has to be strict because of that: a stand's small hooks (image01, 13, 14) reach only a few pixels (image14: 11 px) into the card and are dropped. With `--edge-model` (download once with `uv run scripts/download_models.py edges`), a learned edge detector checks the edges first:
 
 - **TEED** ("Tiny and Efficient Edge Detector", Soria et al. 2023; MIT, 58k parameters, 0.25 MB ONNX) runs on the four strips of the canvas around the outline. A Canny edge counts only within 2 px of where TEED sees an edge (probability above 0.72; TEED's output never drops below about 0.44). TEED answers mostly on object outlines, so texture edges drop out, while Canny keeps the exact position and direction.
 - **Looser keep rule for edge shapes.** A shape from edge crossings alone is kept from 0.02 % of the card area, without the reach and contact test, if at least two of its flanks reach 3.3 % of the width out of the card. A stand or a finger continues past the card. Printed art that seems to cross a slightly wrong outline ends just past it: on the synthetic scenes such art reached 13–17 px out, real hooks 23 px or more. Colour fragments attached to such a shape still need the normal test; if they fail, only the edge shape is kept.
@@ -82,21 +82,29 @@ The kept regions are named by the card edges they touch ("bottom edge", "top-rig
 | --- | --- | --- | --- |
 | image04 | 3D-printed stand, two legs over the art | both legs (0.5 % + 0.4 % of the card; colour and edges) | both legs, also below the outline |
 | image15 | fingers at BL and TR | BL finger (1.6 %, also beyond the outline) | BL and TR (the TR thumb lies mostly beyond the outline: 0.5 % inside, 1.8 % beyond) |
-| image01 | clear stand, two feet and a lip about 2 % of the width high | the strip between the feet up to the lip (0.7 %, edges) | the same |
-| image13 | clear stand, hooks up to the rarity stars | both hooks and the strip between them (0.5 %, edges and colour) | the same; with `--edge-model` the strip up to the stand's front plate (1.9 %, slightly too high) |
-| image14 | clear stand | not found: the hooks cross, but no lip shows between them | not found; with `--edge-model` both hooks (0.08 % + 0.03 %, edges) |
+| image01 | clear stand, two feet | not found; with `--edge-model` both feet (0.04 % + 0.02 %, edges) | the same |
+| image13 | clear stand, hooks up to the rarity stars | not found; with `--edge-model` both hooks (0.09 % + 0.06 %, edges) | the same |
+| image14 | clear stand, small hooks | not found; with `--edge-model` both hooks (0.08 % + 0.03 %, edges) | the same |
 | image25 | corners cut off by the photo frame | nothing (correct) | nothing (correct) |
 | the other 20 photos | none | nothing | nothing |
 
 Time: 0.3–0.5 s per photo on average (timings on the test machine vary by that much between runs), at most 1.5 s; of this, the edge crossings take 0.12 s on average (at most 0.3 s). `--edge-model` adds about 0.5 s (TEED on the strips around the outline; not optimised yet).
 
-Measured against hand-traced outlines of the 10 occluders in image01, 04, 13, 14 and 15 (ignoring a band at the card's edge and the stand lips, where the truth is unclear): without options 7 of 10 are found (64 % of their area); with `--depth` 8; with `--edge-model` 9; with both all 10 (79 %). None of the 21 other photos gets a region in any of these settings.
+Ground truth for real photos: hand-painted masks next to the photos, in photo space. `examples/<stem>.occlusion.png` marks the occluder (any opaque pixel) for image01, 04, 13, 14 and 15. Every other photo has no occlusion, and none should be found (no empty mask files needed). `examples/image24.cards.png` marks two overlapping cards (red = foreground, blue = background). Both are valid cards: the red one is detected, but if the blue one were, the red card would be its occluder. This special case is left out of the score for now. Directory listings (`iter_images`) skip these masks. `benchmark.py --occlusion` scores all non-official photos in `examples/`, clipped to the card (reference corners from `data/annotations.jsonl`, else the detected outline): recall, precision, IoU, objects found (an occluder counts as found when a quarter of its pixels inside the card are marked), and the false area on clean photos. Flat inputs (image16, image18) are not scored. Inside the card the stands cover very little (0.1–0.4 % of the card for image01, 13 and 14), so a few pixels decide their precision; the object count is the steadier number there.
+
+| benchmark settings (`dewarp=off`, `align=edges`) | objects found | recall | precision | IoU | clean photos with a region |
+| --- | --- | --- | --- | --- | --- |
+| no options | 3/10 | 31 % | 85 % | 22 % | 1/18 (image25, 0.26 %) |
+| `--depth` | 4/10 | 36 % | 85 % | 24 % | 1/18 (image10, 0.34 %) |
+| `--depth --edge-model` | 8/10 | 59 % | 81 % | 46 % | 1/18 (image10, 0.34 %) |
+
+Without the edge model, the three clear stands (6 of the 10 objects) are not found; without depth, the finger at image15's top right is missed. With both, one hook each in image01 and image14 is marked too thinly to count (under a quarter of its pixels). With the lip strip (before it was dropped) the same settings found 9/10 at 52 % precision and 38 % IoU: more objects, but mostly through a strip the masks do not mark.
 
 Synthetic scenes (`make_synthetic.py` now writes the occluder mask, `benchmark.py --occlusion` scores it; 48 scenes, 21 with an occluder): fingers are found (3 of 4 at 99 % of their area), and found pixels are mostly right (precision 84 %). Synthetic stand bars are not found: they usually end just a few pixels below the card's edge, so outside the outline is background again and nothing crosses. In one scene the pipeline's outline itself was wrong. Overall recall is 14 %; 3 of the 27 scenes without an occluder get a small false region (0.1 % of the card on average). The edge crossings leave these numbers unchanged (the synthetic stands are opaque bars, not clear stands). On the way they showed where edges mislead: art breaking through the border where the outline is a few pixels off, and stripes behind the card; the sanity checks above come from these scenes. With `--edge-model` the numbers stay the same (recall 14 %, precision 84 %, 11 % of the clean scenes with a region); in one scene the false area shrinks.
 
 ## Limits
 
-- **Clear acrylic stands** are found only from their edges: where their hooks or feet show as edges across the outline and, for a stand wider than a thin hook, where its lip shows as an edge between them (image01, image13). Small hooks without a visible lip (image14) need `--edge-model`. Their colour hardly changes the border strip.
+- **Clear acrylic stands** are found only from their edges, where their hooks or feet show as edges across the outline, and in practice only with `--edge-model` (image01, 13, 14). Their colour hardly changes the border strip. The stand's lip between the hooks is not marked.
 - **Edge crossings and a wrong outline.** Where the outline is a few pixels off, printed art that reaches the card's edge (a character breaking through the border) crosses it like a finger would; the check for the card's own edge beside a crossing catches most such cases, not all.
 - **Objects lying entirely inside the card** are not found: without crossing the outline they look like card art. The depth map's blobs inside the card are too noisy to help (it marks raised-looking art, such as a character's face, as near).
 - Without depth, a finger that lies mostly beyond the detected outline is missed (image15 TR).
@@ -130,5 +138,3 @@ All in `occlusion.py`, relative to the card width unless noted:
 | `EDGE_IN_PLACE` | 0.5 | share of the outline beside a crossing where the card's edge must run along it |
 | `CROWD` | 5 | this many crossings within `NEIGHBOURS` are a texture |
 | `NARROW` / `NARROW_ANGLE` | 0.01–0.08 / 40° | spacing and agreement of the two flanks of a thin object |
-| `WIDE` / `LIP_FLANK` | 0.8 / 0.1 | largest spacing of a stand's hooks; outline beside them compared with the lip |
-| `LIP` / `SHALLOW_LIP` | 0.35 / 0.5 below 0.01 | how much more the lip shows between the hooks than beside them |

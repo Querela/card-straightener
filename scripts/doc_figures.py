@@ -762,14 +762,16 @@ def fig_occlusion_crossings():
 def fig_occlusion_edges():
     b = []
     chain = KEY["bend"]
-    # 1. clear stand: two hooks cross the outline at a slant, the lip runs between them
-    p, (x0, x1, y), v = _edge_panel(20, "clear stand", "hooks cross, lip between", True)
-    p.append(f'<path d="M{x0 + 40} {y - 4} L{x0 + 40} {y - 30} L{x0 + 150} {y - 30} L{x0 + 150} {y - 4}Z" fill="{OCC}" opacity="0.3"/>')
+    # 1. clear stand: two hooks cross the outline at a slant; each hook (between its flanks) is the mask
+    p, (x0, x1, y), v = _edge_panel(20, "clear stand", "hooks cross", True)
+    for hx in (x0 + 40, x0 + 142):
+        p.append(f'<path d="M{hx} {y} L{hx} {y - 30} L{hx + 8} {y - 30} L{hx + 8} {y}Z" fill="{OCC}" opacity="0.5"/>')
     p.append(f'<path d="M{x0 + 36} 230 L{x0 + 40} {y - 30} L{x0 + 48} {y - 30} L{x0 + 48} {y - 14} L{x0 + 142} {y - 14} L{x0 + 142} {y - 30} L{x0 + 150} {y - 30} L{x0 + 156} 230Z" fill="#e3f2fd" opacity="0.55" stroke="#90a4ae"/>')
     p.append(line((x0, y), (x1, y), INK, 1.6))
     p.append(line((x0 + 36, 228), (x0 + 40, y - 30), chain, 2.6))
     p.append(line((x0 + 156, 228), (x0 + 150, y - 30), chain, 2.6))
-    p.append(line((x0 + 48, y - 14), (x0 + 142, y - 14), ACCENT, 2.2, 'stroke-dasharray="4 3"'))
+    p.append(line((x0 + 48, 228), (x0 + 48, y - 30), chain, 2.6))
+    p.append(line((x0 + 142, 228), (x0 + 142, y - 30), chain, 2.6))
     b += p + v
     # 2. printed lines and holo texture end at the card's edge
     p, (x0, x1, y), v = _edge_panel(240, "printed lines, holo", "end at the edge", False)
@@ -792,8 +794,8 @@ def fig_occlusion_edges():
     b += lines((20, 285), [
         "Orange: colour Canny edges that cross the outline at a slant (at least 30°) and continue on both sides of it. Printed lines",
         "end at the card's edge, background lines where the card covers it, and edges along the outline are removed first. Two crossings",
-        "far apart belong to one stand when its lip (blue, an edge along the outline) runs between them but not beside them; the strip up",
-        "to the lip (magenta) is the mask. Two crossings close together are the flanks of a thin hook or foot; the area between them counts.",
+        "close together are the flanks of a thin hook or foot; the area between them (magenta) is the mask. The stand's lip between the",
+        "hooks is not marked.",
     ], "s")
     svg("occlusion-edges.svg", 900, 360, b)
 

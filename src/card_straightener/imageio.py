@@ -12,6 +12,18 @@ import numpy as np
 from PIL import Image, ImageOps
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff"}
+# Hand-made ground-truth masks next to a photo (<stem>.occlusion.png, <stem>.cards.png); not inputs.
+ANNOTATION_KINDS = ("occlusion", "cards")
+
+
+def is_annotation(path: Path) -> bool:
+    """True for a ground-truth mask such as image04.occlusion.png."""
+    return Path(path.stem).suffix.lstrip(".") in ANNOTATION_KINDS
+
+
+def annotation_path(photo: Path, kind: str) -> Path:
+    """Where the `kind` mask of `photo` lives: examples/image04.webp -> examples/image04.occlusion.png."""
+    return photo.with_name(f"{photo.stem}.{kind}.png")
 
 
 @dataclass
@@ -75,11 +87,11 @@ def save_image(path: str | Path, image: np.ndarray, jpeg_quality: int = 95, dpi:
 
 
 def iter_images(inputs: Iterable[str | Path]) -> Iterator[Path]:
-    """Expand files and directories (non-recursive) into sorted image paths."""
+    """Expand files and directories (non-recursive) into sorted image paths; directories skip annotation masks."""
     for item in inputs:
         p = Path(item)
         if p.is_dir():
-            yield from sorted(c for c in p.iterdir() if c.suffix.lower() in IMAGE_SUFFIXES)
+            yield from sorted(c for c in p.iterdir() if c.suffix.lower() in IMAGE_SUFFIXES and not is_annotation(c))
         elif p.exists():
             yield p
         else:
