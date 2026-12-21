@@ -286,6 +286,56 @@ def outline_points_image(r: Result, width: int = 520, rep: Representations | Non
     return np.hstack([panels[0], sep, panels[1], sep, panels[2], sep, panels[3]])
 
 
+def compare_image(bgr: np.ndarray, cmp, title: str = "", width: int = 900) -> np.ndarray:
+    """Where a pipeline outline and a reference outline differ (`extract_card.py --compare`):
+    the dimmed photo, red where only the pipeline's outline covers it (background taken in),
+    cyan where only the reference's does (card cut off), both outlines as thin lines; below,
+    enlarged crops of the reference's four corners and of the largest deviation.
+    `cmp` is a `picks.Comparison`."""
+    from .picks import DIFF_PIPELINE, DIFF_REFERENCE
+
+    base = dim(bgr, 0.5)
+    for value, color in ((DIFF_PIPELINE, RED), (DIFF_REFERENCE, CYAN)):
+        sel = cmp.mask == value
+        base[sel] = (0.35 * base[sel] + 0.65 * np.array(color)).astype(np.uint8)
+    h_img, w_img = bgr.shape[:2]
+
+    def draw(t, thick=1):
+        t.poly(cmp.reference, CYAN, thick)
+        t.poly(cmp.pipeline, RED, thick)
+
+    t = Tile(base, round(width * h_img / w_img), (w_img, h_img))
+    draw(t)
+    m = cmp.metrics
+    R = cmp.reference
+    # crop centres: the middle of each corner arc of the reference outline (it starts each of
+    # the 4 equal parts of the polygon, see picks.compare), and the point of largest deviation
+    from .picks import N_ARC
+
+    per = len(R) // 4
+    centres = [R[k * per + N_ARC // 2] for k in range(4)] + [np.asarray(m["at_xy"])]
+    diag = float(np.linalg.norm(R.max(0) - R.min(0)))
+    half = max(20.0, 0.035 * diag)
+    side = width // 5 - 2
+    pad = int(round(2 * half)) + 1
+    padded = cv2.copyMakeBorder(base, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=(0, 0, 0))
+    crops = []
+    for j, c in enumerate(centres):
+        x0, y0 = int(round(c[0] - half)), int(round(c[1] - half))
+        x1, y1 = x0 + int(round(2 * half)), y0 + int(round(2 * half))
+        z = Tile(padded[y0 + pad:y1 + pad, x0 + pad:x1 + pad].copy(), side, (x1 - x0, y1 - y0))
+        z.pt = lambda p, x0=x0, y0=y0, z=z: (int(round((p[0] - x0) * z.s)), int(round((p[1] - y0) * z.s)))
+        draw(z)
+        put_text(z.img, ("TL", "TR", "BR", "BL", f"max: {m['at']}")[j], (4, 14), WHITE, 0.4)
+        cv2.rectangle(t.img, t.pt((x0, y0)), t.pt((x1, y1)), YELLOW if j == 4 else WHITE, 1)
+        crops += [z.img, np.zeros((side, 2, 3), np.uint8)]
+    strip = np.hstack(crops[:-1])
+    strip = cv2.copyMakeBorder(strip, 2, 0, 0, max(0, width - strip.shape[1]), cv2.BORDER_CONSTANT, value=(0, 0, 0))
+    head = (f"{title}: " if title else "") + (f"corners max {m['corners_max_px']:.1f} px, outline max {m['outline_max_px']:.1f} px "
+                                              f"at {m['at']}, IoU {m['iou']:.4f} | red: pipeline only, cyan: reference only")
+    return titled(np.vstack([t.img, strip[:, :width]]), head)
+
+
 def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: int = 20) -> np.ndarray:
     """Zoomed crops of the de-bent card at its corners and at 1/4, 1/2 and 3/4 of each side,
     with a numbered pixel grid, for reporting where the real card edge is (`edge_grid.jpg`).
@@ -629,7 +679,7 @@ def tile_metrics(r: Result, h: int, width: int = 420) -> np.ndarray:
     m = r.analysis.metrics
     lines = [
         (f"{r.path.name}", WHITE),
-        (f"ratio {m.get('ratio', 0):.3f} ({m.get('ratio_deviation', 0):+.1%})  conf {m.get('confidence', 0):.2f}", WHITE),
+        (f"ratio {m.get('ratio', 0):.3f} ({m.get('ratio_deviation', 0):+.1%})  conf {'given' if m.get('confidence', 0) is None else format(m.get('confidence', 0), '.2f')}", WHITE),
         (f"rot2d {m.get('rotation_2d_deg', 0):+.1f}  tilt3d {m.get('tilt_3d_deg', 0):.1f}  "
          f"f={m.get('focal_px', 0):.0f}{'' if m.get('focal_estimated') else ' (assumed)'}", WHITE),
     ]

@@ -42,6 +42,7 @@ Each side is searched along its normal at full resolution, skipping the rounded-
   ![Corner anchor: template at the real corner, the m·t³ correction, the colour test](img/pipeline-anchor.svg)
 - **Output**: optional margin filled with the real surroundings, or transparency with rounded corners (radius 4.7 % of the width, measured on official scans).
 - Already-cropped inputs (transparent corners, or a digital render with uniformly filled corner pockets) are passed through flat.
+- **Given outlines** (`extract_card.py --picks`, `pipeline.Given`): a picked or earlier outline (quad, bend, corner radius) replaces steps 1–3 up to the bend: no signals, candidates, refinement, border snap, alignment or corner anchor. Only the output, the corner check and the analysis run, so a hand-made outline is rendered exactly as given.
 
 ## 4. Check the corners (`corners.py`)
 
@@ -70,6 +71,7 @@ With `--occlusion`, tile 1d marks what covers the card (fingers, stands) in mage
 - The ablation study (`scripts/ablation.py`, report in [ablation.md](ablation.md)) switches each step off in turn (`Options.skip`) and reports error, edge residual (remaining curvature of the output's sides) and time per step.
 - The benchmark reports corner error (largest corner distance / card diagonal) on synthetic scenes and on annotated real photos, stores each run with a label, and lists per-image changes against the previous run.
 - User verdicts (`scripts/feedback.py add`) store a snapshot of the result. `feedback.py check` re-runs rated images and shows whether they changed.
+- Outline comparison (`picks.py`, `extract_card.py --compare`): the detected outline against a reference (annotations, a picker download, another run's manifest), sampled densely along both outlines with bend and rounded corners: corner distances, the largest deviation and where, IoU, and a diff mask of the area only one of them covers. `--results` takes the detected side from an earlier manifest without running anything.
 - Regression guard (`scripts/regression.py`, `data/regression.jsonl`): the final outline of each photo you have confirmed as good is stored as 84 points along the output crop's outline in photo coordinates. `check` re-runs them all and fails when any point moves more than 2 px or 0.15 % of the card diagonal, and names where (a corner or a side). A pipeline change must pass it before it lands.
 
 ## Known limits

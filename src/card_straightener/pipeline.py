@@ -48,6 +48,23 @@ STEPS = {
 }
 
 
+@dataclass(frozen=True)
+class Given:
+    """An outline taken from a record instead of detection (extract_card.py --picks, see picks.py).
+
+    quad: TL TR BR BL in photo pixels (EXIF applied); bend: warp.Bend.to_json form (any card
+    size, rescaled to the output) or None; radius_ratio: corner radius / card width or None
+    (then measured, else the standard); size: the image size the record was made on (checked).
+    """
+
+    quad: tuple
+    bend: dict | None = None
+    radius_ratio: float | None = None
+    size: tuple[int, int] | None = None
+    orientation: str | None = None
+    origin: str = ""
+
+
 @dataclass
 class Options:
     width: int = 750  # output card width in px; height follows 63:88
@@ -64,6 +81,7 @@ class Options:
     classify: bool = True  # layout classification (needs the optional OCR models; skipped if missing)
     skip: frozenset[str] = frozenset()  # ablation: steps to switch off, see STEPS
     work_size: int = 1024  # long side of the detection working image
+    given: Given | None = None  # outline from a record: no detection, steps 2-7 skipped (see Given)
 
 
 @dataclass
@@ -93,6 +111,12 @@ class Result:
     def card_size(self) -> tuple[int, int]:
         return card_size(self.options.width)
 
+    @property
+    def radius_ratio(self) -> float:
+        """Corner radius of the output over the card width (measured, else the standard)."""
+        r = self.analysis.metrics.get("corner_radius")
+        return float(r) if r is not None else CORNER_RADIUS_RATIO
+
     def to_json(self) -> dict[str, Any]:
         """Compact, JSON-serialisable record of the result (original coordinates)."""
         best = self.candidates[0] if self.candidates else None
@@ -105,9 +129,13 @@ class Result:
             "card_size": list(self.card_size),
             "margin": self.options.margin,
             "transparent": self.options.transparent,
-            "detector": best.source if best else "flat",
+            "detector": best.source if best else ("given" if self.options.given is not None else "flat"),
             # largest displacement per side (px; top, right, bottom, left) removed by de-bending
             "bend_correction": [round(self.bend.max_abs(i), 2) for i in range(4)] if self.bend.active else None,
+            # the bend itself (warp.Bend.to_json, card px of card_size) and the corner radius used,
+            # so a manifest row can be rendered again or compared (extract_card.py --picks / --compare)
+            **({"bend": self.bend.to_json(self.card_size)} if self.bend.active else {}),
+            "radius_ratio": round(self.radius_ratio, 5),
             "warnings": self.analysis.warnings,
             "metrics": self.analysis.metrics | ({"depth": self.depth_metrics} if self.depth_metrics else {}),
             "timings": {k: round(v, 3) for k, v in self.timings.items()},
@@ -547,6 +575,10 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     8. Analyse the result (warnings, metrics), add the notes of the steps above, missing
        parts, layout classification and depth metrics.
     9. Optionally (occlusion=True) the occlusion mask: what covers the card. Diagnostic only.
+
+    With `options.given` the outline comes from a record (a picked or earlier outline): steps
+    2, 3, 5, 6 and the corner anchor are skipped, the given quad, bend and radius are used as
+    they are; quarter turns, the corner check, rectification and analysis run as usual.
     """
     # 1. Load.
     opts = options or Options()
@@ -556,12 +588,17 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     timings["load"] = time.perf_counter() - t0
     size = card_size(opts.width)
     w, h = image.size
+    given = opts.given
+    if given is not None and given.size and tuple(given.size) != (w, h):
+        how = f" (EXIF orientation applied by the {given.orientation})" if given.orientation else ""
+        raise ValueError(f"{given.origin}: the outline was picked on a {given.size[0]}x{given.size[1]} image{how}, "
+                         f"but {path} is {w}x{h}")
 
-    # 2. Flat scan or photo?
-    flat = opts.flat == "yes" or (opts.flat == "auto" and looks_flat(image))
+    # 2. Flat scan or photo? (A given outline is used as it is.)
+    flat = given is None and (opts.flat == "yes" or (opts.flat == "auto" and looks_flat(image)))
     signals, candidates = None, []
     depth_map = None
-    if opts.depth and not flat:
+    if opts.depth and not flat and given is None:
         from . import depth as depth_mod
 
         if depth_mod.available():
@@ -569,7 +606,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
             depth_map = depth_mod.estimate_depth(image.work)
             timings["depth"] = time.perf_counter() - t
     # 3. Detection: signals -> candidates -> refined outline (in original image coordinates).
-    if not flat:
+    if not flat and given is None:
         t = time.perf_counter()
         signals = compute_signals(image.work, depth_map)
         timings["signals"] = time.perf_counter() - t
@@ -580,7 +617,10 @@ def process(path: str | Path, options: Options | None = None) -> Result:
             if not card_shaped(image):
                 raise DetectionError(f"no card-like quadrilateral found in {path}")
             flat = True  # nothing inside, but the whole image has the card's shape: a tight crop
-    if flat:
+    if given is not None:
+        quad = np.asarray(given.quad, dtype=np.float64).reshape(4, 2)
+        refinement = Refinement(quad, [], quad, True, f"given: {given.origin}")
+    elif flat:
         quad = np.array([[0, 0], [w, 0], [w, h], [0, h]], dtype=np.float64)
         refinement = Refinement(quad, [], quad, True, "flat input")
     elif "refine" in opts.skip:
@@ -603,7 +643,10 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     dewarp = "off" if "bend" in opts.skip else opts.dewarp
     bend, bend_sides, border_notes = Bend(), [], []
     referee_undone = ""
-    if not flat:
+    if given is not None:
+        if given.bend is not None and dewarp != "off":
+            bend = Bend.from_json(given.bend, size)  # rescaled to this output width
+    elif not flat:
         snap = "border_snap" not in opts.skip
         quad, bend, bend_sides, border_notes = bend_and_snap(image.bgr, quad, size, dbg_margin, dewarp, snap, timings)
         # The ratio referee of the refinement swapped sides to fix the card ratio. If the border
@@ -627,7 +670,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     # 6. Alignment by the printed layout.
     content_rotation = 0.0
     keystone_note = ""
-    if opts.align in ("content", "auto") and not flat:
+    if opts.align in ("content", "auto") and not flat and given is None:
         t = time.perf_counter()
         if "level" not in opts.skip:
             quad, keystone_note = level_weak_side(image.bgr, quad, size, bend, refinement)
@@ -638,7 +681,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     # 7. Side ends onto clearly visible rounded corners, then rectification, corner check and
     # final output (alpha cut-out if transparent).
     anchors: list[Anchor] = []
-    if not flat and "corner_anchor" not in opts.skip:
+    if not flat and given is None and "corner_anchor" not in opts.skip:
         t = time.perf_counter()
         bend, anchors = anchor_to_corners(image.bgr, quad, size, dbg_margin, bend)
         timings["corner_anchor"] = time.perf_counter() - t
@@ -651,6 +694,8 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     timings["corners"] = time.perf_counter() - t
     t = time.perf_counter()
     radius = card_radius(corner_checks)  # custom cards may be cut rounder or sharper
+    if given is not None and given.radius_ratio is not None:
+        radius = float(given.radius_ratio)
     output = compose_output(card_img, coverage, size, opts.margin, opts.transparent,
                             radius if radius is not None else CORNER_RADIUS_RATIO)
     if flat and image.alpha is not None and opts.transparent:
@@ -665,6 +710,14 @@ def process(path: str | Path, options: Options | None = None) -> Result:
                        card_bgr=card_only, rectified_dbg=rectified_dbg, dbg_margin=dbg_margin, card_size=size,
                        ratio_tolerance=opts.ratio_tolerance, bend_applied=bend.active, flat=flat)
     timings["analyze"] = time.perf_counter() - t
+    if given is not None:
+        # No detection: confidence and side support do not apply.
+        analysis.warnings = [x for x in analysis.warnings if x["code"] != "low_confidence"]
+        analysis.metrics.pop("side_support", None)
+        analysis.metrics["confidence"] = None
+        analysis.warn("given", f"outline from {given.origin or 'a record'} (no detection)", "info")
+        if given.radius_ratio is not None:
+            analysis.metrics["corner_radius"] = radius
 
     if border_notes:
         undone = f"; this explains the card ratio, so the refinement's ratio fix ({referee_undone}) was undone" if referee_undone else ""
@@ -738,4 +791,4 @@ def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:
     return float(best / max(diag, 1e-9))
 
 
-__all__ = ["Options", "STEPS", "Result", "DetectionError", "process", "corner_error", "side_lengths"]
+__all__ = ["Options", "Given", "STEPS", "Result", "DetectionError", "process", "corner_error", "side_lengths"]

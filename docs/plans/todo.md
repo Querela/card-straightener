@@ -8,6 +8,7 @@ Collected from the plans, which now link here. Each section names the plan the i
 - Multiple cards per photo: only one card is extracted (two side by side: the best outlined one, with a warning).
 - Using the corner evaluator to move the outline (e.g. outer black border on a dark background, image26). Partly done in 05: the corner anchor moves a side's end onto a clearly visible corner; image26 is fixed with `--depth`.
 - Folded or creased cards: de-bending models one smooth (cubic) profile per side.
+- `--width` with "auto" option, parity with picker web app to use the photos original resolution?
 
 ## 02 — Interactive edge/corner picker ([02-picker.md](02-picker.md))
 
@@ -62,7 +63,14 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 09 — Curved edges in the picker ([09-curved-edges.md](09-curved-edges.md))
 
 - Arc guides added or moved by hand (now only from *Adopt ▾ Outline*), so the corner radius can be set from the photo without the backend.
-- Python CLI input of a picker record: `extract_card.py` taking a quad and `bend` (via `warp.Bend.from_json`) from a corner JSON, to render a picked card with the pipeline's output options.
+- Visibility toggle for points/lines: modifying bend points and their lines is difficult when the bolder line from the main outline points for the corners is overlaying it. Add a visility toggle (split button? that rotates through the options or dropdown with checkboxes for each option) to toggle points (for the guide lines with the corners), with/without the lines, bend points and their lines. Maybe the old lines can be shown as faint dotted lines?
+
+## 10 — Picks as CLI input, comparison ([10-picks-cli.md](10-picks-cli.md))
+
+- `benchmark.py` / `regression.py` taking the whole outline (bend, corners) from these comparisons, not only the corners.
+- The picker reading `compare.jsonl` / the diff mask as a layer.
+- `data/regression.jsonl` as an input format (its bend has no card size).
+- Reference outlines made from the photo itself (not adopted from the pipeline), so known errors such as image01's bottom right show in `--compare`.
 
 ---
 
@@ -78,6 +86,10 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## questions
 
 - does the webapp provide the python cli image as download or just the web version using the 4 corner points? the python cli is likely a bit more accurate?
+
+## bugs
+
+- slowly panning with measurement grid enabled: grid seems to wobble
 
 ## other project ideas - likely out of scope here?
 
