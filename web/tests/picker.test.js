@@ -524,6 +524,9 @@ test('statusHint: no image, drag, measure kinds, hidden points, hover, editing; 
   const m = (mode, n) => ({ ...s, measure: { on: true, mode, points: Array.from({ length: n }, (_, i) => pt(i, i)) } });
   assert.match(flat(P.statusHint(m('distance', 0))), /^Click the first point · \[C\] copies .* · \[Esc\] or \[M\] ends measuring/);
   assert.match(flat(P.statusHint(m('distance', 1))), /^Click the second point · \[Shift\] keeps it horizontal or vertical · Right click or \[Backspace\] removes the last point · \[Esc\] clears all/);
+  assert.match(flat(P.statusHint(m('distance', 0))), /\[X\] shows guide lines through the pointer/);
+  assert.match(flat(P.statusHint({ ...m('distance', 0), crossGuides: true })), /\[X\] hides the guide lines/);
+  assert.doesNotMatch(flat(P.statusHint(m('distance', 0), { touch: true })), /\[X\]/);
   assert.doesNotMatch(flat(P.statusHint(m('distance', 2))), /Shift/); // the next click starts over: nothing to align to
   assert.match(flat(P.statusHint(m('distance', 2))), /^A third click starts over/);
   assert.match(flat(P.statusHint(m('point', 1))), /^Click to place the point · Right click or \[Backspace\] removes it/);
@@ -550,6 +553,10 @@ test('measure panel: hidden by default, kept for the next image; hiding ends mea
   assert.equal(store.getState().hoverLoupe, true);
   store.dispatch({ type: 'loadImage', image: img('c') });
   assert.equal(store.getState().hoverLoupe, true); // a view setting, kept for the next image
+  assert.equal(store.getState().crossGuides, false); // measure guide lines: off by default
+  store.dispatch({ type: 'setCrossGuides' });
+  store.dispatch({ type: 'loadImage', image: img('d') });
+  assert.equal(store.getState().crossGuides, true); // kept for the next image too
   assert.equal(store.history.canUndo, false);
 });
 

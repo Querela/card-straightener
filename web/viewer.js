@@ -472,6 +472,22 @@
     ctx.restore();
   }
 
+  /**
+   * Measure mode: dashed lines through the pointer, horizontal and vertical, across the whole view,
+   * to line up the next point with landmarks of the photo (or the edges beyond it).
+   * @param {CanvasRenderingContext2D} ctx @param {View} v @param {{w: number, h: number}} box @param {Point} p image point
+   */
+  function drawCrossGuides(ctx, v, box, p) {
+    const q = toScreen(v, p);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, q.y); ctx.lineTo(box.w, q.y);
+    ctx.moveTo(q.x, 0); ctx.lineTo(q.x, box.h);
+    ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,224,102,0.9)'; ctx.setLineDash([6, 4]); ctx.stroke();
+    ctx.restore();
+  }
+
   // ==========================================================================
   // Section: viewer — canvas, render loop, gestures
   // ==========================================================================
@@ -558,6 +574,7 @@
         pointer = toImage(view, hoverScreen);
         if (env.onPointer && !gesture) env.onPointer(measured(pointer));
       }
+      if (env_.state.measure.on && env_.state.crossGuides && pointer && hoverScreen && !gesture) drawCrossGuides(ctx, view, box, measured(pointer));
       drawMeasure(ctx, view, env_.state, measured(pointer));
       if (gesture && gesture.mode === 'drag') loupe.draw(view, sceneEnv({ loupe: true }), gesture.target);
       else if (hoverLoupeOn() && pointer) {
@@ -711,7 +728,7 @@
           pointer = toImage(view, p);
           setShift(e.shiftKey);
           if (env.onPointer) env.onPointer(measured(pointer));
-          if (s.hoverLoupe || P.measureLive(s)) requestDraw(); // loupe, live line to the pointer
+          if (s.hoverLoupe || P.measureLive(s) || (s.measure.on && s.crossGuides)) requestDraw(); // loupe, live line or guide lines at the pointer
         }
         return;
       }
@@ -826,8 +843,6 @@
       setHint({ hover: null });
       requestDraw(); // hides the hover loupe
       if (env.onPointer) env.onPointer(null);
-      const s = store.getState();
-      if (P.measureLive(s)) requestDraw();
     });
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointercancel', onUp);

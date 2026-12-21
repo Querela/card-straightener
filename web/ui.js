@@ -710,7 +710,7 @@
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
         <li>Drag a corner to pin it; drag a point onto the trash to delete it; tap a point for its menu.</li>
         <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> help and legend</li>
-        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
+        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> guide lines while measuring · <kbd>C</kbd> copy the pointer position</li>
       </ul></details>`;
     }
 
@@ -1134,6 +1134,9 @@
       const loupe = $(root, '[data-action="hover-loupe"]');
       loupe.classList.toggle('measure-panel__button--active', s.hoverLoupe);
       loupe.setAttribute('aria-pressed', String(s.hoverLoupe));
+      const guides = $(root, '[data-action="cross-guides"]');
+      guides.classList.toggle('measure-panel__button--active', s.crossGuides);
+      guides.setAttribute('aria-pressed', String(s.crossGuides));
     }
 
     return {
@@ -1360,7 +1363,7 @@
         <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers need the backend.</li>
         <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
-        <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
+        <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. <b>Guides</b> (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
         <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       </ul>
       <h3 class="help__heading">Keys</h3>
@@ -1369,7 +1372,7 @@
         <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
         <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
-        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
+        <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> guide lines while measuring · <kbd>C</kbd> copy the pointer position</li>
       </ul></div></div>`;
   }
 

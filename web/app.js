@@ -643,6 +643,7 @@
       case 'measure-remove-last': store.dispatch({ type: 'removeMeasurePoint' }); break;
       case 'measure-clear': store.dispatch({ type: 'clearMeasure' }); break;
       case 'hover-loupe': store.dispatch({ type: 'setHoverLoupe' }); break;
+      case 'cross-guides': store.dispatch({ type: 'setCrossGuides' }); break;
       case 'measure-panel-toggle': store.dispatch({ type: 'setShowMeasure', show: !s.showMeasure }); break;
       case 'measure-copy': copyMeasure(measurePanel.lastPointer, false, value === 'json' ? 'json' : 'text'); break;
       case 'help': dialog.info('Help', UI.helpHTML()); break;
@@ -755,6 +756,7 @@
     else if ((k === 'g' || k === 'G') && s.image) { store.dispatch({ type: 'setShowMeasure', show: true }); store.dispatch({ type: 'cycleGrid' }); }
     else if ((k === 'm' || k === 'M') && s.image) { store.dispatch({ type: 'setShowMeasure', show: true }); store.dispatch({ type: 'setMeasureMode' }); }
     else if ((k === 'z' || k === 'Z') && s.image) store.dispatch({ type: 'setHoverLoupe' });
+    else if ((k === 'x' || k === 'X') && s.image) store.dispatch({ type: 'setCrossGuides' });
     else if ((k === 'c' || k === 'C') && s.image) copyMeasure(viewer.getPointer(), true);
     else if (k === 'Escape' && s.measure.on) { // first the measurement, then measure mode
       store.dispatch(s.measure.points.length ? { type: 'clearMeasure' } : { type: 'setMeasureMode', on: false });

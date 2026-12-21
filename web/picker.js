@@ -51,6 +51,7 @@
    *   grid: GridMode, // measuring grid over the photo; kept for the next image
    *   showMeasure: boolean, // the measure panel (readout, grid, measure, copy) is shown; kept for the next image
    *   hoverLoupe: boolean, // the loupe follows the mouse (not only while dragging); kept for the next image
+   *   crossGuides: boolean, // measure mode: dashed lines through the pointer, horizontal and vertical, across the view; kept for the next image
    *   measure: {on: boolean, mode: MeasureMode, points: Point[]}, // measure mode, its kind and points (view only, not saved; the kind is kept for the next image)
    *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'unavailable', lastCheck: number, failures: number},
    *   dirty: boolean,
@@ -134,6 +135,7 @@
       grid: 'off',
       showMeasure: false,
       hoverLoupe: false,
+      crossGuides: false,
       measure: { on: false, mode: 'distance', points: [] },
       bridge: { status: 'offline', lastCheck: 0, failures: 0 },
       dirty: false,
@@ -365,7 +367,7 @@
     switch (a.type) {
       case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
         return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, show: s.show, place: s.place, lineScale: s.lineScale, bridge: s.bridge,
-          grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, measure: { ...s.measure, points: [] },
+          grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, crossGuides: s.crossGuides, measure: { ...s.measure, points: [] },
           nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
       case 'setImagePath': // a picture opened from disk was uploaded to the bridge
         return s.image ? { ...s, image: { ...s.image, path: a.path, uploaded: a.uploaded } } : s;
@@ -517,6 +519,8 @@
         return a.show ? { ...s, showMeasure: true } : { ...s, showMeasure: false, measure: { ...s.measure, on: false, points: [] } };
       case 'setHoverLoupe':
         return { ...s, hoverLoupe: a.on ?? !s.hoverLoupe };
+      case 'setCrossGuides':
+        return { ...s, crossGuides: a.on ?? !s.crossGuides };
       case 'setGrid':
         return { ...s, grid: a.grid };
       case 'cycleGrid':
@@ -895,6 +899,7 @@
         out.push(seg(['C'], ' copies the position under the pointer'));
         out.push(seg(['Esc'], ' or ', ['M'], ' ends measuring'));
       }
+      if (!touch) out.push(seg(['X'], s.crossGuides ? ' hides the guide lines' : ' shows guide lines through the pointer'));
       out.push(touch ? seg('drag pans · pinch zooms') : seg('right drag pans · wheel zooms'));
       return out;
     }

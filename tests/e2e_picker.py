@@ -997,6 +997,23 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     page.keyboard.press("m")
     settle(page, ".edge-panel", state="hidden")
     check("the status bar follows measure mode", "Click the first point" in status() and "ends measuring" in status(), status())
+    # guide lines: dashed, horizontal and vertical through the pointer across the view; off by default, X toggles them
+    page.mouse.move(box["x"] + s_in["x"], box["y"] + s_in["y"])
+    page.wait_for_timeout(150)
+    row = lambda: page.evaluate("""(y) => {
+        const c = document.querySelector('.viewer__canvas'), r = devicePixelRatio || 1;
+        return Array.from(c.getContext('2d').getImageData(0, Math.round(y * r), c.width, 1).data);
+    }""", s_in["y"])  # noqa: E731
+    without = row()
+    check("no guide lines by default", page.get_attribute('[data-action="cross-guides"]', "aria-pressed") == "false")
+    page.keyboard.press("x")
+    page.wait_for_timeout(150)
+    with_guides = row()
+    changed = sum(1 for i in range(0, len(without), 4) if abs(with_guides[i] - without[i]) + abs(with_guides[i + 1] - without[i + 1]) + abs(with_guides[i + 2] - without[i + 2]) > 60)
+    check("X shows guide lines through the pointer (they span the view)", changed > len(without) // 4 // 3 and page.get_attribute('[data-action="cross-guides"]', "aria-pressed") == "true", f"{changed} of {len(without) // 4} px changed")
+    page.keyboard.press("x")
+    page.wait_for_timeout(100)
+    check("X hides them again", page.get_attribute('[data-action="cross-guides"]', "aria-pressed") == "false")
     edge0 = page.evaluate("() => CS.app.store.getState().activeEdge")
     page.keyboard.press("1" if edge0 != "top" else "2")
     check("measure mode hides the edges panel and ignores the edge keys", page.locator(".edge-panel").is_hidden()
