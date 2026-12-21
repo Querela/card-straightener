@@ -1,40 +1,27 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#   "playwright>=1.45",
-#   "numpy>=1.26",
-#   "opencv-python-headless>=4.10",
-#   "pillow>=11.3",
-# ]
-# ///
 """End-to-end check of the print bleed page (web/bleed.html, opened from disk) in headless Chromium.
 
 Not part of the pytest suite (needs a browser and an example scan). Checks: opening a card, the
 bleed size per resolution and unit, per-side bleed, the compare view, the download (size and dpi),
 and that the page's result equals the Python implementation for the same settings.
 
-Setup once:   uv run --with playwright playwright install --only-shell chromium
-Run:          uv run tests/e2e_bleed.py [--image examples/SM8_EN_149.png] [--shots DIR]
+Setup once:   uv run --group e2e playwright install --only-shell chromium
+Run:          uv run --group e2e tests/e2e_bleed.py [--image examples/SM8_EN_149.png] [--shots DIR]
 """
 
 from __future__ import annotations
 
 import argparse
 import base64
-import io
-import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+from card_straightener.bleed import BleedOptions, add_bleed
+from card_straightener.imageio import load_image
 
-from card_straightener.bleed import BleedOptions, add_bleed  # noqa: E402
-from card_straightener.imageio import load_image  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 results: dict[str, bool] = {}
 errors: list[str] = []

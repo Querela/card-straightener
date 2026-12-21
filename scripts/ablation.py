@@ -1,14 +1,3 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#   "numpy>=1.26",
-#   "opencv-python-headless>=4.10",
-#   "pillow>=11.3",  # AVIF support
-#   "onnxruntime>=1.18",  # depth and layout variants (skipped if the models are missing)
-#   "rapidocr-onnxruntime>=1.3",
-# ]
-# ///
 """Ablation study: how much each pipeline step contributes, and what it costs.
 
 Runs the full pipeline, the full pipeline plus depth, every step of pipeline.STEPS switched
@@ -32,7 +21,6 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
-import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
@@ -40,12 +28,11 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+from card_straightener.feedback import git_commit
+from card_straightener.imageio import read_jsonl
+from card_straightener.pipeline import STEPS, DetectionError, Options, choose_bend, corner_error, measure_bend, process
 
-from card_straightener.feedback import git_commit  # noqa: E402
-from card_straightener.imageio import read_jsonl  # noqa: E402
-from card_straightener.pipeline import STEPS, DetectionError, Options, choose_bend, corner_error, measure_bend, process  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 OUT_DIR = ROOT / "data" / "ablations"
 REPORT = ROOT / "docs" / "ablation.md"
@@ -138,7 +125,7 @@ def report(record: dict) -> str:
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--synthetic", type=Path, help="directory with truth.jsonl (make_synthetic.py)")
+    p.add_argument("--synthetic", type=Path, help="directory with truth.jsonl (card-straightener synth)")
     p.add_argument("--annotations", type=Path, default=ROOT / "data" / "annotations.jsonl")
     p.add_argument("--only", help="comma-separated variant names (default: all)")
     p.add_argument("--jobs", type=int, default=3, help="parallel processes (each needs ~0.5 GB)")

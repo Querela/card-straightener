@@ -1,6 +1,6 @@
 """Registry of optional on-device models, stored under the project's `.models/` folder.
 
-Nothing is downloaded implicitly: run `scripts/download_models.py <name>` once. Every file
+Nothing is downloaded implicitly: run `card-straightener models <name>` once. Every file
 is verified by SHA-256 after download.
 """
 

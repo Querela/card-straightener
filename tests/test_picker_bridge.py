@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
-import sys
 import threading
 import urllib.error
 import urllib.request
@@ -16,21 +14,17 @@ import cv2
 import numpy as np
 import pytest
 
+from card_straightener.feedback import upsert_annotation
+from card_straightener.layers import LAYER_GROUPS, available_layers, candidates_legend, render_layer
+from card_straightener.pipeline import Options, process
+from card_straightener.synth import make_scene
+from test_card_straightener import fake_card
+
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-
-from card_straightener.feedback import upsert_annotation  # noqa: E402
-from card_straightener.layers import LAYER_GROUPS, available_layers, candidates_legend, render_layer  # noqa: E402
-from card_straightener.pipeline import Options, process  # noqa: E402
-from card_straightener.synth import make_scene  # noqa: E402
-from test_card_straightener import fake_card  # noqa: E402
-
 
 def load_server_module():
-    spec = importlib.util.spec_from_file_location("serve_picker", ROOT / "scripts" / "serve_picker.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    from card_straightener.cli import picker
+    return picker
 
 
 @pytest.fixture(scope="module")

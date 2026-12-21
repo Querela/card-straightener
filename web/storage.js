@@ -177,7 +177,7 @@
      * @param {string} path @param {RequestInit} [init] @returns {Promise<Response>}
      */
     async function request(path, init) {
-      if (!isHttp) throw new Error('no backend: open the picker via scripts/serve_picker.py');
+      if (!isHttp) throw new Error('no backend: open the picker via card-straightener picker');
       let res;
       try {
         res = await fetch(base + path, { cache: 'no-store', ...init });
@@ -254,7 +254,7 @@
     };
   }
 
-  /** Default address of scripts/serve_picker.py. */
+  /** Default address of card-straightener picker. */
   const LOCAL_BRIDGE = 'http://127.0.0.1:8765/';
 
   /**

@@ -1,6 +1,6 @@
 # Card Straightener
 
-Extract a Pokémon card from a photo and turn it into a flat, scan-like image: perspective, tilt, rotation and slight bending are corrected. Everything runs on-device (OpenCV; optional small ONNX models stored in `.models/`). Scripts carry their dependencies inline (PEP 723), so `uv run` is all you need.
+Extract a Pokémon card from a photo and turn it into a flat, scan-like image: perspective, tilt, rotation and slight bending are corrected. Everything runs on-device (OpenCV; optional small ONNX models stored in `.models/`). It is a [uv](https://docs.astral.sh/uv/) project: `uv run card-straightener …` installs the dependencies (pinned in `uv.lock`) into `.venv/` on the first run. Title OCR needs the `ocr` extra once: `uv sync --extra ocr`.
 
 How it works: [docs/approach.md](docs/approach.md); how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md); what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md). Plans, in order: [docs/plans/](docs/plans/README.md).
 
@@ -8,43 +8,50 @@ How it works: [docs/approach.md](docs/approach.md); how the card outline is desc
 
 ```bash
 # extract every image in a folder (official reference scans listed in links.jsonl are skipped)
-uv run scripts/extract_card.py examples --links examples/links.jsonl --skip-official -o out/cards
+uv run card-straightener extract examples --links examples/links.jsonl --skip-official -o out/cards
 
 # one image, 20 px margin, transparent background and rounded corners (PNG)
-uv run scripts/extract_card.py examples/image03.avif --margin 20 --transparent
+uv run card-straightener extract examples/image03.avif --margin 20 --transparent
 
 # with the debug grid (one row of intermediate steps per image, plus out/debug/overview.jpg)
-uv run scripts/extract_card.py examples --skip-official --links examples/links.jsonl --debug
+uv run card-straightener extract examples --skip-official --links examples/links.jsonl --debug
 ```
 
 Optional models (checksums are verified):
 
 ```bash
-uv run scripts/download_models.py ocr     # title OCR + layout classification (~16 MB)
-uv run scripts/download_models.py depth   # depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image)
-uv run scripts/download_models.py edges   # TEED edge detector for --edge-model (~0.25 MB, ~0.5 s per image)
+uv run card-straightener models ocr     # title OCR + layout classification (~16 MB)
+uv run card-straightener models depth   # depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image)
+uv run card-straightener models edges   # TEED edge detector for --edge-model (~0.25 MB, ~0.5 s per image)
 ```
 
-## Scripts
+## Commands
+
+`uv run card-straightener <command>` (or `card-straightener <command>` in the activated `.venv`, or `python -m card_straightener <command>`):
+
+| Command | Purpose |
+| --- | --- |
+| `card-straightener extract` | Detect, rectify and export cards; warnings, `manifest.jsonl`, debug grids. |
+| `card-straightener picker` | Serve the manual corner picker (`web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
+| `card-straightener bleed` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
+| `card-straightener title` | OCR of title, HP, collector number and illustrator from extracted cards. |
+| `card-straightener models` | Download the optional ONNX models into `.models/`. |
+| `card-straightener find-images` | Find (and download) listing images from eBay pages, other pages or saved HTML. |
+| `card-straightener feedback` | Record your verdict on a result (`add`, `list`) and re-check rated images after code changes (`check`). |
+| `card-straightener synth` | Render synthetic photos from official scans with ground-truth corners (and occluder masks). |
+
+Developer scripts, run with `uv run scripts/<name>.py`:
 
 | Script | Purpose |
 | --- | --- |
-| `scripts/extract_card.py` | Detect, rectify and export cards; warnings, `manifest.jsonl`, debug grids. |
-| `scripts/extract_title.py` | OCR of title, HP, collector number and illustrator from extracted cards. |
-| `scripts/find_images.py` | Find (and download) listing images from eBay pages, other pages or saved HTML. |
-| `scripts/feedback.py` | Record your verdict on a result (`add`, `list`) and re-check rated images after code changes (`check`). |
 | `scripts/regression.py` | Store the outline of results you confirmed as good (`record`) and fail when a code change moves any of them (`check`). |
-| `scripts/make_synthetic.py` | Render synthetic photos from official scans with ground-truth corners (and occluder masks). |
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off ([docs/ablation.md](docs/ablation.md)). |
-| `scripts/download_models.py` | Download the optional ONNX models into `.models/`. |
-| `scripts/bleed.py` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
-| `scripts/serve_picker.py` | Serve the manual corner picker (`web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
-| `scripts/run_tests.py` | Run the test suite. |
+| `scripts/run_tests.py` | Run the test suite (same as `uv run pytest`, also from another folder). |
 
-Every script has `--help` with examples.
+Every command and script has `--help` with examples. The old paths of the commands (`scripts/extract_card.py`, `scripts/serve_picker.py`, …) still work and take the same options.
 
-## Main options of `extract_card.py`
+## Main options of `card-straightener extract`
 
 - `--width 750` output card width; the height follows 63:88 (750 × 1048).
 - `--margin N` add N px around the card, filled with the photo's surroundings (or transparent with `--transparent`).
@@ -63,17 +70,17 @@ Every script has `--help` with examples.
 
 ## Given outlines and comparison
 
-`extract_card.py` reads card outlines from a picker download (*Save: JSON*, one JSON object), a JSON array, or JSON Lines such as `data/annotations.jsonl` and an earlier run's `manifest.jsonl`. Each record gives the quad and, if present, the bend (`bend`) and the corner radius (`radius_ratio`); manifests record both since plan 10. Images are matched by content (sha256), path or a unique file name; without image inputs, the records' own paths are used. When an image has several records (manifests are appended to), the last one counts.
+`card-straightener extract` reads card outlines from a picker download (*Save: JSON*, one JSON object), a JSON array, or JSON Lines such as `data/annotations.jsonl` and an earlier run's `manifest.jsonl`. Each record gives the quad and, if present, the bend (`bend`) and the corner radius (`radius_ratio`); manifests record both since plan 10. Images are matched by content (sha256), path or a unique file name; without image inputs, the records' own paths are used. When an image has several records (manifests are appended to), the last one counts.
 
 ```bash
 # render a hand-picked outline, without detection (all output options work: --width, --margin, --transparent, --debug)
-uv run scripts/extract_card.py --picks image10_corners.json
+uv run card-straightener extract --picks image10_corners.json
 # re-render an earlier run at another size, without detecting again
-uv run scripts/extract_card.py --picks out/manifest.jsonl --width 1500 -o out/large
+uv run card-straightener extract --picks out/manifest.jsonl --width 1500 -o out/large
 # compare the detection with the reference annotations
-uv run scripts/extract_card.py examples --compare data/annotations.jsonl
+uv run card-straightener extract examples --compare data/annotations.jsonl
 # the same comparison for an earlier run, in seconds (nothing is detected)
-uv run scripts/extract_card.py --compare data/annotations.jsonl --results out/manifest.jsonl
+uv run card-straightener extract --compare data/annotations.jsonl --results out/manifest.jsonl
 ```
 
 - **`--picks`**: the given outline replaces detection, border snap, alignment and the corner anchor; the bend is rescaled to `--width`. The manifest's `detector` is `given`, and an info warning names the record. If the record was made on an image of another size (e.g. a photo whose EXIF rotation the browser applied differently), the image fails with both sizes named. The corner order already holds any earlier rotation; `--rotate` adds to it.
@@ -87,10 +94,10 @@ uv run scripts/extract_card.py --compare data/annotations.jsonl --results out/ma
 A browser tool for marking a card by hand when the detector fails, or for creating and correcting reference corners. Click twice on each edge of the card (top, right, bottom, left); each edge becomes an extended line, and the corners are where the lines meet, so rounded or hidden corners do not matter. Design: [docs/plans/02-picker.md](docs/plans/02-picker.md).
 
 ```bash
-uv run scripts/serve_picker.py            # http://127.0.0.1:8765, images from examples/
-uv run scripts/serve_picker.py --host 0.0.0.0   # also reachable from a phone in the same network
-uv run scripts/serve_picker.py --uploads data/uploads   # keep pictures opened in the browser (needed to annotate them)
-uv run scripts/serve_picker.py --occlusion --depth      # add the occlusion mask as a layer (on top of fit)
+uv run card-straightener picker            # http://127.0.0.1:8765, images from examples/
+uv run card-straightener picker --host 0.0.0.0   # also reachable from a phone in the same network
+uv run card-straightener picker --uploads data/uploads   # keep pictures opened in the browser (needed to annotate them)
+uv run card-straightener picker --occlusion --depth      # add the occlusion mask as a layer (on top of fit)
 ```
 
 `web/index.html` also works on its own, opened from disk, without the server: picking, the output and downloads work, the backend buttons are hidden, and a `file://` note in the toolbar explains this. If a backend is running at the default address, the note offers to open the picker there and hands the current points over.
@@ -107,22 +114,22 @@ A static copy of `web/` (without `web/tests/`) is published to GitHub Pages by [
 - **Curved edges**: the edge lines stay straight and give the corners; bend guides (from *Adopt ▾ Outline*, or any point turned into one with ○ in its menu) bend the edge between them. The fitted curve is drawn in the edge colour, the info panel gives the largest bend per edge, and the output is straightened (*Straighten bends* in the Output tab, on by default; the mini preview follows it). Arc guides set the default corner radius of the transparent output. The corner JSON and annotations then also hold `bend` (in the form of `warp.Bend`) and `radius_ratio`. Details: [docs/outline.md](docs/outline.md#curved-edges-in-the-picker-plan-09).
 - **Status bar**: the line at the bottom of the page names what a click, the keys and the mouse do at the moment (editing, hovering or dragging a point, each measure kind), with touch wording on phones.
 - **Aid** (key `A` cycles, ▾ lists all): darken the photo outside the card, or the card itself (its border against the background stands out), each with or without a small live preview of the straightened card.
-- **Backend** (with `serve_picker.py`): an image list of the served folders (merged), grouped into *Photos* and *Official scans* (flagged `"official": true` in the folder's `links.jsonl`, as for `extract_card.py --links`), with filters for the kind and the annotation state at its top (kept between visits); the Info panel links an image's source from the same file (`url`: the image, `page`: where it was found). Also: the detected outline as a hint (`Adopt` turns it into 2 points per edge to correct; its ▾ is a checklist that switches these *Corners* and the *Outline* on and off independently: the outline adds the detected outline as guides: a thin line, a small square on each rounded corner (the info panel shows its radius) and a few dots where an edge curves (the info panel shows the bend). Guides show where the real edge runs but are not used for the lines, and never touch your points; tap a bend guide to use it as a point or to remove all guides. Bend guides bend their edge: its fitted curve is drawn in the edge colour and the output straightens it, see *Curved edges* above), the pipeline's intermediate steps as map-style layers with opacity, grouped into *Signals* (edges, lines, foreground, contours, depth), *Outline* (candidates, refined) and *Masks* (fit, occlusion) and drawn bottom to top in list order, with the photo itself as the first layer (on and opaque by default; lower its opacity to see the other layers on their own), detection warnings, and `Annotate` to save the corners to `data/annotations.jsonl` (with the picked points; its ▾ *Annotate with note…* asks for the record's `note` first, e.g. what is unusual about the picture, while the button itself keeps the note saved before). Pictures opened in the browser (file, drop, paste) are uploaded to the backend and processed like the listed ones; they are kept only while the server runs, unless it was started with `--uploads DIR`, which is also needed to annotate them; their annotations go to `annotations.jsonl` in that folder, so `data/annotations.jsonl` (the benchmark's reference set) only holds the served images. The dot and the underline of this button group show the connection; it retries quickly after a loss, then every 5 minutes, and a click on the dot checks immediately.
-- **Output**: `Save: PNG` downloads the straightened card, its ▾ also offers the corners plus points as JSON (`quad` in the TL, TR, BR, BL order of `data/annotations.jsonl`, the edge `points` and `pinned` corners; with guides also `guides.bend` (bend points per edge) and `guides.arc` (a point per rounded corner), plus the fitted `bend` as `{size, profiles}`, the form `warp.Bend.from_json` reads, when an edge is bent, and `radius_ratio`, the corner radius over the card width, when there are arc guides; the curve fields are written even with *Straighten bends* off, and `Annotate` stores the same fields; `extract_card.py --picks` renders such a file, see [Given outlines and comparison](#given-outlines-and-comparison)); the last choice stays the button's default. To restore the points later, drop that JSON on the image (or drop image and JSON together, or pick it with `Open…`): with points already placed you can replace them or add the imported ones (one undo step), and a warning appears when the file's image hash or size differs from the open picture. Rows of `data/annotations.jsonl` work too (matched by hash, else by file name; a quad without points becomes 2 points per edge). In the Output panel, *Resolution* defaults to *Original*, the card's own resolution in the photo, so nothing is upscaled; the dpi presets (96–600) size the card for printing at its real 63 mm width, and the PNG records that dpi. *Card width* sets the width directly (the height follows 63:88), *Margin* adds that many pixels of the photo around the card on every side (negative: crops into it), and *Transparent* makes the margin transparent and rounds the corners (*Corner radius* 0–200 % of a standard card's ~3 mm; 0 % is square; with arc guides it defaults to their radius). ↺ goes back to the original resolution or no margin. The panel shows the image size and dpi and warns when the card is upscaled; `P` or the arrow on the panel hides it.
-- **Same output as `extract_card.py`?** The geometry matches to well under a pixel when you take over both the corners and the outline: *Adopt* places 2 points per edge on the pipeline's final quad (after border snap, content alignment and rotation), so the lines cross exactly at its corners, and *Adopt ▾ Outline* adds the bend guides and arc guides, from which the picker refits the bend (on image05 and image10, bent by up to 23 px, within 0.4 px of the pipeline's warp) and takes the corner radius. *Adopt* alone gives the quad only, without the bend. The image itself still differs in three ways:
+- **Backend** (with `card-straightener picker`): an image list of the served folders (merged), grouped into *Photos* and *Official scans* (flagged `"official": true` in the folder's `links.jsonl`, as for `card-straightener extract --links`), with filters for the kind and the annotation state at its top (kept between visits); the Info panel links an image's source from the same file (`url`: the image, `page`: where it was found). Also: the detected outline as a hint (`Adopt` turns it into 2 points per edge to correct; its ▾ is a checklist that switches these *Corners* and the *Outline* on and off independently: the outline adds the detected outline as guides: a thin line, a small square on each rounded corner (the info panel shows its radius) and a few dots where an edge curves (the info panel shows the bend). Guides show where the real edge runs but are not used for the lines, and never touch your points; tap a bend guide to use it as a point or to remove all guides. Bend guides bend their edge: its fitted curve is drawn in the edge colour and the output straightens it, see *Curved edges* above), the pipeline's intermediate steps as map-style layers with opacity, grouped into *Signals* (edges, lines, foreground, contours, depth), *Outline* (candidates, refined) and *Masks* (fit, occlusion) and drawn bottom to top in list order, with the photo itself as the first layer (on and opaque by default; lower its opacity to see the other layers on their own), detection warnings, and `Annotate` to save the corners to `data/annotations.jsonl` (with the picked points; its ▾ *Annotate with note…* asks for the record's `note` first, e.g. what is unusual about the picture, while the button itself keeps the note saved before). Pictures opened in the browser (file, drop, paste) are uploaded to the backend and processed like the listed ones; they are kept only while the server runs, unless it was started with `--uploads DIR`, which is also needed to annotate them; their annotations go to `annotations.jsonl` in that folder, so `data/annotations.jsonl` (the benchmark's reference set) only holds the served images. The dot and the underline of this button group show the connection; it retries quickly after a loss, then every 5 minutes, and a click on the dot checks immediately.
+- **Output**: `Save: PNG` downloads the straightened card, its ▾ also offers the corners plus points as JSON (`quad` in the TL, TR, BR, BL order of `data/annotations.jsonl`, the edge `points` and `pinned` corners; with guides also `guides.bend` (bend points per edge) and `guides.arc` (a point per rounded corner), plus the fitted `bend` as `{size, profiles}`, the form `warp.Bend.from_json` reads, when an edge is bent, and `radius_ratio`, the corner radius over the card width, when there are arc guides; the curve fields are written even with *Straighten bends* off, and `Annotate` stores the same fields; `card-straightener extract --picks` renders such a file, see [Given outlines and comparison](#given-outlines-and-comparison)); the last choice stays the button's default. To restore the points later, drop that JSON on the image (or drop image and JSON together, or pick it with `Open…`): with points already placed you can replace them or add the imported ones (one undo step), and a warning appears when the file's image hash or size differs from the open picture. Rows of `data/annotations.jsonl` work too (matched by hash, else by file name; a quad without points becomes 2 points per edge). In the Output panel, *Resolution* defaults to *Original*, the card's own resolution in the photo, so nothing is upscaled; the dpi presets (96–600) size the card for printing at its real 63 mm width, and the PNG records that dpi. *Card width* sets the width directly (the height follows 63:88), *Margin* adds that many pixels of the photo around the card on every side (negative: crops into it), and *Transparent* makes the margin transparent and rounds the corners (*Corner radius* 0–200 % of a standard card's ~3 mm; 0 % is square; with arc guides it defaults to their radius). ↺ goes back to the original resolution or no margin. The panel shows the image size and dpi and warns when the card is upscaled; `P` or the arrow on the panel hides it.
+- **Same output as `card-straightener extract`?** The geometry matches to well under a pixel when you take over both the corners and the outline: *Adopt* places 2 points per edge on the pipeline's final quad (after border snap, content alignment and rotation), so the lines cross exactly at its corners, and *Adopt ▾ Outline* adds the bend guides and arc guides, from which the picker refits the bend (on image05 and image10, bent by up to 23 px, within 0.4 px of the pipeline's warp) and takes the corner radius. *Adopt* alone gives the quad only, without the bend. The image itself still differs in three ways:
   - **Card width**: the pipeline defaults to 750 px, the picker to *Original* (the card's own resolution in the photo); set *Card width* to 750 (or pass the same `--width`) to compare.
   - **Resampling**: the pipeline samples bicubically and blurs the photo first when it shrinks a large card by more than 1.5×; the picker samples bilinearly without that blur, so its pixels are slightly softer when enlarging and can alias when shrinking.
   - **Transparency**: both cut the rounded corners and make pixels outside the photo transparent; for flat scans with an alpha channel the pipeline also keeps the source's alpha, the picker samples it with the colours (similar, not identical). The radius is rounded to whole % of the standard radius.
 - Picks are autosaved in the browser per image content (SHA-256), so reopening the same photo under any name offers to restore them.
 
-## Print bleed (`scripts/bleed.py`, `web/bleed.html`)
+## Print bleed (`card-straightener bleed`, `web/bleed.html`)
 
-Print shops want image beyond the cut line, because cutting is never exact. Both tools take a flat card (official scan, `extract_card.py` output, a download from the picker), square its rounded corners and add a bleed generated from the card itself. Details, the methods compared and sources: [docs/bleed.md](docs/bleed.md). Design and decisions: [docs/plans/03-bleed.md](docs/plans/03-bleed.md).
+Print shops want image beyond the cut line, because cutting is never exact. Both tools take a flat card (official scan, `card-straightener extract` output, a download from the picker), square its rounded corners and add a bleed generated from the card itself. Details, the methods compared and sources: [docs/bleed.md](docs/bleed.md). Design and decisions: [docs/plans/03-bleed.md](docs/plans/03-bleed.md).
 
 ```bash
-uv run scripts/bleed.py examples/SM8_EN_149.png                 # 1/8 in, automatic method -> out/bleed/
-uv run scripts/bleed.py out/cards --dpi 300 --bleed 3mm         # resample to 300 dpi first, 3 mm on every side
-uv run scripts/bleed.py examples --grid                         # out/bleed/grid.jpg: every method side by side
+uv run card-straightener bleed examples/SM8_EN_149.png                 # 1/8 in, automatic method -> out/bleed/
+uv run card-straightener bleed out/cards --dpi 300 --bleed 3mm         # resample to 300 dpi first, 3 mm on every side
+uv run card-straightener bleed examples --grid                         # out/bleed/grid.jpg: every method side by side
 ```
 
 - **Amount** (`--bleed`): `px`, `mm`, `in`, `pt` or `%` of the card width, fractions allowed (`1/8in`), 1–4 values in CSS order (top right bottom left), or a preset (`mpc` = 1/8 in, `3mm`). Physical units use the resolution at which the card is 63 mm wide, or `--dpi`; the output PNG records that dpi.
@@ -132,7 +139,7 @@ uv run scripts/bleed.py examples --grid                         # out/bleed/grid
 
 `web/bleed.html` does the same in the browser, offline (also from `file://`): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`C`), and download the PNG with its dpi. Its output is pixel-identical to the CLI (except inpaint, which is close).
 
-Tests: `node --test web/tests/` (geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run tests/e2e_picker.py` and `uv run tests/e2e_bleed.py` (needs `uv run --with playwright playwright install --only-shell chromium` once).
+Tests: `node --test web/tests/` (geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e_picker.py` and `uv run --group e2e tests/e2e_bleed.py` (needs `uv run --group e2e playwright install --only-shell chromium` once).
 
 ## Warnings
 
@@ -155,11 +162,11 @@ uv run scripts/regression.py record --depth examples/image26.webp
 Typical loop after a code change:
 
 ```bash
-uv run scripts/run_tests.py
+uv run pytest
 uv run scripts/regression.py check        # confirmed results must not move (about 2 min)
-uv run scripts/make_synthetic.py --links examples/links.jsonl -n 4 -o out/synthetic   # once
+uv run card-straightener synth --links examples/links.jsonl -n 4 -o out/synthetic   # once
 uv run scripts/benchmark.py --synthetic out/synthetic --label "what changed"
-uv run scripts/feedback.py check
+uv run card-straightener feedback check
 ```
 
 ## Layout
@@ -167,7 +174,9 @@ uv run scripts/feedback.py check
 ```
 src/card_straightener/   library (imageio, signals, candidates, refine, geometry, warp, pipeline,
                          analysis, layout, ocr, depth, debug, layers, synth, sources, feedback, models)
-scripts/                 command-line tools (uv inline metadata)
+src/card_straightener/cli/  the card-straightener command, one module per subcommand
+scripts/                 developer tools (benchmark, regression, ablation, doc figures, tests);
+                         the old paths of the commands (extract_card.py, ...) still work
 web/                     manual corner picker (plain JS, no build step; node tests in web/tests/)
 tests/                   pytest suite (synthetic scenes, no network), e2e_picker.py (browser check)
 data/                    annotations, feedback, benchmark history (tracked)

@@ -87,7 +87,7 @@
       const only = (msg) => { root.innerHTML = photo + `<p class="layer-panel__empty">${msg}</p>`; };
       if (!path) {
         only(s.bridge.status === 'connected' ? 'Sending the picture to the backend…'
-          : s.bridge.status === 'unavailable' ? 'Debug layers need the backend (scripts/serve_picker.py): this page was opened from disk (file://).'
+          : s.bridge.status === 'unavailable' ? 'Debug layers need the backend (card-straightener picker): this page was opened from disk (file://).'
             : 'Debug layers need the backend (the pipeline runs on the server).');
         return;
       }

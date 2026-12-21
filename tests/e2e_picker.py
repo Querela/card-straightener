@@ -1,18 +1,11 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#   "playwright>=1.45",
-# ]
-# ///
 """End-to-end check of the web corner picker (web/) in headless Chromium.
 
 Not part of the pytest suite (slow, needs a browser and the example photos). It starts
-its own bridge (scripts/serve_picker.py) on a free port with a temporary copy of
+its own bridge (card-straightener picker) on a free port with a temporary copy of
 data/annotations.jsonl, so data/ is never written.
 
-Setup once:   uv run --with playwright playwright install --only-shell chromium
-Run:          uv run tests/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
+Setup once:   uv run --group e2e playwright install --only-shell chromium
+Run:          uv run --group e2e tests/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
 save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, standalone file:// mode, navigation (drag, touch, trackpad
@@ -57,8 +50,8 @@ def free_port() -> int:
 
 
 def start_server(port: int, annotations: Path) -> subprocess.Popen:
-    # through uv: the bridge has its own inline dependencies (numpy, OpenCV, ...)
-    cmd = ["uv", "run", "--quiet", str(ROOT / "scripts" / "serve_picker.py"), "examples", "--port", str(port),
+    # same environment as this check (uv run --group e2e): the project with numpy, OpenCV, ...
+    cmd = [sys.executable, "-m", "card_straightener", "picker", "examples", "--port", str(port),
            "--annotations", str(annotations)]
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(300):

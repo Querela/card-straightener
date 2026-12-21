@@ -1,13 +1,3 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#   "numpy>=1.26",
-#   "opencv-python-headless>=4.10",
-#   "pillow>=11.3",  # AVIF support
-#   "onnxruntime>=1.18",  # only used for entries recorded with --depth
-# ]
-# ///
 """Guard results that are known to be good against regressions (data/regression.jsonl).
 
 Each entry stores the final fit of one photo: the quad, the bend profiles, the corner
@@ -29,18 +19,16 @@ import argparse
 import datetime as dt
 import json
 import math
-import sys
 from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+from card_straightener.feedback import git_commit, rel_path
+from card_straightener.imageio import read_jsonl
+from card_straightener.outline import OutlineModel
+from card_straightener.pipeline import Options, Result, process
 
-from card_straightener.feedback import git_commit, rel_path  # noqa: E402
-from card_straightener.imageio import read_jsonl  # noqa: E402
-from card_straightener.outline import OutlineModel  # noqa: E402
-from card_straightener.pipeline import Options, Result, process  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 FILE = ROOT / "data" / "regression.jsonl"
 # Outline sampling: points per straight side and per corner arc (stored, so the comparison

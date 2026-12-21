@@ -10,15 +10,12 @@ from __future__ import annotations
 import base64
 import json
 import os
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from card_straightener.bleed import (  # noqa: E402
+from card_straightener.bleed import (
     BleedOptions, add_bleed, card_dpi, known_mask, parse_lengths, reflect_index, rounded_known,
 )
 

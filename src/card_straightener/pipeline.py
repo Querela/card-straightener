@@ -50,7 +50,7 @@ STEPS = {
 
 @dataclass(frozen=True)
 class Given:
-    """An outline taken from a record instead of detection (extract_card.py --picks, see picks.py).
+    """An outline taken from a record instead of detection (card-straightener extract --picks, see picks.py).
 
     quad: TL TR BR BL in photo pixels (EXIF applied); bend: warp.Bend.to_json form (any card
     size, rescaled to the output) or None; radius_ratio: corner radius / card width or None
@@ -133,7 +133,7 @@ class Result:
             # largest displacement per side (px; top, right, bottom, left) removed by de-bending
             "bend_correction": [round(self.bend.max_abs(i), 2) for i in range(4)] if self.bend.active else None,
             # the bend itself (warp.Bend.to_json, card px of card_size) and the corner radius used,
-            # so a manifest row can be rendered again or compared (extract_card.py --picks / --compare)
+            # so a manifest row can be rendered again or compared (card-straightener extract --picks / --compare)
             **({"bend": self.bend.to_json(self.card_size)} if self.bend.active else {}),
             "radius_ratio": round(self.radius_ratio, 5),
             "warnings": self.analysis.warnings,
@@ -776,7 +776,7 @@ def process(path: str | Path, options: Options | None = None) -> Result:
         if occlusion.regions:
             analysis.warn("occluded", occlusion.describe(), "info")
         if opts.edge_model and not occlusion.edge_model_used:
-            analysis.warn("edge-model", "edge model not installed (uv run scripts/download_models.py edges)", "info")
+            analysis.warn("edge-model", "edge model not installed (uv run card-straightener models edges)", "info")
         timings["occlusion"] = time.perf_counter() - t
     timings["total"] = time.perf_counter() - t0
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,

@@ -1,4 +1,4 @@
-"""Records as input and reference (src/card_straightener/picks.py, extract_card.py --picks / --compare)."""
+"""Records as input and reference (src/card_straightener/picks.py, card-straightener extract --picks / --compare)."""
 
 from __future__ import annotations
 
@@ -10,15 +10,13 @@ import cv2
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+from card_straightener.picks import file_sha256, load_records, match, parse_records, reference
+from card_straightener.pipeline import Options, process
+from card_straightener.synth import make_scene
+from card_straightener.warp import Bend
+from test_card_straightener import fake_card
 
-from card_straightener.picks import file_sha256, load_records, match, parse_records, reference  # noqa: E402
-from card_straightener.pipeline import Options, process  # noqa: E402
-from card_straightener.synth import make_scene  # noqa: E402
-from card_straightener.warp import Bend  # noqa: E402
-from test_card_straightener import fake_card  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 QUAD = [[100, 80], [720, 110], [760, 960], [70, 930]]
 
@@ -188,7 +186,7 @@ def test_compare_metrics_and_mask():
 def run_cli(*args):
     import subprocess
 
-    return subprocess.run([sys.executable, str(ROOT / "scripts" / "extract_card.py"), *map(str, args)],
+    return subprocess.run([sys.executable, "-m", "card_straightener", "extract", *map(str, args)],
                           capture_output=True, text=True, cwd=ROOT)
 
 

@@ -1,8 +1,8 @@
 # Print bleed
 
-Print shops cut cards from larger sheets, and the cut is never exact. *Bleed* is extra image beyond the cut line, so a cut that drifts shows a little more card instead of a sliver of white stock. A flat card image (an official scan, or a card straightened by `extract_card.py` or the corner picker) ends exactly at the card edge and usually has transparent rounded corners, so it needs both: the corners squared and image added on every side.
+Print shops cut cards from larger sheets, and the cut is never exact. *Bleed* is extra image beyond the cut line, so a cut that drifts shows a little more card instead of a sliver of white stock. A flat card image (an official scan, or a card straightened by `card-straightener extract` or the corner picker) ends exactly at the card edge and usually has transparent rounded corners, so it needs both: the corners squared and image added on every side.
 
-Tools: `scripts/bleed.py` (CLI, batch, comparison grid) and `web/bleed.html` (interactive, offline, works from `file://`). Plan and decisions: [plans/03-bleed.md](plans/03-bleed.md). Both use the same algorithms (`src/card_straightener/bleed.py`, `web/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
+Tools: `card-straightener bleed` (CLI, batch, comparison grid) and `web/bleed.html` (interactive, offline, works from `file://`). Plan and decisions: [plans/03-bleed.md](plans/03-bleed.md). Both use the same algorithms (`src/card_straightener/bleed.py`, `web/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
 
 ## Conventions
 
@@ -46,13 +46,13 @@ Example: a 245 px official scan has 98.8 dpi, so 1/8 in is 12 px. With `--dpi 30
 ## Usage
 
 ```bash
-uv run scripts/bleed.py examples/SM8_EN_149.png                     # 1/8 in, auto -> out/bleed/SM8_EN_149.png
-uv run scripts/bleed.py out/cards --dpi 300 --bleed 3mm --method mirror
-uv run scripts/bleed.py card.png --bleed "2mm 3mm" --inset 2 --guides  # + card.guides.png with cut line and safe area
-uv run scripts/bleed.py examples --grid                             # out/bleed/grid.jpg: one row per card, one column per method
+uv run card-straightener bleed examples/SM8_EN_149.png                     # 1/8 in, auto -> out/bleed/SM8_EN_149.png
+uv run card-straightener bleed out/cards --dpi 300 --bleed 3mm --method mirror
+uv run card-straightener bleed card.png --bleed "2mm 3mm" --inset 2 --guides  # + card.guides.png with cut line and safe area
+uv run card-straightener bleed examples --grid                             # out/bleed/grid.jpg: one row per card, one column per method
 ```
 
-The page: open `web/bleed.html` (or `http://127.0.0.1:8765/bleed.html` when `serve_picker.py` runs), then open, drop or paste a card. *Compare methods* shows every method with the current settings; click one to use it. `G` toggles the guides, `C` switches between the result and the comparison. Settings are remembered in the browser. *Download PNG* saves `<name>-bleed.png` with its dpi.
+The page: open `web/bleed.html` (or `http://127.0.0.1:8765/bleed.html` when `card-straightener picker` runs), then open, drop or paste a card. *Compare methods* shows every method with the current settings; click one to use it. `G` toggles the guides, `C` switches between the result and the comparison. Settings are remembered in the browser. *Download PNG* saves `<name>-bleed.png` with its dpi.
 
 ## Parity
 

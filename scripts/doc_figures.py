@@ -1,8 +1,3 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.10"
-# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.10"]
-# ///
 """Draw the schematic figures of docs/outline.md, docs/occlusion.md and docs/approach.md (docs/img/*.svg).
 
 The figures are schematic: bends, radii and noise are exaggerated so they can be seen. Curves
@@ -441,7 +436,7 @@ def fig_pipeline_overview():
             b.append(arrow((x - gap + 2, y + bh / 2), (x - 3, y + bh / 2)))
     b += lines((20, 200), [
         "Tile 1 shows the final quad on the photo, 1b the exact output area mapped back (fit check), 1c the outline key points,",
-        "10 the output and 11 all measurements and warnings. Run: <tspan class='m'>uv run scripts/extract_card.py PHOTO --debug</tspan> (grid.jpg).",
+        "10 the output and 11 all measurements and warnings. Run: <tspan class='m'>uv run card-straightener extract PHOTO --debug</tspan> (grid.jpg).",
     ], "s")
     svg("pipeline-overview.svg", 20 + 6 * bw + 5 * gap + 20, 240, b)
 

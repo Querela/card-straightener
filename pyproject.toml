@@ -1,0 +1,37 @@
+[project]
+name = "card-straightener"
+version = "0.2.0"
+description = "Extract a Pokémon card from a photo and turn it into a flat, scan-like image (OpenCV, on-device)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "opencv-python-headless>=4.10",
+    "pillow>=11.3",  # AVIF support, dpi in the output
+    "onnxruntime>=1.18",  # optional models: --depth, --edge-model, text layout
+]
+
+[project.optional-dependencies]
+# title OCR (card-straightener title, scripts/ablation.py)
+ocr = ["rapidocr-onnxruntime>=1.4"]
+
+[project.scripts]
+card-straightener = "card_straightener.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+# browser end-to-end checks (tests/e2e_*.py); browsers: uv run playwright install --only-shell chromium
+e2e = ["playwright>=1.45"]
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-q", "-p", "no:cacheprovider"]
+
+[tool.uv]
+# rapidocr-onnxruntime depends on the GUI build opencv-python, which installs the same cv2 as
+# opencv-python-headless; keep only the headless one (the OCR works with it).
+override-dependencies = ["opencv-python; sys_platform == 'never'"]

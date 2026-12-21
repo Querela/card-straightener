@@ -1,21 +1,11 @@
-#!/usr/bin/env -S uv run --script
-# /// script
-# requires-python = ">=3.10"
-# dependencies = [
-#   "numpy>=1.26",
-#   "opencv-python-headless>=4.10",
-#   "pillow>=11.3",  # AVIF support
-#   "onnxruntime>=1.18",  # only used with --edge-model
-# ]
-# ///
 """Measure corner accuracy and compare with the previous benchmark run.
 
-Datasets: synthetic scenes (truth.jsonl from make_synthetic.py) and hand-checked real
+Datasets: synthetic scenes (truth.jsonl from card-straightener synth) and hand-checked real
 photos (data/annotations.jsonl). The error of an image is the largest corner distance
 divided by the true card diagonal. Each run is saved to data/benchmarks/ (tracked in git)
 and compared image-by-image with the previous run.
 
-  uv run scripts/make_synthetic.py -o out/synthetic
+  uv run card-straightener synth -o out/synthetic
   uv run scripts/benchmark.py --synthetic out/synthetic --label "baseline"
 
 With --occlusion, the occlusion mask is scored against true occluder masks: recall (covered card
@@ -43,12 +33,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
+from card_straightener.feedback import git_commit
+from card_straightener.imageio import annotation_path, iter_images, official_names, read_jsonl
+from card_straightener.pipeline import DetectionError, Options, corner_error, process
 
-from card_straightener.feedback import git_commit  # noqa: E402
-from card_straightener.imageio import annotation_path, iter_images, official_names, read_jsonl  # noqa: E402
-from card_straightener.pipeline import DetectionError, Options, corner_error, process  # noqa: E402
+ROOT = Path(__file__).resolve().parents[1]
 
 BENCH_DIR = ROOT / "data" / "benchmarks"
 

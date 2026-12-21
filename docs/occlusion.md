@@ -3,8 +3,8 @@
 Fingers, card stands and similar objects often cover part of the card in listing photos. With `--occlusion`, the pipeline marks them: a mask of everything in front of the card, shown like the fit check (tile 1b). The mask is diagnostic only. It changes neither the outline nor the output. The figures are schematic; they are drawn by [scripts/doc_figures.py](../scripts/doc_figures.py). The code is in [src/card_straightener/occlusion.py](../src/card_straightener/occlusion.py); the plan and its outcome in [plans/07-occlusion.md](plans/07-occlusion.md). For the detection steps before this, see [approach.md](approach.md).
 
 ```bash
-uv run scripts/extract_card.py examples/image15.jpg --occlusion --depth --debug
-uv run scripts/serve_picker.py --occlusion --depth   # adds the "occlusion" layer on top of "fit"
+uv run card-straightener extract examples/image15.jpg --occlusion --depth --debug
+uv run card-straightener picker --occlusion --depth   # adds the "occlusion" layer on top of "fit"
 ```
 
 Outputs:
@@ -50,7 +50,7 @@ These shapes are not grown with GrabCut (the plastic is clear, so the colour mod
 
 ## Learned edges (optional, `--edge-model`)
 
-Colour Canny also fires on holo sparkle, printed texture and noise, and the keep rule has to be strict because of that: a stand's small hooks (image01, 13, 14) reach only a few pixels (image14: 11 px) into the card and are dropped. With `--edge-model` (download once with `uv run scripts/download_models.py edges`), a learned edge detector checks the edges first:
+Colour Canny also fires on holo sparkle, printed texture and noise, and the keep rule has to be strict because of that: a stand's small hooks (image01, 13, 14) reach only a few pixels (image14: 11 px) into the card and are dropped. With `--edge-model` (download once with `uv run card-straightener models edges`), a learned edge detector checks the edges first:
 
 - **TEED** ("Tiny and Efficient Edge Detector", Soria et al. 2023; MIT, 58k parameters, 0.25 MB ONNX) runs on the four strips of the canvas around the outline. A Canny edge counts only within 2 px of where TEED sees an edge (probability above 0.72; TEED's output never drops below about 0.44). TEED answers mostly on object outlines, so texture edges drop out, while Canny keeps the exact position and direction.
 - **Looser keep rule for edge shapes.** A shape from edge crossings alone is kept from 0.02 % of the card area, without the reach and contact test, if at least two of its flanks reach 3.3 % of the width out of the card. A stand or a finger continues past the card. Printed art that seems to cross a slightly wrong outline ends just past it: on the synthetic scenes such art reached 13–17 px out, real hooks 23 px or more. Colour fragments attached to such a shape still need the normal test; if they fail, only the edge shape is kept.
@@ -100,7 +100,7 @@ Ground truth for real photos: hand-painted masks next to the photos, in photo sp
 
 Without the edge model, the three clear stands (6 of the 10 objects) are not found; without depth, the finger at image15's top right is missed. With both, one hook each in image01 and image14 is marked too thinly to count (under a quarter of its pixels). With the lip strip (before it was dropped) the same settings found 9/10 at 52 % precision and 38 % IoU: more objects, but mostly through a strip the masks do not mark.
 
-Synthetic scenes (`make_synthetic.py` now writes the occluder mask, `benchmark.py --occlusion` scores it; 48 scenes, 21 with an occluder): fingers are found (3 of 4 at 99 % of their area), and found pixels are mostly right (precision 84 %). Synthetic stand bars are not found: they usually end just a few pixels below the card's edge, so outside the outline is background again and nothing crosses. In one scene the pipeline's outline itself was wrong. Overall recall is 14 %; 3 of the 27 scenes without an occluder get a small false region (0.1 % of the card on average). The edge crossings leave these numbers unchanged (the synthetic stands are opaque bars, not clear stands). On the way they showed where edges mislead: art breaking through the border where the outline is a few pixels off, and stripes behind the card; the sanity checks above come from these scenes. With `--edge-model` the numbers stay the same (recall 14 %, precision 84 %, 11 % of the clean scenes with a region); in one scene the false area shrinks.
+Synthetic scenes (`card-straightener synth` now writes the occluder mask, `benchmark.py --occlusion` scores it; 48 scenes, 21 with an occluder): fingers are found (3 of 4 at 99 % of their area), and found pixels are mostly right (precision 84 %). Synthetic stand bars are not found: they usually end just a few pixels below the card's edge, so outside the outline is background again and nothing crosses. In one scene the pipeline's outline itself was wrong. Overall recall is 14 %; 3 of the 27 scenes without an occluder get a small false region (0.1 % of the card on average). The edge crossings leave these numbers unchanged (the synthetic stands are opaque bars, not clear stands). On the way they showed where edges mislead: art breaking through the border where the outline is a few pixels off, and stripes behind the card; the sanity checks above come from these scenes. With `--edge-model` the numbers stay the same (recall 14 %, precision 84 %, 11 % of the clean scenes with a region); in one scene the false area shrinks.
 
 ## Limits
 

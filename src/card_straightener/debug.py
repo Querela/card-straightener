@@ -287,7 +287,7 @@ def outline_points_image(r: Result, width: int = 520, rep: Representations | Non
 
 
 def compare_image(bgr: np.ndarray, cmp, title: str = "", width: int = 900) -> np.ndarray:
-    """Where a pipeline outline and a reference outline differ (`extract_card.py --compare`):
+    """Where a pipeline outline and a reference outline differ (`card-straightener extract --compare`):
     the dimmed photo, red where only the pipeline's outline covers it (background taken in),
     cyan where only the reference's does (card cut off), both outlines as thin lines; below,
     enlarged crops of the reference's four corners and of the largest deviation.
@@ -552,7 +552,7 @@ def tile_depth(r: Result, h: int) -> np.ndarray:
     if sig is None or sig.depth is None:
         img = np.full((h, int(h * 0.75), 3), 30, np.uint8)
         put_text(img, "no depth map", (10, 30))
-        put_text(img, "scripts/download_models.py depth", (10, 55), GRAY, 0.4)
+        put_text(img, "card-straightener models depth", (10, 55), GRAY, 0.4)
         put_text(img, "then --depth", (10, 75), GRAY, 0.4)
         return titled(img, "8 depth (optional)")
     heat = cv2.applyColorMap((sig.depth * 255).astype(np.uint8), cv2.COLORMAP_TURBO)

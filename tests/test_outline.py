@@ -4,20 +4,17 @@ from __future__ import annotations
 
 import json
 import os
-import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from card_straightener.geometry import line_through  # noqa: E402
-from card_straightener.outline import (  # noqa: E402
+from card_straightener.geometry import line_through
+from card_straightener.outline import (
     CORNERS, SIDES, OutlineModel, arc_radius, bezier_outline, bezier_points, deviation, key_points, measured_outline, mesh,
     fit_bend, one_way, rebuild, runs, simplify, simplify_measured)
-from card_straightener.warp import Bend, homography, output_maps  # noqa: E402
+from card_straightener.warp import Bend, homography, output_maps
 
 QUAD = np.array([[100, 80], [720, 110], [760, 960], [70, 930]], float)
 SIZE = (630, 880)

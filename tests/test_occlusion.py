@@ -3,19 +3,16 @@ photo frame gives nothing. Scenes are rendered from the procedural card face."""
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from card_straightener import edge_model  # noqa: E402
-from card_straightener.pipeline import Options, corner_error, process  # noqa: E402
-from card_straightener.warp import card_size  # noqa: E402
-from test_card_straightener import fake_card  # noqa: E402
+from card_straightener import edge_model
+from card_straightener.pipeline import Options, corner_error, process
+from card_straightener.warp import card_size
+from test_card_straightener import fake_card
 
 W, H = 900, 1200
 
@@ -117,7 +114,7 @@ def test_clear_stand_lip_is_not_marked(tmp_path):
     assert (found & ~(true > 127) & card.astype(bool)).sum() / card.sum() < 0.005
 
 
-@pytest.mark.skipif(not edge_model.available(), reason="edge model not installed (download_models.py edges)")
+@pytest.mark.skipif(not edge_model.available(), reason="edge model not installed (card-straightener models edges)")
 def test_small_hooks_need_the_edge_model(tmp_path):
     # A clear stand whose two small hooks rise over the card's bottom edge, joined by a base far
     # below it: both sides of each hook cross the outline. From Canny edges alone the hooks are

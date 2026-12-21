@@ -4,21 +4,17 @@ from a procedurally drawn card face."""
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 
 import cv2
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-
-from card_straightener import CARD_RATIO  # noqa: E402
-from card_straightener.candidates import complete_side  # noqa: E402
-from card_straightener.geometry import estimate_focal_and_ratio, estimate_pose, order_corners  # noqa: E402
-from card_straightener.pipeline import Options, corner_error, process  # noqa: E402
-from card_straightener.synth import make_scene, project_card  # noqa: E402
-from card_straightener.warp import card_size, compose_output, rectify, rounded_alpha  # noqa: E402
+from card_straightener import CARD_RATIO
+from card_straightener.candidates import complete_side
+from card_straightener.geometry import estimate_focal_and_ratio, estimate_pose, order_corners
+from card_straightener.pipeline import Options, corner_error, process
+from card_straightener.synth import make_scene, project_card
+from card_straightener.warp import card_size, compose_output, rectify, rounded_alpha
 
 
 def fake_card(width: int = 630) -> np.ndarray:

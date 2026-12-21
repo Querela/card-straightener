@@ -38,11 +38,11 @@ class Word:
 
 
 def make_engine():
-    """RapidOCR using the project-local models (run download_models.py ocr first)."""
+    """RapidOCR using the project-local models (run card-straightener models ocr first)."""
     from rapidocr_onnxruntime import RapidOCR
 
     if not is_installed("ocr"):
-        raise FileNotFoundError("OCR models missing: uv run scripts/download_models.py ocr")
+        raise FileNotFoundError("OCR models missing: uv run card-straightener models ocr")
     return RapidOCR(det_model_path=str(model_path("ocr", 0)), rec_model_path=str(model_path("ocr", 1)),
                     cls_model_path=str(model_path("ocr", 2)))
 

@@ -449,7 +449,7 @@
   async function requireBridge() {
     if (bridge.connected) return true;
     const ok = await checkBridge(false);
-    if (!ok && bridge.available) toasts.show('Backend not reachable; this needs `scripts/serve_picker.py`.', 'error');
+    if (!ok && bridge.available) toasts.show('Backend not reachable; this needs `card-straightener picker`.', 'error');
     return ok;
   }
 
@@ -500,7 +500,7 @@
     if (!found) {
       await dialog.ask({ title: 'Opened from disk (file://)', buttons: [{ label: 'OK', value: '', primary: true }],
         message: `Picking, the output and downloads work here. The backend features (detection hint, debug layers, saving annotations) `
-          + `need the picker served by the backend: run \`uv run scripts/serve_picker.py\` and open ${url}.` });
+          + `need the picker served by the backend: run \`uv run card-straightener picker\` and open ${url}.` });
       return;
     }
     const s = store.getState();

@@ -1,5 +1,5 @@
 """Card outlines from records: the picker's corner JSON, data/annotations.jsonl and the CLI's
-manifest.jsonl, used as input instead of detection (`extract_card.py --picks`) or as the
+manifest.jsonl, used as input instead of detection (`card-straightener extract --picks`) or as the
 reference to compare a pipeline result with (`--compare`). See docs/plans/10-picks-cli.md.
 
 Every format is normalised to a `Reference`: the quad (TL TR BR BL, photo pixels, EXIF

@@ -65,7 +65,7 @@ For comparison, `measured_outline()` measures the photo itself along the whole o
 
 ## Results on the examples
 
-`uv run scripts/extract_card.py examples --debug` writes `out/debug/<image>/outline_points.jpg` with the four representations side by side (key points, measured + Douglas–Peucker, Bézier, mesh), each over the 1b outline in grey, with enlarged crops of the TL and BR corners below. Tile 1c of `grid.jpg` shows the key points alone.
+`uv run card-straightener extract examples --debug` writes `out/debug/<image>/outline_points.jpg` with the four representations side by side (key points, measured + Douglas–Peucker, Bézier, mesh), each over the 1b outline in grey, with enlarged crops of the TL and BR corners below. Tile 1c of `grid.jpg` shows the key points alone.
 
 Deviations are distances to the 1b outline in photo px (max / mean): both ways for key points and Bézier (they describe the whole outline), points-to-outline for the measured outline (plus its coverage).
 
