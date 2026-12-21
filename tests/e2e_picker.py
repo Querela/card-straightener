@@ -38,7 +38,7 @@ import urllib.request
 import zlib
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 results: dict[str, bool] = {}
@@ -518,6 +518,10 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     check("then a click adds a bend guide", pts() == n0 + 1 and added.get("sample") is True, str(added))
     page.keyboard.press("Control+z")
     page.keyboard.press("b")
+    try:  # the label follows on the next frame
+        page.wait_for_function("() => document.querySelector('[data-combo=\"place\"] [data-role=\"main\"]').innerText.includes('Edge point')", timeout=2000)
+    except PlaywrightTimeout:
+        pass  # the check below reports it
     check("B switches back to Edge point", page.evaluate("() => CS.app.store.getState().place") == "point" and "Edge point" in add_kind(), add_kind())
 
     page.click('[data-tab-button="layers"]')
@@ -576,11 +580,25 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
         page.click('[data-combo="export"] [data-role="main"]')
     check("the split button now saves JSON", dl.value.suggested_filename.endswith(".json")
           and "JSON" in (page.text_content('[data-combo="export"] [data-role="main"]') or ""), dl.value.suggested_filename)
-    page.click('[data-action="save"]')
+    page.click('[data-combo="annotate"] [data-role="toggle"]')
+    shot("06a_annotate_menu.png")
+    page.click('.combo-button__menu[data-combo="annotate"] [data-value="note"]')
+    page.wait_for_selector("dialog[open] .dialog__input", timeout=5000)
+    page.fill("dialog .dialog__input", "corner hidden")
+    shot("06b_annotate_note.png")
+    page.press("dialog .dialog__input", "Enter")
     page.wait_for_selector(".toast--ok", timeout=5000)
     row = [json.loads(line) for line in ann.read_text().splitlines() if image in line][-1]
-    check("save writes the annotation with points", row["checked_by"] == "manual (web picker)"
-          and sum(map(len, row["points"].values())) == 8)
+    check("save writes the annotation with points and the note", row["checked_by"] == "manual (web picker)"
+          and sum(map(len, row["points"].values())) == 8 and row["note"] == "corner hidden", str(row.get("note")))
+    before = ann.read_text()
+    page.click('[data-combo="annotate"] [data-role="main"]')
+    for _ in range(50):  # the first toast may still be shown: wait for the file instead
+        if ann.read_text() != before:
+            break
+        page.wait_for_timeout(100)
+    row = [json.loads(line) for line in ann.read_text().splitlines() if image in line][-1]
+    check("Annotate without the dialog keeps the saved note", row["note"] == "corner hidden", str(row.get("note")))
 
     page.goto(f"{base}/?image={image}")
     page.wait_for_selector("dialog[open]", timeout=15000)
@@ -614,7 +632,7 @@ def upload_mode(browser, base: str, image: Path) -> None:
     page.click('[data-tab-button="layers"]')
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
     check("debug layers for an uploaded picture", page.locator("[data-layer]").count() >= 3)
-    page.click('[data-action="save"]')
+    page.click('[data-combo="annotate"] [data-role="main"]')
     page.wait_for_selector(".toast--error", timeout=5000)
     check("Annotate explains that temporary uploads are not kept", "--uploads" in (page.text_content(".toast--error") or ""))
     # the server path is added to the same image: the view must not jump back to fit
@@ -643,8 +661,8 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     page.wait_for_timeout(300)
     check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1
           and (page.text_content(".backend-group__label") or "").startswith("file://"), page.text_content(".backend-group__label") or "")
-    hidden = page.evaluate("""() => ['hint-toggle', 'save'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
-        .concat(['[data-combo="adopt"]', '[data-tab-button="layers"]', '[data-role="images"]'].map(q => document.querySelector(q).hidden))""")
+    hidden = page.evaluate("""() => ['hint-toggle'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
+        .concat(['[data-combo="annotate"]', '[data-combo="adopt"]', '[data-tab-button="layers"]', '[data-role="images"]'].map(q => document.querySelector(q).hidden))""")
     check("backend buttons, image list and the Layers tab are hidden", hidden == [True] * 5, str(hidden))
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)

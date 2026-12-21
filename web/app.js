@@ -454,7 +454,8 @@
     return ok;
   }
 
-  async function save() {
+  /** Save the picks as the image's annotation. @param {boolean} [askNote] ask for the note first (else the saved note stays) */
+  async function save(askNote = false) {
     const s = store.getState();
     const d = P.derive(s);
     if (!s.image || !d.quad) return;
@@ -467,13 +468,21 @@
     }
     if (!d.convex && (await dialog.ask({ title: 'Save a non-convex quad?', message: 'The corners do not form a convex quadrilateral.',
       buttons: [{ label: 'Save anyway', value: 'yes' }, { label: 'Cancel', value: 'no', primary: true }] })) !== 'yes') return;
+    const entry = bridgeImages.find((im) => im.path === path);
+    let note = (entry && entry.annotation && entry.annotation.note) || '';
+    if (askNote) {
+      const text = await dialog.prompt({ title: 'Annotate with note', confirm: 'Annotate', value: note,
+        placeholder: 'e.g. top left corner hidden by a finger',
+        message: 'Saved with the annotation in the "note" field. Enter saves, Shift+Enter starts a new line; empty removes the note.' });
+      if (text === null) return;
+      note = text;
+    }
     try {
       const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
-      const res = await bridge.save({ path, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...P.picks(s), ...W.bendRecord(s), note: '' });
+      const res = await bridge.save({ path, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...P.picks(s), ...W.bendRecord(s), note });
       store.dispatch({ type: 'markSaved' });
-      const entry = bridgeImages.find((im) => im.path === path);
       if (entry) { entry.annotation = res.annotation; toolbar.setImages(bridgeImages, path); }
-      toasts.show(`Saved to ${res.file || 'the annotations'}.`, 'ok');
+      toasts.show(`Saved to ${res.file || 'the annotations'}${note ? ' with the note' : ''}.`, 'ok');
     } catch (err) {
       toasts.show(`Save failed: ${/** @type {Error} */ (err).message}`, 'error', 6000);
     }
@@ -655,7 +664,7 @@
       case 'hint-adopt': // value: 'corners' | 'outline' (toggles from the list) or 'corners-on' (the button)
         if (s.image && value) await adopt(value);
         break;
-      case 'save': save(); break;
+      case 'save': save(value === 'note'); break;
       case 'export-png': {
         const out = preview.output();
         if (!out || !s.image) { toasts.show('No output yet: the quad is incomplete or not convex.', 'error'); break; }

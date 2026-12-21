@@ -43,6 +43,10 @@
 
   /** Downloads offered by the save split button. */
   /** Adopt checklist: what is taken over from the detection; each can be switched on and off. */
+  /** The ▾ of `Annotate`: the button itself saves at once, keeping the image's note. */
+  const ANNOTATES = [
+    { value: 'note', label: 'Annotate with note…', title: 'Write or change the note saved with the annotation (e.g. what is unusual about this picture)' },
+  ];
   const ADOPTS = [
     { value: 'corners', label: 'Corners', title: 'The detected outline as 2 points per edge, to correct by hand (replaces your points)' },
     { value: 'outline', label: 'Outline', title: 'The detected outline as guides: a thin line, a point on each rounded corner and a few where an edge curves. They show where the real edge runs; the lines use only the points' },
@@ -428,6 +432,14 @@
       onMain: () => onAction('hint-adopt', adoptEl, 'corners-on'),
       onToggle: (v) => onAction('hint-adopt', adoptEl, v),
     });
+    const annotateEl = $(root, '[data-combo="annotate"]');
+    const annotateCombo = createCheckButton(annotateEl, {
+      label: 'Annotate', options: ANNOTATES, title: '',
+      isChecked: () => false,
+      onMain: () => onAction('save', annotateEl),
+      onToggle: (v) => onAction('save', annotateEl, v),
+    });
+    annotateCombo.toggle.title = 'Annotate with a note';
     const showEl = $(root, '[data-combo="show"]');
     const showCombo = createCheckButton(showEl, {
       label: 'Points and lines', options: P.SHOW_GROUPS, keepOpen: true, mainAction: 'picks-toggle', mainHTML: EYE_ICONS,
@@ -464,6 +476,7 @@
       for (const btn of $$(root, '[data-needs="quad"]')) btn.disabled = !hasQuad;
       exportCombo.setDisabled(!hasQuad);
       adoptCombo.setDisabled(!hasImage);
+      annotateCombo.setDisabled(!hasQuad);
       showCombo.setDisabled(!hasImage);
       adoptCombo.update();
       const connected = s.bridge.status === 'connected';
@@ -474,7 +487,9 @@
         btn.title = connected ? btn.dataset.title || '' : 'Backend not connected (click to check)';
       }
       $(root, '[data-action="hint-toggle"]').classList.toggle('toolbar__button--active', s.showHint && !!s.hint);
-      $(root, '[data-action="save"]').classList.toggle('toolbar__button--attention', s.dirty && hasQuad && connected && !!(s.image && s.image.path));
+      annotateCombo.main.title = connected ? annotateEl.dataset.title || '' : 'Backend not connected (click to check)';
+      annotateEl.title = '';
+      annotateEl.classList.toggle('toolbar__button--attention', s.dirty && hasQuad && connected && !!(s.image && s.image.path));
       imagesEl.hidden = !CS.storage || s.bridge.status === 'unavailable';
       images.setCurrent(s.image && s.image.path);
     }
@@ -1238,7 +1253,35 @@
         /** @type {HTMLElement} */ (el.querySelector('.dialog__close')).focus({ preventScroll: true });
       });
     }
-    return { ask, info };
+    /**
+     * Ask for a line of text (e.g. a note). Enter or the primary button confirms; Shift+Enter makes a new line.
+     * @param {{title: string, message: string, value?: string, placeholder?: string, confirm: string}} opts
+     * @returns {Promise<string | null>} the text, or null when cancelled
+     */
+    function prompt(opts) {
+      el.innerHTML = `<form method="dialog" class="dialog__form">
+        <h2 class="dialog__title">${esc(opts.title)}</h2>
+        <p class="dialog__message">${esc(opts.message)}</p>
+        <textarea class="dialog__input" rows="3" placeholder="${esc(opts.placeholder || '')}" aria-label="${esc(opts.title)}"></textarea>
+        <div class="dialog__buttons">
+          <button class="dialog__button dialog__button--primary" value="ok">${esc(opts.confirm)}</button>
+          <button class="dialog__button" value="">Cancel</button>
+        </div>
+      </form>`;
+      const input = /** @type {HTMLTextAreaElement} */ (el.querySelector('.dialog__input'));
+      input.value = opts.value || '';
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); el.close('ok'); }
+      });
+      return new Promise((resolve) => {
+        el.addEventListener('close', () => resolve(el.returnValue === 'ok' ? input.value.trim() : null), { once: true });
+        el.returnValue = '';
+        el.showModal();
+        input.focus();
+        input.select();
+      });
+    }
+    return { ask, info, prompt };
   }
 
   // ==========================================================================
