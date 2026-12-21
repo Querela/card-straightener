@@ -1,15 +1,15 @@
 // @ts-check
-/* Debug layers from the pipeline (bridge only): a map-style layer panel and the overlay
- * images the viewer draws over the photo. Layers are fetched lazily on first enable.
- * The photo itself is the first row (the base layer, on and opaque by default), so it can be
- * dimmed to compare the layers; the bridge's layers follow under group headings
- * (signals, outline, masks). Rows are drawn bottom to top in list order.
+/* The Layers tab: the photo (the base layer, on and opaque by default, so it can be dimmed to
+ * see the lines or the layers on their own), the width of the drawn lines, and the debug layers
+ * from the pipeline (bridge only) under group headings (signals, outline, masks), as overlay
+ * images the viewer draws over the photo. Layers are fetched lazily on first enable. Rows are
+ * drawn bottom to top in list order. Without a backend (file://) only the photo and the lines.
  */
 (function (CS) {
   'use strict';
 
   const esc = CS.ui.esc;
-  const PHOTO = { name: 'photo', info: 'the photo itself; lower its opacity to see the layers on their own' };
+  const PHOTO = { name: 'photo', info: 'the photo itself; lower its opacity to see the lines, guides and layers better' };
   /** @type {Record<string, string>} */
   const GROUP_TITLES = { signals: 'Signals', outline: 'Outline', masks: 'Masks' };
 
@@ -78,15 +78,17 @@
 
     function render() {
       const s = store.getState();
-      renderedFor = { hint: s.hint, layers: s.layers };
+      renderedFor = { hint: s.hint, layers: s.layers, bridge: s.bridge.status };
       const path = s.image && s.image.path;
       if (!s.image) { root.innerHTML = '<p class="layer-panel__empty">No image loaded.</p>'; return; }
       const photo = `<p class="layer-panel__hint">Drawn in this order, bottom to top: later rows cover earlier ones.</p>`
-        + row(PHOTO, s.layers.photo || { on: true, opacity: 1 }, false);
+        + row(PHOTO, s.layers.photo || { on: true, opacity: 1 }, false) + linesRow(s);
       /** @param {string} msg */
       const only = (msg) => { root.innerHTML = photo + `<p class="layer-panel__empty">${msg}</p>`; };
       if (!path) {
-        only(s.bridge.status === 'connected' ? 'Sending the picture to the backend…' : 'Debug layers need the backend (the pipeline runs on the server).');
+        only(s.bridge.status === 'connected' ? 'Sending the picture to the backend…'
+          : s.bridge.status === 'unavailable' ? 'Debug layers need the backend (scripts/serve_picker.py): this page was opened from disk (file://).'
+            : 'Debug layers need the backend (the pipeline runs on the server).');
         return;
       }
       if (!s.hint) { only('Waiting for the detection…'); return; }
@@ -102,6 +104,33 @@
         html += row(l, st, st.on && (!entry || !entry.ready));
       }
       root.innerHTML = html + legend(s.hint);
+    }
+
+    /** The width of the drawn lines (not a layer: always drawn, over the photo and the layers). @param {any} s */
+    function linesRow(s) {
+      const L = CS.picker.LINE_SCALE, k = s.lineScale || 1;
+      return `<div class="layer-panel__row layer-panel__row--lines">
+          <span class="layer-panel__label"><span class="layer-panel__name">Lines</span>
+            <output class="layer-panel__value" data-role="line-scale-value">${fmtScale(k)}</output>
+            <button type="button" class="layer-panel__reset" data-action="line-scale-reset" title="Back to the normal width (1×)" aria-label="Reset the line width to 1×"${k === 1 ? ' disabled' : ''}>↺</button></span>
+          <input type="range" class="layer-panel__opacity" data-line-scale min="${L.min}" max="${L.max}" step="${L.step}" value="${k}" aria-label="Width of the drawn lines">
+          <p class="layer-panel__info">width of the edge lines, bend curves, corner arcs and outlines (the points keep their size), e.g. thinner when zoomed in</p>
+        </div>`;
+    }
+    /** @param {number} k */
+    const fmtScale = (k) => `${k.toFixed(2).replace(/\.?0+$/, '')}×`;
+
+    /** @param {number} value */
+    function setLineScale(value) {
+      store.dispatch({ type: 'setLineScale', value });
+      const k = store.getState().lineScale;
+      const out = root.querySelector('[data-role="line-scale-value"]');
+      if (out) out.textContent = fmtScale(k);
+      const reset = /** @type {HTMLButtonElement | null} */ (root.querySelector('[data-action="line-scale-reset"]'));
+      if (reset) reset.disabled = k === 1;
+      const range = /** @type {HTMLInputElement | null} */ (root.querySelector('[data-line-scale]'));
+      if (range && +range.value !== k) range.value = String(k);
+      env.onChange();
     }
 
     /** @param {any} hint */
@@ -131,8 +160,12 @@
       if (t.checked && s.image && s.image.path) load(s.image.path, name);
       env.onChange();
     });
+    root.addEventListener('click', (e) => {
+      if (/** @type {HTMLElement} */ (e.target).closest('[data-action="line-scale-reset"]')) setLineScale(1);
+    });
     root.addEventListener('input', (e) => {
       const t = /** @type {HTMLInputElement} */ (e.target);
+      if (t.dataset.lineScale !== undefined) { setLineScale(parseFloat(t.value)); return; }
       const name = t.dataset.layerOpacity;
       if (!name) return;
       store.dispatch({ type: 'setLayer', name, patch: { opacity: parseFloat(t.value) } });
@@ -142,7 +175,7 @@
     /** @param {any} s */
     function update(s) {
       // re-render only when something the panel shows changed (keeps the slider usable)
-      if (!renderedFor || renderedFor.hint !== s.hint || Object.keys(renderedFor.layers).some((k) => renderedFor.layers[k].on !== (s.layers[k] || {}).on)
+      if (!renderedFor || renderedFor.hint !== s.hint || renderedFor.bridge !== s.bridge.status || Object.keys(renderedFor.layers).some((k) => renderedFor.layers[k].on !== (s.layers[k] || {}).on)
         || Object.keys(s.layers).some((k) => !renderedFor.layers[k])) render();
     }
 

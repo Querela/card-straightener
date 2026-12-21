@@ -59,11 +59,12 @@
 
       <section class="edge-panel" data-role="edges" aria-label="Edges" hidden>
         <span class="edge-panel__grip" data-role="grip" title="Drag to move the panel" aria-hidden="true">⠿</span>
-        <button type="button" class="edge-panel__button edge-panel__button--top" data-action="edge" data-edge="top" title="Top edge (1)">Top <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--right" data-action="edge" data-edge="right" title="Right edge (2)">Right <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--bottom" data-action="edge" data-edge="bottom" title="Bottom edge (3)">Bottom <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--left" data-action="edge" data-edge="left" title="Left edge (4)">Left <span class="edge-panel__count" data-role="count">0</span></button>
         <div class="combo-button edge-panel__combo" data-combo="place" role="group" aria-label="What a click adds"></div>
+        <!-- one slot per edge (Edge point, Bend guide) or per corner (Corner, Arc guide): label, count and colour follow Add -->
+        <button type="button" class="edge-panel__button edge-panel__button--top" data-action="slot" data-slot="0" data-edge="top" data-corner="TL" title="Top edge (1)"><span data-role="label">Top</span> <span class="edge-panel__count" data-role="count">0</span></button>
+        <button type="button" class="edge-panel__button edge-panel__button--right" data-action="slot" data-slot="1" data-edge="right" data-corner="TR" title="Right edge (2)"><span data-role="label">Right</span> <span class="edge-panel__count" data-role="count">0</span></button>
+        <button type="button" class="edge-panel__button edge-panel__button--bottom" data-action="slot" data-slot="2" data-edge="bottom" data-corner="BR" title="Bottom edge (3)"><span data-role="label">Bottom</span> <span class="edge-panel__count" data-role="count">0</span></button>
+        <button type="button" class="edge-panel__button edge-panel__button--left" data-action="slot" data-slot="3" data-edge="left" data-corner="BL" title="Left edge (4)"><span data-role="label">Left</span> <span class="edge-panel__count" data-role="count">0</span></button>
         <button type="button" class="edge-panel__button edge-panel__button--clear" data-action="clear" title="Remove all points and pins">Clear</button>
       </section>
 

@@ -11,7 +11,7 @@
 
   /** @typedef {{x: number, y: number}} Point */
   /** @typedef {{scale: number, tx: number, ty: number}} View  screen = image * scale + t (CSS px) */
-  /** @typedef {{kind: 'point', edge: string, id: number, x: number, y: number, sample?: boolean} | {kind: 'corner', name: string, x: number, y: number}} Hit */
+  /** @typedef {{kind: 'point', edge: string, id: number, x: number, y: number, sample?: boolean} | {kind: 'corner' | 'arc', name: string, x: number, y: number}} Hit */
 
   const MIN_SCALE = 0.02, MAX_SCALE = 40;
   const DRAG_SLOP = { mouse: 4, pen: 6, touch: 8 };
@@ -90,13 +90,20 @@
     // visible part of the image plane, for clipping infinite lines
     const a = toImage(v, { x: -20, y: -20 }), b = toImage(v, { x: box.w + 20, y: box.h + 20 });
     const vis = { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
+    // line width factor (the Layers tab's Lines): lines and outlines only; point markers, labels and
+    // the measuring tool keep their size. Dashes grow with it, so thick dashed lines stay readable.
+    const k = s.lineScale || 1;
+    /** @param {number} w */
+    const lw = (w) => w * k;
+    /** @param {number[]} dash */
+    const ld = (dash) => dash.map((x) => x * Math.max(1, k));
     /** @param {[number, number, number]} l @param {string} color @param {number} width @param {number[]} [dash] */
     const drawLine = (l, color, width, dash) => {
       const seg = G.clipLine(l, vis);
       if (!seg) return;
       const p = toScreen(v, seg[0]), q = toScreen(v, seg[1]);
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
-      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []); ctx.stroke();
+      ctx.strokeStyle = color; ctx.lineWidth = lw(width); ctx.setLineDash(ld(dash || [])); ctx.stroke();
     };
     /** @param {Point[]} quad */
     const quadPath = (quad) => {
@@ -122,7 +129,7 @@
       for (const side of s.hint.sides || []) drawLine(side.line, C.hint, 1, [6, 6]);
       ctx.save();
       quadPath(s.hint.quad.map((/** @type {number[]} */ xy) => ({ x: xy[0], y: xy[1] })));
-      ctx.strokeStyle = C.hint; ctx.lineWidth = 1.5; ctx.setLineDash([3, 5]); ctx.stroke();
+      ctx.strokeStyle = C.hint; ctx.lineWidth = lw(1.5); ctx.setLineDash(ld([3, 5])); ctx.stroke();
       ctx.restore();
     }
     if (!s.showPicks) return; // hidden: only the photo, the layers and the hint
@@ -143,8 +150,8 @@
     if (d.quad && show.lines) {
       quadPath(d.quad);
       ctx.strokeStyle = d.convex ? C.quad : C.bad;
-      ctx.lineWidth = d.convex ? 1 : 2;
-      ctx.setLineDash(d.convex ? [] : [8, 4]);
+      ctx.lineWidth = lw(d.convex ? 1 : 2);
+      ctx.setLineDash(d.convex ? [] : ld([8, 4]));
       ctx.globalAlpha = 0.8;
       ctx.stroke();
       ctx.globalAlpha = 1;
@@ -164,11 +171,11 @@
       P.EDGES.forEach((/** @type {string} */ e, /** @type {number} */ i) => {
         if (!bent.guides[i] || bent.rejected[i]) return;
         poly(bent.outline.sides[i]);
-        ctx.strokeStyle = C[e]; ctx.lineWidth = e === s.activeEdge ? 2 : 1.5; ctx.stroke();
+        ctx.strokeStyle = C[e]; ctx.lineWidth = lw(e === s.activeEdge ? 2 : 1.5); ctx.stroke();
       });
       if (hasArcs) {
         ctx.globalAlpha = 0.8;
-        for (const arc of bent.outline.arcs) { poly(arc); ctx.strokeStyle = C.text; ctx.lineWidth = 1.25; ctx.stroke(); }
+        for (const arc of bent.outline.arcs) { poly(arc); ctx.strokeStyle = C.text; ctx.lineWidth = lw(1.25); ctx.stroke(); }
         ctx.globalAlpha = 1;
       }
     }
@@ -181,13 +188,59 @@
       ctx.fillStyle = color; ctx.fillText(text, x, y);
     };
 
+    // the selected corner's quarter pie (only with an arc guide; also while the arc guide is selected or
+    // dragged), on the outline's corner arc (the mean radius): yellow tint, dashed lines from outside
+    // through the tangent points (where the bend curves end) to the arc's centre in the colour of the
+    // edge they cross, a tick there, the radius
+    const pie = show.guides ? P.cornerPie(s) : null;
+    if (pie) {
+      const { parts, corner } = pie;
+      const sc = (/** @type {Point} */ p) => toScreen(v, p);
+      const C0 = sc(parts.centre), TH = sc(parts.tH), TV = sc(parts.tV), OH = sc(parts.outH), OV = sc(parts.outV);
+      const A = parts.arc.map(sc);
+      const [hEdge, vEdge] = P.CORNER_EDGES[/** @type {'TL'} */ (corner)];
+      ctx.beginPath(); ctx.moveTo(C0.x, C0.y); A.forEach((p) => ctx.lineTo(p.x, p.y)); ctx.closePath();
+      ctx.fillStyle = 'rgba(255, 214, 0, 0.3)'; ctx.fill();
+      /** @param {Point[]} pts @param {string} color @param {number} width @param {number[]} [dash] */
+      const stroke = (pts, color, width, dash) => {
+        ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.lineCap = 'butt'; ctx.setLineDash(dash ? ld(dash) : []);
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = lw(width) + 2; ctx.stroke();
+        ctx.strokeStyle = color; ctx.lineWidth = lw(width); ctx.stroke();
+        ctx.setLineDash([]);
+      };
+      stroke([OH, TH, C0], C[hEdge], 1.5, [6, 4]);
+      stroke([OV, TV, C0], C[vEdge], 1.5, [6, 4]);
+      stroke(A, '#fff', 2.5);
+      // ticks across the edge at the tangent points, along the line to the centre
+      for (const [t, edge] of /** @type {[Point, string][]} */ ([[TH, hEdge], [TV, vEdge]])) {
+        const len = Math.hypot(C0.x - t.x, C0.y - t.y) || 1, ux = (C0.x - t.x) / len, uy = (C0.y - t.y) / len, half = 7 + lw(1);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(t.x - ux * half, t.y - uy * half); ctx.lineTo(t.x + ux * half, t.y + uy * half);
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = lw(2.5) + 2.5; ctx.stroke();
+        ctx.strokeStyle = C[edge]; ctx.lineWidth = lw(2.5); ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+      ctx.beginPath(); ctx.arc(C0.x, C0.y, 2.5, 0, 2 * Math.PI); ctx.fillStyle = '#fff'; ctx.fill();
+      if (!env.loupe) {
+        const mm = (/** @type {number} */ r) => (r / pie.size[0] * 63).toFixed(1);
+        // the outline's radius is the mean over all arc guides: name this guide's own when it differs
+        const own = pie.count > 1 && pie.own !== null && Math.abs(pie.own - pie.radius) / pie.size[0] * 63 >= 0.05
+          ? ` (mean of ${pie.count} arc guides; this one alone: ${mm(pie.own)} mm)` : '';
+        const dy = corner[0] === 'T' ? 12 : -12, right = corner[1] === 'L';
+        const text = `r = ${pie.radius.toFixed(0)} card px · ${mm(pie.radius)} mm${own}`;
+        const x = right ? C0.x + 8 : C0.x - 8 - ctx.measureText(text).width;
+        label(text, x, C0.y + dy, '#fff');
+      }
+    }
+
     // pinned corners: dashed connector to the intersection of the edge lines, with the distance
     for (const c of P.CORNERS) {
       const pin = s.pinned[c], x = d.intersections[c];
       if (!show.points || !pin || !x || d.pinDistance[c] < 0.05) continue;
       const p = toScreen(v, pin), q = toScreen(v, x);
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
-      ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = C.text; ctx.lineWidth = lw(1); ctx.setLineDash(ld([4, 3])); ctx.stroke(); ctx.setLineDash([]);
       ctx.beginPath(); ctx.arc(q.x, q.y, 3, 0, 2 * Math.PI); ctx.strokeStyle = C.text; ctx.stroke();
       if (!env.loupe) {
         const pct = d.diagonal ? ` · ${(100 * d.pinDistance[c] / d.diagonal).toFixed(2)} %` : '';
@@ -205,14 +258,15 @@
         if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
       });
       ctx.closePath();
-      ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.setLineDash([5, 4]); ctx.globalAlpha = 0.65; ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
+      ctx.strokeStyle = C.text; ctx.lineWidth = lw(1); ctx.setLineDash(ld([5, 4])); ctx.globalAlpha = 0.65; ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
     for (const c of P.CORNERS) {
       const a = s.arcs && s.arcs[c];
       if (!a || !show.guides) continue;
       const q = toScreen(v, a);
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(q.x - 3, q.y - 3, 6, 6);
-      ctx.lineWidth = 1.25; ctx.strokeStyle = C.text; ctx.strokeRect(q.x - 3, q.y - 3, 6, 6);
+      const isSel = sel && sel.kind === 'arc' && sel.name === c, h = isSel ? 5 : 3;
+      ctx.fillStyle = isSel ? C.text : 'rgba(0,0,0,0.6)'; ctx.fillRect(q.x - h, q.y - h, 2 * h, 2 * h);
+      ctx.lineWidth = isSel ? 2 : 1.25; ctx.strokeStyle = isSel ? 'rgba(0,0,0,0.8)' : C.text; ctx.strokeRect(q.x - h, q.y - h, 2 * h, 2 * h);
     }
     for (const e of P.EDGES) {
       const fit = d.lines[e];
@@ -470,11 +524,12 @@
     addEventListener('keyup', (e) => { if (e.key === 'Shift') setShift(false); });
     addEventListener('blur', () => setShift(false));
     /** What the status bar hints depend on besides the state: kept here, not in the store, like the pointer. */
-    let hintCtx = { hover: /** @type {'point' | 'corner' | null} */ (null), dragging: false, trash: false, touch: false };
+    let hintCtx = { hover: /** @type {'point' | 'corner' | 'arc' | null} */ (null), dragging: false,
+      drag: /** @type {'point' | 'corner' | 'arc' | null} */ (null), trash: false, touch: false };
     /** @param {Partial<typeof hintCtx>} patch */
     function setHint(patch) {
       const next = { ...hintCtx, ...patch };
-      if (next.hover === hintCtx.hover && next.dragging === hintCtx.dragging && next.trash === hintCtx.trash && next.touch === hintCtx.touch) return;
+      if (next.hover === hintCtx.hover && next.dragging === hintCtx.dragging && next.drag === hintCtx.drag && next.trash === hintCtx.trash && next.touch === hintCtx.touch) return;
       hintCtx = next;
       if (env.onHintContext) env.onHintContext(hintCtx);
     }
@@ -552,6 +607,9 @@
       requestDraw();
     }
 
+    /** The selection a hit stands for. @param {Hit} h */
+    const selectionOf = (h) => (h.kind === 'point' ? { kind: 'point', edge: h.edge, id: h.id } : { kind: h.kind, name: h.name });
+
     // ---------------------------------------------------------------- hit testing
     /** @param {Point} sp screen point @param {string} pointerType @returns {Hit | null} */
     function hitTest(sp, pointerType) {
@@ -573,9 +631,19 @@
             if (dd <= bestD) { bestD = dd; best = { kind: 'point', edge: e, id: pt.id, x: pt.x, y: pt.y, sample: guides }; }
           }
         }
+        if (guides) { // arc guides compete with the bend guides by distance
+          for (const c of P.CORNERS) {
+            const a = s.arcs && s.arcs[c];
+            if (!a) continue;
+            const q = toScreen(view, a);
+            const dd = Math.hypot(q.x - sp.x, q.y - sp.y);
+            if (dd <= bestD) { bestD = dd; best = { kind: 'arc', name: c, x: a.x, y: a.y }; }
+          }
+        }
         if (best) return best;
       }
       bestD = r;
+      if (s.place === 'arc') return null; // arc guides lie right next to a corner: a click there places one, the marker does not catch it
       for (const c of P.CORNERS) {
         const p = d.corners[c];
         if (!p || !show.points) continue;
@@ -677,6 +745,7 @@
         gesture.last = p;
         const h = gesture.hit;
         if (h.kind === 'point') store.dispatch({ type: 'movePoint', edge: h.edge, id: h.id, x: target.x, y: target.y, transient: true });
+        else if (h.kind === 'arc') store.dispatch({ type: 'setArc', name: h.name, x: target.x, y: target.y, transient: true });
         else store.dispatch({ type: 'pinCorner', name: h.name, x: target.x, y: target.y, transient: true });
         trash.hover(e.clientX, e.clientY);
         loupe.place(p, gesture.type, box);
@@ -688,12 +757,13 @@
       if (!gesture || !gesture.hit) return;
       const h = gesture.hit;
       const pinned = h.kind === 'corner' && !!store.getState().pinned[h.name];
-      const label = h.kind === 'point' ? `move point (${h.edge})` : pinned ? `move pinned corner ${h.name}` : `pin corner ${h.name}`;
+      const label = h.kind === 'point' ? `move point (${h.edge})` : h.kind === 'arc' ? `move arc guide ${h.name}`
+        : pinned ? `move pinned corner ${h.name}` : `pin corner ${h.name}`;
       store.dispatch({ type: 'checkpoint', label }); // one undo step for the whole drag
-      store.dispatch({ type: 'select', selection: h.kind === 'point' ? { kind: 'point', edge: h.edge, id: h.id } : { kind: 'corner', name: h.name } });
-      const canTrash = h.kind === 'point' || !!store.getState().pinned[/** @type {any} */ (h).name];
+      store.dispatch({ type: 'select', selection: selectionOf(h) });
+      const canTrash = h.kind !== 'corner' || pinned;
       trash.show(canTrash);
-      setHint({ dragging: true, trash: canTrash });
+      setHint({ dragging: true, drag: h.kind, trash: canTrash });
       loupe.place(gesture.last, gesture.type, box);
       loupe.show(true);
       canvas.style.cursor = 'grabbing';
@@ -704,14 +774,15 @@
       if (!g.hit) return;
       const h = g.hit;
       if (allowTrash && trash.isHover()) {
-        const action = h.kind === 'point' ? { type: 'deletePoint', edge: h.edge, id: h.id } : { type: 'unpinCorner', name: h.name };
+        const action = h.kind === 'point' ? { type: 'deletePoint', edge: h.edge, id: h.id }
+          : h.kind === 'arc' ? { type: 'removeArc', name: h.name } : { type: 'unpinCorner', name: h.name };
         store.dispatch({ type: 'relabel', label: P.describe(action) }); // the drag's undo step was a delete
         store.dispatch({ ...action, transient: true });
       }
       trash.show(false);
       loupe.show(false);
       canvas.style.cursor = '';
-      setHint({ dragging: false, trash: false });
+      setHint({ dragging: false, drag: null, trash: false });
     }
 
     /** @param {PointerEvent} e */
@@ -745,7 +816,7 @@
       }
       if (!s.showPicks) { if (s.image && env.onHiddenTap) env.onHiddenTap(); return; }
       if (s.image && ip.x >= -0.5 && ip.y >= -0.5 && ip.x <= s.image.width - 0.5 && ip.y <= s.image.height - 0.5) {
-        store.dispatch({ type: 'addPoint', x: ip.x, y: ip.y });
+        store.dispatch({ type: P.placesCorner(s) ? 'addCorner' : 'addPoint', x: ip.x, y: ip.y });
       }
     }
     canvas.addEventListener('pointerleave', (e) => {

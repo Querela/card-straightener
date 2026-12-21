@@ -87,7 +87,7 @@ Over all 27 examples, key points need 12–26 points and rebuild the outline wit
 - a bend guide (hollow dot) for each bend point;
 - an arc guide (hollow square) for each corner point.
 
-The edge points are not added again: *Adopt: corners* already places them. A straight card therefore gets 4 arc guides and no bend guides. The info panel shows "bend +x px" per side (the largest distance of its guides from the edge line) and "arc r ≈ n px" per corner.
+The edge points are not added again: *Adopt: corners* already places them. A straight card therefore gets 4 arc guides and no bend guides. Since [plans/12-corner-kinds.md](plans/12-corner-kinds.md), arc guides can also be placed and moved by hand (*Add: Arc guide* in the edges panel, one per corner), so the corner radius can be set without the backend. The info panel shows "bend +x px" per side (the largest distance of its guides from the edge line) and "arc r ≈ n px" per corner.
 
 Guides are saved with the picks, as `guides: {bend: {edge: [[x, y]]}, arc: {corner: [x, y]}}` (older saves with `samples` load as bend guides). The quad and the annotation quad still come from the edge points and pins alone: the straight edge lines give the corners. A bend guide can be turned into an edge point (its menu: ●), and an edge point into a bend guide (its menu: ○), so curved edges also work without the backend. Arc guides cannot become points, because a point on the rounded corner does not lie on an edge line.
 

@@ -20,7 +20,7 @@
   /** @typedef {Record<Edge, EdgePoint[]>} EdgePoints */
   /** @typedef {Record<Corner, Point | null>} Pinned */
   /** @typedef {Record<Corner, Point | null>} Arcs  arc guides: a point on each rounded corner (display, saved, never a point) */
-  /** @typedef {{kind: 'point', edge: Edge, id: number} | {kind: 'corner', name: Corner}} Selection */
+  /** @typedef {{kind: 'point', edge: Edge, id: number} | {kind: 'corner', name: Corner} | {kind: 'arc', name: Corner}} Selection */
   /**
    * @typedef {{
    *   name: string, sha256: string, width: number, height: number,
@@ -36,6 +36,7 @@
    *   outline: Point[] | null, // the detected outline (debug tile 1b) shown with the guides; not saved
    *   nextId: number,
    *   activeEdge: Edge,
+   *   activeCorner: Corner, // where a click adds a corner pin or an arc guide (the edges panel in a corner kind)
    *   selected: Selection | null,
    *   lineMode: 'fitted' | 'segments',
    *   mask: 'off' | 'outside' | 'inside',
@@ -43,6 +44,7 @@
    *   hint: any,
    *   showHint: boolean,
    *   showPicks: boolean, // points, help lines, corners and masks drawn (off: look at the photo / layers alone)
+   *   lineScale: number, // width factor of the drawn lines (edge lines, curves, outlines), the Layers tab's Lines; kept for the next image
    *   place: PlaceKind, // what a click on the photo adds (the edges panel's Add); kept for the next image
    *   show: Record<ShowGroup, boolean>, // which groups are drawn while showPicks is on; kept when showPicks toggles and for the next image
    *   layers: Record<string, {on: boolean, opacity: number}>, // 'photo': the photo itself (the base layer); the rest from the bridge
@@ -58,7 +60,7 @@
   /** @typedef {'off' | 'auto' | 'fine' | '1' | '5' | '10' | '50' | '100'} GridMode */
   /** @typedef {'point' | 'distance' | 'polygon'} MeasureMode */
   /** @typedef {'points' | 'lines' | 'guides' | 'curves' | 'outline'} ShowGroup */
-  /** @typedef {'point' | 'guide'} PlaceKind */
+  /** @typedef {'point' | 'guide' | 'corner' | 'arc'} PlaceKind */
 
   const EDGES = /** @type {Edge[]} */ (['top', 'right', 'bottom', 'left']);
   /** Grid settings in the order G steps through them. */
@@ -71,12 +73,20 @@
     TL: ['top', 'left'], TR: ['top', 'right'], BR: ['bottom', 'right'], BL: ['bottom', 'left'],
   });
   const MIN_POINTS = 2;
+  /** Range of the line width factor (the Layers tab's Lines slider). */
+  const LINE_SCALE = { min: 0.5, max: 4, step: 0.25 };
   /** Drawing groups shown or hidden on their own (the eye's checklist); the eye itself hides them all. */
-  /** What a click on the photo adds to the active edge (the edges panel's Add); later perhaps corners. */
+  /** What a click on the photo adds (the edges panel's Add): to the active edge, or at the active corner. */
   const PLACE_KINDS = /** @type {{value: PlaceKind, label: string, title: string}[]} */ ([
     { value: 'point', label: 'Edge point', title: 'A point of the edge\'s straight line: the lines give the corners' },
     { value: 'guide', label: 'Bend guide', title: 'A bend guide: bends the edge between the corners; the line and the corners stay' },
+    { value: 'corner', label: 'Corner', title: 'Pins a corner where you click: it replaces the crossing of the edge lines' },
+    { value: 'arc', label: 'Arc guide', title: 'A point on the rounded corner: sets the corner radius; never moves a corner' },
   ]);
+  /** The drawing group that shows each kind (setPlace shows it; the checklist switches between pairs). */
+  const PLACE_GROUP = /** @type {Record<PlaceKind, ShowGroup>} */ ({ point: 'points', corner: 'points', guide: 'guides', arc: 'guides' });
+  /** The kind of the other group in the same family: edge kinds (point, guide) and corner kinds (corner, arc). */
+  const PLACE_PAIR = /** @type {Record<PlaceKind, PlaceKind>} */ ({ point: 'guide', guide: 'point', corner: 'arc', arc: 'corner' });
   const SHOW_GROUPS = /** @type {{value: ShowGroup, label: string, title: string}[]} */ ([
     { value: 'points', label: 'Edge points', title: 'The points of the edge lines and the corners' },
     { value: 'lines', label: 'Edge lines', title: 'The straight edge lines and the outline between the corners' },
@@ -109,6 +119,7 @@
       outline: null,
       nextId: 1,
       activeEdge: 'top',
+      activeCorner: 'TL',
       selected: null,
       lineMode: 'fitted',
       mask: 'outside',
@@ -116,6 +127,7 @@
       hint: null,
       showHint: true,
       showPicks: true,
+      lineScale: 1,
       place: 'point',
       show: { points: true, lines: true, guides: true, curves: true, outline: true },
       layers: { photo: { on: true, opacity: 1 } },
@@ -135,6 +147,25 @@
     for (let k = 1; k <= 4; k++) {
       const e = EDGES[(i + k) % 4];
       if (mainCount(points[e]) < MIN_POINTS) return e;
+    }
+    return from;
+  }
+
+  /** Whether a click adds at the active corner (a pin or an arc guide), not to the active edge. @param {State} s */
+  const placesCorner = (s) => s.place === 'corner' || s.place === 'arc';
+
+  /** Whether a corner already has what the kind adds (its pin or its arc guide). @param {State} s @param {PlaceKind} kind @param {Corner} c */
+  const cornerFilled = (s, kind, c) => !!(kind === 'arc' ? s.arcs[c] : s.pinned[c]);
+
+  /**
+   * The next corner (TL TR BR BL, after `from`; `from` itself last) without the kind's pin or arc
+   * guide, or `from` when all have one. @param {State} s @param {PlaceKind} kind @param {Corner} from @returns {Corner}
+   */
+  function nextOpenCorner(s, kind, from) {
+    const i = CORNERS.indexOf(from);
+    for (let k = 1; k <= 4; k++) {
+      const c = CORNERS[(i + k) % 4];
+      if (!cornerFilled(s, kind, c)) return c;
     }
     return from;
   }
@@ -305,7 +336,7 @@
 
   /** Actions that change the picks; they are recorded in the undo history. */
   const UNDOABLE = new Set(['addPoint', 'movePoint', 'deletePoint', 'setPointEdge', 'pinCorner', 'unpinCorner',
-    'clearPoints', 'adoptQuad', 'restorePicks', 'promoteSample', 'demotePoint', 'removeGuides', 'setGuides', 'removeAdopted']);
+    'clearPoints', 'adoptQuad', 'restorePicks', 'promoteSample', 'demotePoint', 'removeGuides', 'setGuides', 'removeAdopted', 'addCorner', 'setArc', 'removeArc']);
 
   /** @param {State} s @param {Edge} edge @param {(pts: EdgePoint[]) => EdgePoint[]} fn @returns {State} */
   function withEdge(s, edge, fn) {
@@ -333,7 +364,7 @@
   function reduce(s, a) {
     switch (a.type) {
       case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
-        return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, show: s.show, place: s.place, bridge: s.bridge,
+        return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, show: s.show, place: s.place, lineScale: s.lineScale, bridge: s.bridge,
           grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, measure: { ...s.measure, points: [] },
           nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
       case 'setImagePath': // a picture opened from disk was uploaded to the bridge
@@ -367,6 +398,24 @@
         return { ...s, pinned: { ...s.pinned, [a.name]: { x: a.x, y: a.y } }, selected: { kind: 'corner', name: a.name }, dirty: true };
       case 'unpinCorner':
         return { ...s, pinned: { ...s.pinned, [a.name]: null }, dirty: true };
+      case 'addCorner': { // {x, y}: at the active corner, by the kind (corner: pin, arc: arc guide); none if it has one
+        if (!placesCorner(s)) return s;
+        const c = s.activeCorner, arc = s.place === 'arc';
+        if (cornerFilled(s, s.place, c)) return s;
+        const next = arc ? { ...s, arcs: { ...s.arcs, [c]: { x: a.x, y: a.y } } } : { ...s, pinned: { ...s.pinned, [c]: { x: a.x, y: a.y } } };
+        const group = PLACE_GROUP[s.place];
+        return { ...next, selected: { kind: arc ? 'arc' : 'corner', name: c }, activeCorner: nextOpenCorner(next, s.place, c),
+          show: s.show[group] ? s.show : { ...s.show, [group]: true }, dirty: true };
+      }
+      case 'setArc': // {name, x, y}: place or move a corner's arc guide
+        return { ...s, arcs: { ...s.arcs, [a.name]: { x: a.x, y: a.y } }, selected: { kind: 'arc', name: a.name }, dirty: true };
+      case 'removeArc': {
+        if (!s.arcs[/** @type {Corner} */ (a.name)]) return s;
+        const sel = s.selected && s.selected.kind === 'arc' && s.selected.name === a.name ? null : s.selected;
+        return { ...s, arcs: { ...s.arcs, [a.name]: null }, selected: sel, dirty: true };
+      }
+      case 'setActiveCorner':
+        return { ...s, activeCorner: a.name };
       case 'promoteSample': // a guide becomes a point of the edge line
         return withEdge(s, a.edge, (pts) => pts.map((p) => (p.id === a.id ? { id: p.id, x: p.x, y: p.y } : p)));
       case 'demotePoint': // a point of the edge line becomes a bend guide (the reverse of promoteSample)
@@ -374,11 +423,12 @@
       case 'removeGuides': { // all outline guides: bend, arc and the outline line
         const points = emptyPoints();
         for (const e of EDGES) points[e] = mainPoints(s.points[e]);
-        const sel = s.selected && s.selected.kind === 'point' && !points[s.selected.edge].some((p) => p.id === /** @type {any} */ (s.selected).id) ? null : s.selected;
+        const sel = s.selected && ((s.selected.kind === 'point' && !points[s.selected.edge].some((p) => p.id === /** @type {any} */ (s.selected).id))
+          || s.selected.kind === 'arc') ? null : s.selected;
         return { ...s, points, arcs: emptyPinned(), outline: null, selected: sel, dirty: true };
       }
       case 'clearPoints':
-        return { ...s, points: emptyPoints(), pinned: emptyPinned(), arcs: emptyPinned(), outline: null, selected: null, activeEdge: 'top', dirty: true };
+        return { ...s, points: emptyPoints(), pinned: emptyPinned(), arcs: emptyPinned(), outline: null, selected: null, activeEdge: 'top', activeCorner: 'TL', dirty: true };
       case 'adoptQuad': { // 2 points per side of a quad (TL TR BR BL) replace the points; guides stay
         const sides = G.sidePoints(a.quad, a.ts);
         const points = emptyPoints();
@@ -434,21 +484,30 @@
       case 'setShow': { // {group, on}: one drawing group; on while all is hidden shows all again; off drops a selection in it
         if (!(a.group in s.show)) return s;
         const show = { ...s.show, [a.group]: !!a.on };
-        // the kind to add follows the one shown alone: edge points off (guides shown) or guides on (edge points hidden)
-        // → bend guides; edge points on, or guides off → edge points
-        const place = a.group === 'points' ? (!a.on && show.guides ? 'guide' : a.on ? 'point' : s.place)
-          : a.group === 'guides' ? (a.on ? (show.points ? s.place : 'guide') : 'point') : s.place;
+        // the kind to add follows the group shown alone, in the same family (edge point ↔ bend guide,
+        // corner ↔ arc guide): edge points off (guides shown) or guides on (edge points hidden) → the
+        // guides' kind; edge points on, or guides off → the points' kind
+        const inPoints = PLACE_GROUP[s.place] === 'points';
+        const toPoints = inPoints ? s.place : PLACE_PAIR[s.place], toGuides = inPoints ? PLACE_PAIR[s.place] : s.place;
+        const place = a.group === 'points' ? (!a.on && show.guides ? toGuides : a.on ? toPoints : s.place)
+          : a.group === 'guides' ? (a.on ? (show.points ? s.place : toGuides) : toPoints) : s.place;
         if (a.on) return { ...s, show, place, showPicks: true };
         const sel = s.selected;
         const inGroup = sel && (a.group === 'points' ? sel.kind === 'corner' || (sel.kind === 'point' && !isSample(s, sel))
-          : a.group === 'guides' ? sel.kind === 'point' && isSample(s, sel) : false);
+          : a.group === 'guides' ? sel.kind === 'arc' || (sel.kind === 'point' && isSample(s, sel)) : false);
         return { ...s, show, place, selected: inGroup ? null : sel };
       }
       case 'setPlace': { // {kind?}: what a click adds (none: the next kind); the kind's group is shown
         const kind = a.kind ?? PLACE_KINDS[(PLACE_KINDS.findIndex((k) => k.value === s.place) + 1) % PLACE_KINDS.length].value;
         if (!PLACE_KINDS.some((k) => k.value === kind)) return s;
-        const group = kind === 'guide' ? 'guides' : 'points';
-        return { ...s, place: kind, show: s.show[group] ? s.show : { ...s.show, [group]: true } };
+        const group = PLACE_GROUP[/** @type {PlaceKind} */ (kind)];
+        const corner = kind === 'corner' || kind === 'arc';
+        const activeCorner = corner && cornerFilled(s, kind, s.activeCorner) ? nextOpenCorner(s, kind, s.activeCorner) : s.activeCorner;
+        return { ...s, place: kind, activeCorner, show: s.show[group] ? s.show : { ...s.show, [group]: true } };
+      }
+      case 'setLineScale': { // {value}: clamped to LINE_SCALE
+        const v = Math.min(LINE_SCALE.max, Math.max(LINE_SCALE.min, +a.value || 1));
+        return v === s.lineScale ? s : { ...s, lineScale: v };
       }
       case 'setLayer': {
         const cur = s.layers[a.name] || { on: false, opacity: 0.6 };
@@ -613,11 +672,35 @@
     return value;
   }
 
+  /**
+   * The quarter pie of a corner that has an arc guide, shown while that corner or its arc guide is
+   * selected: the corner arc of the outline (the one the bend curves end on and the output uses, with
+   * the mean radius over all arc guides) and its construction in the photo (B.cornerConstruction);
+   * `own` is the radius from this corner's arc guide alone, `count` the number of arc guides. Null otherwise.
+   * @param {State} s
+   * @returns {{corner: Corner, radius: number, own: number | null, count: number, size: [number, number], parts: NonNullable<ReturnType<typeof B.cornerConstruction>>} | null}
+   */
+  function cornerPie(s) {
+    const sel = s.selected;
+    if (!sel || (sel.kind !== 'corner' && sel.kind !== 'arc')) return null;
+    const c = /** @type {Corner} */ (sel.name), a = s.arcs && s.arcs[c];
+    if (!a) return null;
+    const b = deriveBend(s), quad = derive(s).quad;
+    if (!b || !quad) return null;
+    const radius = b.radius; // as B.outline draws it: clamped to half the card
+    if (radius === null || !(radius > 0)) return null;
+    const r = Math.min(radius, b.size[0] / 2, b.size[1] / 2);
+    const own = B.arcRadius(quad, b.size, b.bend, { [c]: a });
+    const count = CORNERS.filter((k) => s.arcs[k]).length;
+    const parts = B.cornerConstruction(quad, b.size, b.bend, CORNERS.indexOf(c), r, 0.6 * r);
+    return parts && { corner: c, radius: r, own, count, size: b.size, parts };
+  }
+
   // ==========================================================================
   // Section: history — undo/redo over snapshots of the picks
   // ==========================================================================
 
-  /** @typedef {{points: EdgePoints, pinned: Pinned, arcs: Arcs, outline: Point[] | null, activeEdge: Edge}} Snapshot */
+  /** @typedef {{points: EdgePoints, pinned: Pinned, arcs: Arcs, outline: Point[] | null, activeEdge: Edge, activeCorner: Corner}} Snapshot */
 
   /** Each entry is the picks before a change plus a label of that change ("move point (top)"). */
   function createHistory(limit = 200) {
@@ -626,7 +709,7 @@
     /** @type {{snap: Snapshot, label: string}[]} */
     let future = [];
     /** @param {State} s @returns {Snapshot} */
-    const snap = (s) => ({ points: s.points, pinned: s.pinned, arcs: s.arcs, outline: s.outline, activeEdge: s.activeEdge });
+    const snap = (s) => ({ points: s.points, pinned: s.pinned, arcs: s.arcs, outline: s.outline, activeEdge: s.activeEdge, activeCorner: s.activeCorner });
     return {
       /** @param {State} s @param {string} [label] */
       push(s, label = 'change') { past.push({ snap: snap(s), label }); if (past.length > limit) past.shift(); future = []; },
@@ -669,6 +752,9 @@
       case 'setPointEdge': return `move point to the ${a.to} edge`;
       case 'pinCorner': return `pin corner ${a.name}`;
       case 'unpinCorner': return `unpin corner ${a.name}`;
+      case 'addCorner': return 'add at the corner';
+      case 'setArc': return `move arc guide ${a.name}`;
+      case 'removeArc': return `delete arc guide ${a.name}`;
       case 'clearPoints': return 'clear all points';
       case 'adoptQuad': return a.detected === false ? 'restore the reference corners' : 'adopt the detected corners';
       case 'setGuides': return 'adopt the outline guides';
@@ -778,7 +864,7 @@
    * no image, a drag, measure mode (by kind), hidden points, a point or corner under the mouse, editing.
    * Touch swaps right click, wheel and keys for the panel buttons and finger gestures.
    * @param {State} s
-   * @param {{hover?: 'point' | 'corner' | null, dragging?: boolean, trash?: boolean, touch?: boolean}} [ctx]
+   * @param {{hover?: 'point' | 'corner' | 'arc' | null, dragging?: boolean, drag?: 'point' | 'corner' | 'arc' | null, trash?: boolean, touch?: boolean}} [ctx]
    * @returns {{text?: string, kbd?: string}[][]} segments (joined with " · "), each a run of text and keys
    */
   function statusHint(s, ctx = {}) {
@@ -787,7 +873,8 @@
     const seg = (...parts) => parts.map((x) => (Array.isArray(x) ? { kbd: x[0] } : { text: x }));
     if (!s.image) return [seg('Open an image (Open…, drop or paste) to start')];
     if (ctx.dragging) {
-      return [seg(ctx.trash ? 'Drop on the trash at the bottom to delete' : 'Release to pin the corner here'),
+      const release = ctx.drag === 'arc' ? 'Release to place the arc guide here' : ctx.drag === 'point' ? 'Release to place the point here' : 'Release to pin the corner here';
+      return [seg(ctx.trash ? 'Drop on the trash at the bottom to delete' : release),
         touch ? seg('Undo takes the drag back') : seg(['Ctrl'], '+', ['Z'], ' takes the drag back')];
     }
     const m = s.measure;
@@ -814,9 +901,19 @@
     if (!s.showPicks) return [seg('Points are hidden: ', ['H'], ' shows them'), touch ? seg('drag pans · pinch zooms') : seg('right drag pans · wheel zooms')];
     if (ctx.hover === 'point') return [seg('Drag to move the point'), seg('click for its menu'), seg('drop it on the trash to delete it')];
     if (ctx.hover === 'corner') return [seg('Drag to pin the corner'), seg('click for its menu')];
+    if (ctx.hover === 'arc') return [seg('Drag to move the arc guide'), seg('click for its menu'), seg('drop it on the trash to delete it')];
     const edge = s.activeEdge[0].toUpperCase() + s.activeEdge.slice(1);
     const off = s.show ? SHOW_GROUPS.filter((g) => !s.show[g.value]) : [];
     const hidden = off.length ? [seg(`Hidden: ${off.map((g) => g.label.toLowerCase()).join(', ')} (▾ next to the eye)`)] : [];
+    if (placesCorner(s)) {
+      const c = s.activeCorner, arc = s.place === 'arc', click = touch ? 'Tap' : 'Click';
+      const first = cornerFilled(s, s.place, c)
+        ? seg(`${c} ${arc ? 'has its arc guide' : 'is pinned'} already: drag it, or choose another corner`)
+        : seg(arc ? `${click} adds the arc guide of the ${c} corner (a point on its rounded edge)` : `${click} pins the ${c} corner`);
+      return touch
+        ? [first, ...hidden, seg('drag pans · pinch zooms')]
+        : [first, ...hidden, seg(['1'], '–', ['4'], ' choose the corner'), seg('right drag pans · wheel zooms'), seg(['M'], ' measures'), seg(['?'], ' help')];
+    }
     const what = addsGuide(s) ? 'bend guide' : 'point';
     return touch
       ? [seg(`Tap adds a ${what} to the ${edge} edge`), ...hidden, seg('drag pans · pinch zooms')]
@@ -863,7 +960,9 @@
         if (action.type === 'loadImage') history.clear();
         else if (UNDOABLE.has(action.type) && !action.transient) {
           const label = action.type === 'addPoint' && !action.edge
-            ? `add ${action.sample ?? addsGuide(state) ? 'bend guide' : 'point'} (${state.activeEdge})` : describe(action);
+            ? `add ${action.sample ?? addsGuide(state) ? 'bend guide' : 'point'} (${state.activeEdge})`
+            : action.type === 'addCorner' ? (state.place === 'arc' ? `add arc guide ${state.activeCorner}` : `pin corner ${state.activeCorner}`)
+              : describe(action);
           history.push(state, label);
         }
         state = next;
@@ -881,9 +980,9 @@
   }
 
   const api = {
-    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, PLACE_KINDS, addsGuide, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
+    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, nextOpenCorner, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
     initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
-    reduce, derive, deriveBend, MAX_BEND, cardCentre, describe, createHistory, createStore,
+    reduce, derive, deriveBend, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
   };
   CS.picker = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

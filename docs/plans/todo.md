@@ -62,17 +62,21 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 09 — Curved edges in the picker ([09-curved-edges.md](09-curved-edges.md))
 
-- Arc guides added or moved by hand (now only from *Adopt ▾ Outline*), so the corner radius can be set from the photo without the backend.
+- Done in [12-corner-kinds.md](12-corner-kinds.md): arc guides added or moved by hand (*Add: Arc guide*), so the corner radius can be set from the photo without the backend.
 - Done in [11-visibility.md](11-visibility.md): a visibility checklist for edge points, edge lines, bend guides, bend curves and the detected outline (the eye's ▾).
 
 ## 11 — Visibility groups in the picker ([11-visibility.md](11-visibility.md))
 
 - Edge lines as faint dotted lines, as a third state between shown and hidden (the prompt's idea; hidden completely was chosen for now).
 - Keep the checklist in localStorage across page reloads (now it is kept only for the next image).
-- More kinds for the edges panel's *Add*: corner points (pin a corner by clicking), arc guides placed by hand (see *09*).
+- Done in [12-corner-kinds.md](12-corner-kinds.md): more kinds for the edges panel's *Add*: *Corner* (pin a corner by clicking) and *Arc guide*, with the panel's buttons following the kind.
 - Add to the nearest edge: a click adds its point (edge point or bend guide) to the edge whose line is nearest the click, instead of the active edge. Only once every edge has 2 points, so all four lines exist; until then the active edge and its automatic advance stay as they are. Bend guides profit most, since they are placed along one edge's curve.
-- Arc guides as a group of their own, if they need to be told apart from the bend guides.
 - A warning for an edge point far off its line (e.g. image08's left edge, 35 px out, which tilts the line and moves the corner), beyond the residual label shown on click.
+
+## 12 — Corner points and arc guides by hand ([12-corner-kinds.md](12-corner-kinds.md))
+
+- With *Add: Corner*, a click on an unpinned corner's marker (the crossing of the edge lines) opens its menu instead of pinning there; *Pin here* in that menu, or a drag, pins it. Only *Arc guide* lets clicks pass the markers.
+- An arc guide placed by hand is taken as it is. It could snap to the 45° point of the corner's rounded edge (strongest gradient along the diagonal), like the snap-to-edge idea under *02*.
 
 ## 10 — Picks as CLI input, comparison ([10-picks-cli.md](10-picks-cli.md))
 

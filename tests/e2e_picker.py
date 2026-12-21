@@ -517,12 +517,13 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     added = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().reduce((a, b) => (b.id > a.id ? b : a))")
     check("then a click adds a bend guide", pts() == n0 + 1 and added.get("sample") is True, str(added))
     page.keyboard.press("Control+z")
-    page.keyboard.press("b")
+    for _ in range(3):  # guide → corner → arc guide → edge point
+        page.keyboard.press("b")
     try:  # the label follows on the next frame
         page.wait_for_function("() => document.querySelector('[data-combo=\"place\"] [data-role=\"main\"]').innerText.includes('Edge point')", timeout=2000)
     except PlaywrightTimeout:
         pass  # the check below reports it
-    check("B switches back to Edge point", page.evaluate("() => CS.app.store.getState().place") == "point" and "Edge point" in add_kind(), add_kind())
+    check("B cycles through all four kinds back to Edge point", page.evaluate("() => CS.app.store.getState().place") == "point" and "Edge point" in add_kind(), add_kind())
 
     page.click('[data-tab-button="layers"]')
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
@@ -662,8 +663,9 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1
           and (page.text_content(".backend-group__label") or "").startswith("file://"), page.text_content(".backend-group__label") or "")
     hidden = page.evaluate("""() => ['hint-toggle'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
-        .concat(['[data-combo="annotate"]', '[data-combo="adopt"]', '[data-tab-button="layers"]', '[data-role="images"]'].map(q => document.querySelector(q).hidden))""")
-    check("backend buttons, image list and the Layers tab are hidden", hidden == [True] * 5, str(hidden))
+        .concat(['[data-combo="annotate"]', '[data-combo="adopt"]', '[data-role="images"]'].map(q => document.querySelector(q).hidden))""")
+    check("backend buttons and the image list are hidden", hidden == [True] * 4, str(hidden))
+    check("the Layers tab is shown (photo and lines)", page.locator('[data-tab-button="layers"]').is_visible())
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
     if page.locator("dialog[open]").count():
@@ -672,6 +674,21 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     check("image loads from a file", info["orientation"] == "browser", f'{info["width"]}x{info["height"]}')
     place(page, truth)
     check("corners from 8 clicks (file://)", quad(page) is not None)
+    page.click('[data-tab-button="layers"]')
+    settle(page, '[data-layer-opacity="photo"]')
+    page.fill('[data-layer-opacity="photo"]', "0.3")
+    page.fill('[data-line-scale]', "2.5")
+    check("file://: the Layers tab dims the photo and widens the lines", page.evaluate("() => CS.app.store.getState().layers.photo.opacity") == 0.3
+          and page.evaluate("() => CS.app.store.getState().lineScale") == 2.5
+          and page.text_content('[data-role="line-scale-value"]') == "2.5×"
+          and "backend" in (page.text_content(".layer-panel") or ""))
+    if shots:
+        page.screenshot(path=str(shots / "10b_file_layers.png"))
+    page.click('[data-action="line-scale-reset"]')
+    check("↺ sets the lines back to 1×", page.evaluate("() => CS.app.store.getState().lineScale") == 1
+          and page.input_value('[data-line-scale]') == "1")
+    page.fill('[data-layer-opacity="photo"]', "1")
+    page.click('[data-tab-button="output"]')
     page.click('[data-action="bridge-check"]')
     page.wait_for_selector("dialog[open]", timeout=5000)
     title = page.text_content("dialog[open] .dialog__title") or ""
@@ -761,6 +778,108 @@ def import_picks(page, image: Path, tmp: Path) -> None:
     page.set_input_files('[data-role="file"]', [str(image), str(saved)])
     page.wait_for_function("() => Object.values(CS.app.store.getState().points).flat().length === 8", timeout=10000)
     check("image and JSON opened together: no restore question, points imported", page.locator("dialog[open]").count() == 0)
+
+
+def corner_kinds(browser, image: Path, truth, shots: Path | None) -> None:
+    """Plan 12: Add: Corner pins corners by clicking, Add: Arc guide places arc guides; the panel follows the kind."""
+    ctx = browser.new_context(viewport={"width": 1300, "height": 850})
+    page = ctx.new_page()
+    watch(page, expect_network_errors=True)  # file:// probes the default backend address
+    page.goto((ROOT / "web" / "index.html").as_uri())
+    page.evaluate("() => localStorage.clear()")
+    page.set_input_files('[data-role="file"]', str(image))
+    page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
+    if page.locator("dialog[open]").count():
+        page.click("dialog .dialog__button:has-text('Start fresh')")
+    page.wait_for_timeout(200)
+    box = page.locator(".viewer__canvas").bounding_box()
+    state = lambda expr: page.evaluate(f"() => {{ const s = CS.app.store.getState(); return {expr}; }}")  # noqa: E731
+
+    def click_at(x, y):
+        sp = page.evaluate("([x, y]) => CS.app.viewer.toScreen({x, y})", [x, y])
+        page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+        page.wait_for_timeout(60)
+
+    def choose(kind):
+        page.click('[data-combo="place"] [data-role="toggle"]')
+        page.click(f'.combo-button__menu[data-combo="place"] [data-value="{kind}"]')
+        page.wait_for_timeout(100)
+
+    labels = lambda: page.locator('.edge-panel [data-action="slot"] [data-role="label"]').all_inner_texts()  # noqa: E731
+    slot_counts = lambda: page.locator('.edge-panel [data-action="slot"] [data-role="count"]').all_inner_texts()  # noqa: E731
+    first = page.evaluate("() => document.querySelector('.edge-panel').children[1].dataset.combo")
+    check("the edges panel starts with Add", first == "place", str(first))
+    check("Edge point: the slots are the edges", labels() == ["Top", "Right", "Bottom", "Left"], str(labels()))
+
+    choose("corner")
+    check("Corner: the slots become the corners with 0 counts", labels() == ["Top left", "Top right", "Bottom right", "Bottom left"]
+          and slot_counts() == ["0"] * 4 and page.locator('.edge-panel [data-corner="TL"].edge-panel__button--active').count() == 1,
+          f"{labels()} {slot_counts()}")
+    for x, y in truth:
+        click_at(x, y)
+    pinned = page.evaluate("() => CS.picker.CORNERS.map(c => CS.app.store.getState().pinned[c])")
+    q = quad(page)
+    check("4 clicks pin the 4 corners in order and give the quad without edge points",
+          all(pinned) and q is not None and maxdist(q, truth) < 0.5 and sum(counts(page)) == 0 and slot_counts() == ["1"] * 4,
+          f"{pinned} {slot_counts()}")
+    click_at((truth[0][0] + truth[2][0]) / 2, (truth[0][1] + truth[2][1]) / 2)
+    q2 = quad(page)
+    hint = page.text_content(".status-bar") or ""
+    check("a 5th click adds nothing and the status bar says why", q2 is not None and maxdist(q, q2) < 1e-9 and "pinned already" in hint, hint)
+    page.click('.edge-panel [data-corner="TR"]')
+    check("a corner button makes that corner active", state("s.activeCorner") == "TR")
+    page.keyboard.press("4")
+    check("4 chooses the bottom-left corner in a corner kind", state("s.activeCorner") == "BL")
+
+    # arc guides: a point on each rounded corner, about r·(√2 − 1)·(1/√2) inside the sharp corner along each axis
+    choose("arc")
+    check("Arc guide: the corner slots count the arc guides; the active corner stays", slot_counts() == ["0"] * 4
+          and state("s.activeCorner") == "BL", f"{slot_counts()} {state('s.activeCorner')}")
+    page.keyboard.press("1")
+    cx = sum(p[0] for p in truth) / 4
+    cy = sum(p[1] for p in truth) / 4
+    for x, y in truth:
+        dx, dy = cx - x, cy - y
+        n = math.hypot(dx, dy)
+        click_at(x + 7 * dx / n, y + 7 * dy / n)
+    arcs = page.evaluate("() => CS.picker.CORNERS.filter(c => CS.app.store.getState().arcs[c]).length")
+    page.click('[data-tab-button="info"]')
+    settle(page, ".info-panel:has-text('arc r')")
+    info = page.text_content(".info-panel") or ""
+    ratio = state("CS.picker.deriveBend(s).radiusRatio")
+    check("4 clicks add the 4 arc guides; the info panel shows the radius", arcs == 4 and "arc r ≈" in info and ratio, f"{arcs} {ratio}")
+    page.click('[data-tab-button="output"]')
+    want = str(round(100 * ratio / 0.047)) if ratio else "?"
+    try:  # the output panel re-renders (debounced) when its tab opens
+        page.wait_for_function(f"() => document.querySelector('[name=radius]').value === '{want}'", timeout=3000)
+    except PlaywrightTimeout:
+        pass  # the check below reports it
+    radius = page.input_value('[name="radius"]')
+    check("hand-placed arc guides set the default corner radius", radius == want, f"{radius} % vs {want} %")
+    if shots:
+        page.screenshot(path=str(shots / "12_arc_guides.png"))
+    # drag the TL arc guide, then delete it from its menu
+    a0 = state("s.arcs.TL")
+    sp = page.evaluate("() => CS.app.viewer.toScreen(CS.app.store.getState().arcs.TL)")
+    page.mouse.move(box["x"] + sp["x"], box["y"] + sp["y"])
+    page.mouse.down()
+    page.mouse.move(box["x"] + sp["x"] + 12, box["y"] + sp["y"] + 6, steps=6)
+    page.mouse.up()
+    page.wait_for_timeout(100)
+    a1 = state("s.arcs.TL")
+    check("an arc guide can be dragged (one undo step)", a1["x"] > a0["x"] and state("s.pinned.TL") is not None
+          and page.evaluate("() => CS.app.store.history.undoLabel") == "move arc guide TL", f"{a0} -> {a1}")
+    sp = page.evaluate("() => CS.app.viewer.toScreen(CS.app.store.getState().arcs.TL)")
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+    settle(page, ".radial-menu--open")
+    page.click('.radial-menu [data-action="menu-delete-arc"]')
+    page.wait_for_timeout(100)
+    check("its menu deletes the arc guide", state("s.arcs.TL") is None and state("s.selected") is None)
+    page.click('[data-combo="show"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="show"] [data-value="guides"]')
+    page.keyboard.press("Escape")
+    check("unticking Bend guides in Arc guide switches Add to Corner", state("s.place") == "corner", state("s.place"))
+    ctx.close()
 
 
 def boxes_overlap(page, a: str, b: str) -> bool:
@@ -1281,6 +1400,8 @@ def main() -> int:
                 upload_mode(browser, f"http://127.0.0.1:{port}", image)
                 print("-- standalone file:// mode")
                 file_mode(browser, image, truth, tmp, args.shots)
+                print("-- corner kinds (plan 12)")
+                corner_kinds(browser, image, truth, args.shots)
                 print("-- navigation")
                 navigation(browser, image)
                 print("-- laptop width (1280 px)")

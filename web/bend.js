@@ -295,8 +295,34 @@
     return { sides, arcs };
   }
 
+  /**
+   * The construction of one rounded corner, for display (the picker's quarter pie): the arc's centre,
+   * the two tangent points where the arc meets the straight (or bent) sides, two points `ext` card px
+   * outside the card on the lines through them, and the arc itself, all in photo coordinates. The
+   * tangent on the top or bottom side comes first (`tH`), then the one on the left or right side (`tV`).
+   * @param {Point[]} quad @param {[number, number]} size @param {Bend | null} bend
+   * @param {number} k corner index (TL TR BR BL) @param {number} r radius in card px @param {number} ext
+   * @param {number} [nArc]
+   * @returns {{centre: Point, tH: Point, tV: Point, outH: Point, outV: Point, arc: Point[]} | null}
+   */
+  function cornerConstruction(quad, size, bend, k, r, ext, nArc = 24) {
+    const [w, h] = size;
+    const c = [[0, 0], [w, 0], [w, h], [0, h]][k], dx = [1, -1, -1, 1][k], dy = [1, 1, -1, -1][k];
+    const centre = { x: c[0] + r * dx, y: c[1] + r * dy };
+    const tH = { x: centre.x, y: c[1] }, tV = { x: c[0], y: centre.y };
+    const arc = [];
+    for (let i = 0; i <= nArc; i++) { // a quarter turn from tH (straight out from the centre) to tV
+      const a = (Math.PI / 2) * (i / nArc);
+      arc.push({ x: centre.x - dx * r * Math.sin(a), y: centre.y - dy * r * Math.cos(a) });
+    }
+    const pts = toPhoto(quad, size, bend, [centre, tH, tV, { x: tH.x, y: c[1] - ext * dy }, { x: c[0] - ext * dx, y: tV.y }, ...arc]);
+    if (!pts.length) return null;
+    const [pc, ph, pv, oh, ov, ...pa] = pts;
+    return { centre: pc, tH: ph, tV: pv, outH: oh, outV: ov, arc: pa };
+  }
+
   const api = { SIDES, CORNERS, CARD_RATIO, CORNER_RADIUS_RATIO, nativeSize, sideScale, polyval, fitProfile, flat, maxAbs, peak, isActive, bendOffset, scaleBend, cardRect, sidePoint, sideCoords,
-    sourceMapper, toPhoto, fitBend, arcRadius, outline };
+    sourceMapper, toPhoto, fitBend, arcRadius, outline, cornerConstruction };
   CS.bend = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(/** @type {any} */ (globalThis).CS ??= {});

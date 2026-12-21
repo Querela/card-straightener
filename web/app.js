@@ -136,7 +136,6 @@
     if (side.current === 'layers') layerPanel.update(s);
     $('[data-role="empty"]').hidden = !!s.image;
     $('[data-role="hidden-badge"]').hidden = !s.image || s.showPicks;
-    $('[data-tab-button="layers"]').hidden = s.bridge.status === 'unavailable'; // no backend from file://
   }
 
   store.subscribe((/** @type {any} */ s, /** @type {any} */ prev, /** @type {any} */ action) => {
@@ -631,7 +630,11 @@
     switch (action) {
       case 'open-file': $('[data-role="file"]').click(); break;
       case 'open-bridge-image': if (value) openBridgeImage(value); break;
-      case 'edge': store.dispatch({ type: 'setActiveEdge', edge: el.dataset.edge }); break;
+      case 'slot': { // the edge or the corner, by the kind Add places
+        const i = +(el.dataset.slot || 0);
+        store.dispatch(P.placesCorner(store.getState()) ? { type: 'setActiveCorner', name: P.CORNERS[i] } : { type: 'setActiveEdge', edge: P.EDGES[i] });
+        break;
+      }
       case 'line-mode': store.dispatch(value ? { type: 'setLineMode', mode: value } : { type: 'toggleLineMode' }); break;
       case 'aid': setAid(value); break;
       case 'grid': store.dispatch(value ? { type: 'setGrid', grid: value } : { type: 'cycleGrid' }); break;
@@ -708,14 +711,17 @@
     const sel = s.selected;
     if (!sel) return false;
     // nudges of the same point within a second (a held key, or quick taps) are one undo step
-    const target = sel.kind === 'point' ? `point ${sel.id}` : `corner ${sel.name}`;
+    const target = sel.kind === 'point' ? `point ${sel.id}` : `${sel.kind} ${sel.name}`;
     const now = performance.now();
     if (!nudgeGroup || nudgeGroup.target !== target || now - nudgeGroup.at > NUDGE_GROUP_MS) {
-      store.dispatch({ type: 'checkpoint', label: sel.kind === 'point' ? `nudge point (${sel.edge})` : `nudge corner ${sel.name}` });
+      store.dispatch({ type: 'checkpoint', label: sel.kind === 'point' ? `nudge point (${sel.edge})` : sel.kind === 'arc' ? `nudge arc guide ${sel.name}` : `nudge corner ${sel.name}` });
     }
     if (sel.kind === 'point') {
       const p = s.points[sel.edge].find((/** @type {any} */ q) => q.id === sel.id);
       if (p) store.dispatch({ type: 'movePoint', edge: sel.edge, id: sel.id, x: p.x + dx, y: p.y + dy, transient: true, nudge: true });
+    } else if (sel.kind === 'arc') {
+      const a = s.arcs[sel.name];
+      if (a) store.dispatch({ type: 'setArc', name: sel.name, x: a.x + dx, y: a.y + dy, transient: true, nudge: true });
     } else {
       const c = P.derive(s).corners[sel.name];
       if (c) store.dispatch({ type: 'pinCorner', name: sel.name, x: c.x + dx, y: c.y + dy, transient: true, nudge: true });
@@ -734,7 +740,9 @@
     if (mod && (k === 'z' || k === 'Z')) store.dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
     else if (mod && (k === 'y' || k === 'Y')) store.dispatch({ type: 'redo' });
     else if (mod) handled = false;
-    else if (k >= '1' && k <= '4') { if (!s.measure.on) store.dispatch({ type: 'setActiveEdge', edge: P.EDGES[+k - 1] }); } // no editing while measuring
+    else if (k >= '1' && k <= '4') { // the edge or the corner, by the kind Add places; no editing while measuring
+      if (!s.measure.on) store.dispatch(P.placesCorner(s) ? { type: 'setActiveCorner', name: P.CORNERS[+k - 1] } : { type: 'setActiveEdge', edge: P.EDGES[+k - 1] });
+    }
     else if (k === 'l' || k === 'L') store.dispatch({ type: 'toggleLineMode' });
     else if ((k === 'b' || k === 'B') && s.image) store.dispatch({ type: 'setPlace' });
     else if (k === 'a' || k === 'A') setAid();
@@ -756,6 +764,7 @@
       const sel = s.selected;
       if (sel && sel.kind === 'point') store.dispatch({ type: 'deletePoint', edge: sel.edge, id: sel.id });
       else if (sel && sel.kind === 'corner' && s.pinned[sel.name]) store.dispatch({ type: 'unpinCorner', name: sel.name });
+      else if (sel && sel.kind === 'arc') store.dispatch({ type: 'removeArc', name: sel.name });
       else handled = false;
       menu.close();
     } else if (k.startsWith('Arrow')) {

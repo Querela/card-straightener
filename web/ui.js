@@ -516,7 +516,7 @@
         : TEXT[/** @type {keyof TEXT} */ (b.status)] || b.status;
       const when = b.lastCheck ? `last check ${new Date(b.lastCheck).toLocaleTimeString()}` : 'not checked yet';
       button.title = b.status === 'unavailable'
-        ? 'Opened from disk (file://): the backend features (hint, layers, annotations) are off. Click for details.'
+        ? 'Opened from disk (file://): the backend features (hint, debug layers, annotations) are off. Click for details.'
         : `Python backend: ${b.status} (${when}). Click to check now.`;
     }
     return {
@@ -549,7 +549,7 @@
     }
 
     /**
-     * @param {any} hit point or corner hit from the viewer
+     * @param {any} hit point, arc guide or corner hit from the viewer
      * @param {{x: number, y: number}} at position in viewer coordinates
      */
     function open(hit, at) {
@@ -567,6 +567,9 @@
           items.push({ action: 'menu-edge', edge: e, label: e[0].toUpperCase(), title: `Move to the ${e} edge`,
             mod: e === hit.edge ? 'edge radial-menu__item--current' : 'edge' });
         }
+      } else if (hit.kind === 'arc') { // an arc guide (Adopt ▾ Outline, or placed by hand)
+        items.push({ action: 'menu-delete-arc', label: '🗑', title: 'Delete this arc guide (Del)', mod: 'delete' });
+        items.push({ action: 'menu-remove-samples', label: '⋯', title: 'Remove all outline guides', mod: 'promote' });
       } else {
         if (s.pinned[hit.name]) items.push({ action: 'menu-unpin', label: '⌖', title: 'Unpin: back to the line intersection', mod: 'unpin' });
         items.push({ action: 'menu-pin', label: '◆', title: 'Pin here', mod: 'pin' });
@@ -587,7 +590,7 @@
       el.style.top = `${y}px`;
       target = hit;
       el.classList.add('radial-menu--open');
-      store.dispatch({ type: 'select', selection: hit.kind === 'point' ? { kind: 'point', edge: hit.edge, id: hit.id } : { kind: 'corner', name: hit.name } });
+      store.dispatch({ type: 'select', selection: hit.kind === 'point' ? { kind: 'point', edge: hit.edge, id: hit.id } : { kind: hit.kind, name: hit.name } });
     }
 
     el.addEventListener('click', (e) => {
@@ -601,6 +604,7 @@
         case 'menu-remove-samples': store.dispatch({ type: 'removeGuides' }); break;
         case 'menu-edge': store.dispatch({ type: 'setPointEdge', edge: t.edge, id: t.id, to: btn.dataset.edge }); break;
         case 'menu-unpin': store.dispatch({ type: 'unpinCorner', name: t.name }); break;
+        case 'menu-delete-arc': store.dispatch({ type: 'removeArc', name: t.name }); break;
         case 'menu-pin': store.dispatch({ type: 'pinCorner', name: t.name, x: t.x, y: t.y }); break;
         default: break;
       }
@@ -698,7 +702,7 @@
 
     function shortcuts() {
       return `<details class="info-panel__help"><summary>Shortcuts</summary><ul class="info-panel__list">
-        <li><kbd>1</kbd>–<kbd>4</kbd> active edge (top, right, bottom, left)</li>
+        <li><kbd>1</kbd>–<kbd>4</kbd> active edge (top, right, bottom, left), or corner (TL, TR, BR, BL) when <b>Add</b> places corners or arc guides</li>
         <li><kbd>L</kbd> help lines: fitted / neighbours · <kbd>A</kbd> next aid</li>
         <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
         <li><kbd>←↑→↓</kbd> nudge selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
@@ -967,7 +971,8 @@
   // ==========================================================================
 
   /**
-   * The edge buttons (with their point counts) and Clear. Shown with the points and lines (the
+   * Add (what a click places), the four slots (edges for edge points and bend guides, corners for
+   * corner pins and arc guides, each with its count) and Clear. Shown with the points and lines (the
    * eye), hidden in measure mode, where clicks measure and nothing is edited.
    * @param {HTMLElement} root the .edge-panel element (inside the viewer)
    * @param {any} store
@@ -981,19 +986,34 @@
     });
     const placeEl = $(root, '[data-combo="place"]');
     const placeCombo = createComboButton(placeEl, { label: 'Add', key: 'B', options: P.PLACE_KINDS, onSelect: (v) => onAction('place', placeEl, v) });
+    const EDGE_NAME = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
+    const CORNER_NAME = { TL: 'Top left', TR: 'Top right', BR: 'Bottom right', BL: 'Bottom left' };
+    const SLOT_CLASSES = ['top', 'right', 'bottom', 'left', 'TL', 'TR', 'BR', 'BL'].map((m) => `edge-panel__button--${m}`);
     function update() {
       const s = store.getState();
       root.hidden = !s.image || !s.showPicks || s.measure.on;
       if (root.hidden) return;
       placeCombo.set(s.place);
-      placeEl.classList.toggle('edge-panel__combo--guide', s.place === 'guide');
-      for (const btn of $$(root, '[data-action="edge"]')) {
-        const e = btn.dataset.edge;
-        const n = P.mainCount(s.points[e]);
-        btn.classList.toggle('edge-panel__button--active', s.activeEdge === e);
-        btn.classList.toggle('edge-panel__button--done', n >= P.MIN_POINTS);
+      placeEl.classList.toggle('edge-panel__combo--guide', s.place !== 'point'); // not the default kind: stands out
+      const corners = P.placesCorner(s);
+      root.classList.toggle('edge-panel--corners', corners);
+      $$(root, '[data-action="slot"]').forEach((btn, i) => {
+        const e = P.EDGES[i], c = P.CORNERS[i];
+        // edge kinds: the edge's points (≥ 2 done) or bend guides (≥ 1); corner kinds: its pin or arc guide (0/1)
+        const n = s.place === 'point' ? P.mainCount(s.points[e])
+          : s.place === 'guide' ? s.points[e].length - P.mainCount(s.points[e])
+            : P.cornerFilled(s, s.place, c) ? 1 : 0;
+        const done = s.place === 'point' ? n >= P.MIN_POINTS : n >= 1;
+        const active = corners ? s.activeCorner === c : s.activeEdge === e;
+        for (const cls of SLOT_CLASSES) btn.classList.toggle(cls, cls === `edge-panel__button--${corners ? c : e}`);
+        btn.classList.toggle('edge-panel__button--active', active);
+        btn.classList.toggle('edge-panel__button--done', done);
+        btn.setAttribute('aria-pressed', String(active));
+        $(btn, '[data-role="label"]').textContent = corners ? CORNER_NAME[c] : EDGE_NAME[e];
         $(btn, '[data-role="count"]').textContent = String(n);
-      }
+        btn.title = corners ? `${CORNER_NAME[c]} corner (${i + 1})${n ? (s.place === 'arc' ? ': has its arc guide' : ': pinned') : ''}`
+          : `${EDGE_NAME[e]} edge (${i + 1})`;
+      });
     }
     return { update };
   }
@@ -1324,7 +1344,7 @@
         ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
         ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
         ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin dashed line (a fixed reference: it does not follow your edits), with bend guides where an edge curves. The lines use only the points; the bend guides bend the edge: its fitted curve is drawn in the edge colour, and the output straightens it (<i>Straighten bends</i> in the Output tab). Tap a guide to use it as a point; tap a point and ○ to use it as a bend guide (also without the backend).')}
-        ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline. It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.')}
+        ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline, from Adopt ▾ Outline or placed by hand (Add: Arc guide). It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.')}
         ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
       </ul></div>
       <div class="help__column"><h3 class="help__heading">Aid and output</h3>
@@ -1335,8 +1355,9 @@
       <h3 class="help__heading">Mouse and touch</h3>
       <ul class="help__list help__list--plain">
         <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
-        <li>The edges panel at the top left (drag it by ⠿) chooses the active edge, shows each edge's point count and clears all points. Its <b>Add</b> (<kbd>B</kbd>) chooses what a click adds to the active edge: an <i>Edge point</i> (the default) or a <i>Bend guide</i>. It shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
-        <li>The eye (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides <i>Edge points</i> (with the corners), <i>Edge lines</i>, <i>Bend guides</i> (with the arc guides) and <i>Bend curves</i> (the fitted bent edges with the corner arcs: the outline the output uses) and the dashed <i>Detected outline</i> on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's <b>Add</b> to <i>Bend guide</i>, ticking them switches it back. With both off, ticking one of them switches <b>Add</b> to that kind. A click that adds a hidden kind shows it again.</li>
+        <li>The edges panel at the top left (drag it by ⠿) starts with <b>Add</b> (<kbd>B</kbd>): what a click adds. <i>Edge point</i> (the default) and <i>Bend guide</i> go to the active edge; <i>Corner</i> pins the active corner where you click, and <i>Arc guide</i> places the active corner's arc guide (a point on its rounded edge). The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. After a corner gets its pin or arc guide, the next open corner becomes active; a corner that has one takes no second (drag it, or delete it first). Clear removes all points. The panel shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
+        <li>The eye (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides <i>Edge points</i> (with the corners), <i>Edge lines</i>, <i>Bend guides</i> (with the arc guides) and <i>Bend curves</i> (the fitted bent edges with the corner arcs: the outline the output uses) and the dashed <i>Detected outline</i> on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's <b>Add</b> to <i>Bend guide</i> (from <i>Corner</i>: to <i>Arc guide</i>), ticking them switches it back. With both off, ticking one of them switches <b>Add</b> to that kind. While <b>Add</b> is <i>Arc guide</i>, the corner markers do not catch clicks, so an arc guide can be placed right next to a corner. A click that adds a hidden kind shows it again.</li>
+        <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers need the backend.</li>
         <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
         <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
@@ -1344,7 +1365,7 @@
       </ul>
       <h3 class="help__heading">Keys</h3>
       <ul class="help__list help__list--plain">
-        <li><kbd>1</kbd>–<kbd>4</kbd> active edge · <kbd>B</kbd> add edge points / bend guides · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+        <li><kbd>1</kbd>–<kbd>4</kbd> active edge or corner · <kbd>B</kbd> what a click adds · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
         <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
         <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>

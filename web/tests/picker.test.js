@@ -716,13 +716,14 @@ test('place kind: chosen in the edges panel, follows the eye\'s checklist, kept 
   const store = storeWithImage();
   const st = () => store.getState();
   assert.equal(st().place, 'point');
-  assert.deepEqual(P.PLACE_KINDS.map((k) => k.value), ['point', 'guide']);
+  assert.deepEqual(P.PLACE_KINDS.map((k) => k.value), ['point', 'guide', 'corner', 'arc']);
   store.dispatch({ type: 'setPlace', kind: 'guide' });
   assert.equal(st().place, 'guide');
   assert.equal(st().show.points, true); // choosing guides hides nothing
   store.dispatch({ type: 'setPlace' }); // none: the next kind
-  assert.equal(st().place, 'point');
-  assert.equal(P.reduce(st(), { type: 'setPlace', kind: 'corner' }), st());
+  assert.equal(st().place, 'corner');
+  store.dispatch({ type: 'setPlace', kind: 'point' });
+  assert.equal(P.reduce(st(), { type: 'setPlace', kind: 'square' }), st());
   // unticking the edge points (guides shown) switches to bend guides; ticking them switches back
   store.dispatch({ type: 'setShow', group: 'points', on: false });
   assert.equal(st().place, 'guide');
@@ -757,4 +758,165 @@ test('place kind: chosen in the edges panel, follows the eye\'s checklist, kept 
   // a click adds a guide, also with the edge points shown
   store.dispatch({ type: 'addPoint', x: 5, y: 5 });
   assert.equal(st().points[st().activeEdge].at(-1).sample, true);
+});
+
+test('corner kinds: B cycles through 4 kinds; a click pins the active corner, which advances; a filled corner is blocked', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  const kinds = [];
+  for (let i = 0; i < 4; i++) { store.dispatch({ type: 'setPlace' }); kinds.push(st().place); }
+  assert.deepEqual(kinds, ['guide', 'corner', 'arc', 'point']);
+  store.dispatch({ type: 'setPlace', kind: 'corner' });
+  assert.equal(st().activeCorner, 'TL');
+  assert.equal(P.placesCorner(st()), true);
+  const at = { TL: pt(10, 10), TR: pt(90, 12), BR: pt(88, 120), BL: pt(8, 118) };
+  for (const c of P.CORNERS) {
+    assert.equal(st().activeCorner, c);
+    store.dispatch({ type: 'addCorner', ...at[c] });
+    assert.deepEqual(st().pinned[c], at[c]);
+    assert.deepEqual(st().selected, { kind: 'corner', name: c });
+  }
+  assert.equal(store.history.undoLabel, 'pin corner BL');
+  assert.equal(st().activeCorner, 'BL'); // all pinned: it stays
+  // four pins alone make the quad, without edge points
+  assert.ok(P.derive(st()).quad);
+  // blocked: a 5th click changes nothing and the hint says why
+  const before = st();
+  store.dispatch({ type: 'addCorner', x: 50, y: 50 });
+  assert.equal(st(), before);
+  assert.match(P.statusHint(st()).flat().map((x) => x.text || x.kbd).join(''), /BL is pinned already/);
+  // undo restores the pin and the active corner
+  store.dispatch({ type: 'undo' });
+  assert.equal(st().pinned.BL, null);
+  assert.equal(st().activeCorner, 'BL');
+  store.dispatch({ type: 'unpinCorner', name: 'TR' });
+  store.dispatch({ type: 'setActiveCorner', name: 'TL' });
+  // choosing the kind again moves off a filled corner
+  store.dispatch({ type: 'setPlace', kind: 'point' });
+  store.dispatch({ type: 'setPlace', kind: 'corner' });
+  assert.equal(st().activeCorner, 'TR');
+  // an edge click is not a corner click
+  store.dispatch({ type: 'setPlace', kind: 'point' });
+  assert.equal(P.reduce(st(), { type: 'addCorner', x: 1, y: 1 }), st());
+  // clear resets the active corner
+  store.dispatch({ type: 'clearPoints' });
+  assert.equal(st().activeCorner, 'TL');
+});
+
+test('arc guides by hand: added per corner, moved, removed; their own selection; saved as guides', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  store.dispatch({ type: 'setPlace', kind: 'arc' });
+  assert.equal(st().show.guides, true); // choosing the kind shows its group
+  store.dispatch({ type: 'addCorner', x: 12, y: 13 });
+  assert.deepEqual(st().arcs.TL, pt(12, 13));
+  assert.deepEqual(st().selected, { kind: 'arc', name: 'TL' });
+  assert.equal(st().activeCorner, 'TR');
+  assert.equal(store.history.undoLabel, 'add arc guide TL');
+  assert.equal(st().pinned.TL, null); // an arc guide never pins the corner
+  // blocked on a corner that has one
+  store.dispatch({ type: 'setActiveCorner', name: 'TL' });
+  const before = st();
+  store.dispatch({ type: 'addCorner', x: 30, y: 30 });
+  assert.equal(st(), before);
+  // moved (a drag: transient moves after a checkpoint), then removed
+  store.dispatch({ type: 'checkpoint', label: 'move arc guide TL' });
+  store.dispatch({ type: 'setArc', name: 'TL', x: 14, y: 15, transient: true });
+  assert.deepEqual(st().arcs.TL, pt(14, 15));
+  assert.equal(P.picks(st()).guides.arc.TL[0], 14);
+  const back = P.fromPicks(P.picks(st()), 1);
+  assert.deepEqual(back.arcs.TL, pt(14, 15));
+  store.dispatch({ type: 'removeArc', name: 'TL' });
+  assert.equal(st().arcs.TL, null);
+  assert.equal(st().selected, null);
+  assert.equal(store.history.undoLabel, 'delete arc guide TL');
+  store.dispatch({ type: 'undo' });
+  assert.deepEqual(st().arcs.TL, pt(14, 15));
+  // hiding the guides drops an arc selection; hiding the edge points does not
+  store.dispatch({ type: 'select', selection: { kind: 'arc', name: 'TL' } });
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  assert.deepEqual(st().selected, { kind: 'arc', name: 'TL' });
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  assert.equal(st().selected, null);
+  // removeGuides drops arcs and their selection
+  store.dispatch({ type: 'setShow', group: 'guides', on: true });
+  store.dispatch({ type: 'select', selection: { kind: 'arc', name: 'TL' } });
+  store.dispatch({ type: 'removeGuides' });
+  assert.equal(st().arcs.TL, null);
+  assert.equal(st().selected, null);
+});
+
+test('corner kinds follow the checklist in their family: corner <-> arc guide', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  store.dispatch({ type: 'setPlace', kind: 'corner' });
+  store.dispatch({ type: 'setShow', group: 'points', on: false }); // guides shown: arc guides
+  assert.equal(st().place, 'arc');
+  store.dispatch({ type: 'setShow', group: 'points', on: true });
+  assert.equal(st().place, 'corner');
+  store.dispatch({ type: 'setPlace', kind: 'arc' });
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  assert.equal(st().place, 'corner');
+  store.dispatch({ type: 'setShow', group: 'points', on: false }); // both off
+  store.dispatch({ type: 'setShow', group: 'guides', on: true });
+  assert.equal(st().place, 'arc');
+  assert.match(P.statusHint(st()).flat().map((x) => x.text || x.kbd).join(''), /adds the arc guide of the TL corner/);
+});
+
+test('line width: clamped to its range, kept for the next image, not undoable', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  assert.equal(st().lineScale, 1);
+  store.dispatch({ type: 'setLineScale', value: 2.5 });
+  assert.equal(st().lineScale, 2.5);
+  store.dispatch({ type: 'setLineScale', value: 10 });
+  assert.equal(st().lineScale, P.LINE_SCALE.max);
+  store.dispatch({ type: 'setLineScale', value: 0.1 });
+  assert.equal(st().lineScale, P.LINE_SCALE.min);
+  assert.equal(store.history.canUndo, false);
+  store.dispatch({ type: 'loadImage', image: { ...st().image, sha256: 'next' } });
+  assert.equal(st().lineScale, P.LINE_SCALE.min);
+});
+
+test('corner pie: only for a corner with an arc guide, while it or its arc guide is selected; arc through the guide', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  pickRectangle(store); // (100,100)-(700,900)
+  assert.equal(P.cornerPie(st()), null);
+  store.dispatch({ type: 'select', selection: { kind: 'corner', name: 'TL' } });
+  assert.equal(P.cornerPie(st()), null); // no arc guide: nothing
+  const d = 20 * (1 - Math.SQRT1_2); // the 45° point of a 20 px radius (the card is 1:1 with the photo here, up to its size)
+  store.dispatch({ type: 'setArc', name: 'TL', x: 100 + d, y: 100 + d });
+  const pie = P.cornerPie(st());
+  assert.ok(pie);
+  assert.equal(pie.corner, 'TL');
+  // the card is 63:88, the rectangle 600 × 800: card px scale differently in x and y, so check the geometry
+  const { centre, tH, tV, outH, outV, arc } = pie.parts;
+  close(tH.y, 100, 1e-6); close(tV.x, 100, 1e-6); // tangent points on the top and the left edge
+  close(tH.x, centre.x, 1e-6); close(tV.y, centre.y, 1e-6); // the lines to the centre are perpendicular to the edges
+  assert.ok(centre.x > 110 && centre.x < 130 && centre.y > 110 && centre.y < 130, JSON.stringify(centre));
+  assert.ok(outH.y < 100 && outV.x < 100); // the lines start outside the card
+  close(arc[0].x, tH.x, 1e-6); close(arc[0].y, tH.y, 1e-6); close(arc.at(-1).x, tV.x, 1e-6); close(arc.at(-1).y, tV.y, 1e-6);
+  // the arc passes the arc guide (exactly for a square scale; here within 1 px)
+  const mid = arc[arc.length / 2 | 0];
+  assert.ok(Math.hypot(mid.x - (100 + d), mid.y - (100 + d)) < 1, JSON.stringify(mid));
+  // also with the arc guide selected; not for another corner, nor with the guides hidden
+  store.dispatch({ type: 'select', selection: { kind: 'arc', name: 'TL' } });
+  assert.ok(P.cornerPie(st()));
+  store.dispatch({ type: 'select', selection: { kind: 'corner', name: 'BR' } });
+  assert.equal(P.cornerPie(st()), null);
+  // with a second, rounder arc guide the pie follows the outline's arc (the mean radius, as the output),
+  // so it ends where the bend curves end; the guide's own radius is kept for the label
+  const one = P.cornerPie({ ...st(), selected: { kind: 'corner', name: 'TL' } });
+  const d2 = 40 * (1 - Math.SQRT1_2);
+  store.dispatch({ type: 'setArc', name: 'BR', x: 700 - d2, y: 900 - d2 });
+  store.dispatch({ type: 'select', selection: { kind: 'corner', name: 'TL' } });
+  const two = P.cornerPie(st());
+  close(two.radius, P.deriveBend(st()).radius, 1e-9);
+  close(two.own, one.radius, 1e-6);
+  assert.equal(two.count, 2);
+  const tl = P.deriveBend(st()).outline.arcs[0]; // the outline's TL arc, drawn with the bend curves
+  const ends = (pts) => [pts[0], pts.at(-1)].map((p) => [p.x, p.y]).sort((u, w) => u[0] - w[0]);
+  ends(two.parts.arc).forEach((p, i) => { close(p[0], ends(tl)[i][0], 1e-6); close(p[1], ends(tl)[i][1], 1e-6); });
 });
