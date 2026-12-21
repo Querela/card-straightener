@@ -147,11 +147,21 @@ kbd {
 }
 
 .toolbar__icon--hidden,
-.toolbar__button[aria-pressed="true"] .toolbar__icon--shown {
+.toolbar__icon--partial,
+[aria-pressed="true"] > .toolbar__icon--shown {
   display: none;
 }
 
-.toolbar__button[aria-pressed="true"] .toolbar__icon--hidden {
+[aria-pressed="true"] > .toolbar__icon--hidden {
+  display: block;
+}
+
+/* the eye's checklist hides some groups: a dashed strike instead of the open eye */
+.combo-button--filtered [aria-pressed="false"] > .toolbar__icon--shown {
+  display: none;
+}
+
+.combo-button--filtered [aria-pressed="false"] > .toolbar__icon--partial {
   display: block;
 }
 
@@ -311,6 +321,16 @@ kbd {
 
 .combo-button__label {
   color: var(--color-muted);
+}
+
+.combo-button--pressed {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 35%, var(--color-surface-2));
+}
+
+/* some entries of the checklist are off (with the dashed-strike eye) */
+.combo-button--filtered {
+  border-color: var(--color-accent);
 }
 
 .combo-button__main--icon {
@@ -619,6 +639,15 @@ kbd {
   border-right-color: var(--color-accent);
   border-bottom-color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 35%, var(--color-surface-2));
+}
+
+.edge-panel__combo {
+  font-size: inherit;
+}
+
+.edge-panel__combo--guide { /* bend guides are added: stands out, it is not the default */
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface-2));
 }
 
 .edge-panel__count {

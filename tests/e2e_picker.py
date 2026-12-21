@@ -454,6 +454,72 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     check("H shows them again", page.evaluate("() => CS.app.store.getState().showPicks") is True
           and page.locator('[data-role="hidden-badge"]:not([hidden])').count() == 0 and page.locator(".edge-panel").is_visible())
 
+    # the eye's ▾ (plan 11): edge points, edge lines, bend guides and bend curves on their own
+    show = lambda: page.evaluate("() => CS.app.store.getState().show")  # noqa: E731
+    page.click('[data-combo="show"] [data-role="toggle"]')
+    menu = '.combo-button__menu[data-combo="show"]'
+    check("the eye's ▾ lists 5 groups, all on", page.locator(f'{menu} [role="menuitemcheckbox"][aria-checked="true"]').count() == 5)
+    page.click(f'{menu} [data-value="lines"]')
+    check("unticking Edge lines hides them, the list stays open",
+          show()["lines"] is False and page.locator(f"{menu}:not([hidden])").count() == 1
+          and page.locator(f'{menu} [data-value="lines"][aria-checked="false"]').count() == 1)
+    shot("06c_no_lines.png")
+    page.keyboard.press("Escape")
+    check("a filtered view shows the eye with a dashed strike", page.locator('[data-combo="show"].combo-button--filtered').count() == 1
+          and page.locator('[data-combo="show"] .toolbar__icon--partial').is_visible()
+          and page.locator('[data-combo="show"] .toolbar__icon--shown').is_hidden())
+    shot("06d_filtered_eye.png")
+    page.keyboard.press("h")
+    page.keyboard.press("h")
+    check("H off and on keeps the choice", show()["lines"] is False and page.evaluate("() => CS.app.store.getState().showPicks") is True)
+    page.keyboard.press("h")
+    page.click('[data-combo="show"] [data-role="toggle"]')
+    page.click(f'{menu} [data-value="lines"]')
+    page.keyboard.press("Escape")
+    check("ticking an entry while all is hidden shows all again", show()["lines"] is True
+          and page.evaluate("() => CS.app.store.getState().showPicks") is True
+          and page.locator('[data-combo="show"].combo-button--filtered').count() == 0)
+    page.click('[data-combo="show"] [data-role="toggle"]')
+    page.click(f'{menu} [data-value="points"]')
+    page.keyboard.press("Escape")
+    n0 = pts()
+    sp = page.evaluate("() => CS.app.viewer.toScreen(CS.app.store.getState().points.top[0])")
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+    page.wait_for_timeout(300)
+    added = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().reduce((a, b) => (b.id > a.id ? b : a))")
+    add_kind = lambda: page.locator('[data-combo="place"] [data-role="main"]').inner_text()  # noqa: E731
+    check("unticking Edge points switches the edges panel's Add to Bend guide", "Bend guide" in add_kind()
+          and page.locator('[data-combo="place"].edge-panel__combo--guide').count() == 1, add_kind())
+    check("a hidden point cannot be grabbed; with only the guides shown, the click adds a bend guide",
+          page.locator(".radial-menu--open").count() == 0 and pts() == n0 + 1 and added.get("sample") is True
+          and show()["points"] is False, f"{n0} -> {pts()}, {added}, {show()}")
+    page.keyboard.press("Control+z")
+    page.click('[data-combo="show"] [data-role="toggle"]')
+    page.click(f'{menu} [data-value="guides"]')
+    page.keyboard.press("Escape")
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])
+    page.wait_for_timeout(300)
+    added = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().reduce((a, b) => (b.id > a.id ? b : a))")
+    check("unticking Bend guides switches Add back to Edge point", "Edge point" in add_kind(), add_kind())
+    check("with both hidden, the click adds a point of the edge and shows the edge points again",
+          pts() == n0 + 1 and not added.get("sample") and show()["points"] is True and show()["guides"] is False, f"{added}, {show()}")
+    page.keyboard.press("Control+z")
+    page.click('[data-combo="show"] [data-role="toggle"]')
+    page.click(f'{menu} [data-value="guides"]')
+    page.keyboard.press("Escape")
+    page.click('[data-combo="place"] [data-role="main"]')
+    check("the edges panel's Add cycles to Bend guide, the edge points stay shown",
+          page.evaluate("() => CS.app.store.getState().place") == "guide" and show()["points"] is True, add_kind())
+    shot("06e_add_guide.png")
+    n0 = pts()
+    page.mouse.click(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+    page.wait_for_timeout(300)
+    added = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().reduce((a, b) => (b.id > a.id ? b : a))")
+    check("then a click adds a bend guide", pts() == n0 + 1 and added.get("sample") is True, str(added))
+    page.keyboard.press("Control+z")
+    page.keyboard.press("b")
+    check("B switches back to Edge point", page.evaluate("() => CS.app.store.getState().place") == "point" and "Edge point" in add_kind(), add_kind())
+
     page.click('[data-tab-button="layers"]')
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
     check("the photo is the first layer, on and opaque", page.locator("[data-layer]").first.get_attribute("data-layer") == "photo"

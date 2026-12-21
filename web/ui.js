@@ -38,6 +38,9 @@
   /** @param {{mask: string, preview: boolean}} s */
   const aidValue = (s) => (AIDS.find((a) => a.mask === s.mask && a.preview === s.preview) || AIDS[0]).value;
 
+  /** The eye of the points-and-lines button: open, struck through while hidden, dashed strike while some groups are hidden (CSS picks). */
+  const EYE_ICONS = '<svg class="toolbar__icon toolbar__icon--shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--partial" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3"/></svg>';
+
   /** Downloads offered by the save split button. */
   /** Adopt checklist: what is taken over from the detection; each can be switched on and off. */
   const ADOPTS = [
@@ -101,8 +104,9 @@
    * @param {string} label @param {(value: string) => void} onPick
    * @param {() => {value: string, label: string, text?: string, mod?: string}[]} [itemsOnOpen] rebuild the items when opening
    * @param {HTMLElement} [head] fixed content above the items (e.g. filters); it stays when the list scrolls
+   * @param {boolean} [keepOpen] a checklist: picking flips an entry, the menu stays open with the items rebuilt
    */
-  function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head) {
+  function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpen) {
     const menu = document.createElement('div');
     menu.className = 'combo-button__menu';
     menu.setAttribute('role', 'menu');
@@ -115,11 +119,15 @@
     menu.appendChild(list);
     document.body.appendChild(menu);
 
-    /** Items; mod 'heading' is a group title, not choosable. @param {{value: string, label: string, text?: string, mod?: string}[]} items */
+    /**
+     * Items; mod 'heading' is a group title, not choosable; `check` makes a checkbox entry.
+     * @param {{value: string, label: string, text?: string, mod?: string, check?: boolean}[]} items
+     */
     function setItems(items) {
       list.innerHTML = items.map((o) => o.mod === 'heading'
         ? `<div class="combo-button__heading" role="presentation">${esc(o.label)}${o.text ? ` <span class="combo-button__heading-count">${esc(o.text)}</span>` : ''}</div>`
-        : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}" role="menuitemradio" aria-checked="false" data-value="${esc(o.value)}">`
+        : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}"`
+        + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}">`
         + `<span class="combo-button__option-label">${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
     }
 
@@ -141,9 +149,17 @@
     menu.addEventListener('click', (e) => {
       const el = /** @type {HTMLElement} */ (e.target).closest('[data-value]');
       if (!el) return;
+      const v = /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value);
+      if (keepOpen && itemsOnOpen) { // flip it, show the new state, stay on the same entry
+        onPick(v);
+        setItems(itemsOnOpen());
+        const again = /** @type {HTMLElement | null} */ ([...list.querySelectorAll('[data-value]')].find((x) => /** @type {HTMLElement} */ (x).dataset.value === v) || null);
+        if (again) again.focus();
+        return;
+      }
       open(false);
       toggle.focus(); // not the hidden item: its keydown handler would swallow Esc meant for the app
-      onPick(/** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value));
+      onPick(v);
     });
     menu.addEventListener('keydown', (e) => {
       if (menu.hidden) return;
@@ -204,18 +220,24 @@
    * their state (a check mark), and picking one switches it on or off, independently of the others.
    * @param {HTMLElement} root an empty .combo-button element
    * @param {{label: string, title: string, options: {value: string, label: string, title: string}[],
-   *   isChecked: (value: string) => boolean, onMain: () => void, onToggle: (value: string) => void}} opts
+   *   isChecked: (value: string) => boolean, onMain?: () => void, onToggle: (value: string) => void,
+   *   mainHTML?: string, mainAction?: string, keepOpen?: boolean}} opts
+   *   `mainHTML`: an icon instead of the label; `mainAction`: the main part's data-action (the toolbar's handler runs it,
+   *   instead of `onMain`); `keepOpen`: the list stays open while entries are switched
    */
   function createCheckButton(root, opts) {
-    root.innerHTML = `<button type="button" class="combo-button__main" data-role="main">${esc(opts.label)}</button>`
+    const icon = opts.mainHTML !== undefined;
+    root.innerHTML = `<button type="button" class="combo-button__main${icon ? ' combo-button__main--icon' : ''}" data-role="main"`
+      + `${opts.mainAction ? ` data-action="${esc(opts.mainAction)}"` : ''}${icon ? ` aria-label="${esc(opts.label)}"` : ''}>${icon ? opts.mainHTML : esc(opts.label)}</button>`
       + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${esc(opts.label)}: choose what">▾</button>`;
     const main = $(root, '[data-role="main"]');
     const toggle = $(root, '[data-role="toggle"]');
     main.title = opts.title;
-    const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.map((o) => ({
-      value: o.value, label: o.label, text: o.title, mod: opts.isChecked(o.value) ? 'selected' : undefined,
-    })));
-    main.addEventListener('click', opts.onMain);
+    const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.map((o) => {
+      const on = opts.isChecked(o.value);
+      return { value: o.value, label: o.label, text: o.title, mod: on ? 'selected' : undefined, check: on };
+    }), undefined, opts.keepOpen);
+    if (opts.onMain) main.addEventListener('click', opts.onMain);
     /** @param {boolean} off */
     function setDisabled(off) {
       main.disabled = off;
@@ -227,7 +249,7 @@
     function update() {
       root.classList.toggle('combo-button--on', opts.options.some((o) => opts.isChecked(o.value)));
     }
-    return { setDisabled, update, open: popup.open, menu: popup.menu };
+    return { setDisabled, update, open: popup.open, menu: popup.menu, main, toggle };
   }
 
   /**
@@ -406,6 +428,14 @@
       onMain: () => onAction('hint-adopt', adoptEl, 'corners-on'),
       onToggle: (v) => onAction('hint-adopt', adoptEl, v),
     });
+    const showEl = $(root, '[data-combo="show"]');
+    const showCombo = createCheckButton(showEl, {
+      label: 'Points and lines', options: P.SHOW_GROUPS, keepOpen: true, mainAction: 'picks-toggle', mainHTML: EYE_ICONS,
+      title: 'Hide points and lines (H)',
+      isChecked: (v) => !!store.getState().show[v],
+      onToggle: (v) => onAction('show-group', showEl, v),
+    });
+    showCombo.toggle.title = 'Choose what is shown: edge points, edge lines, bend guides, bend curves, detected outline';
     const jump = (/** @type {string} */ action) => (/** @type {string} */ v) => { if (v !== 'none') onAction(action, root, v); };
     const undoBtn = createHistoryButton($(root, '[data-history="undo"]'), () => store.history.pastLabels, jump('undo'));
     const redoBtn = createHistoryButton($(root, '[data-history="redo"]'), () => store.history.futureLabels, jump('redo'));
@@ -413,10 +443,13 @@
     /** @param {any} s */
     function update(s) {
       const d = P.derive(s);
-      const eye = $(root, '[data-action="picks-toggle"]');
+      const eye = showCombo.main;
+      const off = P.SHOW_GROUPS.filter((g) => !s.show[g.value]).map((g) => g.label.toLowerCase());
       eye.setAttribute('aria-pressed', String(!s.showPicks));
-      eye.classList.toggle('toolbar__button--active', !s.showPicks);
-      eye.title = s.showPicks ? 'Hide points and lines, to look at the photo or the layers alone (H)' : 'Show points and lines (H)';
+      showEl.classList.toggle('combo-button--pressed', !s.showPicks);
+      showEl.classList.toggle('combo-button--filtered', s.showPicks && off.length > 0); // a partial view: the eye gets a dashed strike
+      eye.title = (s.showPicks ? 'Hide points and lines, to look at the photo or the layers alone (H)' : 'Show points and lines (H)')
+        + (off.length ? `. Hidden by ▾: ${off.join(', ')}` : '');
       const ruler = $(root, '[data-action="measure-panel-toggle"]');
       ruler.classList.toggle('toolbar__button--active', s.showMeasure);
       ruler.setAttribute('aria-pressed', String(s.showMeasure));
@@ -431,6 +464,7 @@
       for (const btn of $$(root, '[data-needs="quad"]')) btn.disabled = !hasQuad;
       exportCombo.setDisabled(!hasQuad);
       adoptCombo.setDisabled(!hasImage);
+      showCombo.setDisabled(!hasImage);
       adoptCombo.update();
       const connected = s.bridge.status === 'connected';
       const fileMode = s.bridge.status === 'unavailable';
@@ -930,10 +964,14 @@
       const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
       if (el && root.contains(el)) onAction(/** @type {string} */ (el.dataset.action), el);
     });
+    const placeEl = $(root, '[data-combo="place"]');
+    const placeCombo = createComboButton(placeEl, { label: 'Add', key: 'B', options: P.PLACE_KINDS, onSelect: (v) => onAction('place', placeEl, v) });
     function update() {
       const s = store.getState();
       root.hidden = !s.image || !s.showPicks || s.measure.on;
       if (root.hidden) return;
+      placeCombo.set(s.place);
+      placeEl.classList.toggle('edge-panel__combo--guide', s.place === 'guide');
       for (const btn of $$(root, '[data-action="edge"]')) {
         const e = btn.dataset.edge;
         const n = P.mainCount(s.points[e]);
@@ -1220,7 +1258,7 @@
       case 'bad': return svg('<line x1="0" y1="10" x2="40" y2="10" stroke="var(--color-bad)" stroke-width="2" stroke-dasharray="8 4"/>');
       case 'edges': return svg('<line x1="0" y1="10" x2="40" y2="10" stroke="#888" stroke-width="1"/>'
         + ['top', 'right', 'bottom', 'left'].map((e, i) => `<circle cx="${5 + i * 10}" cy="10" r="4" fill="var(--edge-${e})" stroke="#000"/>`).join(''));
-      case 'samples': return svg(`<path d="M2 11Q20 7 38 11" fill="none" stroke="${color}" stroke-width="1" opacity=".7"/>`
+      case 'samples': return svg(`<path d="M2 11Q20 7 38 11" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="4 3" opacity=".75"/>`
         + [4, 12, 20, 28, 36].map((x) => `<circle cx="${x}" cy="${x === 20 ? 9 : x === 4 || x === 36 ? 11 : 9.8}" r="2.2" fill="rgba(0,0,0,.6)" stroke="${color}" stroke-width="1.2"/>`).join(''));
       case 'arc': return svg(`<path d="M4 18V12Q4 4 12 4H36" fill="none" stroke="${color}" stroke-width="1" opacity=".7"/>`
         + '<rect x="3.4" y="3.4" width="6" height="6" fill="rgba(0,0,0,.6)" stroke="#fff" stroke-width="1.2"/>');
@@ -1242,7 +1280,7 @@
         ${row(symbol('diamond'), 'Pinned corner: dragged by hand, it no longer follows the edge lines. Unpin it from its menu (tap it) or drag it onto the trash.')}
         ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
         ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
-        ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin line, with bend guides where an edge curves. The lines use only the points; the bend guides bend the edge: its fitted curve is drawn in the edge colour, and the output straightens it (<i>Straighten bends</i> in the Output tab). Tap a guide to use it as a point; tap a point and ○ to use it as a bend guide (also without the backend).')}
+        ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin dashed line (a fixed reference: it does not follow your edits), with bend guides where an edge curves. The lines use only the points; the bend guides bend the edge: its fitted curve is drawn in the edge colour, and the output straightens it (<i>Straighten bends</i> in the Output tab). Tap a guide to use it as a point; tap a point and ○ to use it as a bend guide (also without the backend).')}
         ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline. It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.')}
         ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
       </ul></div>
@@ -1254,7 +1292,8 @@
       <h3 class="help__heading">Mouse and touch</h3>
       <ul class="help__list help__list--plain">
         <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
-        <li>The edges panel at the top left (drag it by ⠿) chooses the active edge, shows each edge's point count and clears all points. It shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
+        <li>The edges panel at the top left (drag it by ⠿) chooses the active edge, shows each edge's point count and clears all points. Its <b>Add</b> (<kbd>B</kbd>) chooses what a click adds to the active edge: an <i>Edge point</i> (the default) or a <i>Bend guide</i>. It shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
+        <li>The eye (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides <i>Edge points</i> (with the corners), <i>Edge lines</i>, <i>Bend guides</i> (with the arc guides) and <i>Bend curves</i> (the fitted bent edges with the corner arcs: the outline the output uses) and the dashed <i>Detected outline</i> on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's <b>Add</b> to <i>Bend guide</i>, ticking them switches it back. With both off, ticking one of them switches <b>Add</b> to that kind. A click that adds a hidden kind shows it again.</li>
         <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
         <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out.</li>
@@ -1262,10 +1301,10 @@
       </ul>
       <h3 class="help__heading">Keys</h3>
       <ul class="help__list help__list--plain">
-        <li><kbd>1</kbd>–<kbd>4</kbd> active edge · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+        <li><kbd>1</kbd>–<kbd>4</kbd> active edge · <kbd>B</kbd> add edge points / bend guides · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
         <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
         <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
-        <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
+        <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
         <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>C</kbd> copy the pointer position</li>
       </ul></div></div>`;
   }

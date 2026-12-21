@@ -635,6 +635,8 @@
       case 'measure-copy': copyMeasure(measurePanel.lastPointer, false, value === 'json' ? 'json' : 'text'); break;
       case 'help': dialog.info('Help', UI.helpHTML()); break;
       case 'picks-toggle': togglePicks(); break;
+      case 'place': store.dispatch({ type: 'setPlace', kind: value }); break;
+      case 'show-group': if (value && value in s.show) store.dispatch({ type: 'setShow', group: value, on: !s.show[value] }); break;
       case 'export': onAction(`export-${value}`, el); break;
       case 'undo': case 'redo': // value from the ▾ list: number of steps or "all"
         store.dispatch({ type: action, steps: value === 'all' ? Infinity : Number(value) || 1 });
@@ -725,6 +727,7 @@
     else if (mod) handled = false;
     else if (k >= '1' && k <= '4') { if (!s.measure.on) store.dispatch({ type: 'setActiveEdge', edge: P.EDGES[+k - 1] }); } // no editing while measuring
     else if (k === 'l' || k === 'L') store.dispatch({ type: 'toggleLineMode' });
+    else if ((k === 'b' || k === 'B') && s.image) store.dispatch({ type: 'setPlace' });
     else if (k === 'a' || k === 'A') setAid();
     else if (k === 'p' || k === 'P') side.toggle();
     else if ((k === 'h' || k === 'H') && s.image) togglePicks();

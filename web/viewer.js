@@ -126,9 +126,10 @@
       ctx.restore();
     }
     if (!s.showPicks) return; // hidden: only the photo, the layers and the hint
+    const show = s.show || { points: true, lines: true, guides: true, curves: true, outline: true }; // the eye's checklist (P.SHOW_GROUPS)
 
     // help lines
-    for (const e of P.EDGES) {
+    if (show.lines) for (const e of P.EDGES) {
       if (s.lineMode === 'fitted') {
         const fit = d.lines[e];
         if (fit) drawLine(fit.line, C[e], e === s.activeEdge ? 2 : 1.5);
@@ -139,7 +140,7 @@
     ctx.setLineDash([]);
 
     // quad outline
-    if (d.quad) {
+    if (d.quad && show.lines) {
       quadPath(d.quad);
       ctx.strokeStyle = d.convex ? C.quad : C.bad;
       ctx.lineWidth = d.convex ? 1 : 2;
@@ -152,7 +153,7 @@
 
     // curved edges (fitted line mode): each bent side's fitted curve in its edge colour, between the
     // corner arcs; the straight lines above still give the corners. Arcs (from the arc guides) neutral.
-    const bent = s.lineMode === 'fitted' ? P.deriveBend(s) : null;
+    const bent = s.lineMode === 'fitted' && show.curves ? P.deriveBend(s) : null;
     const hasArcs = P.CORNERS.some((c) => s.arcs && s.arcs[c]);
     if (bent && (bent.active || hasArcs)) {
       /** @param {Point[]} pts */
@@ -183,7 +184,7 @@
     // pinned corners: dashed connector to the intersection of the edge lines, with the distance
     for (const c of P.CORNERS) {
       const pin = s.pinned[c], x = d.intersections[c];
-      if (!pin || !x || d.pinDistance[c] < 0.05) continue;
+      if (!show.points || !pin || !x || d.pinDistance[c] < 0.05) continue;
       const p = toScreen(v, pin), q = toScreen(v, x);
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
       ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
@@ -194,21 +195,21 @@
       }
     }
 
-    // outline guides (Adopt: outline), not part of the line fit: the detected outline as a thin
-    // line, bend guides as small hollow dots, arc guides as small hollow squares
+    // outline guides (Adopt: outline), not part of the line fit: the detected outline as a thin dashed
+    // line (a fixed reference, unlike the fitted curves), bend guides as small hollow dots, arc guides as small hollow squares
     const sel = s.selected;
-    if (s.outline && s.outline.length > 2) {
+    if (show.outline && s.outline && s.outline.length > 2) {
       ctx.beginPath();
       s.outline.forEach((/** @type {Point} */ p, /** @type {number} */ i) => {
         const q = toScreen(v, p);
         if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y);
       });
       ctx.closePath();
-      ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.globalAlpha = 0.55; ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = C.text; ctx.lineWidth = 1; ctx.setLineDash([5, 4]); ctx.globalAlpha = 0.65; ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
     }
     for (const c of P.CORNERS) {
       const a = s.arcs && s.arcs[c];
-      if (!a) continue;
+      if (!a || !show.guides) continue;
       const q = toScreen(v, a);
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(q.x - 3, q.y - 3, 6, 6);
       ctx.lineWidth = 1.25; ctx.strokeStyle = C.text; ctx.strokeRect(q.x - 3, q.y - 3, 6, 6);
@@ -216,7 +217,7 @@
     for (const e of P.EDGES) {
       const fit = d.lines[e];
       s.points[e].forEach((/** @type {any} */ pt, /** @type {number} */ i) => {
-        if (!pt.sample) return;
+        if (!pt.sample || !show.guides) return;
         const q = toScreen(v, pt);
         const isSel = sel && sel.kind === 'point' && sel.id === pt.id;
         ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 5 : 3, 0, 2 * Math.PI);
@@ -234,7 +235,7 @@
       const fit = d.lines[e];
       const nMain = P.mainCount(s.points[e]);
       s.points[e].forEach((/** @type {any} */ pt, /** @type {number} */ i) => {
-        if (pt.sample) return;
+        if (pt.sample || !show.points) return;
         const q = toScreen(v, pt);
         const isSel = sel && sel.kind === 'point' && sel.id === pt.id;
         ctx.beginPath(); ctx.arc(q.x, q.y, isSel ? 6.5 : 5, 0, 2 * Math.PI);
@@ -257,7 +258,7 @@
     // corners
     for (const c of P.CORNERS) {
       const p = d.corners[c];
-      if (!p) continue;
+      if (!p || !show.points) continue;
       const q = toScreen(v, p);
       const pinned = !!s.pinned[c];
       const isSel = sel && sel.kind === 'corner' && sel.name === c;
@@ -561,7 +562,9 @@
       /** @type {Hit | null} */
       let best = null;
       let bestD = r;
+      const show = s.show || { points: true, guides: true }; // hidden groups cannot be grabbed
       for (const guides of [false, true]) { // a point within reach wins over a nearer sample guide
+        if (!(guides ? show.guides : show.points)) continue;
         for (const e of P.EDGES) {
           for (const pt of s.points[e]) {
             if (!!pt.sample !== guides) continue;
@@ -575,7 +578,7 @@
       bestD = r;
       for (const c of P.CORNERS) {
         const p = d.corners[c];
-        if (!p) continue;
+        if (!p || !show.points) continue;
         const q = toScreen(view, p);
         const dd = Math.hypot(q.x - sp.x, q.y - sp.y);
         if (dd <= bestD) { bestD = dd; best = { kind: 'corner', name: c, x: p.x, y: p.y }; }
@@ -958,13 +961,13 @@
       ctx.drawImage(thumb, 0, 0, size.w, size.h);
       const k = size.s;
       const d = P.derive(s);
-      if (d.quad && s.showPicks) {
+      if (d.quad && s.showPicks && s.show.lines) {
         ctx.beginPath();
         d.quad.forEach((/** @type {Point} */ p, /** @type {number} */ i) => { if (i) ctx.lineTo((p.x + 0.5) * k, (p.y + 0.5) * k); else ctx.moveTo((p.x + 0.5) * k, (p.y + 0.5) * k); });
         ctx.closePath(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
       }
       ctx.fillStyle = '#fff';
-      if (s.showPicks) for (const e of P.EDGES) for (const p of s.points[e]) if (!p.sample) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
+      if (s.showPicks && s.show.points) for (const e of P.EDGES) for (const p of s.points[e]) if (!p.sample) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
       const x0 = (tl.x + 0.5) * k, y0 = (tl.y + 0.5) * k, x1 = (br.x + 0.5) * k, y1 = (br.y + 0.5) * k;
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath(); ctx.rect(0, 0, size.w, size.h); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');

@@ -614,3 +614,147 @@ test('demotePoint: a point becomes a bend guide, undoable', () => {
   assert.equal(P.derive(store.getState()).lines.top, null);
   assert.equal(P.deriveBend(store.getState()), null);
 });
+
+test('show groups: one by one, kept by the eye and for the next image; a new point or an entry shows again', () => {
+  const store = storeWithImage();
+  const s0 = store.getState();
+  assert.deepEqual(s0.show, { points: true, lines: true, guides: true, curves: true, outline: true });
+  assert.deepEqual(P.SHOW_GROUPS.map((g) => g.value), ['points', 'lines', 'guides', 'curves', 'outline']);
+  store.dispatch({ type: 'setShow', group: 'lines', on: false });
+  assert.equal(store.getState().show.lines, false);
+  assert.equal(store.getState().show.points, true);
+  assert.equal(P.reduce(store.getState(), { type: 'setShow', group: 'nope', on: false }), store.getState());
+  // the eye hides and shows everything, the checklist stays
+  store.dispatch({ type: 'setShowPicks', show: false });
+  store.dispatch({ type: 'setShowPicks', show: true });
+  assert.equal(store.getState().show.lines, false);
+  // an entry ticked while everything is hidden shows everything again
+  store.dispatch({ type: 'setShowPicks', show: false });
+  store.dispatch({ type: 'setShow', group: 'curves', on: true });
+  assert.equal(store.getState().showPicks, true);
+  // kept for the next image, not in the undo history
+  store.dispatch({ type: 'loadImage', image: { ...store.getState().image, sha256: 'other' } });
+  assert.equal(store.getState().show.lines, false);
+  assert.equal(store.history.canUndo, false);
+  // with both hidden, a new point is a point of the edge line, and it shows the edge points again
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  assert.equal(P.addsGuide(store.getState()), false);
+  store.dispatch({ type: 'addPoint', x: 10, y: 10 });
+  assert.equal(store.getState().points.top.at(-1).sample, undefined);
+  assert.deepEqual([store.getState().show.points, store.getState().show.guides], [true, false]);
+  store.dispatch({ type: 'setShow', group: 'outline', on: false });
+  assert.equal(store.getState().show.outline, false);
+  assert.equal(store.getState().show.curves, true); // its own entry, apart from the fitted curves
+  store.dispatch({ type: 'undo' });
+  assert.equal(store.getState().show.points, true); // undo restores the points, not the view
+});
+
+test('edge points hidden, bend guides shown: a click adds a bend guide', () => {
+  const store = storeWithImage();
+  pickRectangle(store);
+  store.dispatch({ type: 'setActiveEdge', edge: 'top' });
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  assert.equal(P.addsGuide(store.getState()), true);
+  const flat = (segs) => segs.map((seg) => seg.map((x) => x.kbd ? `[${x.kbd}]` : x.text).join('')).join(' · ');
+  assert.match(flat(P.statusHint(store.getState())), /^Click adds a bend guide to the Top edge/);
+  store.dispatch({ type: 'addPoint', x: 400, y: 97 });
+  const s = store.getState();
+  const p = s.points.top.at(-1);
+  assert.equal(p.sample, true);
+  assert.equal(P.mainCount(s.points.top), 2);
+  assert.deepEqual(s.selected, { kind: 'point', edge: 'top', id: p.id });
+  assert.equal(s.show.points, false); // the edge points stay hidden
+  assert.equal(s.activeEdge, 'top');
+  assert.equal(store.history.undoLabel, 'add bend guide (top)');
+  assert.ok(P.deriveBend(s).active, 'the guide bends the top edge');
+  store.dispatch({ type: 'undo' });
+  assert.equal(P.sampleCount(store.getState().points), 0);
+  // an explicit kind wins
+  store.dispatch({ type: 'addPoint', x: 400, y: 97, sample: false });
+  assert.equal(store.getState().points.top.at(-1).sample, undefined);
+  assert.equal(store.getState().show.points, true);
+});
+
+test('show groups: hiding a group drops a selection in it, and only there', () => {
+  const store = storeWithImage();
+  pickRectangle(store);
+  store.dispatch({ type: 'addPoint', edge: 'top', x: 400, y: 98 });
+  const guide = store.getState().points.top.at(-1);
+  store.dispatch({ type: 'demotePoint', edge: 'top', id: guide.id });
+  assert.ok(store.getState().points.top.find((p) => p.id === guide.id).sample);
+  const main = store.getState().points.top[0];
+  const sel = (selection) => store.dispatch({ type: 'select', selection });
+  sel({ kind: 'point', edge: 'top', id: guide.id });
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  assert.notEqual(store.getState().selected, null); // a guide is not in the points group
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  assert.equal(store.getState().selected, null);
+  store.dispatch({ type: 'setShow', group: 'points', on: true });
+  sel({ kind: 'point', edge: 'top', id: main.id });
+  store.dispatch({ type: 'setShow', group: 'lines', on: false });
+  assert.notEqual(store.getState().selected, null);
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  assert.equal(store.getState().selected, null);
+  store.dispatch({ type: 'setShow', group: 'points', on: true });
+  sel({ kind: 'corner', name: 'TL' });
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  assert.equal(store.getState().selected, null);
+});
+
+test('statusHint names the hidden groups while the eye is on', () => {
+  const flat = (segs) => segs.map((seg) => seg.map((x) => x.kbd ? `[${x.kbd}]` : x.text).join('')).join(' · ');
+  const store = storeWithImage();
+  assert.doesNotMatch(flat(P.statusHint(store.getState())), /Hidden/);
+  store.dispatch({ type: 'setShow', group: 'lines', on: false });
+  store.dispatch({ type: 'setShow', group: 'curves', on: false });
+  assert.match(flat(P.statusHint(store.getState())), /^Click adds a point to the Top edge · Hidden: edge lines, bend curves \(▾ next to the eye\) · /);
+  assert.match(flat(P.statusHint(store.getState(), { touch: true })), /Hidden: edge lines, bend curves/);
+});
+
+test('place kind: chosen in the edges panel, follows the eye\'s checklist, kept for the next image', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  assert.equal(st().place, 'point');
+  assert.deepEqual(P.PLACE_KINDS.map((k) => k.value), ['point', 'guide']);
+  store.dispatch({ type: 'setPlace', kind: 'guide' });
+  assert.equal(st().place, 'guide');
+  assert.equal(st().show.points, true); // choosing guides hides nothing
+  store.dispatch({ type: 'setPlace' }); // none: the next kind
+  assert.equal(st().place, 'point');
+  assert.equal(P.reduce(st(), { type: 'setPlace', kind: 'corner' }), st());
+  // unticking the edge points (guides shown) switches to bend guides; ticking them switches back
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  assert.equal(st().place, 'guide');
+  store.dispatch({ type: 'setShow', group: 'points', on: true });
+  assert.equal(st().place, 'point');
+  // with the guides hidden, unticking the edge points keeps edge points; unticking the guides goes back to edge points
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  store.dispatch({ type: 'setShow', group: 'points', on: false });
+  assert.equal(st().place, 'point');
+  store.dispatch({ type: 'setShow', group: 'guides', on: true }); // both were hidden: the guides come back alone
+  assert.equal(st().place, 'guide');
+  store.dispatch({ type: 'setShow', group: 'points', on: true });
+  assert.equal(st().place, 'point');
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  store.dispatch({ type: 'setShow', group: 'guides', on: true }); // edge points shown: the kind stays
+  assert.equal(st().place, 'point');
+  store.dispatch({ type: 'setPlace', kind: 'guide' });
+  store.dispatch({ type: 'setShow', group: 'guides', on: false });
+  assert.equal(st().place, 'point');
+  // choosing a kind shows its group
+  store.dispatch({ type: 'setPlace', kind: 'guide' });
+  assert.equal(st().show.guides, true);
+  store.dispatch({ type: 'setPlace', kind: 'point' });
+  assert.equal(st().show.points, true);
+  // the other groups are left alone, and the kind is kept for the next image (not in the undo history)
+  store.dispatch({ type: 'setShow', group: 'lines', on: false });
+  store.dispatch({ type: 'setPlace', kind: 'guide' });
+  assert.equal(st().show.lines, false);
+  store.dispatch({ type: 'loadImage', image: { ...st().image, sha256: 'next' } });
+  assert.equal(st().place, 'guide');
+  assert.equal(store.history.canUndo, false);
+  // a click adds a guide, also with the edge points shown
+  store.dispatch({ type: 'addPoint', x: 5, y: 5 });
+  assert.equal(st().points[st().activeEdge].at(-1).sample, true);
+});

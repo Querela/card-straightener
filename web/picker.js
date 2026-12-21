@@ -43,6 +43,8 @@
    *   hint: any,
    *   showHint: boolean,
    *   showPicks: boolean, // points, help lines, corners and masks drawn (off: look at the photo / layers alone)
+   *   place: PlaceKind, // what a click on the photo adds (the edges panel's Add); kept for the next image
+   *   show: Record<ShowGroup, boolean>, // which groups are drawn while showPicks is on; kept when showPicks toggles and for the next image
    *   layers: Record<string, {on: boolean, opacity: number}>, // 'photo': the photo itself (the base layer); the rest from the bridge
    *   grid: GridMode, // measuring grid over the photo; kept for the next image
    *   showMeasure: boolean, // the measure panel (readout, grid, measure, copy) is shown; kept for the next image
@@ -55,6 +57,8 @@
 
   /** @typedef {'off' | 'auto' | 'fine' | '1' | '5' | '10' | '50' | '100'} GridMode */
   /** @typedef {'point' | 'distance' | 'polygon'} MeasureMode */
+  /** @typedef {'points' | 'lines' | 'guides' | 'curves' | 'outline'} ShowGroup */
+  /** @typedef {'point' | 'guide'} PlaceKind */
 
   const EDGES = /** @type {Edge[]} */ (['top', 'right', 'bottom', 'left']);
   /** Grid settings in the order G steps through them. */
@@ -67,6 +71,19 @@
     TL: ['top', 'left'], TR: ['top', 'right'], BR: ['bottom', 'right'], BL: ['bottom', 'left'],
   });
   const MIN_POINTS = 2;
+  /** Drawing groups shown or hidden on their own (the eye's checklist); the eye itself hides them all. */
+  /** What a click on the photo adds to the active edge (the edges panel's Add); later perhaps corners. */
+  const PLACE_KINDS = /** @type {{value: PlaceKind, label: string, title: string}[]} */ ([
+    { value: 'point', label: 'Edge point', title: 'A point of the edge\'s straight line: the lines give the corners' },
+    { value: 'guide', label: 'Bend guide', title: 'A bend guide: bends the edge between the corners; the line and the corners stay' },
+  ]);
+  const SHOW_GROUPS = /** @type {{value: ShowGroup, label: string, title: string}[]} */ ([
+    { value: 'points', label: 'Edge points', title: 'The points of the edge lines and the corners' },
+    { value: 'lines', label: 'Edge lines', title: 'The straight edge lines and the outline between the corners' },
+    { value: 'guides', label: 'Bend guides', title: 'The bend guides (hollow dots) and the arc guides (squares)' },
+    { value: 'curves', label: 'Bend curves', title: 'The fitted bent edges and the corner arcs: the outline the output uses' },
+    { value: 'outline', label: 'Detected outline', title: 'The outline measured by the pipeline (Adopt ▾ Outline), dashed: a fixed reference, it does not follow your edits' },
+  ]);
 
   // ==========================================================================
   // Section: state — initial state and small helpers
@@ -99,6 +116,8 @@
       hint: null,
       showHint: true,
       showPicks: true,
+      place: 'point',
+      show: { points: true, lines: true, guides: true, curves: true, outline: true },
       layers: { photo: { on: true, opacity: 1 } },
       grid: 'off',
       showMeasure: false,
@@ -294,6 +313,19 @@
   }
 
   /**
+   * Whether a click on the photo adds a bend guide instead of a point of the edge line: chosen in the edges
+   * panel, or by unticking the edge points in the eye's checklist (setShow). @param {State} s
+   */
+  function addsGuide(s) {
+    return s.place === 'guide';
+  }
+
+  /** Whether a selected point is a bend guide. @param {State} s @param {{edge: Edge, id: number}} sel */
+  function isSample(s, sel) {
+    return !!(s.points[sel.edge] || []).find((p) => p.id === sel.id)?.sample;
+  }
+
+  /**
    * @param {State} s
    * @param {any} a action {type, ...}
    * @returns {State}
@@ -301,18 +333,21 @@
   function reduce(s, a) {
     switch (a.type) {
       case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
-        return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, bridge: s.bridge,
+        return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, show: s.show, place: s.place, bridge: s.bridge,
           grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, measure: { ...s.measure, points: [] },
           nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
       case 'setImagePath': // a picture opened from disk was uploaded to the bridge
         return s.image ? { ...s, image: { ...s.image, path: a.path, uploaded: a.uploaded } } : s;
-      case 'addPoint': {
+      case 'addPoint': { // {x, y, edge?, sample?}: without `sample`, the kind chosen in the edges panel (addsGuide)
         const edge = /** @type {Edge} */ (a.edge || s.activeEdge);
-        const p = { id: s.nextId, x: a.x, y: a.y };
+        const sample = a.sample ?? addsGuide(s);
+        const p = sample ? { id: s.nextId, x: a.x, y: a.y, sample: true } : { id: s.nextId, x: a.x, y: a.y };
         const next = withEdge(s, edge, (pts) => [...pts, p]);
         const advance = a.edge === undefined && mainCount(next.points[edge]) >= MIN_POINTS && mainCount(s.points[edge]) < MIN_POINTS;
+        const group = sample ? 'guides' : 'points'; // a new point is seen
         return { ...next, nextId: s.nextId + 1, selected: { kind: 'point', edge, id: p.id },
-          activeEdge: advance ? nextOpenEdge(next.points, edge) : s.activeEdge };
+          activeEdge: advance ? nextOpenEdge(next.points, edge) : s.activeEdge,
+          show: s.show[group] ? s.show : { ...s.show, [group]: true } };
       }
       case 'movePoint':
         return withEdge(s, a.edge, (pts) => pts.map((p) => (p.id === a.id ? { ...p, x: a.x, y: a.y } : p)));
@@ -396,6 +431,25 @@
         return { ...s, showHint: a.show };
       case 'setShowPicks': // hiding also drops the selection: nothing invisible can be edited
         return { ...s, showPicks: a.show, selected: a.show ? s.selected : null };
+      case 'setShow': { // {group, on}: one drawing group; on while all is hidden shows all again; off drops a selection in it
+        if (!(a.group in s.show)) return s;
+        const show = { ...s.show, [a.group]: !!a.on };
+        // the kind to add follows the one shown alone: edge points off (guides shown) or guides on (edge points hidden)
+        // → bend guides; edge points on, or guides off → edge points
+        const place = a.group === 'points' ? (!a.on && show.guides ? 'guide' : a.on ? 'point' : s.place)
+          : a.group === 'guides' ? (a.on ? (show.points ? s.place : 'guide') : 'point') : s.place;
+        if (a.on) return { ...s, show, place, showPicks: true };
+        const sel = s.selected;
+        const inGroup = sel && (a.group === 'points' ? sel.kind === 'corner' || (sel.kind === 'point' && !isSample(s, sel))
+          : a.group === 'guides' ? sel.kind === 'point' && isSample(s, sel) : false);
+        return { ...s, show, place, selected: inGroup ? null : sel };
+      }
+      case 'setPlace': { // {kind?}: what a click adds (none: the next kind); the kind's group is shown
+        const kind = a.kind ?? PLACE_KINDS[(PLACE_KINDS.findIndex((k) => k.value === s.place) + 1) % PLACE_KINDS.length].value;
+        if (!PLACE_KINDS.some((k) => k.value === kind)) return s;
+        const group = kind === 'guide' ? 'guides' : 'points';
+        return { ...s, place: kind, show: s.show[group] ? s.show : { ...s.show, [group]: true } };
+      }
       case 'setLayer': {
         const cur = s.layers[a.name] || { on: false, opacity: 0.6 };
         return { ...s, layers: { ...s.layers, [a.name]: { ...cur, ...a.patch } } };
@@ -609,7 +663,7 @@
   /** Human-readable label of an undoable action (for the undo/redo tooltips). @param {any} a */
   function describe(a) {
     switch (a.type) {
-      case 'addPoint': return `add point${a.edge ? ` (${a.edge})` : ''}`;
+      case 'addPoint': return `add ${a.sample ? 'bend guide' : 'point'}${a.edge ? ` (${a.edge})` : ''}`;
       case 'movePoint': return `move point (${a.edge})`;
       case 'deletePoint': return `delete point (${a.edge})`;
       case 'setPointEdge': return `move point to the ${a.to} edge`;
@@ -761,9 +815,12 @@
     if (ctx.hover === 'point') return [seg('Drag to move the point'), seg('click for its menu'), seg('drop it on the trash to delete it')];
     if (ctx.hover === 'corner') return [seg('Drag to pin the corner'), seg('click for its menu')];
     const edge = s.activeEdge[0].toUpperCase() + s.activeEdge.slice(1);
+    const off = s.show ? SHOW_GROUPS.filter((g) => !s.show[g.value]) : [];
+    const hidden = off.length ? [seg(`Hidden: ${off.map((g) => g.label.toLowerCase()).join(', ')} (▾ next to the eye)`)] : [];
+    const what = addsGuide(s) ? 'bend guide' : 'point';
     return touch
-      ? [seg(`Tap adds a point to the ${edge} edge`), seg('drag pans · pinch zooms')]
-      : [seg(`Click adds a point to the ${edge} edge`), seg(['1'], '–', ['4'], ' choose the edge'), seg('right drag pans · wheel zooms'),
+      ? [seg(`Tap adds a ${what} to the ${edge} edge`), ...hidden, seg('drag pans · pinch zooms')]
+      : [seg(`Click adds a ${what} to the ${edge} edge`), ...hidden, seg(['1'], '–', ['4'], ' choose the edge'), seg('right drag pans · wheel zooms'),
         seg(['M'], ' measures'), seg(['?'], ' help')];
   }
 
@@ -805,7 +862,8 @@
         if (next === state) return;
         if (action.type === 'loadImage') history.clear();
         else if (UNDOABLE.has(action.type) && !action.transient) {
-          const label = action.type === 'addPoint' && !action.edge ? `add point (${state.activeEdge})` : describe(action);
+          const label = action.type === 'addPoint' && !action.edge
+            ? `add ${action.sample ?? addsGuide(state) ? 'bend guide' : 'point'} (${state.activeEdge})` : describe(action);
           history.push(state, label);
         }
         state = next;
@@ -823,7 +881,7 @@
   }
 
   const api = {
-    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
+    EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, PLACE_KINDS, addsGuide, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
     initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
     reduce, derive, deriveBend, MAX_BEND, cardCentre, describe, createHistory, createStore,
   };

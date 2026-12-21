@@ -20,7 +20,7 @@
 
     <div class="toolbar__group" role="group" aria-label="View">
       <button type="button" class="toolbar__button toolbar__button--icon" data-action="measure-panel-toggle" data-needs="image" aria-pressed="false" title="Show the measuring panel: pointer position, grid, measure, copy"><svg class="toolbar__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.5 7.5 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2M6 15l1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-      <button type="button" class="toolbar__button toolbar__button--icon" data-action="picks-toggle" data-needs="image" aria-pressed="false" title="Hide points and lines (H)"><svg class="toolbar__icon toolbar__icon--shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg></button>
+      <div class="combo-button combo-button--eye" data-combo="show" role="group" aria-label="Points and lines"></div>
     </div>
 
     <div class="toolbar__group">
@@ -62,6 +62,7 @@
         <button type="button" class="edge-panel__button edge-panel__button--right" data-action="edge" data-edge="right" title="Right edge (2)">Right <span class="edge-panel__count" data-role="count">0</span></button>
         <button type="button" class="edge-panel__button edge-panel__button--bottom" data-action="edge" data-edge="bottom" title="Bottom edge (3)">Bottom <span class="edge-panel__count" data-role="count">0</span></button>
         <button type="button" class="edge-panel__button edge-panel__button--left" data-action="edge" data-edge="left" title="Left edge (4)">Left <span class="edge-panel__count" data-role="count">0</span></button>
+        <div class="combo-button edge-panel__combo" data-combo="place" role="group" aria-label="What a click adds"></div>
         <button type="button" class="edge-panel__button edge-panel__button--clear" data-action="clear" title="Remove all points and pins">Clear</button>
       </section>
 
