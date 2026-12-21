@@ -1689,10 +1689,22 @@ kbd {
   line-height: 1.4;
 }
 
+/* Two columns: the legend and the keys share the left column (keys right under
+   the legend), the longer usage notes fill the right one. One column: DOM order,
+   keys last. Row 2 is 1fr so the usage column's extra height goes there, not
+   into a gap between legend and keys. */
 @media (min-width: 900px) {
   .help {
     grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "legend usage"
+      "keys   usage";
   }
+
+  .help__column--legend { grid-area: legend; }
+  .help__column--usage { grid-area: usage; }
+  .help__column--keys { grid-area: keys; }
 }
 
 .help__column {

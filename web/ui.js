@@ -1336,7 +1336,7 @@
   function helpHTML() {
     const row = (sym, text) => `<li class="help__item"><span class="help__symbols">${sym}</span><span>${text}</span></li>`;
     const edge = (e) => `var(--edge-${e})`;
-    return `<div class="help"><div class="help__column"><p class="help__intro">Click twice on every straight edge of the card (top, right, bottom, left). Each edge gets a line through its points; the corners are where neighbouring lines cross, so rounded or hidden corners do not matter.</p>
+    return `<div class="help"><div class="help__column help__column--legend"><p class="help__intro">Click twice on every straight edge of the card (top, right, bottom, left). Each edge gets a line through its points; the corners are where neighbouring lines cross, so rounded or hidden corners do not matter.</p>
       <h3 class="help__heading">On the image</h3>
       <ul class="help__list">
         ${row(symbol('edges'), 'Points of the top, right, bottom and left edge, with the edge line through them. Points of the active edge have a white ring.')}
@@ -1350,7 +1350,7 @@
         ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline, from Adopt ▾ Outline or placed by hand (Add: Arc guide). It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.')}
         ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
       </ul></div>
-      <div class="help__column"><h3 class="help__heading">Aid and output</h3>
+      <div class="help__column help__column--usage"><h3 class="help__heading">Aid and output</h3>
       <ul class="help__list help__list--plain">
         <li><b>Fade outside</b> darkens the photo around the card; <b>Fade card</b> darkens the card itself, so its border against the background is easier to see. <b>Preview</b> shows a small live straightened card.</li>
         <li>Output panel: <b>Card width</b> scales the straightened card (the height follows the 63:88 card ratio). <b>Margin</b> adds that many pixels of the photo around the card on every side; a negative margin cuts into the card.</li>
@@ -1365,8 +1365,8 @@
         <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
         <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. <b>Guides</b> (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
         <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
-      </ul>
-      <h3 class="help__heading">Keys</h3>
+      </ul></div>
+      <div class="help__column help__column--keys"><h3 class="help__heading">Keys</h3>
       <ul class="help__list help__list--plain">
         <li><kbd>1</kbd>–<kbd>4</kbd> active edge or corner · <kbd>B</kbd> what a click adds · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
         <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
