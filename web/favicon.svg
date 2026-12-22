@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Card corner picker: a tilted card, each edge in its picker colour, corners as handles -->
+  <rect width="32" height="32" rx="7" fill="#16171b"/>
+  <!-- Card face; its art window and text are drawn on an upright 14 x 19 card (as in favicon-bleed.svg)
+       and mapped onto the tilted card, which is a parallelogram, by one affine transform -->
+  <path d="M9 5.5 24.5 8 22.5 26.5 7 24Z" fill="#262930"/>
+  <g transform="matrix(1.10714 0.17857 -0.10526 0.97368 9 5.5)">
+    <rect x="3.2" y="3.5" width="7.6" height="6" rx="0.8" fill="#7aa2ff" fill-opacity="0.55"/>
+    <rect x="3.2" y="11.2" width="7.6" height="1" rx="0.5" fill="#5f6573"/>
+    <rect x="3.2" y="13.2" width="5" height="1" rx="0.5" fill="#5f6573"/>
+  </g>
+  <g stroke-width="2.6" stroke-linecap="round">
+    <path d="M9 5.5 24.5 8" stroke="#ff6b6b"/>
+    <path d="M24.5 8 22.5 26.5" stroke="#4fc3f7"/>
+    <path d="M22.5 26.5 7 24" stroke="#ffd54f"/>
+    <path d="M7 24 9 5.5" stroke="#81c784"/>
+  </g>
+  <g fill="#ffffff" stroke="#16171b" stroke-width="1">
+    <circle cx="9" cy="5.5" r="2.5"/><circle cx="24.5" cy="8" r="2.5"/>
+    <circle cx="22.5" cy="26.5" r="2.5"/><circle cx="7" cy="24" r="2.5"/>
+  </g>
+</svg>
