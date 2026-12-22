@@ -14,8 +14,6 @@ Collected from the plans, which now link here. Each section names the plan the i
 
 Kept in [02-ideas.md](02-ideas.md) order.
 
-- Done in [09-curved-edges.md](09-curved-edges.md): curved edges (a bend fitted from the bend guides, drawn per edge, exported in the form of `warp.Bend`) and the output warp with the bend in the browser (JS port of the Coons blend). The mesh warp below stays a later option.
-
 - Snap-to-edge: drag a corridor, points snap to the strongest gradient (needs a JS gradient pass or a bridge endpoint using `refine.fit_side`), then thin the points to a few distinctive ones while keeping the full set.
 - A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) for strongly bent cards, as an alternative to homography + bend.
 - Curve editing in the picker: drag Bézier handles and corner arcs (the 8-segment form of [../outline.md](../outline.md#bézier-segments)).
@@ -60,16 +58,10 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - A glare or lighting quality map of the card image (not an occlusion, and not part of the detection): where highlights clip, where light is uneven. Related: the `glare` warning fires on 8 of the 9 official `2M6P_*` scans. These are digital renders without real glare, so the warning reacts to bright artwork (foil, gold). Skip the lighting checks for official / flat digital renders, or tell bright print from clipped light.
 - Observed on the new official scans (`2M6P_*`, flat, all extracted correctly): the layout classification finds no text on the BREAK card (`2M6P_Classic_EN_9-2x`, text rotated by 90°, labelled `art_only`) and only part of it on the connected-art card (`2M6P_Classic_EN_20-2x`, horizontal and vertical text). A stamp detector (the 30th-anniversary Pikachu stamp) is a later idea.
 
-## 09 — Curved edges in the picker ([09-curved-edges.md](09-curved-edges.md))
-
-- Done in [12-corner-kinds.md](12-corner-kinds.md): arc guides added or moved by hand (*Add: Arc guide*), so the corner radius can be set from the photo without the backend.
-- Done in [11-visibility.md](11-visibility.md): a visibility checklist for edge points, edge lines, bend guides, bend curves and the detected outline (the eye's ▾).
-
 ## 11 — Visibility groups in the picker ([11-visibility.md](11-visibility.md))
 
 - Edge lines as faint dotted lines, as a third state between shown and hidden (the prompt's idea; hidden completely was chosen for now).
 - Keep the checklist in localStorage across page reloads (now it is kept only for the next image).
-- Done in [12-corner-kinds.md](12-corner-kinds.md): more kinds for the edges panel's *Add*: *Corner* (pin a corner by clicking) and *Arc guide*, with the panel's buttons following the kind.
 - Add to the nearest edge: a click adds its point (edge point or bend guide) to the edge whose line is nearest the click, instead of the active edge. Only once every edge has 2 points, so all four lines exist; until then the active edge and its automatic advance stay as they are. Bend guides profit most, since they are placed along one edge's curve.
 - A warning for an edge point far off its line (e.g. image08's left edge, 35 px out, which tilts the line and moves the corner), beyond the residual label shown on click.
 
@@ -129,10 +121,6 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - next level: "in-browser workflow management", storage of uploaded photos, their annotations; history and bulk upload/download; handover to different tools (e.g., picker -> bleed)
 - parity check between webapp and python pipeline?
 - web vm like https://progrium.github.io/minipg/ via https://progrium.github.io/hyper9/ ?
-
-## bugs
-
-- Done: slowly panning with measurement grid enabled: grid seems to wobble. The grid lines were snapped to whole CSS px; with a fractional display scale or fractional pan steps each line jumped at its own moment. Chrome also reports sub-pixel pointer positions, so pans leave the offset anywhere. The lines now snap to device pixels and the drawn view offset does too (`crispLine`, `snapView` in `picker/viewer.js`), so a pan moves the photo and all lines by the same whole number of device pixels.
 
 ## other project ideas - likely out of scope here?
 
