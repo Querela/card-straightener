@@ -132,7 +132,14 @@ const layerPanel = createLayerPanel($('.layer-panel'), store, {
     : s.detect.source === null ? 'Debug layers come with the detection, which needs the backend (card-straightener picker): this page is served without it.'
       : 'Debug layers come with the detection: press Hint or Adopt.'),
 });
-det = createDetection({ store, bridge, dialog, toasts, onChange: () => scheduleUI() });
+det = createDetection({ store, bridge, dialog, toasts, onChange: () => scheduleUI(), onSettingsChanged: () => settingsChanged() });
+
+/** The settings of the browser detection changed (models, occlusion): the open picture's result is from
+ * before, so Detect is highlighted (it runs only when asked). */
+function settingsChanged() {
+  const s = store.getState();
+  if (s.hint && s.hint.source === 'browser') store.dispatch({ type: 'setDetect', detect: { stale: true } });
+}
 
 /** @template T @param {T | null} x @returns {T} */
 function need(x) {
@@ -266,18 +273,15 @@ function detect(key, src) {
     }
   })();
   detecting = { key, promise };
-  store.dispatch({ type: 'setDetect', detect: { running: true } });
+  layerPanel.clear(); // its images belong to the previous result
+  store.dispatch({ type: 'setDetect', detect: src === 'browser' ? { running: true, stale: false } : { running: true } });
   return promise;
 }
 
-/** Detect without asking, where that is cheap: on a connected backend, or in the browser once loaded. */
+/** Detect without asking on a connected backend (cheap there). In the browser it runs when asked: Detect
+ * (highlighted while there is no current result), Hint or Adopt. */
 function autoDetect() {
-  const src = need(det).source();
-  if (src === 'bridge' && bridge.connected) sendToBridge();
-  else if (src === 'browser' && need(det).browserReady) {
-    const key = keyFor('browser');
-    if (key) detect(key, 'browser');
-  }
+  if (need(det).source() === 'bridge' && bridge.connected) sendToBridge();
 }
 
 /** Hint and Adopt that wait for a detection (one each: a second click meanwhile only says so). @type {Set<string>} */
@@ -651,12 +655,18 @@ function chipMenu(s) {
     const browser = d.preference === 'browser';
     items.push({ value: '', label: 'Detection runs', mod: 'heading' },
       { value: 'source:auto', label: 'On the backend', text: 'the Python pipeline of card-straightener picker', mod: browser ? undefined : 'selected' },
-      { value: 'source:browser', label: 'In this browser', text: d.browserReady ? 'the same pipeline, loaded' : 'the same pipeline; loads on first use', mod: browser ? 'selected' : undefined });
+      { value: 'source:browser', label: 'In this browser', text: d.browserReady ? 'the same pipeline, loaded' : 'the same pipeline; loads when chosen (asks before a download)', mod: browser ? 'selected' : undefined });
   }
   if (d.browserAvailable && !d.browserReady && s.detect.browser !== 'loading' && (staticMode || d.preference === 'browser')) {
     items.push({ value: 'load', label: 'Load the detection in this browser', text: 'once (asks first); then Hint and Adopt run here, also offline' });
   }
-  if (d.browserAvailable) items.push({ value: 'models', label: 'Optional models…', text: 'download or remove the models of the browser detection' });
+  // the models of the detection in this browser: greyed out while the backend detects (it has its own models,
+  // set on its command line), so nobody takes them for the backend's
+  if (d.browserAvailable) {
+    items.push(s.detect.source === 'browser'
+      ? { value: 'models', label: 'Optional models…', text: 'download or remove the models of the detection in this browser' }
+      : { value: 'models', label: 'Optional models…', text: 'only for the detection in this browser; the backend uses its own models (card-straightener models)', mod: 'disabled' });
+  }
   return items;
 }
 
@@ -812,6 +822,16 @@ async function onAction(action, el, value) {
         if (!now.hint || now.hint.error || now.hint.key !== found.key) { store.dispatch({ type: 'setShowHint', show: true }); await detect(found.key, found.src); }
         else store.dispatch({ type: 'setShowHint', show: !now.showHint });
       });
+      break;
+    case 'detect': // in this browser, with the current models and settings (also again, e.g. after changing them)
+      if (s.image) {
+        await onceAtATime('detect', async () => {
+          const found = await detectionKey();
+          if (!found || found.src !== 'browser') return;
+          store.dispatch({ type: 'setHint', hint: null });
+          await detect(found.key, 'browser');
+        });
+      }
       break;
     case 'hint-adopt': // value: 'corners' | 'outline' (toggles from the list) or 'corners-on' (the button)
       if (s.image && value) await onceAtATime('adopt', () => adopt(value));

@@ -200,6 +200,7 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path) -> None:
         page.wait_for_function("() => !!(window.CS && CS.app && CS.app.det) && CS.app.det.browserAvailable", timeout=20_000)
         page.set_input_files('[data-role="file"]', str(image))
         page.wait_for_function("() => !!CS.app.store.getState().image", timeout=20_000)
+        check("static: Detect is shown and highlighted for a new picture", page.locator('[data-action="detect"].toolbar__button--attention').is_visible())
         check("static: opening a picture does not load anything yet", page.evaluate("() => CS.app.det.local.state") == "idle"
               and hint(page) is None, page.evaluate("() => CS.app.det.local.state"))
 
@@ -254,15 +255,39 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path) -> None:
         check("models: the others stay missing", "not downloaded" in model_state(page, "ocr") and "not downloaded" in model_state(page, "edges"))
         close_dialog(page)
 
-        press_hint(page)
-        h = wait_hint(page, "browser")
-        check("models: the next detection uses depth", bool(h) and used(h) == ["depth"] and "depth" in (h.get("timings") or {}),
+        # a change in the dialog applies from the next detection: Detect is highlighted and runs it
+        check("models: after a change Detect is highlighted", page.locator('[data-action="detect"].toolbar__button--attention').count() == 1)
+        page.click('[data-action="detect"]')
+        page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.models && h.models.depth; }", timeout=LONG)
+        h = hint(page)
+        check("models: Detect is no longer highlighted", page.locator('[data-action="detect"].toolbar__button--attention').count() == 0)
+        check("models: Detect detects the open picture again, with depth", bool(h) and used(h) == ["depth"] and "depth" in (h.get("timings") or {}),
               str(used(h)))
         if h and h.get("quad") and models.is_installed("depth"):
             ref_d = reference(rgba, {"depth"})
             d = corner_diff(h["quad"], ref_d["quad"])
             check("models: with depth the quad matches CPython's with depth", d <= 0.5, f"{d:.3f} px")
         check("models: the depth layer is listed", page.locator('.layer-panel__check[data-layer="depth"]').count() == 1)
+
+        # the occlusion layer switched on in the dialog: detected again, the layer is there and renders
+        open_models(page)
+        page.check('dialog[open] [data-panel-action="occlusion"]')
+        close_dialog(page)
+        page.click('[data-action="detect"]')
+        page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.layers && h.layers.some((l) => l.name === 'occlusion'); }",
+                               timeout=LONG)
+        page.wait_for_selector('.layer-panel__check[data-layer="occlusion"]', timeout=20_000)
+        page.check('.layer-panel__check[data-layer="occlusion"]')
+        page.wait_for_function("() => !document.querySelector('.layer-panel__row--loading')", timeout=60_000)
+        on = page.evaluate("() => CS.app.store.getState().layers.occlusion")
+        check("models: occlusion on, Detect: the occlusion layer is there and renders", bool(on and on.get("on")), str(on))
+        open_models(page)
+        page.uncheck('dialog[open] [data-panel-action="occlusion"]')
+        close_dialog(page)
+        page.click('[data-action="detect"]')
+        page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.quad && !h.layers.some((l) => l.name === 'occlusion'); }",
+                               timeout=LONG)
+        check("models: occlusion off, Detect: without the layer again", True)
 
         # an incomplete model: one file gone from the cache
         page.evaluate("""async () => { const c = await caches.open('cs-offline');
@@ -289,6 +314,8 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path) -> None:
         page.reload()
         page.wait_for_function("() => !!(window.CS && CS.app && CS.app.det)", timeout=20_000)
         page.wait_for_function("() => CS.app.det.browserAvailable", timeout=20_000)
+        page.wait_for_function("() => CS.app.det.browserReady", timeout=LONG)
+        check("offline: the cached runtime starts by itself in idle time", page.evaluate("() => CS.app.store.getState().image") is None)
         page.set_input_files('[data-role="file"]', str(image))
         page.wait_for_function("() => !!CS.app.store.getState().image", timeout=20_000)
         page.click('[data-action="hint-toggle"]')
@@ -356,11 +383,25 @@ def bridge_mode(browser, image: Path, tmp: Path) -> None:
         page.wait_for_selector(".backend-group--connected", timeout=20_000)
         page.wait_for_function("() => CS.app.det.browserAvailable", timeout=20_000)
         check("bridge: Pyodide is not loaded", page.evaluate("() => CS.app.det.local.state") == "idle")
+        check("bridge: no Detect button while the backend detects", page.locator('[data-action="detect"]').is_hidden())
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or None
         footer(page, "bridge", importlib.metadata.version("card-straightener"), head)
         page.set_input_files('[data-role="file"]', str(image))
         h = wait_hint(page, "bridge", 60_000)
         check("bridge: the backend detects an opened picture", bool(h and h.get("quad")))
+        # a flat picture (a scan or a digital render filling it, e.g. examples/image16.jpg) has no signal
+        # layers: the panel says why (the hint as the pipeline gives it for one)
+        page.evaluate("""() => { const h = CS.app.store.getState().hint;
+            CS.app.store.dispatch({ type: 'setHint', hint: { ...h, flat: true, layers: h.layers.filter((l) => ['refined', 'fit'].includes(l.name)) } }); }""")
+        page.click('[data-tab-button="layers"]')
+        page.wait_for_selector(".layer-panel__check", timeout=20_000)
+        names = page.eval_on_selector_all(".layer-panel__check", "els => els.map((e) => e.dataset.layer)")
+        check("bridge: a flat picture lists refined and fit, and the panel says why",
+              names == ["photo", "refined", "fit"] and "Flat picture" in (page.text_content(".layer-panel") or ""), str(names))
+        page.click('[data-tab-button="output"]')
+        page.evaluate("() => CS.app.store.dispatch({ type: 'setHint', hint: null })")
+        page.click('[data-action="hint-toggle"]')
+        h = wait_hint(page, "bridge", 60_000)
         bridge_quad = h["quad"] if h else None
 
         # a running detection: a spinner on Hint and Adopt; a second Adopt meanwhile adopts nothing twice
@@ -382,16 +423,23 @@ def bridge_mode(browser, image: Path, tmp: Path) -> None:
         page.click('[data-role="detect-menu"]')
         check("bridge: the ▾ offers both sources", page.locator('[data-value="source:browser"]').count() == 1
               and page.locator('[data-value="source:auto"]').count() == 1)
+        check("bridge: Optional models… is greyed out while the backend detects",
+              page.locator('[data-value="models"][disabled]').count() == 1)
         page.click('[data-value="source:browser"]')
         check("bridge: switching drops the backend's hint", hint(page) is None)
         title = dialog_title(page)
         check("bridge: choosing the browser asks before the download", "this browser" in title, title)
         page.click('dialog[open] .dialog__button--primary')
+        page.wait_for_function("() => CS.app.det.browserReady", timeout=LONG)
+        check("bridge: once loaded, nothing runs by itself; Detect is highlighted", hint(page) is None
+              and page.locator('[data-action="detect"].toolbar__button--attention').count() == 1)
+        page.click('[data-action="detect"]')
         h = wait_hint(page, "browser")
-        check("bridge: once loaded, the open picture is detected in the browser", bool(h and h.get("quad")))
+        check("bridge: Detect detects the open picture in the browser", bool(h and h.get("quad")))
         d = corner_diff(h["quad"], bridge_quad) if h and h.get("quad") and bridge_quad else 99
         check("bridge: the browser gives the backend's quad", d <= 0.5, f"{d:.3f} px")
         page.click('[data-role="detect-menu"]')
+        check("bridge: Optional models… is available while the browser detects", page.locator('[data-value="models"]:not([disabled])').count() == 1)
         page.click('[data-value="source:auto"]')
         page.wait_for_function("() => CS.app.store.getState().detect.source === 'bridge'", timeout=10_000)
         h = wait_hint(page, "bridge", 60_000)

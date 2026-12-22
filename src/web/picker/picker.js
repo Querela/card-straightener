@@ -58,7 +58,7 @@ import {
  *   crossGuides: boolean, // measure mode: dashed lines through the pointer, horizontal and vertical, across the view; kept for the next image
  *   measure: {on: boolean, mode: MeasureMode, points: Point[]}, // measure mode, its kind and points (view only, not saved; the kind is kept for the next image)
  *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'static', lastCheck: number, failures: number},
- *   detect: {source: 'bridge' | 'browser' | null, browser: 'unknown' | 'none' | 'idle' | 'loading' | 'ready' | 'failed', progress: number, running: boolean}, // where the detection runs (picker/detection.js); kept for the next image
+ *   detect: {source: 'bridge' | 'browser' | null, browser: 'unknown' | 'none' | 'idle' | 'loading' | 'ready' | 'failed', progress: number, running: boolean, stale: boolean}, // stale: the settings changed since the browser's last result // where the detection runs (picker/detection.js); kept for the next image
  *   dirty: boolean,
  * }} State
  */
@@ -143,7 +143,7 @@ function initialState() {
     crossGuides: false,
     measure: { on: false, mode: 'distance', points: [] },
     bridge: { status: 'offline', lastCheck: 0, failures: 0 },
-    detect: { source: null, browser: 'unknown', progress: 0, running: false },
+    detect: { source: null, browser: 'unknown', progress: 0, running: false, stale: false },
     dirty: false,
   };
 }

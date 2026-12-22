@@ -93,6 +93,13 @@ function createLayerPanel(root, store, env) {
     if (s.hint.error) { only(`No detection: ${esc(s.hint.error)}`); return; }
     if (!s.hint.layers || !s.hint.layers.length) { only('No layers for this image.'); return; }
     let html = photo, group = null;
+    if (s.hint.flat) { // a scan: the pipeline skips the signals and the outline search
+      html += '<p class="layer-panel__hint layer-panel__hint--info">Flat picture (a scan or a digital card image): the card fills it, so the pipeline skips the signals '
+        + '(edges, lines, foreground, contours) and the outline search. <i>refined</i> only traces the picture\'s border, '
+        + '<i>fit</i> shows the card area.</p>';
+    }
+    /** @type {string[]} switched on but not loaded for this result (e.g. detected again) */
+    const missing = [];
     for (const l of s.hint.layers) {
       if (l.group && l.group !== group) {
         group = l.group;
@@ -100,12 +107,14 @@ function createLayerPanel(root, store, env) {
       }
       const st = s.layers[l.name] || { on: false, opacity: 0.6 };
       const entry = cache.get(key(s.hint.key, l.name));
+      if (st.on && !entry) missing.push(l.name);
       html += row(l, st, st.on && (!entry || !entry.ready));
     }
-    if (s.hint.source === 'browser' && s.hint.models && !s.hint.models.depth) {
-      html += '<p class="layer-panel__hint">Depth: the depth model is not in use for the detection in this browser (status ▾ › <i>Optional models…</i>).</p>';
+    if (s.hint.source === 'browser' && s.hint.models && !s.hint.models.depth && !s.hint.flat) {
+      html += '<p class="layer-panel__hint layer-panel__hint--info">Depth: the depth model is not in use for the detection in this browser (status ▾ › <i>Optional models…</i>).</p>';
     }
     root.innerHTML = html + legend(s.hint);
+    for (const name of missing) load(s.hint, name); // renders again, now with the entry
   }
 
   /** The width of the drawn lines (not a layer: always drawn, over the photo and the layers). @param {any} s */

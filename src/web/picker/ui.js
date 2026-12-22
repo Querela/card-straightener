@@ -126,14 +126,15 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   document.body.appendChild(menu);
 
   /**
-   * Items; mod 'heading' is a group title, not choosable; `check` makes a checkbox entry.
+   * Items; mod 'heading' is a group title, not choosable; mod 'disabled' is shown greyed out and cannot be
+   * chosen (its text says why); `check` makes a checkbox entry.
    * @param {{value: string, label: string, text?: string, mod?: string, check?: boolean}[]} items
    */
   function setItems(items) {
     list.innerHTML = items.map((o) => o.mod === 'heading'
       ? `<div class="combo-button__heading" role="presentation">${esc(o.label)}${o.text ? ` <span class="combo-button__heading-count">${esc(o.text)}</span>` : ''}</div>`
       : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}"`
-      + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}">`
+      + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}"${o.mod === 'disabled' ? ' disabled aria-disabled="true"' : ''}>`
       + `<span class="combo-button__option-label">${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
   }
 
@@ -154,7 +155,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   toggle.addEventListener('click', () => open(menu.hidden === true));
   menu.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement} */ (e.target).closest('[data-value]');
-    if (!el) return;
+    if (!el || el.hasAttribute('disabled')) return;
     const v = /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value);
     if (keepOpen && itemsOnOpen) { // flip it, show the new state, stay on the same entry
       onPick(v);
@@ -169,7 +170,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   });
   menu.addEventListener('keydown', (e) => {
     if (menu.hidden) return;
-    const items = $$(menu, '[data-value]');
+    const items = $$(menu, '[data-value]:not([disabled])');
     const i = items.indexOf(document.activeElement);
     if (e.key === 'Escape') { open(false); toggle.focus(); }
     else if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
@@ -492,8 +493,15 @@ function createToolbar(root, store, onAction) {
     // detection: on the backend or in this browser (picker/detection.js decides, asking where needed)
     const src = s.detect ? s.detect.source : null;
     const ready = src === 'browser' || (src === 'bridge' && connected);
+    // Detect: highlighted while the open picture has no current result in the browser (none yet, failed, or
+    // the optional models or the occlusion changed since)
+    const detectBtn = $(root, '[data-action="detect"]');
+    const result = s.hint && s.hint.source === 'browser' ? s.hint : null;
+    detectBtn.classList.toggle('toolbar__button--attention', src === 'browser' && hasImage && !(s.detect && s.detect.running)
+      && (!result || !!result.error || !!(s.detect && s.detect.stale)));
     for (const btn of $$(root, '[data-detect]')) {
-      btn.hidden = src === null && staticMode; // a static page without the browser bundle
+      // Detect only for the browser: the backend's result depends on its command line, not on this page
+      btn.hidden = (src === null && staticMode) || (btn.dataset.action === 'detect' && src !== 'browser'); // no bundle: no detection
       btn.classList.toggle('toolbar__button--unavailable', !ready);
       btn.title = ready ? btn.dataset.title || '' : 'Backend not connected (click for the options)';
     }

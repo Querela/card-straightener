@@ -110,9 +110,10 @@ export function createLocalDetector(opts = {}) {
     return { data: ctx.getImageData(0, 0, w, h).data, width: w, height: h };
   }
 
-  /** @param {string} sha */
-  function dropLayers(sha) {
-    for (const [k, url] of layerURLs) if (!k.startsWith(`${sha}/`)) { URL.revokeObjectURL(url); layerURLs.delete(k); }
+  /** Forget all layer images: a new detection replaces them (also of the same picture, e.g. other settings). */
+  function dropLayers() {
+    for (const url of layerURLs.values()) URL.revokeObjectURL(url);
+    layerURLs.clear();
   }
 
   return {
@@ -134,7 +135,7 @@ export function createLocalDetector(opts = {}) {
     async detect(sha, img, o) {
       await load();
       await call('models', { names: o.models });
-      dropLayers(sha);
+      dropLayers();
       const px = pixels(img);
       const buf = px.data.buffer;
       return call('detect', { key: sha, pixels: buf, width: px.width, height: px.height,

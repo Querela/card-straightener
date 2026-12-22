@@ -28,7 +28,8 @@ function loadSettings() {
 const STATE_TEXT = { complete: 'downloaded', partial: 'incomplete', missing: 'not downloaded', outdated: 'outdated (a new version is available)' };
 
 /**
- * @param {{store: any, bridge: any, dialog: any, toasts: any, onChange: () => void}} env
+ * @param {{store: any, bridge: any, dialog: any, toasts: any, onChange: () => void, onSettingsChanged?: () => void}} env
+ *   onSettingsChanged: models or the occlusion changed (after the Optional models dialog, or a finished download); the app says to press Detect
  */
 export function createDetection(env) {
   const { store, bridge, dialog, toasts } = env;
@@ -37,6 +38,13 @@ export function createDetection(env) {
   let files = null;
   /** @type {Record<string, {loaded: number, total: number}>} downloads in progress, by model */
   const downloading = {};
+  /** @type {boolean} something in the Optional models dialog changed what a detection gives */
+  let changedInPanel = false;
+  /** A setting changed: tell the app now, or when the dialog closes (one note, not one per click). */
+  const settingsChanged = () => {
+    if (panel) changedInPanel = true;
+    else if (env.onSettingsChanged) env.onSettingsChanged();
+  };
   /** @type {Set<string>} models that failed to run in this session (offered for a new download) */
   const failedModels = new Set();
   const local = createLocalDetector({
@@ -69,6 +77,7 @@ export function createDetection(env) {
   function update() {
     const src = source();
     if (store.getState().detect.source !== src) store.dispatch({ type: 'setDetect', detect: { source: src } });
+    if (src === 'browser') preload();
     env.onChange();
   }
 
@@ -122,6 +131,7 @@ export function createDetection(env) {
   async function downloadModels(names) {
     const m = await local.getManifest();
     if (!m) return;
+    let downloaded = false;
     for (const name of names) {
       downloading[name] = { loaded: 0, total: 1 };
       try {
@@ -133,6 +143,7 @@ export function createDetection(env) {
         failedModels.delete(name);
         save();
         toasts.show(`${model(name)?.title || name} downloaded; used from the next detection on.`, 'ok');
+        downloaded = true;
       } catch (err) {
         toasts.show(`Download of ${model(name)?.title || name} failed: ${/** @type {Error} */ (err).message}. Try again in ▾ › Optional models…`, 'error', 9000);
       } finally {
@@ -142,6 +153,7 @@ export function createDetection(env) {
       await local.setModels(modelsInUse(), true);
       if (panel) panel.refresh();
     }
+    if (downloaded) settingsChanged();
   }
 
   /** Make the browser detection ready (asks first where needed). @param {boolean} [agreed] the user chose it just now */
@@ -254,7 +266,7 @@ export function createDetection(env) {
       onAction: async (/** @type {string} */ action, /** @type {HTMLElement} */ el) => {
         const name = el.dataset.model || '';
         if (action === 'download') { downloadModels([name]); return; }
-        if (action === 'redownload' && m) { await removeModel(local.base, m, name); downloadModels([name]); return; }
+        if (action === 'redownload' && m) { await removeModel(local.base, m, name); changedInPanel = true; downloadModels([name]); return; }
         if (action === 'download-all' && m) {
           downloadModels(m.models.map((x) => x.name).filter((n) => files && files.models[n] !== 'complete'));
           return;
@@ -263,18 +275,39 @@ export function createDetection(env) {
           await removeModel(local.base, m, name);
           await refreshFiles();
           await local.setModels(modelsInUse());
+          changedInPanel = true;
           return;
         }
-        if (action === 'use') { settings.use[name] = /** @type {HTMLInputElement} */ (el).checked; save(); await local.setModels(modelsInUse()); return; }
-        if (action === 'occlusion') { settings.occlusion = /** @type {HTMLInputElement} */ (el).checked; save(); }
+        if (action === 'use') { settings.use[name] = /** @type {HTMLInputElement} */ (el).checked; save(); await local.setModels(modelsInUse()); changedInPanel = true; return; }
+        if (action === 'occlusion') { settings.occlusion = /** @type {HTMLInputElement} */ (el).checked; save(); changedInPanel = true; }
       },
     });
     panel = open;
+    changedInPanel = false;
     await open.done;
     panel = null;
+    if (changedInPanel) { changedInPanel = false; settingsChanged(); }
   }
 
   // ---------------------------------------------------------------- start
+
+  let preloadChecked = false;
+  /**
+   * The detection runs in this browser and its runtime is cached already (the user agreed and it was
+   * downloaded before): start it in idle time, so the first Detect does not wait for the start-up.
+   * Nothing is downloaded without the question; nothing happens when the runtime is not complete.
+   */
+  async function preload() {
+    if (preloadChecked || local.state !== 'idle') return;
+    preloadChecked = true;
+    const m = await local.getManifest();
+    if (!m || (await missingBytes(local.base, [...m.runtime.files, m.runtime.package])) > 0) return;
+    const idle = /** @type {any} */ (globalThis).requestIdleCallback || ((/** @type {() => void} */ f) => setTimeout(f, 1000));
+    idle(() => {
+      if (local.state !== 'idle') return;
+      local.load().then(() => refreshFiles(), () => refreshFiles()); // a failure shows when the user asks for a detection
+    }, { timeout: 5000 });
+  }
 
   local.getManifest().then((m) => { if (m) refreshFiles(); else update(); });
 

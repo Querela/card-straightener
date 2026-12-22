@@ -115,8 +115,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 17 — Detection in the browser ([17-pyodide.md](17-pyodide.md))
 
 - `imageio.from_pixels` drops an alpha channel that is opaque everywhere (a decoded JPEG has none), while `load_image` keeps the alpha of an opaque RGBA PNG file. Results are the same on the regression set; align the two if a difference ever shows up (e.g. `warnings` about transparency on flat scans).
-- The OpenCV wheel job in `pages.yml` has not run on GitHub yet (it was verified locally only through the build job's steps with the existing wheel): watch its first run (about 15 minutes, `OPENCV_JOBS=2`).
-- Pyodide start-up: a memory snapshot would cut the 3–4 s, once Pyodide makes it public API. Preloading the runtime in idle time after the user agreed once (instead of on the first Hint) is a cheap alternative.
+- Pyodide start-up: a memory snapshot would cut the 3–4 s, once Pyodide makes it public API.
 - Detection in the browser per photo is 5–10 s (with depth ~+5 s); the pipeline speed items under *13* help here most.
 - Text recognition (OCR rec/cls) is not offered in the browser (`ModelFile.browser`): the layout notes need only the detector. Titles (`card-straightener title`) stay a CLI feature.
 - `about.json` of the bridge has no build date; the version comes from the installed metadata (`uv sync` after a version bump).

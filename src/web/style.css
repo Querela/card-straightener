@@ -439,6 +439,11 @@ kbd {
   outline: none;
 }
 
+.combo-button__option[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .combo-button__option--selected {
   background: color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
@@ -1645,6 +1650,11 @@ kbd {
   margin: 0 0 var(--space-2);
   color: var(--color-muted);
   font-size: 12px;
+}
+
+/* a note between the rows (flat picture, depth model not used): set off from the row above */
+.layer-panel__hint--info {
+  margin-top: var(--space-3);
 }
 
 .layer-panel__hint--note {
