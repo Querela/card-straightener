@@ -244,6 +244,7 @@ function arcRadius(quad, size, bend, arcs) {
   const H = toCardH(quad, size);
   if (!H) return null;
   const [w, h] = size;
+  /** @type {number[]} */
   const radii = [];
   CORNERS.forEach((name, k) => {
     const a = arcs[name];

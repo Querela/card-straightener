@@ -824,7 +824,7 @@ function createPreviewPanel(root, store, getSource) {
     const arcs = fromArcs && inputs.radius.value === inputs.radius.defaultValue ? ', from arc guides' : '';
     radiusInfo.textContent = o.transparent ? `= ${rpx.toFixed(rpx < 10 ? 1 : 0)} px · ${(o.radiusRatio * 63).toFixed(1)} mm${arcs}` : '';
     if (f) warning.textContent = `Upscaled ×${f.toFixed(2)}: the card is only ${native} px wide in the photo, so the extra pixels add no detail.`;
-    last = src ? rectify(src, d.quad, o) : null;
+    last = src && d.quad ? rectify(src, d.quad, o) : null;
     canvas.hidden = !last;
     empty.hidden = !!last;
     empty.textContent = !s.image ? 'Open an image to start.' : !d.quad ? 'Place 2 points on every edge to see the straightened card.' : 'The quad is not convex.';
@@ -864,7 +864,7 @@ function createPreviewPanel(root, store, getSource) {
     }
   }
   for (const b of resets) {
-    b.addEventListener('click', (e) => {
+    b.addEventListener('click', (/** @type {Event} */ e) => {
       e.preventDefault(); // inside a <label>: do not forward the click to the input
       if (b.dataset.reset === 'width') { resolution.value = 'original'; syncWidth(); }
       else { const input = inputs[/** @type {'margin' | 'radius'} */ (b.dataset.reset)]; input.value = input.defaultValue; }
@@ -947,7 +947,7 @@ function createMiniPreview(root, store, getSource, getBend = () => null) {
     root.classList.toggle('mini-preview--collapsed', collapsed);
     if (!on || collapsed || !s.image) return;
     const src = d.quad && d.convex ? getSource() : null;
-    const img = src ? rectify(src, d.quad, { width: 160, bend: getBend() }) : null;
+    const img = src && d.quad ? rectify(src, d.quad, { width: 160, bend: getBend() }) : null;
     root.classList.toggle('mini-preview--empty', !img);
     if (img) putImage(canvas, img);
   }
@@ -1314,7 +1314,7 @@ function createDialog(el) {
 
 /** Small SVG symbols matching the canvas drawing. @param {string} kind @param {string} [color] */
 function symbol(kind, color = 'currentColor') {
-  const svg = (body) => `<svg class="help__symbol" viewBox="0 0 40 20" aria-hidden="true">${body}</svg>`;
+  const svg = (/** @type {string} */ body) => `<svg class="help__symbol" viewBox="0 0 40 20" aria-hidden="true">${body}</svg>`;
   switch (kind) {
     case 'point': return svg(`<line x1="0" y1="10" x2="40" y2="10" stroke="${color}" stroke-width="1.5"/><circle cx="20" cy="10" r="5" fill="${color}" stroke="#000" stroke-width="1.5"/>`);
     case 'residual': return svg(`<line x1="0" y1="14" x2="40" y2="14" stroke="${color}" stroke-width="1.5"/><circle cx="14" cy="8" r="4" fill="${color}" stroke="#000"/><text x="20" y="8" font-size="9" fill="${color}">+1.7</text>`);
@@ -1335,8 +1335,8 @@ function symbol(kind, color = 'currentColor') {
 }
 
 function helpHTML() {
-  const row = (sym, text) => `<li class="help__item"><span class="help__symbols">${sym}</span><span>${text}</span></li>`;
-  const edge = (e) => `var(--edge-${e})`;
+  const row = (/** @type {string} */ sym, /** @type {string} */ text) => `<li class="help__item"><span class="help__symbols">${sym}</span><span>${text}</span></li>`;
+  const edge = (/** @type {string} */ e) => `var(--edge-${e})`;
   return `<div class="help"><div class="help__column help__column--legend"><p class="help__intro">Click twice on every straight edge of the card (top, right, bottom, left). Each edge gets a line through its points; the corners are where neighbouring lines cross, so rounded or hidden corners do not matter.</p>
     <h3 class="help__heading">On the image</h3>
     <ul class="help__list">

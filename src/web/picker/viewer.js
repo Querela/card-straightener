@@ -574,7 +574,7 @@ function createViewer(root, store, env) {
       pointer = toImage(view, hoverScreen);
       if (env.onPointer && !gesture) env.onPointer(measured(pointer));
     }
-    if (env_.state.measure.on && env_.state.crossGuides && pointer && hoverScreen && !gesture) drawCrossGuides(ctx, view, box, measured(pointer));
+    if (env_.state.measure.on && env_.state.crossGuides && pointer && hoverScreen && !gesture) drawCrossGuides(ctx, view, box, /** @type {Point} */ (measured(pointer)));
     drawMeasure(ctx, view, env_.state, measured(pointer));
     if (gesture && gesture.mode === 'drag') loupe.draw(view, sceneEnv({ loupe: true }), gesture.target);
     else if (hoverLoupeOn() && pointer) {

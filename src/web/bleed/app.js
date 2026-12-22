@@ -11,11 +11,11 @@ import * as warp from '../lib/warp.js';
 
 const STORAGE_KEY = 'card-bleed-settings';
 /** Variants shown in the compare view: [label, method, colour mode]. */
-const VARIANTS = [
+const VARIANTS = /** @type {[string, string, string | null][]} */ ([
   ['Automatic', 'auto', null], ['Replicate', 'replicate', null], ['Mirror', 'mirror', null],
   ['Colour, following the edge', 'color', 'along'], ['Colour, one per side', 'color', 'sides'],
   ['Smear', 'smear', null], ['Inpaint', 'inpaint', null],
-];
+]);
 const METHOD_ABOUT = /** @type {Record<string, string>} */ ({
   auto: 'Colour for plain borders, mirror for everything else.',
   replicate: 'Stretches the outermost pixels outward.',
@@ -224,12 +224,13 @@ function updateBleedInfo(c) {
 
 /** @param {{pixels: ImageData, width: number}} c @param {number} ms */
 function updateInfo(c, ms) {
-  if (!result) return;
-  const { width: w, height: h } = result.image;
-  const mm = (/** @type {number} */ px) => (px / result.dpi * MM_PER_INCH).toFixed(1);
-  setHint('size', `Card ${c.pixels.width} × ${c.pixels.height} px; with bleed ${w} × ${h} px = ${mm(w)} × ${mm(h)} mm at ${result.dpi.toFixed(result.dpi % 1 ? 1 : 0)} dpi.`);
+  const r = result;
+  if (!r) return;
+  const { width: w, height: h } = r.image;
+  const mm = (/** @type {number} */ px) => (px / r.dpi * MM_PER_INCH).toFixed(1);
+  setHint('size', `Card ${c.pixels.width} × ${c.pixels.height} px; with bleed ${w} × ${h} px = ${mm(w)} × ${mm(h)} mm at ${r.dpi.toFixed(r.dpi % 1 ? 1 : 0)} dpi.`);
   const chosen = field('method').value === 'auto'
-    ? `Automatic chose ${METHOD_NAMES[result.method]}: the border is ${result.method === 'color' ? 'plain' : 'not plain'}.` : '';
+    ? `Automatic chose ${METHOD_NAMES[r.method]}: the border is ${r.method === 'color' ? 'plain' : 'not plain'}.` : '';
   setHint('method-info', `${chosen} ${ms > 300 ? `Took ${(ms / 1000).toFixed(1)} s.` : ''}`.trim());
 }
 

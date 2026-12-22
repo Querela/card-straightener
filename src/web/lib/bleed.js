@@ -253,8 +253,9 @@ function bandMasks(known, w, h, band) {
     }
   }
   if (y1 < 0) throw new Error('no card pixels left (inset too large?)');
+  /** @type {((x: number, y: number) => boolean)[]} */
   const tests = [
-    (/** @type {number} */ x, /** @type {number} */ y) => y < y0 + band, (x, y) => x > x1 - band,
+    (x, y) => y < y0 + band, (x, y) => x > x1 - band,
     (x, y) => y > y1 - band, (x, y) => x < x0 + band,
   ];
   return tests.map((f) => {
@@ -366,7 +367,15 @@ function colorFill(rgb, known, w, h, pad, band, mode) {
 // ==========================================================================
 
 class Heap {
-  constructor() { /** @type {number[]} */ this.k = []; /** @type {number[]} */ this.v = []; /** @type {number[]} */ this.o = []; this.n = 0; }
+  constructor() {
+    /** @type {number[]} */
+    this.k = [];
+    /** @type {number[]} */
+    this.v = [];
+    /** @type {number[]} */
+    this.o = [];
+    this.n = 0;
+  }
   /** @param {number} key @param {number} val */
   push(key, val) {
     const k = this.k, v = this.v, o = this.o;

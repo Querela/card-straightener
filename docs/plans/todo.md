@@ -113,7 +113,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 16 — Build system for the web apps ([16-build.md](16-build.md))
 
-- `strict: true` in `jsconfig.json` (now `strict: false`; with `--strict`, 35 errors on 2026-12-22), then the type check of `tests/web/` too.
+- ~~`strict: true` in `jsconfig.json`~~ Done after 16 (2026-12-22): the 31 errors were fixed (types, null checks, one real case: `save()` when the picture was closed during the upload). Still open: the type check of `tests/web/`. On 2026-12-22 it gave 27 errors without strict (fixture data as `number[]` instead of `[number, number]`, state literals with `mode: string`), 182 with strict (mostly "possibly null" after an assert). So probably a separate config with `strict: false` for the tests.
 - Shared types as hand-written `.d.ts` files (types only, the browser never loads them, so no transpiling), if the JSDoc for the picker state, `Bend` or `Pixels` gets heavy. `.ts` sources are not planned: the backend serves `src/web/` unbuilt, and browsers do not run TypeScript.
 - `lib/warp.js` imports `picker/picker.js` (`bendRecord`, `cornerRecord` read the picker state): the bleed page loads the picker model through it. Those two could move to the picker.
 - A CI workflow for the Python side and the e2e suites (the Pages workflow runs only the web check, tests and build); see the follow-up under *13*. `tests/e2e/e2e_pwa.py` needs the build first.

@@ -204,7 +204,9 @@ function edgeOf(points, id) {
  */
 function picks(s) {
   /** @type {Record<string, number[][]>} */
-  const points = {}, bend = {};
+  const points = {};
+  /** @type {Record<string, number[][]>} */
+  const bend = {};
   /** @param {Point} p */
   const xy = (p) => [round2(p.x), round2(p.y)];
   for (const e of EDGES) {
@@ -213,7 +215,9 @@ function picks(s) {
     if (g.length) bend[e] = g;
   }
   /** @type {Record<string, number[]>} */
-  const pinned = {}, arc = {};
+  const pinned = {};
+  /** @type {Record<string, number[]>} */
+  const arc = {};
   for (const c of CORNERS) {
     const p = s.pinned[c]; if (p) pinned[c] = xy(p);
     const q = s.arcs && s.arcs[c]; if (q) arc[c] = xy(q);
@@ -285,9 +289,13 @@ function parseCornerFile(text) {
 function recordPicks(rec) {
   if (!rec || typeof rec !== 'object') return null;
   /** @type {Record<string, number[][]>} */
-  const points = {}, bend = {};
+  const points = {};
+  /** @type {Record<string, number[][]>} */
+  const bend = {};
   /** @type {Record<string, number[]>} */
-  const pinned = {}, arc = {};
+  const pinned = {};
+  /** @type {Record<string, number[]>} */
+  const arc = {};
   let n = 0;
   /** @param {any} group @param {string} e */
   const list = (group, e) => (group && Array.isArray(group[e]) ? group[e] : []).filter(isXY).map((/** @type {any[]} */ xy) => [+xy[0], +xy[1]]);

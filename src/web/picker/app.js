@@ -221,7 +221,9 @@ async function openBridgeImage(path) {
 function detect(path) {
   if (detecting && detecting.path === path) return detecting.promise;
   store.dispatch({ type: 'setHint', hint: null });
-  const promise = (async () => {
+  /** @type {Promise<void> | undefined} */
+  let promise; // declared first: the finally below compares against it
+  promise = (async () => {
     try {
       const hint = await bridge.detect(path);
       const s = store.getState();
@@ -287,7 +289,7 @@ async function offerRestore(sha, annotation) {
   const localN = local ? countPoints(local) + Object.keys(local.pinned || {}).length : 0;
   /** @type {{label: string, value: string, primary?: boolean, time: number}[]} */
   const options = [];
-  if (localN > 0) options.push({ label: `My last picks (${describe(local)}, ${when(local.savedAt)})`, value: 'local', time: Date.parse(local.savedAt) || 0 });
+  if (local && localN > 0) options.push({ label: `My last picks (${describe(local)}, ${when(local.savedAt)})`, value: 'local', time: Date.parse(local.savedAt) || 0 });
   const same = local && annotation && annotation.points
     && JSON.stringify(normalisePicks(local)) === JSON.stringify(normalisePicks(annotation));
   if (same) options.length = 0; // the autosave holds exactly what was saved: offer it once
@@ -401,7 +403,13 @@ async function openFiles(files) {
 function normalisePicks(picks) {
   const r = (/** @type {number[]} */ xy) => [Math.round(xy[0] * 100) / 100, Math.round(xy[1] * 100) / 100];
   /** @type {any} */
-  const points = {}, pinned = {}, bend = {}, arc = {};
+  const points = {};
+  /** @type {any} */
+  const pinned = {};
+  /** @type {any} */
+  const bend = {};
+  /** @type {any} */
+  const arc = {};
   const g = picks.guides || {};
   for (const e of EDGES) {
     points[e] = ((picks.points || {})[e] || []).map(r);
@@ -479,7 +487,9 @@ async function save(askNote = false) {
   if (!s.image || !d.quad) return;
   const path = await ensureOnBridge();
   if (!path) return;
-  if (store.getState().image.uploaded === 'temporary') {
+  const image = store.getState().image;
+  if (!image) return; // closed while the upload ran
+  if (image.uploaded === 'temporary') {
     toasts.show('The backend keeps uploaded pictures only while it runs, so they cannot be annotated. '
       + 'Start it with `--uploads data/uploads` to keep them, or use Save: JSON.', 'error', 9000);
     return;
@@ -540,7 +550,7 @@ async function staticModeHelp() {
       + (has ? 'your points for this picture are handed over; open the picture again there to continue.' : 'open your picture again there.') });
   if (choice !== 'open') return;
   let hash = '';
-  if (has) {
+  if (has && s.image) {
     const transfer = { sha256: s.image.sha256, name: s.image.name, picks: picksOf(s), savedAt: new Date().toISOString() };
     hash = `#transfer=${encodeURIComponent(JSON.stringify(transfer))}`;
   }
@@ -678,7 +688,11 @@ async function onAction(action, el, value) {
     case 'help': dialog.info('Help', helpHTML()); break;
     case 'picks-toggle': togglePicks(); break;
     case 'place': store.dispatch({ type: 'setPlace', kind: value }); break;
-    case 'show-group': if (value && value in s.show) store.dispatch({ type: 'setShow', group: value, on: !s.show[value] }); break;
+    case 'show-group': {
+      const group = /** @type {import('./picker.js').ShowGroup} */ (value);
+      if (group && group in s.show) store.dispatch({ type: 'setShow', group, on: !s.show[group] });
+      break;
+    }
     case 'export': onAction(`export-${value}`, el); break;
     case 'undo': case 'redo': // value from the ▾ list: number of steps or "all"
       store.dispatch({ type: action, steps: value === 'all' ? Infinity : Number(value) || 1 });
