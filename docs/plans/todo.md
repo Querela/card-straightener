@@ -78,6 +78,17 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - With *Add: Corner*, a click on an unpinned corner's marker (the crossing of the edge lines) opens its menu instead of pinning there; *Pin here* in that menu, or a drag, pins it. Only *Arc guide* lets clicks pass the markers.
 - An arc guide placed by hand is taken as it is. It could snap to the 45° point of the corner's rounded edge (strongest gradient along the diagonal), like the snap-to-edge idea under *02*.
 
+## 13 — Detection in the browser ([13-port-eval.md](13-port-eval.md))
+
+- Restored (lost from the *04* list in commit `45ecda5`): Pyodide has opencv-python and could run the pipeline code unchanged, but it is a large download; OpenCV.js has a fast remap, but the bend maps still need writing. Plan 13 compares both, plus a JS port and WebAssembly.
+- Restored: type checking for the web code. The files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it (plan 13's lab build does this).
+- Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.
+- In-browser detection in the picker via Pyodide with our OpenCV 5.1 build: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), deploy the bundle next to `web/`, load it in a module worker on demand, cache it with a service worker; keep `/api/detect` as the fast path.
+- Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` instead of int64 indices and float32 in `candidates.sample` (the top function, 2.5× slower in Pyodide), scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
+- Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; then decide whether `web/` moves to the Vite build.
+- Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
+- Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
+
 ## 10 — Picks as CLI input, comparison ([10-picks-cli.md](10-picks-cli.md))
 
 - `benchmark.py` / `regression.py` taking the whole outline (bend, corners) from these comparisons, not only the corners.

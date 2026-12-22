@@ -1,0 +1,4 @@
+meta.yaml and extras/build_args.sh are derived from the opencv-python recipe of pyodide-recipes
+(https://github.com/pyodide/pyodide-recipes/tree/main/packages/opencv-python), which is licensed
+under the Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). These two files remain under
+MPL-2.0; the changes are described in their headers. OpenCV itself is Apache-2.0.

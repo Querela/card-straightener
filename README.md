@@ -2,7 +2,7 @@
 
 Extract a Pokémon card from a photo and turn it into a flat, scan-like image: perspective, tilt, rotation and slight bending are corrected. Everything runs on-device (OpenCV; optional small ONNX models stored in `.models/`). It is a [uv](https://docs.astral.sh/uv/) project: `uv run card-straightener …` installs the dependencies (pinned in `uv.lock`) into `.venv/` on the first run. Title OCR needs the `ocr` extra once: `uv sync --extra ocr`.
 
-How it works: [docs/approach.md](docs/approach.md); how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md); what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md). Plans, in order: [docs/plans/](docs/plans/README.md).
+How it works: [docs/approach.md](docs/approach.md); how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md); what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md); running the detection in the browser or in Java (Pyodide, a JS port, WebAssembly): [docs/porting.md](docs/porting.md). Plans, in order: [docs/plans/](docs/plans/README.md).
 
 ## Quick start
 

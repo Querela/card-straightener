@@ -1,0 +1,27 @@
+Plan 13: with only core, imgproc and geometry, OpenCV's typing stub generator fails (Feature2D
+unresolved), so py.typed and cv2/typing are missing. Both are for type checkers only: make them optional.
+
+--- a/cmake/package/install_package.cmake
++++ b/cmake/package/install_package.cmake
+@@ -25,7 +25,7 @@
+ 
+ opencv_python_install("" GLOB "${_loader}/python-3*/cv2*")
+ opencv_python_install("" GLOB "${_loader}/__init__.py")
+-opencv_python_install("" GLOB "${_loader}/py.typed")
++opencv_python_install("" GLOB "${_loader}/py.typed" OPTIONAL)
+ 
+ # The versioned config points at the python-3* directory; replace it with our
+ # loader config for the flat layout.
+@@ -49,9 +49,11 @@
+   file(INSTALL "${_loader}/${_stub}" DESTINATION "${_dest}")
+ endforeach()
+ 
++# typing stubs (typing/, py.typed) are missing when their generation fails, as in a trimmed cross build
++opencv_python_install(typing OPTIONAL RECURSE GLOB "${_loader}/typing/*.py")
+ # gapi can be missing if ADE was not downloaded (network issue)
+ opencv_python_install(gapi OPTIONAL RECURSE GLOB "${_loader}/gapi/*.py")
+-foreach(_subpackage mat_wrapper misc utils typing)
++foreach(_subpackage mat_wrapper misc utils)
+   opencv_python_install(${_subpackage} RECURSE GLOB "${_loader}/${_subpackage}/*.py")
+ endforeach()
+ 

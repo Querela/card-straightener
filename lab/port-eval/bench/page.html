@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<title>Plan 13 bench</title>
+<pre id="log"></pre>
+<script type="module">
+// ?variant=pyodide|opencvjs&stages=slice,full&images=image07,image09&repeat=1[&build=opencvjs-plain]
+const q = new URLSearchParams(location.search);
+const variant = q.get('variant'), stages = (q.get('stages') || 'slice').split(','), repeat = Number(q.get('repeat') || 1);
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; };
+// Pyodide only runs in module workers; the UMD opencv.js needs importScripts (classic workers).
+const worker = new Worker('worker.js', { type: variant === 'pyodide' ? 'module' : 'classic' });
+const call = (msg, transfer) => new Promise((ok, fail) => {
+  worker.onmessage = ({ data }) => (data.type === 'error' ? fail(new Error(data.error)) : ok(data));
+  worker.postMessage(msg, transfer);
+});
+async function decode(url) {
+  const bmp = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const c = new OffscreenCanvas(bmp.width, bmp.height);
+  const ctx = c.getContext('2d', { colorSpace: 'srgb' });
+  ctx.drawImage(bmp, 0, 0);
+  const d = ctx.getImageData(0, 0, bmp.width, bmp.height);
+  return { data: new Uint8Array(d.data.buffer), width: d.width, height: d.height };
+}
+const rows = [];
+try {
+  const t0 = performance.now();
+  const ready = await call({ type: 'init', variant, build: q.get('build') });
+  log(`init ${ready.init_s.toFixed(2)} s`);
+  let first = true;
+  for (const stem of q.get('images').split(',')) {
+    const row = { variant, runtime: navigator.userAgent.match(/(HeadlessChrome|Chrome|Firefox)\/[\d.]+/)?.[0], image: stem };
+    if (first) Object.assign(row, { init_s: ready.init_s, init: ready.init, page_to_ready_s: (performance.now() - t0) / 1000 });
+    for (const st of stages) {
+      const img = await decode(`/out/port-eval/python/${stem}/${st === 'slice' ? 'work' : 'source'}.png`);
+      const walls = [];
+      let out;
+      for (let i = 0; i < repeat; i++) {
+        const copy = { data: img.data.slice(), width: img.width, height: img.height };
+        const res = await call({ type: 'detect', image: copy, stage: st, name: stem }, [copy.data.buffer]);
+        walls.push(res.wall_s);
+        out = res.out;
+      }
+      if (first) row.first_detect_s = walls[0];
+      first = false;
+      walls.sort((a, b) => a - b);
+      row[`${st}_s`] = walls[Math.floor(walls.length / 2)];
+      row[`${st}_timings`] = out.timings;
+      row[`${st}_top`] = out.candidates?.[0]?.quad ?? null;
+      if (out.quad) row.quad = out.quad;
+    }
+    rows.push(row);
+    log(JSON.stringify([stem, row.slice_s, row.full_s]));
+  }
+  window.benchResult = { rows };
+} catch (e) {
+  log(String(e.stack || e));
+  window.benchResult = { error: String(e.stack || e), rows };
+}
+</script>

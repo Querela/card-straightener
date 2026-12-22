@@ -1,0 +1,17 @@
+{
+  "name": "card-straightener-port-eval",
+  "private": true,
+  "description": "Plan 13: Pyodide vs. a JS port on opencv.js vs. WebAssembly (docs/plans/13-port-eval.md)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test 'opencvjs/tests/*.test.mjs'",
+    "check": "tsc -p opencvjs/jsconfig.json",
+    "build": "vite build --config opencvjs/vite.config.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "pngjs": "^7.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.5"
+  }
+}

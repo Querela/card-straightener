@@ -1,0 +1,240 @@
+{
+ "note": "Plan 13 port map: JS ports of Python functions; py/portmap.py --update after reviewing a changed function's port",
+ "entries": [
+  {
+   "py": "card_straightener:<constants>",
+   "js": "opencvjs/src/geometry.mjs#CARD_RATIO",
+   "hash": "b0eed5144bb4a741"
+  },
+  {
+   "py": "card_straightener.geometry:order_corners",
+   "js": "opencvjs/src/geometry.mjs#orderCorners",
+   "hash": "dcd0e159697962fc"
+  },
+  {
+   "py": "card_straightener.geometry:side_lengths",
+   "js": "opencvjs/src/geometry.mjs#sideLengths",
+   "hash": "374c7ef21e2a81f6"
+  },
+  {
+   "py": "card_straightener.geometry:quad_area",
+   "js": "opencvjs/src/geometry.mjs#quadArea",
+   "hash": "4ecd45c4e188ae49"
+  },
+  {
+   "py": "card_straightener.geometry:is_convex",
+   "js": "opencvjs/src/geometry.mjs#isConvex",
+   "hash": "e1f19ee1f539d33d"
+  },
+  {
+   "py": "card_straightener.geometry:corner_angles",
+   "js": "opencvjs/src/geometry.mjs#cornerAngles",
+   "hash": "80e23a4671a1a4b5"
+  },
+  {
+   "py": "card_straightener.geometry:sides",
+   "js": "opencvjs/src/geometry.mjs#sides",
+   "hash": "3a67374552b06e17"
+  },
+  {
+   "py": "card_straightener.geometry:line_through",
+   "js": "opencvjs/src/geometry.mjs#lineThrough",
+   "hash": "08066031bb2c8c5b"
+  },
+  {
+   "py": "card_straightener.geometry:_cross3",
+   "js": "opencvjs/src/geometry.mjs#cross3",
+   "hash": "d07ff700c2279109"
+  },
+  {
+   "py": "card_straightener.geometry:intersect",
+   "js": "opencvjs/src/geometry.mjs#intersect",
+   "hash": "64ee3dc7f1ca2e10"
+  },
+  {
+   "py": "card_straightener.geometry:line_angle",
+   "js": "opencvjs/src/geometry.mjs#lineAngle",
+   "hash": "eb8d9b1f3a6275d8"
+  },
+  {
+   "py": "card_straightener.geometry:angle_diff",
+   "js": "opencvjs/src/geometry.mjs#angleDiff",
+   "hash": "6c58fec26297c4da"
+  },
+  {
+   "py": "card_straightener.geometry:quad_from_lines",
+   "js": "opencvjs/src/geometry.mjs#quadFromLines",
+   "hash": "43ea782ffb48421d"
+  },
+  {
+   "py": "card_straightener.geometry:default_focal",
+   "js": "opencvjs/src/geometry.mjs#defaultFocal",
+   "hash": "f107ab5920425b49"
+  },
+  {
+   "py": "card_straightener.geometry:estimate_focal_and_ratio",
+   "js": "opencvjs/src/geometry.mjs#estimateFocalAndRatio",
+   "hash": "e7fb09212414cbeb"
+  },
+  {
+   "py": "card_straightener.geometry:ratio_deviation",
+   "js": "opencvjs/src/geometry.mjs#ratioDeviation",
+   "hash": "8f2b7cb5686822b2"
+  },
+  {
+   "py": "card_straightener.signals:<constants>",
+   "js": "opencvjs/src/signals.mjs#EDGE_UNIT",
+   "hash": "f76f1d2020c130cd"
+  },
+  {
+   "py": "card_straightener.signals:MajorLine",
+   "js": "opencvjs/src/signals.mjs#mergeSegments",
+   "hash": "0cb3b7986f0bf85f"
+  },
+  {
+   "py": "card_straightener.signals:Signals",
+   "js": "opencvjs/src/signals.mjs#computeSignals",
+   "hash": "0428552c452c378f"
+  },
+  {
+   "py": "card_straightener.signals:lab_float",
+   "js": "opencvjs/src/signals.mjs#labFloat",
+   "hash": "605878edbf3be4a1"
+  },
+  {
+   "py": "card_straightener.signals:color_gradients",
+   "js": "opencvjs/src/signals.mjs#colorGradients",
+   "hash": "ded0d2916f71a831"
+  },
+  {
+   "py": "card_straightener.signals:canny_from_gradients",
+   "js": "opencvjs/src/signals.mjs#cannyFromGradients",
+   "hash": "61406fcc174997da"
+  },
+  {
+   "py": "card_straightener.signals:detect_segments",
+   "js": "opencvjs/src/signals.mjs#detectSegments",
+   "hash": "c110912b618c4e5c"
+  },
+  {
+   "py": "card_straightener.signals:merge_segments",
+   "js": "opencvjs/src/signals.mjs#mergeSegments",
+   "hash": "e211c9edbcf5b536"
+  },
+  {
+   "py": "card_straightener.signals:border_ring_mask",
+   "js": "opencvjs/src/signals.mjs#borderRingMask",
+   "hash": "8e8b3499adffdfa3"
+  },
+  {
+   "py": "card_straightener.signals:background_probability",
+   "js": "opencvjs/src/signals.mjs#backgroundProbability",
+   "hash": "cb5c0cfb78e5827b"
+  },
+  {
+   "py": "card_straightener.signals:grabcut_mask",
+   "js": "opencvjs/src/signals.mjs#grabcutMask",
+   "hash": "b34ec546073afb59"
+  },
+  {
+   "py": "card_straightener.signals:large_contours",
+   "js": "opencvjs/src/signals.mjs#largeContours",
+   "hash": "5946855d7dbd617f"
+  },
+  {
+   "py": "card_straightener.signals:compute_signals",
+   "js": "opencvjs/src/signals.mjs#computeSignals",
+   "hash": "07e96aa8a60727d9"
+  },
+  {
+   "py": "card_straightener.candidates:<constants>",
+   "js": "opencvjs/src/candidates.mjs#scoreQuad",
+   "hash": "2bac01471827246c"
+  },
+  {
+   "py": "card_straightener.candidates:sample",
+   "js": "opencvjs/src/candidates.mjs#sample",
+   "hash": "6f8154232489ad83"
+  },
+  {
+   "py": "card_straightener.candidates:inside_image",
+   "js": "opencvjs/src/candidates.mjs#insideImage",
+   "hash": "c1bf7dcdb8395f3c"
+  },
+  {
+   "py": "card_straightener.candidates:score_quad",
+   "js": "opencvjs/src/candidates.mjs#scoreQuad",
+   "hash": "41ca5af19adabc53"
+  },
+  {
+   "py": "card_straightener.candidates:_valid_quad",
+   "js": "opencvjs/src/candidates.mjs#validQuad",
+   "hash": "1e3b943d2387c580"
+  },
+  {
+   "py": "card_straightener.candidates:contour_quads",
+   "js": "opencvjs/src/candidates.mjs#contourQuads",
+   "hash": "776c651cb6748d05"
+  },
+  {
+   "py": "card_straightener.candidates:line_quads",
+   "js": "opencvjs/src/candidates.mjs#lineQuads",
+   "hash": "3f4a160960eff4d3"
+  },
+  {
+   "py": "card_straightener.candidates:snap_to_lines",
+   "js": "opencvjs/src/candidates.mjs#snapToLines",
+   "hash": "d78b856cea3f43d0"
+  },
+  {
+   "py": "card_straightener.candidates:complete_side",
+   "js": "opencvjs/src/candidates.mjs#completeSide",
+   "hash": "9098c389137b5ea5"
+  },
+  {
+   "py": "card_straightener.candidates:dedupe",
+   "js": "opencvjs/src/candidates.mjs#dedupe",
+   "hash": "3f10306df61a97a7"
+  },
+  {
+   "py": "card_straightener.candidates:contains",
+   "js": "opencvjs/src/candidates.mjs#contains",
+   "hash": "0091d8e95e4b0491"
+  },
+  {
+   "py": "card_straightener.candidates:side_angles",
+   "js": "opencvjs/src/candidates.mjs#sideAngles",
+   "hash": "14c126ce2207c87c"
+  },
+  {
+   "py": "card_straightener.candidates:overlap",
+   "js": "opencvjs/src/candidates.mjs#overlap",
+   "hash": "7ad5ff8d8772c386"
+  },
+  {
+   "py": "card_straightener.candidates:landscape",
+   "js": "opencvjs/src/candidates.mjs#landscape",
+   "hash": "c5ad4c11e3fc8e3b"
+  },
+  {
+   "py": "card_straightener.candidates:prefer_single_card",
+   "js": "opencvjs/src/candidates.mjs#preferSingleCard",
+   "hash": "964bc63aad5852ba"
+  },
+  {
+   "py": "card_straightener.candidates:promote_outer",
+   "js": "opencvjs/src/candidates.mjs#promoteOuter",
+   "hash": "8b311ee928f73d6f"
+  },
+  {
+   "py": "card_straightener.candidates:generate_candidates",
+   "js": "opencvjs/src/candidates.mjs#generateCandidates",
+   "hash": "a6817ada327e5fc1"
+  },
+  {
+   "py": "card_straightener.imageio:load_image",
+   "js": "opencvjs/src/detector.mjs#toWorkBGR",
+   "hash": "1ebca131b761738f"
+  }
+ ]
+}

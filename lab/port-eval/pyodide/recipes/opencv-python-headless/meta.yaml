@@ -1,0 +1,41 @@
+# Plan 13, phase 5b (Track B): OpenCV 5.1 with wasm SIMD as a Pyodide package, linked into Pyodide's
+# own memory like Pyodide's opencv-python 4.11 wheel, trimmed to the modules the pipeline uses.
+# Derived from pyodide-recipes packages/opencv-python (MPL-2.0, see NOTICE). Build:
+#   lab/port-eval/pyodide/build_opencv.sh
+package:
+  name: opencv-python-headless
+  version: 5.1.0.95
+  top-level:
+    - cv2
+about:
+  home: https://github.com/opencv/opencv-python
+  PyPI: https://pypi.org/project/opencv-python-headless
+  summary: OpenCV 5.1 (core, imgproc, geometry) with wasm SIMD, for plan 13.
+  license: Apache-2.0
+source:
+  url: https://files.pythonhosted.org/packages/source/o/opencv-python-headless/opencv_python_headless-5.1.0.95.tar.gz
+  sha256: 9002add14b121b9a0d64dcaff48e5cac69a7987efcf2847f7db075c2d3b9633b
+  patches:
+    - patches/0001-Optional-typing-stubs.patch
+requirements:
+  run:
+    - numpy
+  constraint:
+    - wheel < 0.46.1
+    - scikit-build < 1
+build:
+  # -O3 after Pyodide's default -O2 (later flags win): see docs/porting.md for -O2 vs. -O3
+  cflags: |
+    -msimd128 -O3
+  cxxflags: |
+    -msimd128 -O3
+  ldflags: |
+    -msimd128
+  script: |
+    # NumPy headers: build_opencv.sh extracts them from Pyodide's own numpy wheel (the version cv2
+    # runs against), since no host numpy is built here; the recipe's original location as fallback
+    export NUMPY_INCLUDE_DIR="${OPENCV_NUMPY_INCLUDE:-$HOSTINSTALLDIR/lib/python$PYMAJOR.$PYMINOR/site-packages/numpy/_core/include/}"
+    test -f "$NUMPY_INCLUDE_DIR/numpy/arrayobject.h" || { echo "no numpy headers at $NUMPY_INCLUDE_DIR"; exit 1; }
+    export ENABLE_HEADLESS=1 ENABLE_CONTRIB=0
+    export CMAKE_BUILD_PARALLEL_LEVEL="${OPENCV_JOBS:-2}"
+    source $PKGDIR/extras/build_args.sh

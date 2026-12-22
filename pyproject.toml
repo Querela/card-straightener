@@ -28,7 +28,7 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "lab/port-eval/tests"]  # lab: plan 13 fixture and port map (docs/plans/13-port-eval.md)
 addopts = ["-q", "-p", "no:cacheprovider"]
 
 [tool.uv]
