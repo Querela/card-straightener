@@ -57,7 +57,10 @@ class Candidate:
 def sample(img: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     """Bilinear sampling of a float image (H, W[, C]) at arbitrary points; 0 outside.
 
-    Plain numpy gathering: much faster than cv2.remap for a few thousand points.
+    Plain numpy gathering: much faster than cv2.remap for a few thousand points. It is the most called
+    function of the pipeline, hence two details: the indices are `np.intp`, NumPy's own index type
+    (int32 in Pyodide, where int64 indices cost a conversion on every gather), and each axis is
+    clipped once for both neighbours instead of once per corner.
     """
     h, w = img.shape[:2]
     xs = np.asarray(xs, np.float64)
@@ -65,15 +68,18 @@ def sample(img: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     x0 = np.floor(xs)
     y0 = np.floor(ys)
     fx, fy = xs - x0, ys - y0
-    x0 = x0.astype(np.int64)
-    y0 = y0.astype(np.int64)
+    x0 = x0.astype(np.intp)
+    y0 = y0.astype(np.intp)
+    # per axis: the two neighbours, clipped into the image, and their weights (0 where a neighbour is outside)
+    cols = (np.clip(x0, 0, w - 1), np.clip(x0 + 1, 0, w - 1))
+    rows = (np.clip(y0, 0, h - 1), np.clip(y0 + 1, 0, h - 1))
+    wx = (np.where((x0 >= 0) & (x0 < w), 1 - fx, 0.0), np.where((x0 >= -1) & (x0 < w - 1), fx, 0.0))
+    wy = (np.where((y0 >= 0) & (y0 < h), 1 - fy, 0.0), np.where((y0 >= -1) & (y0 < h - 1), fy, 0.0))
     out = 0.0
-    for dx, dy, wgt in ((0, 0, (1 - fx) * (1 - fy)), (1, 0, fx * (1 - fy)), (0, 1, (1 - fx) * fy), (1, 1, fx * fy)):
-        xi, yi = x0 + dx, y0 + dy
-        ok = (xi >= 0) & (xi < w) & (yi >= 0) & (yi < h)
-        vals = img[np.clip(yi, 0, h - 1), np.clip(xi, 0, w - 1)]
-        wgt = np.where(ok, wgt, 0.0)
-        out = out + (vals * (wgt[..., None] if img.ndim == 3 else wgt))
+    for j in (0, 1):  # the corners in the order (0, 0), (1, 0), (0, 1), (1, 1), as the sum's rounding depends on it
+        for i in (0, 1):
+            wgt = wx[i] * wy[j]
+            out = out + img[rows[j], cols[i]] * (wgt[..., None] if img.ndim == 3 else wgt)
     return out
 
 

@@ -154,7 +154,7 @@
   {
    "py": "card_straightener.candidates:sample",
    "js": "opencvjs/src/candidates.mjs#sample",
-   "hash": "6f8154232489ad83"
+   "hash": "bdbdfb58362b1a15"
   },
   {
    "py": "card_straightener.candidates:inside_image",

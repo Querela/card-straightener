@@ -46,7 +46,9 @@ def source_hash(ref: str) -> str:
         nodes = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == name]
         if not nodes:
             raise KeyError(f"{ref}: not found in {path.relative_to(ROOT)}")
-    dumped = "\n".join(ast.dump(_strip_docstrings(n), include_attributes=False) for n in nodes)
+    # Python 3.13 leaves empty fields out of ast.dump by default; show them, so every version hashes alike
+    opts = {"show_empty": True} if sys.version_info >= (3, 13) else {}
+    dumped = "\n".join(ast.dump(_strip_docstrings(n), include_attributes=False, **opts) for n in nodes)
     return hashlib.sha256(dumped.encode()).hexdigest()[:16]
 
 

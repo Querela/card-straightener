@@ -84,10 +84,15 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Restored: type checking for the web code. The files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it (plan 13's lab build does this).
 - Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.
 - In-browser detection in the picker via Pyodide with our OpenCV 5.1 build: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), deploy the bundle next to `web/`, load it in a module worker on demand, cache it with a service worker; keep `/api/detect` as the fast path.
-- Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` instead of int64 indices and float32 in `candidates.sample` (the top function, 2.5× slower in Pyodide), scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
+- Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped, vectorised `line_quads` evaluated, see section 14); still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
 - Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; then decide whether `web/` moves to the Vite build.
 - Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
 - Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
+
+* Followup for the real implementation: github actions script to test python code, download models and prepare everything for a static, self-hosted website.
+  - It should optimally also a github icon with link to the repo in the footer. Configurable if not set, do not show.
+  - Maybe also check where it runs and adjust whether the Python bridge is available or the offline Pyodide setup. Then do not show the file open dialog and the bridge stuff. (Wait on the Pyodide implementation there for final decision.)
+
 
 ## 10 — Picks as CLI input, comparison ([10-picks-cli.md](10-picks-cli.md))
 
@@ -95,6 +100,11 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - The picker reading `compare.jsonl` / the diff mask as a layer.
 - `data/regression.jsonl` as an input format (its bend has no card size).
 - Reference outlines made from the photo itself (not adopted from the pipeline), so known errors such as image01's bottom right show in `--compare`.
+
+## 14 — Faster `candidates.sample` ([14-sample-speed.md](14-sample-speed.md))
+
+- Not in scope (the user chose intp and float32 only): scoring many candidates per call in `score_quad` instead of thousands of small NumPy calls; `complete_side` (2,309 `ratio_at` calls per photo).
+- Vectorised `line_quads`: evaluated, bit-identical and 6–7× faster (≈ 4% of the pipeline in CPython, 6% in Pyodide), not integrated because the loops read more easily; the code is in `lab/port-eval/py/line_quads_vec.py` if that is weighed differently later.
 
 ---
 
