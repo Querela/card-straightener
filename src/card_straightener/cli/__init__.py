@@ -4,8 +4,7 @@
   uv run card-straightener picker
   uv run card-straightener <command> --help
 
-Each subcommand is a module in this package with its own argparse main(); the old paths
-(scripts/extract_card.py, ...) still work and call the same main().
+Each subcommand is a module in this package with its own argparse main().
 """
 
 from __future__ import annotations

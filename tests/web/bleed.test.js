@@ -1,12 +1,12 @@
-// Tests for web/bleed.js: node --test web/tests/
-// Parity with the Python implementation via bleed-fixtures.json (written by tests/test_bleed.py).
+// Tests for src/web/bleed.js: node --test tests/web/ (or npm test)
+// Parity with the Python implementation via tests/fixtures/bleed-fixtures.json (written by tests/python/test_bleed.py).
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const B = require('../bleed.js');
-const fx = require('./bleed-fixtures.json');
+const B = require('../../src/web/bleed.js');
+const fx = require('../fixtures/bleed-fixtures.json');
 
 const bytes = (b64) => new Uint8Array(Buffer.from(b64, 'base64'));
 const input = { data: bytes(fx.input.rgba), width: fx.input.width, height: fx.input.height };

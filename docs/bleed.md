@@ -2,7 +2,7 @@
 
 Print shops cut cards from larger sheets, and the cut is never exact. *Bleed* is extra image beyond the cut line, so a cut that drifts shows a little more card instead of a sliver of white stock. A flat card image (an official scan, or a card straightened by `card-straightener extract` or the corner picker) ends exactly at the card edge and usually has transparent rounded corners, so it needs both: the corners squared and image added on every side.
 
-Tools: `card-straightener bleed` (CLI, batch, comparison grid) and `web/bleed.html` (interactive, offline, works from `file://`). Plan and decisions: [plans/03-bleed.md](plans/03-bleed.md). Both use the same algorithms (`src/card_straightener/bleed.py`, `web/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
+Tools: `card-straightener bleed` (CLI, batch, comparison grid) and `src/web/bleed.html` (interactive, offline, works from `file://`). Plan and decisions: [plans/03-bleed.md](plans/03-bleed.md). Both use the same algorithms (`src/card_straightener/bleed.py`, `src/web/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
 
 ## Conventions
 
@@ -52,11 +52,11 @@ uv run card-straightener bleed card.png --bleed "2mm 3mm" --inset 2 --guides  # 
 uv run card-straightener bleed examples --grid                             # out/bleed/grid.jpg: one row per card, one column per method
 ```
 
-The page: open `web/bleed.html` (or `http://127.0.0.1:8765/bleed.html` when `card-straightener picker` runs), then open, drop or paste a card. *Compare methods* shows every method with the current settings; click one to use it. `G` toggles the guides, `C` switches between the result and the comparison. Settings are remembered in the browser. *Download PNG* saves `<name>-bleed.png` with its dpi.
+The page: open `src/web/bleed.html` (or `http://127.0.0.1:8765/bleed.html` when `card-straightener picker` runs), then open, drop or paste a card. *Compare methods* shows every method with the current settings; click one to use it. `G` toggles the guides, `C` switches between the result and the comparison. Settings are remembered in the browser. *Download PNG* saves `<name>-bleed.png` with its dpi.
 
 ## Parity
 
-The JS port follows the Python operation by operation: rounding is `floor(x + 0.5)`, medians take the lower middle element, and moving averages use the same cumulative sums. `replicate`, `mirror`, `color` and `smear` are identical to the pixel. `inpaint` is OpenCV's Telea in Python and a port of it in JS; they differ by about 0.4 levels on average. `tests/test_bleed.py` writes `web/tests/bleed-fixtures.json` (a small synthetic card and the Python output per method), and `web/tests/bleed.test.js` checks the JS against it. After an intended change, regenerate the fixture with `UPDATE_BLEED_FIXTURES=1 uv run scripts/run_tests.py -k bleed`. `tests/e2e_bleed.py` checks the page in Chromium, including identical output on a real scan.
+The JS port follows the Python operation by operation: rounding is `floor(x + 0.5)`, medians take the lower middle element, and moving averages use the same cumulative sums. `replicate`, `mirror`, `color` and `smear` are identical to the pixel. `inpaint` is OpenCV's Telea in Python and a port of it in JS; they differ by about 0.4 levels on average. `tests/python/test_bleed.py` writes `tests/fixtures/bleed-fixtures.json` (a small synthetic card and the Python output per method), and `tests/web/bleed.test.js` checks the JS against it. After an intended change, regenerate the fixture with `UPDATE_BLEED_FIXTURES=1 uv run scripts/run_tests.py -k bleed`. `tests/e2e/e2e_bleed.py` checks the page in Chromium, including identical output on a real scan.
 
 Resampling (`--dpi`, *Resolution*) is OpenCV area/cubic in Python and the browser's high-quality scaling on the page, so the outputs differ slightly there.
 

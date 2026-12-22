@@ -1,11 +1,11 @@
-"""End-to-end check of the print bleed page (web/bleed.html, opened from disk) in headless Chromium.
+"""End-to-end check of the print bleed page (src/web/bleed.html, opened from disk) in headless Chromium.
 
 Not part of the pytest suite (needs a browser and an example scan). Checks: opening a card, the
 bleed size per resolution and unit, per-side bleed, the compare view, the download (size and dpi),
 and that the page's result equals the Python implementation for the same settings.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
-Run:          uv run --group e2e tests/e2e_bleed.py [--image examples/SM8_EN_149.png] [--shots DIR]
+Run:          uv run --group e2e tests/e2e/e2e_bleed.py [--image examples/SM8_EN_149.png] [--shots DIR]
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from playwright.sync_api import sync_playwright
 from card_straightener.bleed import BleedOptions, add_bleed
 from card_straightener.imageio import load_image
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 results: dict[str, bool] = {}
 errors: list[str] = []
@@ -62,7 +62,7 @@ def main() -> int:
         page = browser.new_page(viewport={"width": 1400, "height": 900}, accept_downloads=True)
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto((ROOT / "web" / "bleed.html").as_uri())
+        page.goto((ROOT / "src" / "web" / "bleed.html").as_uri())
         page.evaluate("() => localStorage.clear()")
         page.reload()
 

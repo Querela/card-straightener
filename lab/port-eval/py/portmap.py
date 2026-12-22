@@ -8,7 +8,7 @@ constants. The hash ignores comments, docstrings and formatting, so only a chang
   python3 lab/port-eval/py/portmap.py            # report stale entries (exit 1 if any)
   python3 lab/port-eval/py/portmap.py --update   # accept the current Python (after updating the JS)
 
-tests/test_portmap.py runs the check, so a change to a ported function fails the suite until
+lab/port-eval/tests/test_portmap.py runs the check, so a change to a ported function fails the suite until
 its JS port has been reviewed and the map updated.
 """
 

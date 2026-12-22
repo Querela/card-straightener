@@ -100,7 +100,7 @@
    * Warp the quad (TL TR BR BL, image coordinates) onto a card of `width` px (height from 63:88),
    * plus `margin` px on every side (negative: crop into the card).
    * Pixels outside the photo are transparent; with `transparent`, so are the margin
-   * and the rounded corners. With `bend` (any card size, see web/bend.js) the bent sides are
+   * and the rounded corners. With `bend` (any card size, see bend.js) the bent sides are
    * straightened: each output pixel is first moved by the bend, then mapped into the photo
    * (as warp.output_maps in the pipeline).
    * @param {Pixels} src

@@ -174,11 +174,11 @@ def test_debug_image_and_tile(tmp_path):
 
 # ---------------------------------------------------------------- shared fixture for the picker's JS port
 
-BEND_FIXTURE = Path(__file__).resolve().parents[1] / "web" / "tests" / "bend-fixtures.json"
+BEND_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "bend-fixtures.json"
 
 
 def build_bend_fixture() -> dict:
-    """Guides -> fit_bend / arc_radius -> output_maps on a few cases, for web/tests/bend.test.js.
+    """Guides -> fit_bend / arc_radius -> output_maps on a few cases, for tests/web/bend.test.js.
 
     The quad has integer corners (exact in float32, which cv2.getPerspectiveTransform takes),
     so the JS homography matches to rounding."""
@@ -211,7 +211,7 @@ def build_bend_fixture() -> dict:
                       "arcs": {c: r9(arcs[c]) for c in CORNERS if c in arcs},
                       "profiles": [r9(np.atleast_1d(p)) for p in bend.profiles], "radius": round(radius, 9),
                       "maps": maps})
-    return {"generated_by": "tests/test_outline.py (outline.fit_bend, arc_radius, warp.output_maps)",
+    return {"generated_by": "tests/python/test_outline.py (outline.fit_bend, arc_radius, warp.output_maps)",
             "quad": QUAD.tolist(), "size": list(SIZE), "margin": margin, "pixels": pixels.tolist(),
             "maps_note": "output_maps returns float32: compare within 1e-3 px", "cases": cases}
 
@@ -221,4 +221,4 @@ def test_bend_fixture_up_to_date():
     if os.environ.get("UPDATE_BEND_FIXTURES") or not BEND_FIXTURE.exists():
         BEND_FIXTURE.write_text(json.dumps(fresh, indent=1) + "\n")
     stored = json.loads(BEND_FIXTURE.read_text())
-    assert stored == fresh, "web/tests/bend-fixtures.json is stale: rerun with UPDATE_BEND_FIXTURES=1"
+    assert stored == fresh, "tests/fixtures/bend-fixtures.json is stale: rerun with UPDATE_BEND_FIXTURES=1"

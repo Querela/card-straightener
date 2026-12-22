@@ -32,7 +32,7 @@ uv run card-straightener models edges   # TEED edge detector for --edge-model (~
 | Command | Purpose |
 | --- | --- |
 | `card-straightener extract` | Detect, rectify and export cards; warnings, `manifest.jsonl`, debug grids. |
-| `card-straightener picker` | Serve the manual corner picker (`web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
+| `card-straightener picker` | Serve the manual corner picker (`src/web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
 | `card-straightener bleed` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
 | `card-straightener title` | OCR of title, HP, collector number and illustrator from extracted cards. |
 | `card-straightener models` | Download the optional ONNX models into `.models/`. |
@@ -47,9 +47,9 @@ Developer scripts, run with `uv run scripts/<name>.py`:
 | `scripts/regression.py` | Store the outline of results you confirmed as good (`record`) and fail when a code change moves any of them (`check`). |
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off ([docs/ablation.md](docs/ablation.md)). |
-| `scripts/run_tests.py` | Run the test suite (same as `uv run pytest`, also from another folder). |
+| `scripts/run_tests.py` | Run the test suites (`uv run pytest`, and `npm test` when node is installed), also from another folder. |
 
-Every command and script has `--help` with examples. The old paths of the commands (`scripts/extract_card.py`, `scripts/serve_picker.py`, …) still work and take the same options.
+Every command and script has `--help` with examples.
 
 ## Main options of `card-straightener extract`
 
@@ -89,7 +89,7 @@ uv run card-straightener extract --compare data/annotations.jsonl --results out/
 - **Overlay** `DEBUG_DIR/<name>/compare.jpg`: the dimmed photo, red where only the detected outline covers it, cyan where only the reference does, both outlines, and enlarged crops of the 4 corners and of the point of largest deviation.
 - A plain-quad reference (no bend) against a bent detection shows the bend as the difference: on the current annotations, image10 differs by 22 px at the bottom right although its corners agree within 4 px.
 
-## Manual corner picker (`web/`)
+## Manual corner picker (`src/web/`)
 
 A browser tool for marking a card by hand when the detector fails, or for creating and correcting reference corners. Click twice on each edge of the card (top, right, bottom, left); each edge becomes an extended line, and the corners are where the lines meet, so rounded or hidden corners do not matter. Design: [docs/plans/02-picker.md](docs/plans/02-picker.md).
 
@@ -100,9 +100,9 @@ uv run card-straightener picker --uploads data/uploads   # keep pictures opened 
 uv run card-straightener picker --occlusion --depth      # add the occlusion mask as a layer (on top of fit)
 ```
 
-`web/index.html` also works on its own, opened from disk, without the server: picking, the output and downloads work, the backend buttons are hidden, and a `file://` note in the toolbar explains this. If a backend is running at the default address, the note offers to open the picker there and hands the current points over.
+`src/web/index.html` also works on its own, opened from disk, without the server: picking, the output and downloads work, the backend buttons are hidden, and a `file://` note in the toolbar explains this. If a backend is running at the default address, the note offers to open the picker there and hands the current points over.
 
-A static copy of `web/` (without `web/tests/`) is published to GitHub Pages by [.github/workflows/pages.yml](.github/workflows/pages.yml) on every push to `main` that changes `web/` (or manually via *Run workflow*); the workflow runs the node tests first. One-time setup: in the repository settings under *Pages*, set *Source* to *GitHub Actions*.
+A static copy of `src/web/` is published to GitHub Pages by [.github/workflows/pages.yml](.github/workflows/pages.yml) on every push to `main` that changes `src/web/` or its tests (or manually via *Run workflow*); the workflow runs the node tests first. One-time setup: in the repository settings under *Pages*, set *Source* to *GitHub Actions*.
 
 - **Points**: tap or click to add a point to the active edge (the next edge becomes active after two points; keys `1`–`4` or the edges panel choose one). The edges panel floats at the top left of the image (drag it by its grip ⠿): *Add* first (key `B`: what a click adds: an *Edge point* by default or a *Bend guide* to the active edge, or a *Corner* pin or an *Arc guide* at the active corner), then four buttons that follow it (Top, Right, Bottom, Left with their count of edge points or bend guides; for the corner kinds Top left … Bottom left with 0 or 1), and Clear. After a corner gets its pin or arc guide the next open corner becomes active, and a corner that has one takes no second from a click (drag it, or delete it first); keys `1`–`4` choose the edge or the corner. It shows and hides with the points (the eye) and is hidden in measure mode, where nothing is edited. The points of the active edge have a white ring. Drag a point to move it (a loupe magnifies), drop it on the trash to delete it, or tap it for a menu (delete, move to another edge). Arrow keys nudge the selection by 1 px (`Shift`: 0.1 px). Undo/redo with `Ctrl+Z` / `Ctrl+Y`; the buttons' tooltips name the step, and their ▾ lists the history to jump several steps or to either end. Arrow-key nudges of one point within a second count as one step.
 - **Corners**: drag a corner to pin it by hand, or click with *Add: Corner* (four pins make a quad without any edge points); the distance to the intersection of the edge lines is shown. *Add: Arc guide* places a point on a rounded corner by hand (it sets the corner radius of the transparent output, like the arc guides of *Adopt ▾ Outline*); drag it to move it, tap it for its menu or drop it on the trash to delete it. While *Add* is *Arc guide*, the corner markers do not catch clicks, so it can be placed right next to a corner. `L` switches between one fitted line per edge and lines through neighbouring points (shows bent edges and outliers). With 3 or more points on an edge, each point shows its distance to the fitted line in image px (`+` outside, `−` inside the card).
@@ -122,7 +122,7 @@ A static copy of `web/` (without `web/tests/`) is published to GitHub Pages by [
   - **Transparency**: both cut the rounded corners and make pixels outside the photo transparent; for flat scans with an alpha channel the pipeline also keeps the source's alpha, the picker samples it with the colours (similar, not identical). The radius is rounded to whole % of the standard radius.
 - Picks are autosaved in the browser per image content (SHA-256), so reopening the same photo under any name offers to restore them.
 
-## Print bleed (`card-straightener bleed`, `web/bleed.html`)
+## Print bleed (`card-straightener bleed`, `src/web/bleed.html`)
 
 Print shops want image beyond the cut line, because cutting is never exact. Both tools take a flat card (official scan, `card-straightener extract` output, a download from the picker), square its rounded corners and add a bleed generated from the card itself. Details, the methods compared and sources: [docs/bleed.md](docs/bleed.md). Design and decisions: [docs/plans/03-bleed.md](docs/plans/03-bleed.md).
 
@@ -137,9 +137,9 @@ uv run card-straightener bleed examples --grid                         # out/ble
 - **Card edge**: `--corners auto|alpha|round|none` decides which pixels are card content; `--inset N` regenerates the outer N px (white scan edge, cut line) instead of extending them; `--band` sets how deep the border is sampled for colours.
 - `--guides` also writes the result with cut line and safe area drawn on.
 
-`web/bleed.html` does the same in the browser, offline (also from `file://`): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`C`), and download the PNG with its dpi. Its output is pixel-identical to the CLI (except inpaint, which is close).
+`src/web/bleed.html` does the same in the browser, offline (also from `file://`): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`C`), and download the PNG with its dpi. Its output is pixel-identical to the CLI (except inpaint, which is close).
 
-Tests: `node --test web/tests/` (geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e_picker.py` and `uv run --group e2e tests/e2e_bleed.py` (needs `uv run --group e2e playwright install --only-shell chromium` once).
+Tests: `npm test` (`node --test` on `tests/web/`: geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e/e2e_picker.py` and `uv run --group e2e tests/e2e/e2e_bleed.py` (needs `uv run --group e2e playwright install --only-shell chromium` once).
 
 ## Warnings
 
@@ -162,7 +162,7 @@ uv run scripts/regression.py record --depth examples/image26.webp
 Typical loop after a code change:
 
 ```bash
-uv run pytest
+uv run scripts/run_tests.py           # pytest and the web tests (npm test)
 uv run scripts/regression.py check        # confirmed results must not move (about 2 min)
 uv run card-straightener synth --links examples/links.jsonl -n 4 -o out/synthetic   # once
 uv run scripts/benchmark.py --synthetic out/synthetic --label "what changed"
@@ -175,10 +175,15 @@ uv run card-straightener feedback check
 src/card_straightener/   library (imageio, signals, candidates, refine, geometry, warp, pipeline,
                          analysis, layout, ocr, depth, debug, layers, synth, sources, feedback, models)
 src/card_straightener/cli/  the card-straightener command, one module per subcommand
-scripts/                 developer tools (benchmark, regression, ablation, doc figures, tests);
-                         the old paths of the commands (extract_card.py, ...) still work
-web/                     manual corner picker (plain JS, no build step; node tests in web/tests/)
-tests/                   pytest suite (synthetic scenes, no network), e2e_picker.py (browser check)
+src/web/                 web apps: corner picker (index.html), print bleed (bleed.html);
+                         plain JS, no build step yet
+tests/python/            pytest suite (synthetic scenes, no network)
+tests/web/               node tests of src/web/ (npm test)
+tests/e2e/               browser end-to-end checks (Playwright): e2e_picker.py, e2e_bleed.py
+tests/fixtures/          shared fixtures: written by the Python tests, read by the web tests
+scripts/                 developer tools (benchmark, regression, ablation, doc figures, tests)
+lab/                     experiments (port-eval: detection in the browser, plan 13)
+package.json             web side: npm test (Vite and ES modules later, docs/plans/todo.md)
 data/                    annotations, feedback, benchmark history (tracked)
 examples/                example photos (not committed) and links.jsonl
 .models/                 optional ONNX models (not committed)

@@ -16,7 +16,7 @@ from card_straightener.synth import make_scene
 from card_straightener.warp import Bend
 from test_card_straightener import fake_card
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 QUAD = [[100, 80], [720, 110], [760, 960], [70, 930]]
 

@@ -1,6 +1,6 @@
-"""Serve the manual corner picker (web/) with the optional bridge to the Python pipeline.
+"""Serve the manual corner picker (src/web/) with the optional bridge to the Python pipeline.
 
-The picker also works without this server (open web/index.html directly). The bridge adds:
+The picker also works without this server (open src/web/index.html directly). The bridge adds:
 an image list, the detected quad as a hint, debug layers as map-style overlays, and saving
 corners (plus the picked edge points) to data/annotations.jsonl.
 
@@ -47,7 +47,7 @@ from card_straightener.layers import LAYER_GROUPS, LAYER_INFO, available_layers,
 from card_straightener.pipeline import DetectionError, Options, Result, process
 from card_straightener.outline import representations
 
-WEB_DIR = ROOT / "web"
+WEB_DIR = ROOT / "src" / "web"
 EDGES = ("top", "right", "bottom", "left")
 MAX_UPLOAD = 64 * 1024 * 1024
 UPLOAD_SUFFIX = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp", "AVIF": ".avif", "BMP": ".bmp", "TIFF": ".tif"}
@@ -392,7 +392,7 @@ class Bridge:
 
 
 def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
-    """HTTP handler class: serves the picker's static files from web/ and the JSON API under /api/.
+    """HTTP handler class: serves the picker's static files from src/web/ and the JSON API under /api/.
 
     Routes (all answered by `bridge`; errors come back as {"error": ...} with a status code):
 

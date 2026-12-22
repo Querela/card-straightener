@@ -20,7 +20,7 @@ card-straightener = "card_straightener.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]
-# browser end-to-end checks (tests/e2e_*.py); browsers: uv run playwright install --only-shell chromium
+# browser end-to-end checks (tests/e2e/); browsers: uv run playwright install --only-shell chromium
 e2e = ["playwright>=1.45"]
 
 [build-system]
@@ -28,7 +28,7 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "lab/port-eval/tests"]  # lab: plan 13 fixture and port map (docs/plans/13-port-eval.md)
+testpaths = ["tests/python", "lab/port-eval/tests"]  # lab: plan 13 fixture and port map (docs/plans/13-port-eval.md)
 addopts = ["-q", "-p", "no:cacheprovider"]
 
 [tool.uv]

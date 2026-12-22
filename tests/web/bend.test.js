@@ -1,13 +1,13 @@
-// Parity of web/bend.js with the Python outline fit and output warp, via bend-fixtures.json
-// (written by tests/test_outline.py; UPDATE_BEND_FIXTURES=1 rewrites it).
+// Parity of src/web/bend.js with the Python outline fit and output warp, via tests/fixtures/bend-fixtures.json
+// (written by tests/python/test_outline.py; UPDATE_BEND_FIXTURES=1 rewrites it).
 'use strict';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-require('../geometry.js');
-const B = require('../bend.js');
-const fx = require('./bend-fixtures.json');
+require('../../src/web/geometry.js');
+const B = require('../../src/web/bend.js');
+const fx = require('../fixtures/bend-fixtures.json');
 
 const close = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
 const pts = (list) => list.map(([x, y]) => ({ x, y }));
@@ -71,8 +71,8 @@ test('scaleBend and the outline: a rescaled bend maps the same card points; the 
 
 test('rectify: a zero bend changes nothing, a bend moves the samples; bendRecord only when bent', () => {
   globalThis.ImageData ??= class { constructor(w, h) { this.width = w; this.height = h; this.data = new Uint8ClampedArray(w * h * 4); } };
-  const P = require('../picker.js');
-  require('../warp.js');
+  const P = require('../../src/web/picker.js');
+  require('../../src/web/warp.js');
   const W = globalThis.CS.warp;
   // source: a gradient, red = x, green = y
   const sw = 200, sh = 260, data = new Uint8ClampedArray(sw * sh * 4);

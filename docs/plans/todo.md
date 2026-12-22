@@ -19,7 +19,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Snap-to-edge: drag a corridor, points snap to the strongest gradient (needs a JS gradient pass or a bridge endpoint using `refine.fit_side`), then thin the points to a few distinctive ones while keeping the full set.
 - A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) for strongly bent cards, as an alternative to homography + bend.
 - Curve editing in the picker: drag Bézier handles and corner arcs (the 8-segment form of [../outline.md](../outline.md#bézier-segments)).
-- Type checking for the web code: the files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it.
+- Type checking for the web code: the files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it. Since 15 its place is a `check` script in the root `package.json` (see *15*).
 - Snap to grid / snap to line intersections. Automatic corner detection from a sharp angle change.
 - Offline auto-detect in the browser (OpenCV.js), and packaging as a PWA or mobile app.
 
@@ -81,11 +81,11 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 13 — Detection in the browser ([13-port-eval.md](13-port-eval.md))
 
 - Restored (lost from the *04* list in commit `45ecda5`): Pyodide has opencv-python and could run the pipeline code unchanged, but it is a large download; OpenCV.js has a fast remap, but the bend maps still need writing. Plan 13 compares both, plus a JS port and WebAssembly.
-- Restored: type checking for the web code. The files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it (plan 13's lab build does this).
+- Restored: type checking for the web code. The files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it (plan 13's lab build does this); since 15 as a `check` script in the root `package.json` (see *15*).
 - Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.
-- In-browser detection in the picker via Pyodide with our OpenCV 5.1 build: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), deploy the bundle next to `web/`, load it in a module worker on demand, cache it with a service worker; keep `/api/detect` as the fast path.
+- In-browser detection in the picker via Pyodide with our OpenCV 5.1 build: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), deploy the bundle next to `src/web/`, load it in a module worker on demand, cache it with a service worker; keep `/api/detect` as the fast path.
 - Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped, vectorised `line_quads` evaluated, see section 14); still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
-- Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; then decide whether `web/` moves to the Vite build.
+- Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; then decide whether `src/web/` moves to the Vite build (target layout under *15* below).
 - Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
 - Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
 
@@ -105,6 +105,11 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - Not in scope (the user chose intp and float32 only): scoring many candidates per call in `score_quad` instead of thousands of small NumPy calls; `complete_side` (2,309 `ratio_at` calls per photo).
 - Vectorised `line_quads`: evaluated, bit-identical and 6–7× faster (≈ 4% of the pipeline in CPython, 6% in Pyodide), not integrated because the loops read more easily; the code is in `lab/port-eval/py/line_quads_vec.py` if that is weighed differently later.
+
+## 15 — One `src/` and one `tests/` ([15-src-layout.md](15-src-layout.md))
+
+- With the ES module / Vite step: split `src/web/` into `lib/` (geometry, bend, warp, bleed, storage), `picker/` (app, ui, viewer, layers, picker), `bleed/` (bleed-app) and `public/` (favicons), with `index.html`, `bleed.html` and `style.css` at the top. A root `vite.config.mjs` with `root: 'src/web'` and both pages as `rollupOptions.input` builds into `dist/web/`; further outputs (Pages vs. bridge, a library like the lab's) become Vite modes or extra configs, and `lab/port-eval` could become an npm workspace of the root `package.json`.
+- Type checking for `src/web/` in the root `package.json` (`"check": "tsc --checkJs --noEmit"` with a `jsconfig.json`, as in `lab/port-eval`), the first dev dependency there.
 
 ---
 

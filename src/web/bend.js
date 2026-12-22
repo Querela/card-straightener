@@ -1,7 +1,7 @@
 // @ts-check
 /* Curved edges: the bend of each card side, fitted from bend guides, and the de-bending output map.
  * A port of src/card_straightener/outline.py (fit_profile, fit_bend, arc_radius, OutlineModel.to_photo /
- * polygon) and warp.py (bend_offset, output_maps), checked against web/tests/bend-fixtures.json.
+ * polygon) and warp.py (bend_offset, output_maps), checked against tests/fixtures/bend-fixtures.json.
  * No DOM; also loaded by node tests. See docs/outline.md.
  *
  * Card space: output pixels of the card without margin, x in [0, w], y in [0, h]. The quad's

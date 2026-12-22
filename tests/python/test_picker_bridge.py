@@ -20,7 +20,7 @@ from card_straightener.pipeline import Options, process
 from card_straightener.synth import make_scene
 from test_card_straightener import fake_card
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 def load_server_module():
     from card_straightener.cli import picker

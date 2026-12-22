@@ -61,7 +61,7 @@ class Bend:
     def to_json(self, size: tuple[int, int]) -> dict:
         """{"size": [w, h], "profiles": [[c3 .. c0] x 4]}: the coefficients (highest power first)
         in rectified px of a card of `size`, sides clockwise from the top. The picker exports
-        this form (web/bend.js)."""
+        this form (src/web/bend.js)."""
         return {"size": [int(size[0]), int(size[1])],
                 "profiles": [[float(c) for c in np.atleast_1d(p)] for p in self.profiles]}
 

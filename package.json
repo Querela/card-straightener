@@ -1,0 +1,8 @@
+{
+  "name": "card-straightener-web",
+  "private": true,
+  "description": "The web apps in src/web/ (picker, print bleed); tests in tests/web/. Vite and ES modules come later (docs/plans/todo.md, section 15).",
+  "scripts": {
+    "test": "node --test 'tests/web/*.test.js'"
+  }
+}

@@ -1,4 +1,4 @@
-// Tests for the pure parts of the web picker: node --test web/tests/
+// Tests for the pure parts of the web picker: node --test tests/web/ (or npm test)
 'use strict';
 
 const test = require('node:test');
@@ -6,10 +6,10 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const path = require('node:path');
 
-const G = require('../geometry.js');
-const P = require('../picker.js');
-const S = require('../storage.js');
-const fixtures = require('./fixtures.json');
+const G = require('../../src/web/geometry.js');
+const P = require('../../src/web/picker.js');
+const S = require('../../src/web/storage.js');
+const fixtures = require('../fixtures/picker-fixtures.json');
 
 const close = (a, b, tol = 1e-6, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
 const pt = (x, y) => ({ x, y });

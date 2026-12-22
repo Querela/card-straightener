@@ -1,11 +1,11 @@
-"""End-to-end check of the web corner picker (web/) in headless Chromium.
+"""End-to-end check of the web corner picker (src/web/) in headless Chromium.
 
 Not part of the pytest suite (slow, needs a browser and the example photos). It starts
 its own bridge (card-straightener picker) on a free port with a temporary copy of
 data/annotations.jsonl, so data/ is never written.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
-Run:          uv run --group e2e tests/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
+Run:          uv run --group e2e tests/e2e/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
 save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, standalone file:// mode, navigation (drag, touch, trackpad
@@ -33,7 +33,7 @@ from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -651,7 +651,7 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     ctx = browser.new_context(viewport={"width": 1300, "height": 850}, accept_downloads=True)
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "web" / "index.html").as_uri())
+    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
     page.wait_for_timeout(300)
     check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1
           and (page.text_content(".backend-group__label") or "").startswith("file://"), page.text_content(".backend-group__label") or "")
@@ -778,7 +778,7 @@ def corner_kinds(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 1300, "height": 850})
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "web" / "index.html").as_uri())
+    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
     page.evaluate("() => localStorage.clear()")
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -1131,7 +1131,7 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "web" / "index.html").as_uri())
+    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
     page.wait_for_timeout(200)
@@ -1179,7 +1179,7 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 1280, "height": 760})
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "web" / "index.html").as_uri())
+    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
     page.evaluate("() => localStorage.clear()")
     tb = page.evaluate("() => { const t = document.querySelector('.toolbar'); return [t.scrollWidth, t.clientWidth]; }")
     check("no toolbar scrollbar at 1280 px", tb[0] <= tb[1], f"scrollWidth {tb[0]}, clientWidth {tb[1]}")
@@ -1280,7 +1280,7 @@ def navigation(browser, image: Path) -> None:
                                   has_touch=touch, is_mobile=touch)
         page = ctx.new_page()
         watch(page, expect_network_errors=True)  # file:// probes the default backend address
-        page.goto((ROOT / "web" / "index.html").as_uri())
+        page.goto((ROOT / "src" / "web" / "index.html").as_uri())
         page.evaluate("() => localStorage.clear()")
         page.set_input_files('[data-role="file"]', str(image))
         page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)

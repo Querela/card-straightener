@@ -1,5 +1,5 @@
 # Reference corners (TL, TR, BR, BL in original pixels) for real example photos.
-# Correct entries with: scripts/feedback.py add <image> --corners ...
+# Correct entries with: card-straightener feedback add <image> --corners ...
 {"path": "examples/image01.webp", "quad": [[156.1, 20.3], [699.7, 24.7], [695.0, 771.1], [173.5, 776.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": "inside a top-loader"}
 {"path": "examples/image06.webp", "quad": [[278.1, 131.0], [1236.4, 80.3], [1308.8, 1456.2], [350.5, 1506.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}
 {"path": "examples/image07.jpg", "quad": [[188.2, 82.1], [763.8, 64.3], [776.0, 892.6], [183.8, 890.6]], "checked_by": "claude (visual check of debug corner crops, 2026-12-16)", "note": ""}

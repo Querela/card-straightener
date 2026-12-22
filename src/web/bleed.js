@@ -1,8 +1,8 @@
 // @ts-check
 /* Print bleed: the card plus generated content beyond the cut line. No DOM; also loaded by node tests.
  *
- * Port of src/card_straightener/bleed.py; keep them in step. web/tests/bleed.test.js checks this
- * file against web/tests/bleed-fixtures.json (written by the Python tests): exact for replicate,
+ * Port of src/card_straightener/bleed.py; keep them in step. tests/web/bleed.test.js checks this
+ * file against tests/fixtures/bleed-fixtures.json (written by the Python tests): exact for replicate,
  * mirror, color and smear; inpaint (a port of OpenCV's Telea method) only close.
  *
  * Images are {data: RGBA Uint8ClampedArray, width, height}. Masks are Uint8Array (1 = known).

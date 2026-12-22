@@ -4,7 +4,10 @@ on:
   push:
     branches: [main]
     paths:
-      - 'web/**'
+      - 'src/web/**'
+      - 'tests/web/**'
+      - 'tests/fixtures/**'
+      - 'package.json'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -29,13 +32,13 @@ jobs:
           node-version: 22
 
       - name: Run web tests
-        # Quoted glob: node expands it itself; a bare directory is not accepted by node 22.
-        run: node --test 'web/tests/*.test.js'
+        # npm test = node --test 'tests/web/*.test.js' (package.json); no dependencies to install yet.
+        run: npm test
 
-      - name: Collect static files (without tests)
+      - name: Collect static files
         run: |
           mkdir -p _site
-          rsync -a --exclude 'tests/' web/ _site/
+          rsync -a src/web/ _site/
           find _site -type f | sort
 
       - uses: actions/configure-pages@v6

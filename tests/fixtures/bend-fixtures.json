@@ -1,5 +1,5 @@
 {
- "generated_by": "tests/test_outline.py (outline.fit_bend, arc_radius, warp.output_maps)",
+ "generated_by": "tests/python/test_outline.py (outline.fit_bend, arc_radius, warp.output_maps)",
  "quad": [
   [
    100.0,
