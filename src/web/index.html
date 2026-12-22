@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16171b">
   <title>Card corner picker</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="app">
@@ -139,15 +141,6 @@
   <dialog class="dialog" data-role="dialog"></dialog>
   <input type="file" accept="image/*,.avif,.webp,.json,.jsonl,application/json" data-role="file" multiple hidden>
 
-  <!-- classic scripts in dependency order (ES modules do not load from file://) -->
-  <script src="geometry.js"></script>
-  <script src="bend.js"></script>
-  <script src="picker.js"></script>
-  <script src="storage.js"></script>
-  <script src="warp.js"></script>
-  <script src="viewer.js"></script>
-  <script src="ui.js"></script>
-  <script src="layers.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="picker/app.js"></script>
 </body>
 </html>

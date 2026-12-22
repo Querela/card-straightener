@@ -1,8 +1,21 @@
 {
   "name": "card-straightener-web",
   "private": true,
-  "description": "The web apps in src/web/ (picker, print bleed); tests in tests/web/. Vite and ES modules come later (docs/plans/todo.md, section 15).",
+  "description": "The web apps in src/web/ (picker, print bleed); tests in tests/web/. npm run build -> dist/web/ (GitHub Pages).",
+  "type": "module",
   "scripts": {
-    "test": "node --test 'tests/web/*.test.js'"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "tsc -p jsconfig.json",
+    "test": "node --test 'tests/web/*.test.js'",
+    "icons": "pwa-assets-generator"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

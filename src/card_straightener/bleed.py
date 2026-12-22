@@ -1,6 +1,6 @@
 """Print bleed: extend a flat card image beyond its cut line with content generated from the card.
 
-The same algorithms exist in `src/web/bleed.js`; `tests/python/test_bleed.py` and `tests/web/bleed.test.js`
+The same algorithms exist in `src/web/lib/bleed.js`; `tests/python/test_bleed.py` and `tests/web/bleed.test.js`
 check both against `tests/fixtures/bleed-fixtures.json`. Keep them in step. See docs/bleed.md.
 
 Model: the *known* pixels are the card's opaque pixels (alpha, or the standard rounded shape),

@@ -19,9 +19,9 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Snap-to-edge: drag a corridor, points snap to the strongest gradient (needs a JS gradient pass or a bridge endpoint using `refine.fit_side`), then thin the points to a few distinctive ones while keeping the full set.
 - A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) for strongly bent cards, as an alternative to homography + bend.
 - Curve editing in the picker: drag Bézier handles and corner arcs (the 8-segment form of [../outline.md](../outline.md#bézier-segments)).
-- Type checking for the web code: the files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it. Since 15 its place is a `check` script in the root `package.json` (see *15*).
+- Done in [16-build.md](16-build.md): type checking for the web code (`npm run check`, `tsc --checkJs` over the JSDoc types).
 - Snap to grid / snap to line intersections. Automatic corner detection from a sharp angle change.
-- Offline auto-detect in the browser (OpenCV.js), and packaging as a PWA or mobile app.
+- Offline auto-detect in the browser (OpenCV.js), and packaging as a PWA or mobile app. The PWA shell (installable, offline) is done in [16-build.md](16-build.md); offline detection is the Pyodide item under *13*.
 
 ## 03 — Print bleed ([03-bleed.md](03-bleed.md))
 
@@ -81,17 +81,17 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 13 — Detection in the browser ([13-port-eval.md](13-port-eval.md))
 
 - Restored (lost from the *04* list in commit `45ecda5`): Pyodide has opencv-python and could run the pipeline code unchanged, but it is a large download; OpenCV.js has a fast remap, but the bend maps still need writing. Plan 13 compares both, plus a JS port and WebAssembly.
-- Restored: type checking for the web code. The files are `// @ts-check` with JSDoc, but nothing runs a checker yet. If the JS pipeline port brings a build step, add `tsc --checkJs --noEmit` to it (plan 13's lab build does this); since 15 as a `check` script in the root `package.json` (see *15*).
+- Done in [16-build.md](16-build.md): type checking for the web code (`npm run check`).
 - Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.
-- In-browser detection in the picker via Pyodide with our OpenCV 5.1 build: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), deploy the bundle next to `src/web/`, load it in a module worker on demand, cache it with a service worker; keep `/api/detect` as the fast path.
+- In-browser detection in the picker via Pyodide with our OpenCV 5.1 build: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), copy the bundle into `dist/web/pyodide/` after the Vite build (generated and large, so not in `src/web/public/`), load it in a module worker `src/web/detect/worker.js` on demand (`new Worker(new URL(…, import.meta.url), {type: 'module'})`, which works unbuilt and built; `worker.format: 'es'` is set), and cache it on first use with a Workbox `runtimeCaching` rule in the app's service worker (sketched in `vite.config.mjs`); keep `/api/detect` as the fast path. Since 16 the pages know whether a backend is there (static mode), which decides between the two.
 - Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped, vectorised `line_quads` evaluated, see section 14); still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
-- Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; then decide whether `src/web/` moves to the Vite build (target layout under *15* below).
+- Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; `src/web/` is on the Vite build since [16-build.md](16-build.md); a library build of the port can become another Vite config or mode.
 - Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
 - Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
 
 * Followup for the real implementation: github actions script to test python code, download models and prepare everything for a static, self-hosted website.
   - It should optimally also a github icon with link to the repo in the footer. Configurable if not set, do not show.
-  - Maybe also check where it runs and adjust whether the Python bridge is available or the offline Pyodide setup. Then do not show the file open dialog and the bridge stuff. (Wait on the Pyodide implementation there for final decision.)
+  - Maybe also check where it runs and adjust whether the Python bridge is available or the offline Pyodide setup. Then do not show the file open dialog and the bridge stuff. (Wait on the Pyodide implementation there for final decision.) Partly done in [16-build.md](16-build.md): the static mode hides the bridge buttons and the image list when no backend answers at the page's origin.
 
 
 ## 10 — Picks as CLI input, comparison ([10-picks-cli.md](10-picks-cli.md))
@@ -108,8 +108,17 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 15 — One `src/` and one `tests/` ([15-src-layout.md](15-src-layout.md))
 
-- With the ES module / Vite step: split `src/web/` into `lib/` (geometry, bend, warp, bleed, storage), `picker/` (app, ui, viewer, layers, picker), `bleed/` (bleed-app) and `public/` (favicons), with `index.html`, `bleed.html` and `style.css` at the top. A root `vite.config.mjs` with `root: 'src/web'` and both pages as `rollupOptions.input` builds into `dist/web/`; further outputs (Pages vs. bridge, a library like the lab's) become Vite modes or extra configs, and `lab/port-eval` could become an npm workspace of the root `package.json`.
-- Type checking for `src/web/` in the root `package.json` (`"check": "tsc --checkJs --noEmit"` with a `jsconfig.json`, as in `lab/port-eval`), the first dev dependency there.
+- Done in [16-build.md](16-build.md) (with `bleed/app.js` for bleed-app, and `lab/port-eval` kept as its own package): with the ES module / Vite step: split `src/web/` into `lib/` (geometry, bend, warp, bleed, storage), `picker/` (app, ui, viewer, layers, picker), `bleed/` (bleed-app) and `public/` (favicons), with `index.html`, `bleed.html` and `style.css` at the top. A root `vite.config.mjs` with `root: 'src/web'` and both pages as `rollupOptions.input` builds into `dist/web/`; further outputs (Pages vs. bridge, a library like the lab's) become Vite modes or extra configs, and `lab/port-eval` could become an npm workspace of the root `package.json`.
+- Done in [16-build.md](16-build.md): type checking for `src/web/` in the root `package.json` (`npm run check` with a `jsconfig.json`).
+
+## 16 — Build system for the web apps ([16-build.md](16-build.md))
+
+- `strict: true` in `jsconfig.json` (now `strict: false`; with `--strict`, 35 errors on 2026-12-22), then the type check of `tests/web/` too.
+- Shared types as hand-written `.d.ts` files (types only, the browser never loads them, so no transpiling), if the JSDoc for the picker state, `Bend` or `Pixels` gets heavy. `.ts` sources are not planned: the backend serves `src/web/` unbuilt, and browsers do not run TypeScript.
+- `lib/warp.js` imports `picker/picker.js` (`bendRecord`, `cornerRecord` read the picker state): the bleed page loads the picker model through it. Those two could move to the picker.
+- A CI workflow for the Python side and the e2e suites (the Pages workflow runs only the web check, tests and build); see the follow-up under *13*. `tests/e2e/e2e_pwa.py` needs the build first.
+- `npm audit`: two moderate advisories (`glob`, `minimatch`) through `workbox-build`, used at build time only; they go away with a newer Workbox.
+- `npm run dev` starts in static mode when the backend is not running yet (Vite's proxy answers 502); reload after starting `card-straightener picker`.
 
 ---
 

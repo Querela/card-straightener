@@ -1,8 +1,8 @@
 """Serve the manual corner picker (src/web/) with the optional bridge to the Python pipeline.
 
-The picker also works without this server (open src/web/index.html directly). The bridge adds:
-an image list, the detected quad as a hint, debug layers as map-style overlays, and saving
-corners (plus the picked edge points) to data/annotations.jsonl.
+The picker also works without this server, in static mode (any static server, or the Pages
+build). The bridge adds: an image list, the detected quad as a hint, debug layers as map-style
+overlays, and saving corners (plus the picked edge points) to data/annotations.jsonl.
 
 Pictures opened in the browser (file, drop, paste) are uploaded to the bridge for detection.
 They go to a temporary folder that is removed when the server stops, unless --uploads names
@@ -24,6 +24,7 @@ import datetime as dt
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import sys
@@ -394,6 +395,9 @@ class Bridge:
 def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     """HTTP handler class: serves the picker's static files from src/web/ and the JSON API under /api/.
 
+    The web apps are served as they are, unbuilt (ES modules). A path missing in src/web/ is looked
+    up in src/web/public/, which Vite copies to the root of the build (favicons, app icons).
+
     Routes (all answered by `bridge`; errors come back as {"error": ...} with a status code):
 
     * GET /api/ping: server status, served folders, whether uploads are kept.
@@ -412,6 +416,14 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(WEB_DIR), **kwargs)
+
+        def translate_path(self, path):
+            found = super().translate_path(path)
+            if not os.path.exists(found):
+                public = os.path.join(self.directory, "public", os.path.relpath(found, self.directory))
+                if os.path.exists(public):
+                    return public
+            return found
 
         def log_message(self, fmt, *args):  # quieter: only API errors and non-200 responses
             if len(args) > 1 and str(args[1]) not in ("200", "304"):

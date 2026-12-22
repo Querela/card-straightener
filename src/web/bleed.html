@@ -3,8 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16171b">
   <title>Card print bleed</title>
   <link rel="icon" href="favicon-bleed.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="app bleed-app">
@@ -126,10 +128,6 @@
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
   <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
 
-  <!-- classic scripts (ES modules do not load from file://) -->
-  <script src="geometry.js"></script>
-  <script src="warp.js"></script>
-  <script src="bleed.js"></script>
-  <script src="bleed-app.js"></script>
+  <script type="module" src="bleed/app.js"></script>
 </body>
 </html>

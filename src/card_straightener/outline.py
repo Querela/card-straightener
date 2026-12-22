@@ -223,7 +223,7 @@ def fit_bend(quad: np.ndarray, size: tuple[int, int], bend_points: dict[str, np.
     (`fit_profile`). A bent neighbour also shifts them *along* the side (the Coons blend moves
     x by the left/right profiles, y by top/bottom), which skews their t: two more rounds remove
     that shift with the current estimate and fit again, converging to well under 0.1 px.
-    The picker's JS port (`src/web/bend.js` fitBend) follows this step by step.
+    The picker's JS port (`src/web/lib/bend.js` fitBend) follows this step by step.
     """
     model = OutlineModel(np.asarray(quad, np.float64), size, Bend(), 0.0)
     w, h = size

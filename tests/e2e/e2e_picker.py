@@ -2,13 +2,14 @@
 
 Not part of the pytest suite (slow, needs a browser and the example photos). It starts
 its own bridge (card-straightener picker) on a free port with a temporary copy of
-data/annotations.jsonl, so data/ is never written.
+data/annotations.jsonl, so data/ is never written, and a static server without the bridge
+(static_server.py: src/web/, or E2E_WEB_ROOT=dist/web for the build) for the static mode sections.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
 Run:          uv run --group e2e tests/e2e/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
-save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, standalone file:// mode, navigation (drag, touch, trackpad
+save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, static mode (no backend), navigation (drag, touch, trackpad
 swipe and pinch, mouse wheel), laptop width (toolbar fits, combo buttons, help, negative
 margin), phone layout with touch, and the
 bridge reconnect schedule (~40 s; skip with --skip-reconnect).
@@ -32,8 +33,10 @@ import zlib
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+from static_server import StaticServer
 
 ROOT = Path(__file__).resolve().parents[2]
+static_url = ""  # the pages without the bridge (static mode), set in main
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -68,7 +71,7 @@ def start_server(port: int, annotations: Path) -> subprocess.Popen:
 
 def watch(page, expect_network_errors: bool = False) -> None:
     def on_console(m):
-        if m.type == "error" and not (expect_network_errors and m.text.startswith("Failed to load resource: net::")):
+        if m.type == "error" and not (expect_network_errors and m.text.startswith("Failed to load resource:")):
             errors.append(m.text)
     page.on("console", on_console)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -636,10 +639,10 @@ def upload_mode(browser, base: str, image: Path) -> None:
     scale = page.evaluate("() => CS.app.viewer.getView().scale")
     check("adding the server path keeps the view", abs(scale - 3) < 1e-6, f"scale {scale}")
 
-    # points handed over from a file:// page land in this origin's autosave
+    # points handed over from a static page land in this origin's autosave
     sha = "ab" * 32
     transfer = json.dumps({"sha256": sha, "name": "x.jpg", "picks": {"points": {"top": [[1, 2], [3, 4]]}, "pinned": {}}})
-    page.goto(base + "/?handover#transfer=" + urllib.parse.quote(transfer))  # a new load, like coming from file://
+    page.goto(base + "/?handover#transfer=" + urllib.parse.quote(transfer))  # a new load, like coming from a static page
     page.wait_for_timeout(300)
     stored = page.evaluate(f"() => JSON.parse(localStorage.getItem('cs-picker:{sha}') || 'null')")
     check("handed-over points are stored for the picture", bool(stored) and stored["points"]["top"] == [[1, 2], [3, 4]]
@@ -647,14 +650,14 @@ def upload_mode(browser, base: str, image: Path) -> None:
     page.close()
 
 
-def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> None:
+def static_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 1300, "height": 850}, accept_downloads=True)
     page = ctx.new_page()
-    watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
-    page.wait_for_timeout(300)
-    check("file:// chip says no backend", page.locator(".backend-group--unavailable").count() == 1
-          and (page.text_content(".backend-group__label") or "").startswith("file://"), page.text_content(".backend-group__label") or "")
+    watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
+    page.goto(static_url + "index.html")
+    settle(page, ".backend-group--static")
+    check("static: the chip says no backend", page.locator(".backend-group--static").count() == 1
+          and (page.text_content(".backend-group__label") or "").startswith("static"), page.text_content(".backend-group__label") or "")
     hidden = page.evaluate("""() => ['hint-toggle'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
         .concat(['[data-combo="annotate"]', '[data-combo="adopt"]', '[data-role="images"]'].map(q => document.querySelector(q).hidden))""")
     check("backend buttons and the image list are hidden", hidden == [True] * 4, str(hidden))
@@ -666,17 +669,17 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     info = page.evaluate("() => CS.app.store.getState().image")
     check("image loads from a file", info["orientation"] == "browser", f'{info["width"]}x{info["height"]}')
     place(page, truth)
-    check("corners from 8 clicks (file://)", quad(page) is not None)
+    check("corners from 8 clicks (static)", quad(page) is not None)
     page.click('[data-tab-button="layers"]')
     settle(page, '[data-layer-opacity="photo"]')
     page.fill('[data-layer-opacity="photo"]', "0.3")
     page.fill('[data-line-scale]', "2.5")
-    check("file://: the Layers tab dims the photo and widens the lines", page.evaluate("() => CS.app.store.getState().layers.photo.opacity") == 0.3
+    check("static: the Layers tab dims the photo and widens the lines", page.evaluate("() => CS.app.store.getState().layers.photo.opacity") == 0.3
           and page.evaluate("() => CS.app.store.getState().lineScale") == 2.5
           and page.text_content('[data-role="line-scale-value"]') == "2.5×"
           and "backend" in (page.text_content(".layer-panel") or ""))
     if shots:
-        page.screenshot(path=str(shots / "10b_file_layers.png"))
+        page.screenshot(path=str(shots / "10b_static_layers.png"))
     page.click('[data-action="line-scale-reset"]')
     check("↺ sets the lines back to 1×", page.evaluate("() => CS.app.store.getState().lineScale") == 1
           and page.input_value('[data-line-scale]') == "1")
@@ -685,15 +688,15 @@ def file_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> Non
     page.click('[data-action="bridge-check"]')
     page.wait_for_selector("dialog[open]", timeout=5000)
     title = page.text_content("dialog[open] .dialog__title") or ""
-    check("the file:// note explains itself", title in ("Opened from disk (file://)", "A backend is running"), title)
+    check("the static note explains itself", title in ("No backend", "A backend is running"), title)
     page.keyboard.press("Escape")
     with page.expect_download() as dl:
         page.click('[data-combo="export"] [data-role="main"]')
     out = tmp / "file_card.png"
     dl.value.save_as(out)
-    check("PNG export (file://)", out.stat().st_size > 10_000, f"{out.stat().st_size} bytes")
+    check("PNG export (static)", out.stat().st_size > 10_000, f"{out.stat().st_size} bytes")
     if shots:
-        page.screenshot(path=str(shots / "10_file_mode.png"))
+        page.screenshot(path=str(shots / "10_static_mode.png"))
     renamed = tmp / ("renamed_copy" + image.suffix)
     shutil.copy(image, renamed)
     page.wait_for_timeout(600)  # autosave
@@ -777,8 +780,8 @@ def corner_kinds(browser, image: Path, truth, shots: Path | None) -> None:
     """Plan 12: Add: Corner pins corners by clicking, Add: Arc guide places arc guides; the panel follows the kind."""
     ctx = browser.new_context(viewport={"width": 1300, "height": 850})
     page = ctx.new_page()
-    watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
+    watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
+    page.goto(static_url + "index.html")
     page.evaluate("() => localStorage.clear()")
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -1130,8 +1133,8 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
 def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page = ctx.new_page()
-    watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
+    watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
+    page.goto(static_url + "index.html")
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
     page.wait_for_timeout(200)
@@ -1178,8 +1181,8 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
     """1280 px wide: no toolbar scrollbar; combo buttons, help, negative margin, card mask."""
     ctx = browser.new_context(viewport={"width": 1280, "height": 760})
     page = ctx.new_page()
-    watch(page, expect_network_errors=True)  # file:// probes the default backend address
-    page.goto((ROOT / "src" / "web" / "index.html").as_uri())
+    watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
+    page.goto(static_url + "index.html")
     page.evaluate("() => localStorage.clear()")
     tb = page.evaluate("() => { const t = document.querySelector('.toolbar'); return [t.scrollWidth, t.clientWidth]; }")
     check("no toolbar scrollbar at 1280 px", tb[0] <= tb[1], f"scrollWidth {tb[0]}, clientWidth {tb[1]}")
@@ -1279,8 +1282,8 @@ def navigation(browser, image: Path) -> None:
         ctx = browser.new_context(viewport={"width": 390, "height": 844} if touch else {"width": 1200, "height": 800},
                                   has_touch=touch, is_mobile=touch)
         page = ctx.new_page()
-        watch(page, expect_network_errors=True)  # file:// probes the default backend address
-        page.goto((ROOT / "src" / "web" / "index.html").as_uri())
+        watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
+        page.goto(static_url + "index.html")
         page.evaluate("() => localStorage.clear()")
         page.set_input_files('[data-role="file"]', str(image))
         page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -1393,7 +1396,8 @@ def main() -> int:
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
 
-    with tempfile.TemporaryDirectory() as td:
+    global static_url
+    with tempfile.TemporaryDirectory() as td, StaticServer() as static_url:
         tmp = Path(td)
         ann = tmp / "annotations.jsonl"
         shutil.copy(ROOT / "data" / "annotations.jsonl", ann)
@@ -1408,8 +1412,8 @@ def main() -> int:
                 measuring(browser, f"http://127.0.0.1:{port}", args.image, truth, args.shots)
                 print("-- upload of an opened picture")
                 upload_mode(browser, f"http://127.0.0.1:{port}", image)
-                print("-- standalone file:// mode")
-                file_mode(browser, image, truth, tmp, args.shots)
+                print("-- static mode (no backend)")
+                static_mode(browser, image, truth, tmp, args.shots)
                 print("-- corner kinds (plan 12)")
                 corner_kinds(browser, image, truth, args.shots)
                 print("-- navigation")

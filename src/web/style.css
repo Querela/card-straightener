@@ -462,7 +462,7 @@ kbd {
 .backend-group--connected { border-bottom-color: var(--color-ok); }
 .backend-group--reconnecting { border-bottom-color: var(--color-warn); }
 .backend-group--offline { border-bottom-color: var(--color-off); }
-.backend-group--unavailable { border-bottom-color: transparent; }
+.backend-group--static { border-bottom-color: transparent; }
 
 .backend-group__status {
   display: inline-flex;
@@ -492,7 +492,7 @@ kbd {
 
 .backend-group--connected .backend-group__dot { background: var(--color-ok); }
 .backend-group--reconnecting .backend-group__dot { background: var(--color-warn); animation: backend-group-pulse 1s ease-in-out infinite; }
-.backend-group--unavailable .backend-group__dot { background: transparent; border: 1px solid var(--color-off); }
+.backend-group--static .backend-group__dot { background: transparent; border: 1px solid var(--color-off); }
 
 @keyframes backend-group-pulse {
   50% { opacity: 0.3; }
@@ -1156,7 +1156,7 @@ kbd {
     display: none;
   }
 
-  .backend-group--unavailable .backend-group__label {
+  .backend-group--static .backend-group__label {
     display: inline; /* the only hint that the backend is off */
   }
 
@@ -1568,6 +1568,25 @@ kbd {
 
 .toast--ok { border-left-color: var(--color-ok); }
 .toast--error { border-left-color: var(--color-bad); }
+
+/* a toast with buttons (a new app version: Reload / Later); stays until answered */
+.toast--actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  pointer-events: auto;
+}
+
+.toast__button {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+.toast__button--primary { border-color: var(--color-accent); }
 
 /* ==========================================================================
    Block: dialog — modal choices
