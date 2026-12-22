@@ -170,6 +170,40 @@ kbd {
   background: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface-2));
 }
 
+/* the detection's busy indicator between the status chip and Hint (shown only while it works): a
+   spinner, or a ring that fills while the browser detection downloads */
+.detect-busy {
+  flex: none;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  margin: 0 var(--space-1);
+  border: 2px solid color-mix(in srgb, var(--color-text) 25%, transparent);
+  border-top-color: var(--color-accent);
+  border-radius: 50%;
+  align-self: center;
+  animation: busy-spin 0.8s linear infinite;
+}
+
+.detect-busy[hidden] {
+  display: none;
+}
+
+.detect-busy--progress {
+  border: 0;
+  background: conic-gradient(var(--color-accent) var(--busy-progress, 0%), color-mix(in srgb, var(--color-text) 25%, var(--color-surface)) 0);
+  mask: radial-gradient(circle, transparent 3.5px, #000 4px);
+  animation: none;
+}
+
+@keyframes busy-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .detect-busy { animation-duration: 3s; }
+}
+
 .toolbar__button--active {
   border-color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 35%, var(--color-surface-2));
@@ -478,6 +512,25 @@ kbd {
   white-space: nowrap;
   font-size: 12px;
 }
+
+.backend-group__menu {
+  min-height: 34px;
+  margin-left: -6px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.backend-group__menu:hover {
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.backend-group--browser .backend-group__label { color: var(--color-text); }
 
 .backend-group__status:hover {
   border-color: var(--color-border);
@@ -797,6 +850,98 @@ kbd {
 
 .status-bar__sep {
   opacity: 0.6;
+}
+
+.status-bar {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.status-bar__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the right end: version · commit, the GitHub mark (lib/about.js); empty without about.json */
+.about-meta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.about-meta:empty {
+  display: none;
+}
+
+.about-meta a,
+.about-meta__version {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.about-meta a:hover,
+.about-meta__version:hover {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+.about-meta__commit {
+  font-family: ui-monospace, monospace;
+}
+
+.about-meta__repo {
+  display: inline-flex;
+}
+
+.about-meta__icon {
+  display: block;
+}
+
+/* ==========================================================================
+   Block: about-dialog — build info and third-party parts (lib/about.js)
+   ========================================================================== */
+
+.about-dialog__heading {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 14px;
+}
+
+.about-dialog__text {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+}
+
+.about-dialog__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.about-dialog__table th,
+.about-dialog__table td {
+  padding: 4px var(--space-2) 4px 0;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.about-dialog__table th {
+  color: var(--color-muted);
+  font-weight: normal;
+  white-space: nowrap;
+}
+
+.about-dialog__links {
+  color: var(--color-muted);
+  font-size: 12px;
 }
 
 /* ==========================================================================
@@ -1979,3 +2124,51 @@ kbd {
 .bleed-panel__swatch--safe {
   border-top: 2px dashed #3df5ff;
 }
+
+/* ==========================================================================
+   Block: detect-dialog — detection in the browser: download question, optional models (plan 17)
+   ========================================================================== */
+
+.detect-dialog__text {
+  margin: 0 0 var(--space-2);
+  color: var(--color-muted);
+  line-height: 1.45;
+}
+
+.detect-dialog__heading {
+  margin: var(--space-3) 0 var(--space-2);
+  font-size: 14px;
+}
+
+.detect-dialog__models {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.detect-dialog__model {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.detect-dialog__model .detect-dialog__text { margin: 4px 0 0; }
+
+.detect-dialog__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.detect-dialog__state,
+.detect-dialog__progress {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.detect-dialog__model--partial .detect-dialog__state,
+.detect-dialog__model--outdated .detect-dialog__state { color: var(--color-warn); }
+
+.detect-dialog__model .dialog__button { padding: 2px 10px; }

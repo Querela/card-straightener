@@ -47,15 +47,9 @@ def loaded_from_rgb(rgb: np.ndarray, work_size: int = 1024, name: str = "pixels"
 
 
 def process_pixels(rgb: np.ndarray, options: pipeline.Options | None = None, name: str = "pixels") -> pipeline.Result:
-    """`pipeline.process` on pixels: the loader is swapped for the call."""
+    """`pipeline.process` on pixels (`pipeline.process_image` since plan 17)."""
     opts = options or pipeline.Options()
-    image = loaded_from_rgb(rgb, opts.work_size, name)
-    original = pipeline.load_image
-    pipeline.load_image = lambda path, work_size: image  # type: ignore[assignment]
-    try:
-        return pipeline.process(name, opts)
-    finally:
-        pipeline.load_image = original
+    return pipeline.process_image(loaded_from_rgb(rgb, opts.work_size, name), opts)
 
 
 def full_options() -> pipeline.Options:

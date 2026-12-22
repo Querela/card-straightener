@@ -4,8 +4,79 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath } from 'node:url';
+import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { extname, join, normalize } from 'node:path';
 
 const web = (p) => fileURLToPath(new URL(`src/web/${p}`, import.meta.url));
+const offlineDir = fileURLToPath(new URL('dist/offline', import.meta.url));
+const OFFLINE = /^\/(offline\.json|pyodide\/|ort\/|models\/)/;
+const TYPES = { '.json': 'application/json', '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm', '.zip': 'application/zip' };
+
+/** Detection in the browser (plan 17): the bundle of scripts/build_offline.py (dist/offline/, large and
+ * generated, so not in public/) is served by `npm run dev` and copied into the build. Without it the
+ * pages simply offer no detection in the browser. */
+const offlineBundle = {
+  name: 'card-straightener-offline-bundle',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const path = (req.url || '').split('?')[0];
+      if (!OFFLINE.test(path)) return next();
+      const file = normalize(join(offlineDir, decodeURIComponent(path)));
+      if (!file.startsWith(offlineDir) || !existsSync(file) || !statSync(file).isFile()) { res.statusCode = 404; res.end('not in the browser bundle'); return; }
+      res.setHeader('Content-Type', TYPES[extname(file)] || 'application/octet-stream');
+      res.end(readFileSync(file));
+    });
+  },
+  closeBundle() {
+    if (existsSync(offlineDir)) cpSync(offlineDir, fileURLToPath(new URL('dist/web', import.meta.url)), { recursive: true });
+    else this.warn('dist/offline/ is missing (uv run scripts/build_offline.py): the build has no detection in the browser');
+  },
+};
+/** The `[section]` of a TOML file as text (enough for pyproject.toml's plain string keys). @param {string} toml @param {string} name */
+const tomlSection = (toml, name) => {
+  const at = toml.indexOf(`\n[${name}]\n`);
+  if (at < 0) return '';
+  const rest = toml.slice(at + name.length + 4);
+  const end = rest.search(/^\[/m);
+  return end < 0 ? rest : rest.slice(0, end);
+};
+/** @param {string} section @param {string} key */
+const tomlString = (section, key) => (section.match(new RegExp(`^${key}\\s*=\\s*"([^"]*)"`, 'm')) || [])[1] || null;
+
+/** Version, commit and repository of this build (plan 17), shown in the status bar and the About dialog.
+ * The repository is `[project.urls] Repository` of pyproject.toml; CS_REPOSITORY_URL overrides it (empty: no
+ * GitHub link). The commit is GITHUB_SHA in GitHub Actions, else the checkout's HEAD. */
+function aboutInfo() {
+  const toml = '\n' + readFileSync(fileURLToPath(new URL('pyproject.toml', import.meta.url)), 'utf8');
+  const env = process.env.CS_REPOSITORY_URL;
+  let commit = process.env.GITHUB_SHA || null;
+  if (!commit) {
+    try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { commit = null; }
+  }
+  return {
+    version: tomlString(tomlSection(toml, 'project'), 'version'),
+    commit,
+    date: new Date().toISOString(),
+    repository: env !== undefined ? env || null : tomlString(tomlSection(toml, 'project.urls'), 'Repository'),
+  };
+}
+
+/** about.json: written into the build, served by `npm run dev` (the bridge serves its own, live). */
+const about = {
+  name: 'card-straightener-about',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      if ((req.url || '').split('?')[0] !== '/about.json') return next();
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(aboutInfo()));
+    });
+  },
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'about.json', source: JSON.stringify(aboutInfo(), null, 2) + '\n' });
+  },
+};
+
 const background = '#16171b'; // --color-bg in style.css
 
 /** The installable app (PWA): manifest, service worker, offline. Only the build gets them: the plugin adds
@@ -37,12 +108,16 @@ const pwa = VitePWA({
     ],
   },
   workbox: {
-    // everything the two pages need, precached on install (not the source maps)
-    globPatterns: ['**/*.{html,js,css,svg,png,webmanifest}'],
+    // everything the two pages need, precached on install (not the source maps, not the browser detection)
+    globPatterns: ['**/*.{html,js,css,svg,png,webmanifest,json,txt}'], // json, txt: about, offline.json, third-party list, license texts
+    globIgnores: ['pyodide/**', 'ort/**', 'models/**'],
     navigateFallback: null, // two real pages, no single-page routing
     cleanupOutdatedCaches: true,
-    // Later, the Pyodide bundle (copied into dist/web/pyodide/ after the build; large, so cached on first use):
-    // runtimeCaching: [{ urlPattern: /\/pyodide\//, handler: 'CacheFirst', options: { cacheName: 'pyodide' } }],
+    // The detection in the browser (Pyodide, onnxruntime-web, models; tens of MB): downloaded only when the
+    // user agrees, into this cache by detect/offline.js, which also removes old versions. The rule serves
+    // the modules the worker imports from there (pyodide.mjs, the onnxruntime-web glue), so the detection
+    // works offline; the engine answers Pyodide's own fetches itself.
+    runtimeCaching: [{ urlPattern: /\/(pyodide|ort|models)\//, handler: 'CacheFirst', options: { cacheName: 'cs-offline' } }],
   },
 });
 
@@ -62,8 +137,8 @@ export default defineConfig({
       output: { manualChunks: (id) => (id.includes('/src/web/lib/') || id.endsWith('.css') ? 'shared' : undefined) },
     },
   },
-  plugins: [pwa],
-  // For the Pyodide detection (later): a module worker, new Worker(new URL('./detect/worker.js', import.meta.url), {type: 'module'}).
+  plugins: [about, offlineBundle, pwa],
+  // the detection worker: new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}) in detect/client.js
   worker: { format: 'es' },
   // npm run dev: the API of a running `card-straightener picker` (default port 8765).
   server: { proxy: { '/api': 'http://127.0.0.1:8765' } },

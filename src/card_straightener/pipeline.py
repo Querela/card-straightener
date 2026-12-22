@@ -21,7 +21,9 @@ from .candidates import Candidate, generate_candidates, sample
 from .corners import Anchor, CornerCheck, card_radius, corner_anchors, evaluate_corners
 from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
 from .imageio import LoadedImage, load_image
+from . import models
 from .layout import Layout, classify_layout
+from .models import ModelFailed
 from .occlusion import Occlusion, detect_occlusion
 from .signals import EDGE_UNIT
 from .refine import GradientField, Refinement, SideFit, fit_side, refine_quad
@@ -557,7 +559,39 @@ def bend_and_snap(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], marg
 
 
 def process(path: str | Path, options: Options | None = None) -> Result:
-    """Find the card in the photo at `path`, straighten it and collect everything in a `Result`.
+    """Load the photo at `path` and run `process_image` on it."""
+    opts = options or Options()
+    t0 = time.perf_counter()
+    image = load_image(path, opts.work_size)
+    return process_image(image, opts, load_s=time.perf_counter() - t0)
+
+
+def apply_layout(analysis: Analysis, layout: Layout) -> None:
+    """The layout classification's metrics and notes (also the browser's post-step, which runs
+    the text detector itself)."""
+    analysis.metrics["layout"] = layout.to_json()
+    if layout.label == "art_only":
+        analysis.warn("art_only", "no printed text: painted or art-only custom card", "info")
+    elif layout.label == "partial_text":
+        analysis.warn("nonstandard_layout", f"only {layout.text_lines} text lines / no title line found", "info")
+
+
+def note_model_failures(analysis: Analysis) -> None:
+    """An info note per optional model that failed to run (the steps ran without it)."""
+    from . import models
+
+    for name, err in models.failures().items():
+        if not any(w["code"] == "model_failed" and w["message"].startswith(f"{name} ") for w in analysis.warnings):
+            analysis.warn("model_failed", f"{name} model failed, ran without it ({err})", "info")
+
+
+def process_image(image: LoadedImage, options: Options | None = None, depth_map: np.ndarray | None = None,
+                  load_s: float = 0.0) -> Result:
+    """Find the card in a loaded image, straighten it and collect everything in a `Result`.
+
+    `depth_map` (the work image's size, from `depth.depth_from_output`) is used as if the depth
+    model had run here: the browser runs the model itself before this call. Without one, and
+    with `options.depth`, the model runs here if it is available.
 
     Flow:
     1. Load the image (full resolution plus a smaller working copy for detection).
@@ -580,12 +614,11 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     2, 3, 5, 6 and the corner anchor are skipped, the given quad, bend and radius are used as
     they are; quarter turns, the corner check, rectification and analysis run as usual.
     """
-    # 1. Load.
+    # 1. Loaded by the caller (`process`, or the browser from pixels).
     opts = options or Options()
-    timings: dict[str, float] = {}
-    t0 = time.perf_counter()
-    image = load_image(path, opts.work_size)
-    timings["load"] = time.perf_counter() - t0
+    timings: dict[str, float] = {"load": load_s}
+    t0 = time.perf_counter() - load_s
+    path = image.path
     size = card_size(opts.width)
     w, h = image.size
     given = opts.given
@@ -597,13 +630,17 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     # 2. Flat scan or photo? (A given outline is used as it is.)
     flat = given is None and (opts.flat == "yes" or (opts.flat == "auto" and looks_flat(image)))
     signals, candidates = None, []
-    depth_map = None
-    if opts.depth and not flat and given is None:
+    if flat or given is not None:
+        depth_map = None
+    elif depth_map is None and opts.depth:
         from . import depth as depth_mod
 
         if depth_mod.available():
             t = time.perf_counter()
-            depth_map = depth_mod.estimate_depth(image.work)
+            try:
+                depth_map = depth_mod.estimate_depth(image.work)
+            except depth_mod.models.ModelFailed:
+                depth_map = None  # noted below (model_failed)
             timings["depth"] = time.perf_counter() - t
     # 3. Detection: signals -> candidates -> refined outline (in original image coordinates).
     if not flat and given is None:
@@ -751,12 +788,11 @@ def process(path: str | Path, options: Options | None = None) -> Result:
     layout = None
     if opts.classify:
         t = time.perf_counter()
-        layout = classify_layout(card_only)
-        analysis.metrics["layout"] = layout.to_json()
-        if layout.label == "art_only":
-            analysis.warn("art_only", "no printed text: painted or art-only custom card", "info")
-        elif layout.label == "partial_text":
-            analysis.warn("nonstandard_layout", f"only {layout.text_lines} text lines / no title line found", "info")
+        try:
+            layout = classify_layout(card_only)
+        except ModelFailed:
+            layout = Layout("unknown")  # noted below (model_failed)
+        apply_layout(analysis, layout)
         timings["layout"] = time.perf_counter() - t
 
     depth_info: dict[str, float] = {}
@@ -775,9 +811,10 @@ def process(path: str | Path, options: Options | None = None) -> Result:
         analysis.metrics["occlusion"] = occlusion.to_json()
         if occlusion.regions:
             analysis.warn("occluded", occlusion.describe(), "info")
-        if opts.edge_model and not occlusion.edge_model_used:
-            analysis.warn("edge-model", "edge model not installed (uv run card-straightener models edges)", "info")
+        if opts.edge_model and not occlusion.edge_model_used and not models.failures().get("edges"):
+            analysis.warn("edge-model", "edge model not available (uv run card-straightener models edges)", "info")
         timings["occlusion"] = time.perf_counter() - t
+    note_model_failures(analysis)
     timings["total"] = time.perf_counter() - t0
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,
                   output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings, occlusion)
@@ -791,4 +828,4 @@ def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:
     return float(best / max(diag, 1e-9))
 
 
-__all__ = ["Options", "Given", "STEPS", "Result", "DetectionError", "process", "corner_error", "side_lengths"]
+__all__ = ["Options", "Given", "STEPS", "Result", "DetectionError", "process", "process_image", "apply_layout", "corner_error", "side_lengths"]

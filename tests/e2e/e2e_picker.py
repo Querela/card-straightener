@@ -33,7 +33,7 @@ import zlib
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
-from static_server import StaticServer
+from static_server import StaticServer, web_root
 
 ROOT = Path(__file__).resolve().parents[2]
 static_url = ""  # the pages without the bridge (static mode), set in main
@@ -656,11 +656,17 @@ def static_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> N
     watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
     page.goto(static_url + "index.html")
     settle(page, ".backend-group--static")
-    check("static: the chip says no backend", page.locator(".backend-group--static").count() == 1
-          and (page.text_content(".backend-group__label") or "").startswith("static"), page.text_content(".backend-group__label") or "")
+    # a build with the browser bundle (scripts/build_offline.py) detects in the browser: tests/e2e/e2e_detect.py
+    browser_detection = (web_root() / "offline.json").exists()
+    if browser_detection:
+        page.wait_for_function("() => CS.app.det.browserAvailable", timeout=10000)
+    label = page.text_content(".backend-group__label") or ""
+    check("static: the chip says no backend" + (" (detection in the browser)" if browser_detection else ""),
+          page.locator(".backend-group--static").count() == 1 and label.startswith("in browser" if browser_detection else "static"), label)
     hidden = page.evaluate("""() => ['hint-toggle'].map(a => document.querySelector(`[data-action="${a}"]`).hidden)
         .concat(['[data-combo="annotate"]', '[data-combo="adopt"]', '[data-role="images"]'].map(q => document.querySelector(q).hidden))""")
-    check("backend buttons and the image list are hidden", hidden == [True] * 4, str(hidden))
+    check("backend buttons and the image list are hidden" + (" (Hint and Adopt stay: detection in the browser)" if browser_detection else ""),
+          hidden == ([False, True, False, True] if browser_detection else [True] * 4), str(hidden))
     check("the Layers tab is shown (photo and lines)", page.locator('[data-tab-button="layers"]').is_visible())
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -677,7 +683,7 @@ def static_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> N
     check("static: the Layers tab dims the photo and widens the lines", page.evaluate("() => CS.app.store.getState().layers.photo.opacity") == 0.3
           and page.evaluate("() => CS.app.store.getState().lineScale") == 2.5
           and page.text_content('[data-role="line-scale-value"]') == "2.5×"
-          and "backend" in (page.text_content(".layer-panel") or ""))
+          and ("Hint" if browser_detection else "backend") in (page.text_content(".layer-panel") or ""))
     if shots:
         page.screenshot(path=str(shots / "10b_static_layers.png"))
     page.click('[data-action="line-scale-reset"]')

@@ -11,6 +11,10 @@ dependencies = [
     "onnxruntime>=1.18",  # optional models: --depth, --edge-model, text layout
 ]
 
+[project.urls]
+# the GitHub link in the web apps' status bar (about.json); CS_REPOSITORY_URL overrides it at build time, empty: no link
+Repository = "https://github.com/Querela/card-straightener"
+
 [project.optional-dependencies]
 # title OCR (card-straightener title, scripts/ablation.py)
 ocr = ["rapidocr-onnxruntime>=1.4"]

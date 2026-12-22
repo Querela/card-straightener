@@ -83,16 +83,11 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Restored (lost from the *04* list in commit `45ecda5`): Pyodide has opencv-python and could run the pipeline code unchanged, but it is a large download; OpenCV.js has a fast remap, but the bend maps still need writing. Plan 13 compares both, plus a JS port and WebAssembly.
 - Done in [16-build.md](16-build.md): type checking for the web code (`npm run check`).
 - Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.
-- In-browser detection in the picker via Pyodide with our OpenCV 5.1 build: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), copy the bundle into `dist/web/pyodide/` after the Vite build (generated and large, so not in `src/web/public/`), load it in a module worker `src/web/detect/worker.js` on demand (`new Worker(new URL(…, import.meta.url), {type: 'module'})`, which works unbuilt and built; `worker.format: 'es'` is set), and cache it on first use with a Workbox `runtimeCaching` rule in the app's service worker (sketched in `vite.config.mjs`); keep `/api/detect` as the fast path. Since 16 the pages know whether a backend is there (static mode), which decides between the two.
+- Done in [17-pyodide.md](17-pyodide.md): in-browser detection in the picker via Pyodide with our OpenCV 5.1 build. The sketch was: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), copy the bundle into `dist/web/pyodide/` after the Vite build (generated and large, so not in `src/web/public/`), load it in a module worker `src/web/detect/worker.js` on demand (`new Worker(new URL(…, import.meta.url), {type: 'module'})`, which works unbuilt and built; `worker.format: 'es'` is set), and cache it on first use with a Workbox `runtimeCaching` rule in the app's service worker (sketched in `vite.config.mjs`); keep `/api/detect` as the fast path. Since 16 the pages know whether a backend is there (static mode), which decides between the two.
 - Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped, vectorised `line_quads` evaluated, see section 14); still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
 - Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; `src/web/` is on the Vite build since [16-build.md](16-build.md); a library build of the port can become another Vite config or mode.
 - Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
 - Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
-
-* Followup for the real implementation: github actions script to test python code, download models and prepare everything for a static, self-hosted website.
-  - It should optimally also a github icon with link to the repo in the footer. Configurable if not set, do not show.
-  - Maybe also check where it runs and adjust whether the Python bridge is available or the offline Pyodide setup. Then do not show the file open dialog and the bridge stuff. (Wait on the Pyodide implementation there for final decision.) Partly done in [16-build.md](16-build.md): the static mode hides the bridge buttons and the image list when no backend answers at the page's origin.
-
 
 ## 10 — Picks as CLI input, comparison ([10-picks-cli.md](10-picks-cli.md))
 
@@ -115,8 +110,17 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - the type check of `tests/web/`. On 2026-12-22 it gave 27 errors without strict (fixture data as `number[]` instead of `[number, number]`, state literals with `mode: string`), 182 with strict (mostly "possibly null" after an assert). So probably a separate config with `strict: false` for the tests.
 - Shared types as hand-written `.d.ts` files (types only, the browser never loads them, so no transpiling), if the JSDoc for the picker state, `Bend` or `Pixels` gets heavy. `.ts` sources are not planned: the backend serves `src/web/` unbuilt, and browsers do not run TypeScript.
-- A CI workflow for the Python side and the e2e suites (the Pages workflow runs only the web check, tests and build); see the follow-up under *13*. `tests/e2e/e2e_pwa.py` needs the build first.
 - `npm run dev` starts in static mode when the backend is not running yet (Vite's proxy answers 502); reload after starting `card-straightener picker`.
+
+## 17 — Detection in the browser ([17-pyodide.md](17-pyodide.md))
+
+- `imageio.from_pixels` drops an alpha channel that is opaque everywhere (a decoded JPEG has none), while `load_image` keeps the alpha of an opaque RGBA PNG file. Results are the same on the regression set; align the two if a difference ever shows up (e.g. `warnings` about transparency on flat scans).
+- The OpenCV wheel job in `pages.yml` has not run on GitHub yet (it was verified locally only through the build job's steps with the existing wheel): watch its first run (about 15 minutes, `OPENCV_JOBS=2`).
+- Pyodide start-up: a memory snapshot would cut the 3–4 s, once Pyodide makes it public API. Preloading the runtime in idle time after the user agreed once (instead of on the first Hint) is a cheap alternative.
+- Detection in the browser per photo is 5–10 s (with depth ~+5 s); the pipeline speed items under *13* help here most.
+- Text recognition (OCR rec/cls) is not offered in the browser (`ModelFile.browser`): the layout notes need only the detector. Titles (`card-straightener title`) stay a CLI feature.
+- `about.json` of the bridge has no build date; the version comes from the installed metadata (`uv sync` after a version bump).
+- Firefox and Safari: depth and text detection should work (no JSPI needed), TEED reports "not used"; only Chromium is in the e2e checks.
 
 ---
 
@@ -131,7 +135,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## questions
 
-- does the webapp provide the python cli image as download or just the web version using the 4 corner points? the python cli is likely a bit more accurate?
+- does the webapp provide the python cli image as download or just the web version using the 4 corner points? the python cli is likely a bit more accurate? -- I think I already asked this...
 
 ## bugs
 

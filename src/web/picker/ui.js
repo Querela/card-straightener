@@ -20,6 +20,8 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 const fmt = (v, n = 1) => (Number.isFinite(v) ? v.toFixed(n) : '–');
 const EDGE_LABEL = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
 const BRIDGE_ACTIONS = new Set(['hint-toggle', 'hint-adopt', 'save']);
+/** @type {Record<string, string>} */
+const MODEL_LABEL = { depth: 'depth', ocr: 'text detection', edges: 'edge detector' };
 
 /** Help-line display modes. */
 const LINE_MODES = [
@@ -487,7 +489,30 @@ function createToolbar(root, store, onAction) {
       btn.classList.toggle('toolbar__button--unavailable', !connected);
       btn.title = connected ? btn.dataset.title || '' : 'Backend not connected (click to check)';
     }
-    $(root, '[data-action="hint-toggle"]').classList.toggle('toolbar__button--active', s.showHint && !!s.hint);
+    // detection: on the backend or in this browser (picker/detection.js decides, asking where needed)
+    const src = s.detect ? s.detect.source : null;
+    const ready = src === 'browser' || (src === 'bridge' && connected);
+    for (const btn of $$(root, '[data-detect]')) {
+      btn.hidden = src === null && staticMode; // a static page without the browser bundle
+      btn.classList.toggle('toolbar__button--unavailable', !ready);
+      btn.title = ready ? btn.dataset.title || '' : 'Backend not connected (click for the options)';
+    }
+    const hintBtn = $(root, '[data-action="hint-toggle"]');
+    hintBtn.classList.toggle('toolbar__button--active', s.showHint && !!s.hint);
+    // one indicator for the detection, between the chip and Hint: a spinner while the pipeline runs,
+    // a progress ring while the browser detection downloads
+    const det = s.detect || {};
+    const loading = det.browser === 'loading';
+    const busy = !!det.running || loading;
+    const pct = loading && det.progress < 1 ? Math.round(100 * (det.progress || 0)) : null;
+    const busyEl = $(root, '[data-role="detect-busy"]');
+    busyEl.hidden = !busy;
+    busyEl.classList.toggle('detect-busy--progress', pct !== null);
+    if (pct !== null) busyEl.style.setProperty('--busy-progress', `${pct}%`);
+    else busyEl.style.removeProperty('--busy-progress');
+    busyEl.title = !busy ? '' : pct !== null ? `Loading the detection into this browser: ${pct} %` : loading ? 'Starting the detection in this browser…' : 'The detection is running…';
+    busyEl.setAttribute('aria-label', busyEl.title);
+    for (const el of [hintBtn, adoptCombo.main]) el.setAttribute('aria-busy', String(busy));
     annotateCombo.main.title = connected ? annotateEl.dataset.title || '' : 'Backend not connected (click to check)';
     annotateEl.title = '';
     annotateEl.classList.toggle('toolbar__button--attention', s.dirty && hasQuad && connected && !!(s.image && s.image.path));
@@ -502,28 +527,47 @@ function createToolbar(root, store, onAction) {
 // Section: backend-group — bridge connection state around the backend buttons (block: backend-group)
 // ==========================================================================
 
-/** @param {HTMLElement} el the .backend-group element @param {() => void} onCheck */
-function createStatusChip(el, onCheck) {
+/**
+ * The status chip: the backend's connection (dot, underline) and where the detection runs. Its ▾
+ * lists: check the backend, the detection's source (when both are possible), loading it, optional models.
+ * @param {HTMLElement} el the .backend-group element @param {() => void} onCheck
+ * @param {(value: string) => void} onMenu @param {(s: any) => {value: string, label: string, text?: string, mod?: string}[]} menuItems
+ */
+function createStatusChip(el, onCheck, onMenu, menuItems) {
   const button = $(el, '[data-action="bridge-check"]');
   button.addEventListener('click', onCheck);
   const label = $(el, '.backend-group__label');
+  const toggle = $(el, '[data-role="detect-menu"]');
+  /** @type {any} */
+  let state = null;
+  const popup = createPopupMenu(el, toggle, 'Detection and backend', onMenu, () => menuItems(state));
   const TEXT = { connected: 'backend', reconnecting: 'reconnecting…', offline: 'offline', static: 'static (no backend)' };
   let localFound = false;
   /** @param {any} s */
   function update(s) {
-    const b = s.bridge;
+    state = s;
+    const b = s.bridge, d = s.detect || {};
     for (const k of Object.keys(TEXT)) el.classList.toggle(`backend-group--${k}`, b.status === k);
-    label.textContent = b.status === 'static' && localFound ? 'static · backend running ↗'
-      : TEXT[/** @type {keyof typeof TEXT} */ (b.status)] || b.status;
+    const browser = d.source === 'browser';
+    el.classList.toggle('backend-group--browser', browser);
+    const loading = browser && d.browser === 'loading' ? ` · loading ${Math.round(100 * (d.progress || 0))} %` : '';
+    label.textContent = browser ? `in browser${loading}`
+      : b.status === 'static' && localFound ? 'static · backend running ↗'
+        : TEXT[/** @type {keyof typeof TEXT} */ (b.status)] || b.status;
     const when = b.lastCheck ? `last check ${new Date(b.lastCheck).toLocaleTimeString()}` : 'not checked yet';
-    button.title = b.status === 'static'
-      ? 'Served without the backend: its features (hint, debug layers, annotations) are off. Click for details.'
-      : `Python backend: ${b.status} (${when}). Click to check now.`;
+    button.title = browser
+      ? `Detection runs in this browser (${d.browser === 'ready' ? 'loaded' : d.browser === 'loading' ? 'loading' : 'loads on first use'}). `
+        + (b.status === 'static' ? 'Served without the backend: saving annotations is off. Click for details.' : `Python backend: ${b.status} (${when}).`)
+      : b.status === 'static'
+        ? 'Served without the backend: its features (hint, debug layers, annotations) are off. Click for details.'
+        : `Python backend: ${b.status} (${when}). Click to check now.`;
+    toggle.hidden = menuItems(s).length === 0;
   }
   return {
     update,
     /** Static page: a bridge answers at the default address. @param {boolean} on */
     setLocalFound(on) { localFound = on; },
+    open: popup.open,
   };
 }
 
@@ -694,8 +738,10 @@ function createInfoPanel(root, getEntry = () => null) {
     const warn = (hint.warnings || []).map((/** @type {any} */ w) => `<li class="info-panel__item"><code>${esc(w.code)}</code> ${esc(w.message || '')}</li>`).join('');
     const cand = (hint.candidates || []).map((/** @type {any} */ c) =>
       `<li class="info-panel__item" title="${esc(candidateTitle(c))}"><span class="info-panel__dot" style="background:${esc(c.color)}"></span>#${c.rank} ${fmt(c.score, 3)} ${esc(c.source)}</li>`).join('');
-    return `<h4 class="info-panel__heading">Detection (pipeline)</h4>
-      <p class="info-panel__meta">ratio ${fmt(m.ratio, 3)} · confidence ${fmt(m.confidence, 2)} · ${hint.timings ? `${fmt(hint.timings.total, 1)} s` : ''}</p>
+    const used = hint.models ? Object.keys(hint.models).filter((k) => hint.models[k]).map((k) => MODEL_LABEL[k] || k) : [];
+    const where = hint.source === 'browser' ? `in this browser${used.length ? `, with ${used.join(', ')}` : ', no optional models'}` : 'on the backend';
+    return `<h4 class="info-panel__heading">Detection (pipeline, ${esc(where)})</h4>
+      <p class="info-panel__meta">ratio ${fmt(m.ratio, 3)} · confidence ${fmt(m.confidence, 2)} · ${hint.timings ? `${fmt(hint.timings.browser_total || hint.timings.total, 1)} s` : ''}</p>
       ${warn ? `<ul class="info-panel__list">${warn}</ul>` : '<p class="info-panel__meta">no warnings</p>'}
       ${cand ? `<h4 class="info-panel__heading" title="rank · score (higher = better) · generator; hover a row for details">Candidate outlines</h4>
         <ul class="info-panel__list">${cand}</ul>` : ''}`;
@@ -1305,7 +1351,70 @@ function createDialog(el) {
       input.select();
     });
   }
-  return { ask, info, prompt };
+  /**
+   * A question with trusted HTML content (e.g. a checklist built by the caller) and buttons.
+   * @param {{title: string, html: string, buttons: {label: string, value: string, primary?: boolean}[]}} opts
+   * @returns {Promise<{value: string, checked: Set<string>}>} the button ('' when dismissed) and the names of the checked boxes
+   */
+  function form(opts) {
+    el.classList.add('dialog--wide');
+    el.innerHTML = `<form method="dialog" class="dialog__form">
+      <h2 class="dialog__title">${esc(opts.title)}</h2>
+      <div class="dialog__content">${opts.html}</div>
+      <div class="dialog__buttons">${opts.buttons.map((b) =>
+        `<button class="dialog__button${b.primary ? ' dialog__button--primary' : ''}" value="${esc(b.value)}">${esc(b.label)}</button>`).join('')}</div>
+    </form>`;
+    return new Promise((resolve) => {
+      el.addEventListener('close', () => {
+        el.classList.remove('dialog--wide');
+        const checked = new Set(/** @type {HTMLInputElement[]} */ ($$(el, 'input[type="checkbox"]')).filter((c) => c.checked).map((c) => c.name));
+        resolve({ value: el.returnValue || '', checked });
+      }, { once: true });
+      el.returnValue = '';
+      el.showModal();
+      const primary = /** @type {HTMLElement | null} */ (el.querySelector('.dialog__button--primary'));
+      if (primary) primary.focus();
+    });
+  }
+  /**
+   * A panel that stays open while its buttons act: `render()` gives the trusted HTML, a click on an
+   * element with data-panel-action (or a change of an input with it) calls `onAction`, then it renders again.
+   * @param {{title: string, render: () => string, onAction: (action: string, el: HTMLElement) => Promise<void> | void}} opts
+   * @returns {{done: Promise<void>, refresh: () => void}}
+   */
+  function panel(opts) {
+    el.classList.add('dialog--wide');
+    el.innerHTML = `<form method="dialog" class="dialog__form">
+      <header class="dialog__header"><h2 class="dialog__title">${esc(opts.title)}</h2>
+        <button class="dialog__close" value="close" title="Close (Esc)" aria-label="Close">✕</button></header>
+      <div class="dialog__content" data-role="panel"></div>
+    </form>`;
+    const body = /** @type {HTMLElement} */ (el.querySelector('[data-role="panel"]'));
+    const refresh = () => { if (el.open) body.innerHTML = opts.render(); };
+    body.innerHTML = opts.render();
+    /** @param {Event} e */
+    const act = async (e) => {
+      const t = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (e.target).closest('[data-panel-action]'));
+      if (!t || (e.type === 'click' && t instanceof HTMLInputElement)) return;
+      if (e.type === 'click') e.preventDefault();
+      await opts.onAction(/** @type {string} */ (t.dataset.panelAction), t);
+      refresh();
+    };
+    body.addEventListener('click', act);
+    body.addEventListener('change', act);
+    const done = new Promise((resolve) => {
+      el.addEventListener('close', () => {
+        body.removeEventListener('click', act);
+        body.removeEventListener('change', act);
+        el.classList.remove('dialog--wide');
+        resolve(undefined);
+      }, { once: true });
+    });
+    el.showModal();
+    /** @type {HTMLElement} */ (el.querySelector('.dialog__close')).focus({ preventScroll: true });
+    return { done: /** @type {Promise<void>} */ (done), refresh };
+  }
+  return { ask, info, prompt, form, panel };
 }
 
 // ==========================================================================
@@ -1346,7 +1455,7 @@ function helpHTML() {
       ${row(symbol('ring'), 'Corner at the intersection of two edge lines (TL, TR, BR, BL).')}
       ${row(symbol('diamond'), 'Pinned corner: dragged by hand, it no longer follows the edge lines. Unpin it from its menu (tap it) or drag it onto the trash.')}
       ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
-      ${row(symbol('hint'), 'Detected outline from the backend (Hint). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
+      ${row(symbol('hint'), 'Detected outline (Hint): from the backend, or from the same pipeline in this browser (the status ▾ chooses where the detection runs). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
       ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin dashed line (a fixed reference: it does not follow your edits), with bend guides where an edge curves. The lines use only the points; the bend guides bend the edge: its fitted curve is drawn in the edge colour, and the output straightens it (<i>Straighten bends</i> in the Output tab). Tap a guide to use it as a point; tap a point and ○ to use it as a bend guide (also without the backend).')}
       ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline, from Adopt ▾ Outline or placed by hand (Add: Arc guide). It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.')}
       ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
@@ -1361,11 +1470,12 @@ function helpHTML() {
       <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
       <li>The edges panel at the top left (drag it by ⠿) starts with <b>Add</b> (<kbd>B</kbd>): what a click adds. <i>Edge point</i> (the default) and <i>Bend guide</i> go to the active edge; <i>Corner</i> pins the active corner where you click, and <i>Arc guide</i> places the active corner's arc guide (a point on its rounded edge). The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. After a corner gets its pin or arc guide, the next open corner becomes active; a corner that has one takes no second (drag it, or delete it first). Clear removes all points. The panel shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
       <li>The eye (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides <i>Edge points</i> (with the corners), <i>Edge lines</i>, <i>Bend guides</i> (with the arc guides) and <i>Bend curves</i> (the fitted bent edges with the corner arcs: the outline the output uses) and the dashed <i>Detected outline</i> on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's <b>Add</b> to <i>Bend guide</i> (from <i>Corner</i>: to <i>Arc guide</i>), ticking them switches it back. With both off, ticking one of them switches <b>Add</b> to that kind. While <b>Add</b> is <i>Arc guide</i>, the corner markers do not catch clicks, so an arc guide can be placed right next to a corner. A click that adds a hidden kind shows it again.</li>
-      <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers need the backend.</li>
+      <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers come with the detection, on the backend or in this browser.</li>
       <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
       <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
       <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. <b>Guides</b> (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
       <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
+      <li><b>Detection in this browser</b>: without the backend (e.g. the installed app), Hint and Adopt run the same Python pipeline here, after a one-time download (asked first; it then works offline). The status ▾ › <i>Optional models…</i> adds or removes the optional models (depth, text detection, edge detector), each with what it does and its license.</li>
     </ul></div>
     <div class="help__column help__column--keys"><h3 class="help__heading">Keys</h3>
     <ul class="help__list help__list--plain">

@@ -233,7 +233,9 @@ def test_hint_sides_follow_the_final_quad():
 
     quad = [[100, 100], [500, 100], [500, 700], [100, 700]]
     refined = [Side("top", [0, 1, -130]), Side("right", [1, 0, -500]), Side("bottom", [0, 1, -700]), Side("left", [1, 0, -100])]
-    sides = mod.hint_sides(quad, refined)  # the top was snapped 30 px outwards after refining
+    from card_straightener.hints import hint_sides
+
+    sides = hint_sides(quad, refined)  # the top was snapped 30 px outwards after refining
     assert [s["name"] for s in sides] == ["top", "right", "bottom", "left"]
     assert sides[0]["offset"] == 30.0 and sides[1]["offset"] == 0.0
     a, b, c = sides[0]["line"]
@@ -325,3 +327,59 @@ def test_bridge_outline_and_guides_saved(scene_dir, tmp_path):
     assert len(row["guides"]["arc"]) == 4 and len(row["guides"]["bend"]["top"]) == 1
     assert sum(map(len, row["points"].values())) == 8 and "samples" not in row
     assert row["bend"] == {"size": [630, 880], "profiles": [[-8.0, 8.0, 0.0], [0.0], [0.0], [0.0]]} and row["radius_ratio"] == 0.05
+
+
+def test_bridge_serves_the_browser_bundle(scene_dir, tmp_path, monkeypatch):
+    """Plan 17: offline.json with a package zip of the current source, the bundle's files, models
+    from .models/ first; nothing outside those folders."""
+    mod = load_server_module()
+    from card_straightener.bundle import package_zip
+
+    d, _ = scene_dir
+    off = tmp_path / "offline"
+    (off / "pyodide" / "abc").mkdir(parents=True)
+    (off / "pyodide" / "abc" / "pyodide.asm.wasm").write_bytes(b"\0asm")
+    (off / "models" / "edges").mkdir(parents=True)
+    (off / "models" / "edges" / "teed.onnx").write_bytes(b"built")
+    (off / "offline.json").write_text(json.dumps({"runtime": {"index": "pyodide/abc/", "files": [],
+                                                              "package": {"path": "pyodide/card_straightener-old.zip"}}, "models": []}))
+    models_dir = tmp_path / "models"
+    (models_dir / "edges").mkdir(parents=True)
+    (models_dir / "edges" / "teed.onnx").write_bytes(b"local")
+    monkeypatch.setattr(mod, "MODELS_DIR", models_dir)
+    bridge = mod.Bridge([d], tmp_path / "ann.jsonl")
+    bridge.offline_dir = off
+    server = ThreadingHTTPServer(("127.0.0.1", 0), mod.make_handler(bridge, {"127.0.0.1", "localhost"}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def get(path):
+        with urllib.request.urlopen(base + path) as r:
+            return r.read(), r.headers.get("Content-Type")
+
+    try:
+        info = json.loads(get("/about.json")[0])
+        assert info["version"] and info["repository"] == "https://github.com/Querela/card-straightener"
+        manifest = json.loads(get("/offline.json")[0])
+        pkg = manifest["runtime"]["package"]
+        assert pkg["path"] != "pyodide/card_straightener-old.zip"
+        data, ctype = get("/" + pkg["path"] + "?v=1")
+        assert data == package_zip() and ctype == "application/zip" and len(data) == pkg["size"]
+        assert get("/pyodide/abc/pyodide.asm.wasm") == (b"\0asm", "application/wasm")
+        assert get("/models/edges/teed.onnx?v=x")[0] == b"local"  # .models/ first
+        (models_dir / "edges" / "teed.onnx").unlink()
+        assert get("/models/edges/teed.onnx")[0] == b"built"
+        (tmp_path / "secret.txt").write_text("outside the bundle")
+        for bad in ("/pyodide/../../secret.txt", "/pyodide/%2e%2e/%2e%2e/secret.txt", "/models/../../secret.txt",
+                    "/models/%2e%2e/secret.txt", "/ort/missing.mjs"):
+            with pytest.raises(urllib.error.HTTPError) as exc:
+                urllib.request.urlopen(base + bad)
+            assert exc.value.code == 404
+        bridge.offline_dir = tmp_path / "none"
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(base + "/offline.json")
+        assert exc.value.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        bridge.cleanup()

@@ -1,24 +1,13 @@
 """Pyodide entry of plan 13: pixels from JS -> portlab (slice or whole pipeline) -> JSON string.
 
-Pillow is not loaded in the browser (the host decodes the image), so a stub stands in for the
-one top-level `from PIL import Image, ImageOps` in imageio; nothing on this path calls it.
+Pillow is not loaded in the browser (the host decodes the image); imageio imports it only in
+`load_image` since plan 17.
 """
 
 from __future__ import annotations
 
 import json
-import sys
 import time
-import types
-
-if "PIL" not in sys.modules:
-    try:
-        import PIL  # noqa: F401  (CPython: the real one)
-    except ImportError:
-        pil = types.ModuleType("PIL")
-        pil.Image = types.ModuleType("PIL.Image")  # type: ignore[attr-defined]
-        pil.ImageOps = types.ModuleType("PIL.ImageOps")  # type: ignore[attr-defined]
-        sys.modules.update({"PIL": pil, "PIL.Image": pil.Image, "PIL.ImageOps": pil.ImageOps})
 
 t0 = time.perf_counter()
 import numpy as np  # noqa: E402

@@ -497,8 +497,11 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
         if em.available():
             b = int(np.ceil(EDGE_BAND * w)) + 2  # only the band around the outline is searched
             hc, wc = card.shape
-            learned = em.edge_probability(img, [(0, m - b, wc, m + b), (0, m + h - b, wc, m + h + b),
-                                                (m - b, 0, m + b, hc), (m + w - b, 0, m + w + b, hc)])
+            try:
+                learned = em.edge_probability(img, [(0, m - b, wc, m + b), (0, m + h - b, wc, m + h + b),
+                                                    (m - b, 0, m + b, hc), (m + w - b, 0, m + w + b, hc)])
+            except em.models.ModelFailed:
+                learned = None  # as without the model (the pipeline notes the failure)
     chains, along = edge_chains(lab, valid, sd, fine_pts, fine_nrm, w, learned)
     pairs: list = []
     edge_mask, edge_used = edge_shapes(chains, card, sd, len(fine_pts), w, pairs)

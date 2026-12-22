@@ -10,41 +10,39 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from .models import is_installed, model_path
+from . import models
 
-_SESSION = None
+SHORT_SIDE = 392  # the model's input: short side in px (a multiple of 14)
 
 
 def available() -> bool:
-    try:
-        import onnxruntime  # noqa: F401
-    except ImportError:
-        return False
-    return is_installed("depth")
+    return models.available("depth")
 
 
-def _session():
-    global _SESSION
-    if _SESSION is None:
-        import onnxruntime as ort
-
-        _SESSION = ort.InferenceSession(str(model_path("depth")), providers=["CPUExecutionProvider"])
-    return _SESSION
-
-
-def estimate_depth(bgr: np.ndarray, short_side: int = 392) -> np.ndarray:
-    """Relative inverse depth normalised to 0..1 (1 = near), same size as the input."""
+def depth_input(bgr: np.ndarray, short_side: int = SHORT_SIDE) -> np.ndarray:
+    """The model's input for a BGR image: float32 NCHW, normalised, sides multiples of 14."""
     h, w = bgr.shape[:2]
     s = short_side / min(h, w)
     th, tw = max(14, round(h * s / 14) * 14), max(14, round(w * s / 14) * 14)
     rgb = cv2.cvtColor(cv2.resize(bgr, (tw, th), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2RGB)
     x = (rgb.astype(np.float32) / 255.0 - [0.485, 0.456, 0.406]) / [0.229, 0.224, 0.225]
-    x = x.transpose(2, 0, 1)[None].astype(np.float32)
-    sess = _session()
-    pred = sess.run(None, {sess.get_inputs()[0].name: x})[0][0]
+    return x.transpose(2, 0, 1)[None].astype(np.float32)
+
+
+def depth_from_output(pred: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    """The model's output (1, H, W) -> relative inverse depth 0..1 (1 = near) at `size` (w, h)."""
+    pred = np.asarray(pred, dtype=np.float32).reshape(np.asarray(pred).shape[-2:])
     lo, hi = np.percentile(pred, [1, 99])
     pred = np.clip((pred - lo) / max(hi - lo, 1e-6), 0, 1).astype(np.float32)
-    return cv2.resize(pred, (w, h), interpolation=cv2.INTER_LINEAR)
+    return cv2.resize(pred, size, interpolation=cv2.INTER_LINEAR)
+
+
+def estimate_depth(bgr: np.ndarray, short_side: int = SHORT_SIDE) -> np.ndarray:
+    """Relative inverse depth normalised to 0..1 (1 = near), same size as the input.
+    Raises `models.ModelFailed` if the model cannot run."""
+    h, w = bgr.shape[:2]
+    pred = models.run("depth", 0, depth_input(bgr, short_side))[0]
+    return depth_from_output(pred, (w, h))
 
 
 def depth_metrics(depth: np.ndarray, quad: np.ndarray) -> dict[str, float]:

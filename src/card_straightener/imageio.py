@@ -9,7 +9,6 @@ from typing import Any, Iterable, Iterator
 
 import cv2
 import numpy as np
-from PIL import Image, ImageOps
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tif", ".tiff"}
 # Hand-made ground-truth masks next to a photo (<stem>.occlusion.png, <stem>.cards.png); not inputs.
@@ -50,6 +49,8 @@ class LoadedImage:
 
 def load_image(path: str | Path, work_size: int = 1024) -> LoadedImage:
     """Read an image honouring EXIF orientation; build a working copy (long side <= work_size)."""
+    from PIL import Image, ImageOps  # here, not at the top: the browser (Pyodide) has no Pillow
+
     path = Path(path)
     with Image.open(path) as pil:
         pil = ImageOps.exif_transpose(pil)
@@ -58,7 +59,21 @@ def load_image(path: str | Path, work_size: int = 1024) -> LoadedImage:
             pil = pil.convert("RGBA")
             alpha = np.array(pil)[:, :, 3]
         rgb = np.array(pil.convert("RGB"))
-    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    return _loaded(path, cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR), alpha, work_size)
+
+
+def from_pixels(pixels: np.ndarray, work_size: int = 1024, name: str = "pixels") -> LoadedImage:
+    """`load_image` for decoded pixels (RGB or RGBA, h x w x 3|4, orientation already applied),
+    e.g. from the browser. An alpha channel that is opaque everywhere is dropped, as a decoded
+    JPEG has none."""
+    alpha = None
+    if pixels.shape[2] == 4 and int(pixels[..., 3].min()) < 255:
+        alpha = pixels[..., 3].copy()
+    bgr = cv2.cvtColor(np.ascontiguousarray(pixels[..., :3]), cv2.COLOR_RGB2BGR)
+    return _loaded(Path(name), bgr, alpha, work_size)
+
+
+def _loaded(path: Path, bgr: np.ndarray, alpha: np.ndarray | None, work_size: int) -> LoadedImage:
     h, w = bgr.shape[:2]
     scale = min(1.0, work_size / max(h, w))
     work = bgr if scale == 1.0 else cv2.resize(bgr, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
@@ -75,6 +90,8 @@ def save_image(path: str | Path, image: np.ndarray, jpeg_quality: int = 95, dpi:
         path = path.with_suffix(".png")
     path.parent.mkdir(parents=True, exist_ok=True)
     if dpi:
+        from PIL import Image
+
         code = cv2.COLOR_BGRA2RGBA if image.ndim == 3 and image.shape[2] == 4 else cv2.COLOR_BGR2RGB
         pil = Image.fromarray(cv2.cvtColor(image, code) if image.ndim == 3 else image)
         extra = {"quality": jpeg_quality} if path.suffix.lower() in {".jpg", ".jpeg"} else {}

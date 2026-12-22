@@ -232,9 +232,9 @@
    "hash": "a6817ada327e5fc1"
   },
   {
-   "py": "card_straightener.imageio:load_image",
+   "py": "card_straightener.imageio:_loaded",
    "js": "opencvjs/src/detector.mjs#toWorkBGR",
-   "hash": "1ebca131b761738f"
+   "hash": "5d6fda725e4ff218"
   }
  ]
 }

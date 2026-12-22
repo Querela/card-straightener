@@ -11,7 +11,7 @@ The folder is static files only (serve it from GitHub Pages or `python -m http.s
   python3 lab/port-eval/pyodide/build.py           # slim: cv2/data (Haar cascades) dropped
   python3 lab/port-eval/pyodide/build.py --full    # wheels as published
   python3 lab/port-eval/pyodide/build.py --opencv-wheel dist/port-eval/pyodide-build/dist/<whl> --out pyodide-cv51
-      # phase 5b: our own OpenCV 5.1 build (build_opencv.sh) in place of Pyodide's 4.11 wheel
+      # phase 5b: our own OpenCV 5.1 build (scripts/pyodide/build_opencv.sh since plan 17) in place of Pyodide's 4.11 wheel
 """
 
 from __future__ import annotations
@@ -90,7 +90,7 @@ def package_zip() -> bytes:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--full", action="store_true", help="keep the wheels as published (no slimming)")
-    ap.add_argument("--opencv-wheel", type=Path, help="a cv2 wheel built for this Pyodide (build_opencv.sh)")
+    ap.add_argument("--opencv-wheel", type=Path, help="a cv2 wheel built for this Pyodide (scripts/pyodide/build_opencv.sh)")
     ap.add_argument("--out", default="pyodide", help="folder under dist/port-eval (default: pyodide)")
     args = ap.parse_args()
     global OUT

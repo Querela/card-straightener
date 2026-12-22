@@ -992,7 +992,7 @@ function createTrashZone(root) {
 function createMinimap(root, store, viewer, getImage) {
   const MAX = 160;
   const el = document.createElement('div');
-  el.className = 'minimap';
+  el.className = 'minimap minimap--hidden'; // shown once there is an image: no fade-out flash on load
   el.innerHTML = `
     <canvas class="minimap__canvas"></canvas>
     <div class="minimap__bar">

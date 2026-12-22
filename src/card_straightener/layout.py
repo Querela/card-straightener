@@ -20,9 +20,8 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from .models import is_installed, model_path
+from . import models
 
-_DET = None
 DET_SIZE = (480, 672)  # width, height: multiples of 32 at the card ratio
 
 
@@ -48,28 +47,20 @@ class Layout:
 
 
 def available() -> bool:
-    try:
-        import onnxruntime  # noqa: F401
-    except ImportError:
-        return False
-    return is_installed("ocr")
+    return models.available("ocr")
 
 
-def _detector():
-    global _DET
-    if _DET is None:
-        import onnxruntime as ort
-
-        _DET = ort.InferenceSession(str(model_path("ocr", 0)), providers=["CPUExecutionProvider"])
-    return _DET
-
-
-def detect_text(card_bgr: np.ndarray, threshold: float = 0.3) -> tuple[list[TextBox], float]:
-    """Text line boxes (relative coordinates) and the text-covered area fraction."""
+def layout_input(card_bgr: np.ndarray) -> np.ndarray:
+    """The text detector's input for a rectified card: float32 NCHW at DET_SIZE."""
     img = cv2.resize(card_bgr[..., :3], DET_SIZE, interpolation=cv2.INTER_AREA)
     x = (img.astype(np.float32) / 255.0 - [0.485, 0.456, 0.406]) / [0.229, 0.224, 0.225]
-    sess = _detector()
-    prob = sess.run(None, {sess.get_inputs()[0].name: x.transpose(2, 0, 1)[None].astype(np.float32)})[0][0, 0]
+    return x.transpose(2, 0, 1)[None].astype(np.float32)
+
+
+def boxes_from_prob(prob: np.ndarray, threshold: float = 0.3) -> tuple[list[TextBox], float]:
+    """Text line boxes (relative coordinates) and the text-covered area fraction from the
+    detector's probability map (DET_SIZE)."""
+    prob = np.asarray(prob, dtype=np.float32).reshape(DET_SIZE[1], DET_SIZE[0])
     mask = (prob > threshold).astype(np.uint8)
     n, _, stats, _ = cv2.connectedComponentsWithStats(mask)
     w, h = DET_SIZE
@@ -81,10 +72,18 @@ def detect_text(card_bgr: np.ndarray, threshold: float = 0.3) -> tuple[list[Text
     return boxes, float(mask.mean())
 
 
-def classify_layout(card_bgr: np.ndarray) -> Layout:
-    if not available():
-        return Layout("unknown")
-    boxes, area = detect_text(card_bgr)
+def detect_text(card_bgr: np.ndarray, threshold: float = 0.3) -> tuple[list[TextBox], float]:
+    """Text line boxes (relative coordinates) and the text-covered area fraction."""
+    prob = models.run("ocr", 0, layout_input(card_bgr))[0, 0]
+    return boxes_from_prob(prob, threshold)
+
+
+def layout_from_prob(prob: np.ndarray) -> Layout:
+    """The classification from the detector's probability map (the browser runs the model itself)."""
+    return _classify(*boxes_from_prob(prob))
+
+
+def _classify(boxes: list[TextBox], area: float) -> Layout:
     title = [b for b in boxes if b.y < 0.15]
     if len(boxes) <= 1:
         label = "art_only"
@@ -93,3 +92,10 @@ def classify_layout(card_bgr: np.ndarray) -> Layout:
     else:
         label = "partial_text"
     return Layout(label, len(boxes), len(title), area, boxes)
+
+
+def classify_layout(card_bgr: np.ndarray) -> Layout:
+    """Raises `models.ModelFailed` if the model cannot run."""
+    if not available():
+        return Layout("unknown")
+    return _classify(*detect_text(card_bgr))

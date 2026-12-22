@@ -1,0 +1,18 @@
+{
+  "note": "Parts of other projects that this site uses. The detection in the browser downloads the runtime and the optional models only when asked.",
+  "checked_by": "tests/python/test_third_party.py (against card_straightener.models.MODELS)",
+  "components": [
+    {"name": "Pyodide", "role": "Python in the browser (WebAssembly) for the detection", "where": "runtime", "homepage": "https://pyodide.org", "license": "MPL-2.0", "license_url": "https://github.com/pyodide/pyodide/blob/main/LICENSE", "license_file": "licenses/MPL-2.0.txt"},
+    {"name": "NumPy", "role": "arrays for the pipeline (Pyodide's build)", "where": "runtime", "homepage": "https://numpy.org", "license": "BSD-3-Clause", "license_url": "https://github.com/numpy/numpy/blob/main/LICENSE.txt", "license_file": "licenses/numpy-BSD-3-Clause.txt"},
+    {"name": "OpenCV", "role": "image processing of the pipeline; built for Pyodide by this project", "where": "runtime", "homepage": "https://opencv.org", "license": "Apache-2.0", "license_url": "https://github.com/opencv/opencv/blob/5.x/LICENSE", "license_file": "licenses/Apache-2.0.txt"},
+    {"name": "opencv-python", "role": "the packaging of OpenCV as a Python wheel", "where": "runtime", "homepage": "https://github.com/opencv/opencv-python", "license": "MIT", "license_url": "https://github.com/opencv/opencv-python/blob/4.x/LICENSE.txt", "license_file": "licenses/opencv-python-MIT.txt"},
+    {"name": "pyodide-recipes", "role": "the build recipe of the OpenCV wheel (scripts/pyodide/recipes/) is derived from it", "where": "build", "homepage": "https://github.com/pyodide/pyodide-recipes", "license": "MPL-2.0", "license_url": "https://github.com/pyodide/pyodide-recipes/blob/main/LICENSE", "license_file": "licenses/MPL-2.0.txt"},
+    {"name": "ONNX Runtime Web", "role": "runs the optional models in the browser", "where": "models", "homepage": "https://onnxruntime.ai", "license": "MIT", "license_url": "https://github.com/microsoft/onnxruntime/blob/main/LICENSE", "license_file": "licenses/onnxruntime-MIT.txt"},
+    {"name": "Workbox", "role": "the service worker of the installable app (via vite-plugin-pwa)", "where": "app", "homepage": "https://developer.chrome.com/docs/workbox", "license": "MIT", "license_url": "https://github.com/GoogleChrome/workbox/blob/v7/LICENSE", "license_file": "licenses/workbox-MIT.txt"}
+  ],
+  "models": [
+    {"model": "depth", "name": "Depth Anything V2 Small (int8 ONNX)", "role": "optional: depth evidence for the outline", "homepage": "https://huggingface.co/onnx-community/depth-anything-v2-small", "project": "https://github.com/DepthAnything/Depth-Anything-V2", "paper": "https://arxiv.org/abs/2406.09414", "license": "Apache-2.0", "license_url": "https://github.com/DepthAnything/Depth-Anything-V2/blob/main/LICENSE", "license_file": "licenses/Apache-2.0.txt"},
+    {"model": "ocr", "name": "PP-OCRv4 text detection (ONNX, RapidOCR)", "role": "optional: text layout notes", "homepage": "https://huggingface.co/SWHL/RapidOCR", "project": "https://github.com/PaddlePaddle/PaddleOCR", "paper": "https://arxiv.org/abs/2009.09941", "license": "Apache-2.0", "license_url": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE", "license_file": "licenses/Apache-2.0.txt"},
+    {"model": "edges", "name": "TEED edge detector (ONNX export)", "role": "optional: learned edges for the occlusion layer", "homepage": "https://huggingface.co/Shaboomi/teed-onnx", "project": "https://github.com/xavysp/TEED", "paper": "https://arxiv.org/abs/2308.06468", "license": "MIT", "license_url": "https://github.com/xavysp/TEED/blob/main/LICENSE", "license_file": "licenses/TEED-MIT.txt"}
+  ]
+}

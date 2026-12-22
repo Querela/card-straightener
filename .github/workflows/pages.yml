@@ -1,16 +1,22 @@
 name: Deploy web tools to GitHub Pages
 
+# The static site (dist/web): the two pages as an installable app, plus the detection in the browser
+# (plan 17: Pyodide with our own OpenCV wheel, onnxruntime-web, the optional models), which the pages
+# download only when the user agrees.
 on:
   push:
     branches: [main]
     paths:
       - 'src/web/**'
-      - 'tests/web/**'
-      - 'tests/fixtures/**'
+      - 'src/card_straightener/**'
+      - 'scripts/**'
+      - 'tests/**'
       - 'package.json'
       - 'package-lock.json'
       - 'vite.config.mjs'
       - 'jsconfig.json'
+      - 'pyproject.toml'
+      - 'uv.lock'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
 
@@ -25,8 +31,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  # OpenCV 5.1 for Pyodide (scripts/pyodide/): about 15 minutes, so built only when its recipe or
+  # build script changes, and kept in the cache otherwise.
+  opencv-wheel:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: dist/pyodide-build/dist
+          key: opencv-wheel-${{ hashFiles('scripts/pyodide/build_opencv.sh', 'scripts/pyodide/recipes/**', 'scripts/build_offline.py') }}
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+
+      - name: Build the OpenCV wheel
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          OPENCV_JOBS: 2
+        run: scripts/pyodide/build_opencv.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: opencv-wheel
+          path: dist/pyodide-build/dist/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    needs: opencv-wheel
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -35,8 +73,27 @@ jobs:
           node-version: 22
           cache: npm
 
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: opencv-wheel
+          path: dist/pyodide-build/dist
+
+      # the models (Hugging Face) and the Pyodide download, checked by sha256 when used
+      - uses: actions/cache@v6
+        with:
+          path: |
+            .models
+            dist/offline-cache
+          key: offline-inputs-${{ hashFiles('src/card_straightener/models.py', 'scripts/build_offline.py') }}
+
       - name: Install
-        run: npm ci
+        run: |
+          npm ci
+          uv sync --locked --group e2e
 
       - name: Type check
         run: npm run check
@@ -44,11 +101,27 @@ jobs:
       - name: Run web tests
         run: npm test
 
+      - name: Run Python tests
+        run: uv run pytest
+
+      - name: Build the browser bundle
+        # dist/offline/: Pyodide, NumPy, our OpenCV wheel, the package, onnxruntime-web, the models, offline.json
+        run: uv run scripts/build_offline.py
+
       - name: Build
-        # vite build: src/web/ -> dist/web/ (vite.config.mjs)
+        # vite build: src/web/ -> dist/web/ (vite.config.mjs), with dist/offline/ copied in and about.json
+        # (version, GITHUB_SHA, repository)
         run: |
           npm run build
-          find dist/web -type f | sort
+          du -sh dist/web
+          find dist/web -type f -not -path 'dist/web/pyodide/*' -not -path 'dist/web/ort/*' | sort
+
+      - name: End-to-end checks
+        # the installable app; the detection in the browser on a synthetic photo (parity with CPython)
+        run: |
+          uv run --group e2e playwright install --with-deps --only-shell chromium
+          uv run --group e2e tests/e2e/e2e_pwa.py
+          uv run --group e2e tests/e2e/e2e_detect.py
 
       - uses: actions/configure-pages@v6
 

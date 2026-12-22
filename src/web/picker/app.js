@@ -17,7 +17,9 @@ import {
 } from './ui.js';
 import { createMinimap, createViewer } from './viewer.js';
 import { createLayerPanel } from './layers.js';
+import { createDetection } from './detection.js';
 import { offerUpdates } from '../lib/update.js';
+import { mountAbout, openAbout } from '../lib/about.js';
 // The modules as namespaces, only for the window.CS hook at the end.
 import * as geometry from '../lib/geometry.js';
 import * as bend from '../lib/bend.js';
@@ -44,7 +46,7 @@ let loadToken = 0; // ignores results of loads that were superseded
 let currentFile = null;
 /** @type {{sha: string, promise: Promise<string>} | null} */
 let uploading = null;
-/** @type {{path: string, promise: Promise<void>} | null} */
+/** @type {{key: string, promise: Promise<void>} | null} the detection running (key: bridge path or sha:<sha256>) */
 let detecting = null;
 const NUDGE_GROUP_MS = 1000;
 /** @type {{target: string, at: number} | null} the arrow-key nudges being grouped into one undo step */
@@ -84,8 +86,11 @@ const bridge = createBridge({
     store.dispatch({ type: 'setBridge', bridge: b });
     if (b.status === 'connected' && prev !== 'connected') onBridgeConnected();
     if (b.status === 'static' && prev !== 'static') onStatic();
+    if (det) det.refresh();
   },
 });
+/** @type {ReturnType<typeof createDetection> | null} where the detection runs (created below, after the dialogs) */
+let det = null;
 
 /** @type {any} */
 let minimap = null;
@@ -112,17 +117,28 @@ const edgePanel = createEdgePanel($('[data-role="edges"]'), store, onAction);
 measurePanel = createMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
 statusBar = createStatusBar($('[data-role="status"]'));
 const toolbar = createToolbar($('[data-role="toolbar"]'), store, onAction);
-const chip = createStatusChip($('.backend-group'), () => checkBridge(true));
+const chip = createStatusChip($('.backend-group'), () => checkBridge(true), (v) => onChipMenu(v), chipMenu);
 // the backend's list entry of the open image (by path, or by content for a file opened from disk): its source links
 const info = createInfoPanel($('.info-panel'), (/** @type {any} */ im) => bridgeImages.find((e) => (im.path && e.path === im.path) || e.sha256 === im.sha256) || null);
 const preview = createPreviewPanel($('.preview-panel'), store, getSource);
 const mini = createMiniPreview($('.mini-preview'), store, getSource, () => preview.bend());
 $('[name="debend"]').addEventListener('change', () => mini.update()); // the mini preview follows Straighten bends
-const layerPanel = createLayerPanel($('.layer-panel'), store, bridge, {
+const layerPanel = createLayerPanel($('.layer-panel'), store, {
   onChange: () => viewer.requestDraw(),
   onError: (/** @type {string} */ msg) => toasts.show(msg, 'error'),
-  onNeedBridge: () => requireBridge(),
+  layerURL: async (/** @type {any} */ hint, /** @type {string} */ name) => (hint.source === 'browser'
+    ? need(det).local.layerURL(hint.key.slice(4), name) : bridge.layerURL(hint.key, name)),
+  emptyText: (/** @type {any} */ s) => (detecting ? 'Waiting for the detection…'
+    : s.detect.source === null ? 'Debug layers come with the detection, which needs the backend (card-straightener picker): this page is served without it.'
+      : 'Debug layers come with the detection: press Hint or Adopt.'),
 });
+det = createDetection({ store, bridge, dialog, toasts, onChange: () => scheduleUI() });
+
+/** @template T @param {T | null} x @returns {T} */
+function need(x) {
+  if (!x) throw new Error('not initialised');
+  return x;
+}
 const side = createSidePanel($('[data-role="side"]'), (/** @type {string} */ tab) => {
   preview.setVisible(tab === 'output');
   scheduleUI();
@@ -188,7 +204,7 @@ async function openFile(file, opts = {}) {
     const { w, h } = dims(img);
     currentFile = file;
     setImage({ name: file.name || 'pasted image', sha256: sha, width: w, height: h, source: 'file', path: null, orientation: 'browser' }, img);
-    if (bridge.connected) sendToBridge(); // detection runs on the server, like for listed images
+    autoDetect();
     let annotation = null;
     if (bridge.connected) annotation = (await bridge.picks(sha).catch(() => ({ annotation: null }))).annotation;
     if (token === loadToken && opts.offerRestore !== false) await offerRestore(sha, annotation);
@@ -210,33 +226,76 @@ async function openBridgeImage(path) {
     currentFile = null;
     setImage({ name: entry.name, sha256: entry.sha256, width: w, height: h, source: 'bridge', path, orientation: 'pipeline' }, img);
     history.replaceState(null, '', `?image=${encodeURIComponent(path)}`);
-    detect(path);
+    autoDetect();
     await offerRestore(entry.sha256, entry.annotation);
   } catch (err) {
     toasts.show(`Could not open ${path}: ${/** @type {Error} */ (err).message}`, 'error', 6000);
   }
 }
 
-/** Ask the pipeline for the detected quad, sides, warnings and layers (one request per path at a time). @param {string} path */
-function detect(path) {
-  if (detecting && detecting.path === path) return detecting.promise;
+/** The current image's key for a source: its path on the bridge, or its content for the browser. @param {'bridge' | 'browser'} src */
+function keyFor(src) {
+  const s = store.getState();
+  if (!s.image) return null;
+  return src === 'browser' ? `sha:${s.image.sha256}` : s.image.path;
+}
+
+/**
+ * Ask the pipeline for the detected quad, sides, warnings and layers (one run per image at a time).
+ * The hint keeps its key and source, so a hint of another image or source is never shown.
+ * @param {string} key @param {'bridge' | 'browser'} src
+ */
+function detect(key, src) {
+  if (detecting && detecting.key === key) return detecting.promise;
   store.dispatch({ type: 'setHint', hint: null });
   /** @type {Promise<void> | undefined} */
   let promise; // declared first: the finally below compares against it
   promise = (async () => {
     try {
-      const hint = await bridge.detect(path);
       const s = store.getState();
-      if (s.image && s.image.path === path) store.dispatch({ type: 'setHint', hint });
+      const hint = src === 'browser'
+        ? await need(det).detect(key.slice(4), /** @type {ImageBitmap | HTMLImageElement} */ (bitmap), s.image ? s.image.name : 'picture')
+        : await bridge.detect(key);
+      if (keyFor(src) === key) store.dispatch({ type: 'setHint', hint: { ...hint, key, source: src } });
     } catch (err) {
-      const s = store.getState();
-      if (s.image && s.image.path === path) store.dispatch({ type: 'setHint', hint: { error: /** @type {Error} */ (err).message, layers: [] } });
+      if (keyFor(src) === key) store.dispatch({ type: 'setHint', hint: { error: /** @type {Error} */ (err).message, layers: [], key, source: src } });
     } finally {
       if (detecting && detecting.promise === promise) detecting = null;
+      if (!detecting) store.dispatch({ type: 'setDetect', detect: { running: false } });
+      scheduleUI();
     }
   })();
-  detecting = { path, promise };
+  detecting = { key, promise };
+  store.dispatch({ type: 'setDetect', detect: { running: true } });
   return promise;
+}
+
+/** Detect without asking, where that is cheap: on a connected backend, or in the browser once loaded. */
+function autoDetect() {
+  const src = need(det).source();
+  if (src === 'bridge' && bridge.connected) sendToBridge();
+  else if (src === 'browser' && need(det).browserReady) {
+    const key = keyFor('browser');
+    if (key) detect(key, 'browser');
+  }
+}
+
+/** Hint and Adopt that wait for a detection (one each: a second click meanwhile only says so). @type {Set<string>} */
+const waiting = new Set();
+
+/** Run `fn` unless the same action already waits for the detection. @param {string} name @param {() => Promise<void>} fn */
+async function onceAtATime(name, fn) {
+  if (waiting.has(name)) { toasts.show('The detection is still running; this follows when it is done.', 'info'); return; }
+  waiting.add(name);
+  try { await fn(); } finally { waiting.delete(name); }
+}
+
+/** The source and key for a detection the user asked for (asks where needed: consent, backend gone). */
+async function detectionKey() {
+  const src = await need(det).ensure();
+  if (!src) return null;
+  const key = src === 'browser' ? keyFor('browser') : await ensureOnBridge();
+  return key ? { key, src } : null;
 }
 
 /**
@@ -272,7 +331,7 @@ async function ensureOnBridge() {
 /** Upload a picture opened from disk and run the detection on it. */
 async function sendToBridge() {
   const path = await ensureOnBridge();
-  if (path) await detect(path);
+  if (path) await detect(path, 'bridge');
 }
 
 /** @param {string} iso */
@@ -457,7 +516,8 @@ async function onBridgeConnected() {
   const s = store.getState();
   const wanted = new URLSearchParams(location.search).get('image');
   if (!s.image && wanted) openBridgeImage(wanted);
-  else if (s.image && s.image.path && (!s.hint || s.hint.error)) detect(s.image.path);
+  else if (need(det).source() !== 'bridge') return; // the user chose the browser
+  else if (s.image && s.image.path && (!s.hint || s.hint.error)) detect(s.image.path, 'bridge');
   else if (s.image && !s.image.path && currentFile) sendToBridge();
 }
 
@@ -537,9 +597,11 @@ async function staticModeHelp() {
   scheduleUI();
   const url = LOCAL_BRIDGE;
   if (!found) {
+    const browser = need(det).browserAvailable;
     await dialog.ask({ title: 'No backend', buttons: [{ label: 'OK', value: '', primary: true }],
-      message: `This page is served without the Python backend. Picking, the output and downloads work here. The backend features (detection hint, debug layers, saving annotations) `
-        + `need the picker served by the backend: run \`uv run card-straightener picker\` and open ${url}.` });
+      message: `This page is served without the Python backend. Picking, the output and downloads work here`
+        + (browser ? ', and the detection (hint, debug layers) runs in this browser. Saving annotations needs ' : '. The backend features (detection hint, debug layers, saving annotations) need ')
+        + `the picker served by the backend: run \`uv run card-straightener picker\` and open ${url}.` });
     return;
   }
   const s = store.getState();
@@ -574,6 +636,47 @@ function receiveTransfer() {
 }
 
 // ==========================================================================
+// Section: detection source — the status chip's ▾ (picker/detection.js)
+// ==========================================================================
+
+/** @param {any} s */
+function chipMenu(s) {
+  if (!s || !det) return [];
+  const d = det;
+  /** @type {{value: string, label: string, text?: string, mod?: string}[]} */
+  const items = [];
+  const staticMode = s.bridge.status === 'static';
+  if (!staticMode) items.push({ value: 'check', label: 'Check the backend now', text: s.bridge.status });
+  if (!staticMode && d.browserAvailable) {
+    const browser = d.preference === 'browser';
+    items.push({ value: '', label: 'Detection runs', mod: 'heading' },
+      { value: 'source:auto', label: 'On the backend', text: 'the Python pipeline of card-straightener picker', mod: browser ? undefined : 'selected' },
+      { value: 'source:browser', label: 'In this browser', text: d.browserReady ? 'the same pipeline, loaded' : 'the same pipeline; loads on first use', mod: browser ? 'selected' : undefined });
+  }
+  if (d.browserAvailable && !d.browserReady && s.detect.browser !== 'loading' && (staticMode || d.preference === 'browser')) {
+    items.push({ value: 'load', label: 'Load the detection in this browser', text: 'once (asks first); then Hint and Adopt run here, also offline' });
+  }
+  if (d.browserAvailable) items.push({ value: 'models', label: 'Optional models…', text: 'download or remove the models of the browser detection' });
+  return items;
+}
+
+/** @param {string} value */
+async function onChipMenu(value) {
+  const d = need(det);
+  if (value === 'check') { checkBridge(true); return; }
+  if (value === 'models') { d.openModels(); return; }
+  if (value === 'load') { if (await d.load()) autoDetect(); return; }
+  if (value.startsWith('source:')) {
+    const src = /** @type {'auto' | 'browser'} */ (value.slice(7));
+    if (!d.setSource(src)) return;
+    store.dispatch({ type: 'setHint', hint: null }); // the hint of the other source goes
+    layerPanel.clear();
+    if (src === 'auto') { toasts.show('The detection runs on the backend again.', 'info'); autoDetect(); return; }
+    if (await d.load()) autoDetect(); // asks first when the download is not there yet; Cancel keeps the choice
+  }
+}
+
+// ==========================================================================
 // Section: actions — toolbar buttons
 // ==========================================================================
 
@@ -583,14 +686,15 @@ function togglePicks() {
 }
 $('[data-role="hidden-badge"]').addEventListener('click', togglePicks);
 
-/** The detection of the current image (asks the backend first if needed); null without one. */
+/** The detection of the current image (runs it first if needed); null without one. */
 async function detection() {
-  const path = await ensureOnBridge();
-  if (!path) return null;
-  if (!store.getState().hint) { toasts.show('Detecting the card…', 'info'); await detect(path); }
+  const found = await detectionKey();
+  if (!found) return null;
+  const now = store.getState().hint;
+  if (!now || now.key !== found.key) { toasts.show('Detecting the card…', 'info'); await detect(found.key, found.src); }
   const hint = store.getState().hint;
-  if (!hint || !hint.quad) { toasts.show(hint && hint.error ? `No detection: ${hint.error}` : 'No detection.', 'info'); return null; }
-  return { path, hint };
+  if (!hint || !hint.quad || hint.key !== found.key) { toasts.show(hint && hint.error ? `No detection: ${hint.error}` : 'No detection.', 'info'); return null; }
+  return { ...found, hint };
 }
 
 /**
@@ -613,14 +717,14 @@ async function adopt(what) {
   }
   let res;
   try {
-    res = await bridge.outline(found.path);
+    res = found.src === 'browser' ? await need(det).local.outline(found.key.slice(4)) : await bridge.outline(found.key);
   } catch (err) {
     toasts.show(`Outline failed: ${/** @type {Error} */ (err).message}`, 'error');
     return;
   }
   if (res.error) { toasts.show(`No outline: ${res.error}`, 'info'); return; }
   const now = store.getState();
-  if (!now.image || now.image.path !== found.path) return; // another image was opened meanwhile
+  if (!now.image || keyFor(found.src) !== found.key) return; // another image was opened meanwhile
   /** @param {number[] | {x: number, y: number}} p */
   const pt = (p) => (Array.isArray(p) ? { x: p[0], y: p[1] } : { x: p.x, y: p.y });
   /** @type {Record<string, {x: number, y: number}[]>} */
@@ -686,6 +790,7 @@ async function onAction(action, el, value) {
     case 'measure-panel-toggle': store.dispatch({ type: 'setShowMeasure', show: !s.showMeasure }); break;
     case 'measure-copy': copyMeasure(measurePanel.lastPointer, false, value === 'json' ? 'json' : 'text'); break;
     case 'help': dialog.info('Help', helpHTML()); break;
+    case 'about': openAbout(await aboutInfo); break;
     case 'picks-toggle': togglePicks(); break;
     case 'place': store.dispatch({ type: 'setPlace', kind: value }); break;
     case 'show-group': {
@@ -700,16 +805,16 @@ async function onAction(action, el, value) {
     case 'clear': store.dispatch({ type: 'clearPoints' }); break;
     case 'hint-toggle':
       if (!s.image) break;
-      {
-        const path = await ensureOnBridge();
-        if (!path) break;
+      await onceAtATime('hint', async () => {
+        const found = await detectionKey();
+        if (!found) return;
         const now = store.getState();
-        if (!now.hint || now.hint.error) { store.dispatch({ type: 'setShowHint', show: true }); detect(path); }
+        if (!now.hint || now.hint.error || now.hint.key !== found.key) { store.dispatch({ type: 'setShowHint', show: true }); await detect(found.key, found.src); }
         else store.dispatch({ type: 'setShowHint', show: !now.showHint });
-      }
+      });
       break;
     case 'hint-adopt': // value: 'corners' | 'outline' (toggles from the list) or 'corners-on' (the button)
-      if (s.image && value) await adopt(value);
+      if (s.image && value) await onceAtATime('adopt', () => adopt(value));
       break;
     case 'save': save(value === 'note'); break;
     case 'export-png': {
@@ -776,7 +881,7 @@ function nudge(dx, dy) {
 
 document.addEventListener('keydown', (e) => {
   const t = /** @type {HTMLElement} */ (e.target);
-  if (t.closest('input, select, textarea') || $('[data-role="dialog"]').open) return;
+  if (t.closest('input, select, textarea') || document.querySelector('dialog[open]')) return; // the shared dialog, About
   const s = store.getState();
   const mod = e.ctrlKey || e.metaKey;
   const k = e.key;
@@ -830,4 +935,7 @@ bridge.start();
 receiveTransfer();
 offerUpdates($('[data-role="toasts"]'));
 // The app and the pure modules on window.CS: handy in the console, and the end-to-end tests use them (CS.app.store, CS.picker.derive, …).
-/** @type {any} */ (globalThis).CS = { geometry, bend, picker, storage, warp, app: { store, viewer, bridge, openFile, openFiles, importPicks, openBridgeImage } };
+/** Version and commit in the status bar's right end (lib/about.js); the i button opens the About dialog. */
+const aboutInfo = mountAbout(document.querySelector('[data-role="about"]'));
+
+/** @type {any} */ (globalThis).CS = { geometry, bend, picker, storage, warp, app: { store, viewer, bridge, det, openFile, openFiles, importPicks, openBridgeImage } };

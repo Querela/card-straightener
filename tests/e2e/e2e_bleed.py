@@ -62,7 +62,9 @@ def main() -> int:
     with StaticServer() as static_url, sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 900}, accept_downloads=True)
-        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        # a failed resource is reported by its response below (the source has no about.json: the footer stays empty)
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource:") else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/about.json") else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(static_url + "bleed.html")
         page.evaluate("() => localStorage.clear()")

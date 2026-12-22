@@ -1,7 +1,7 @@
 # Plan 13, phase 5b (Track B): OpenCV 5.1 with wasm SIMD as a Pyodide package, linked into Pyodide's
 # own memory like Pyodide's opencv-python 4.11 wheel, trimmed to the modules the pipeline uses.
 # Derived from pyodide-recipes packages/opencv-python (MPL-2.0, see NOTICE). Build:
-#   lab/port-eval/pyodide/build_opencv.sh
+#   scripts/pyodide/build_opencv.sh (plan 17; first built in plan 13, phase 5b)
 package:
   name: opencv-python-headless
   version: 5.1.0.95
@@ -10,7 +10,7 @@ package:
 about:
   home: https://github.com/opencv/opencv-python
   PyPI: https://pypi.org/project/opencv-python-headless
-  summary: OpenCV 5.1 (core, imgproc, geometry) with wasm SIMD, for plan 13.
+  summary: OpenCV 5.1 (core, imgproc, geometry) with wasm SIMD, for detection in the browser.
   license: Apache-2.0
 source:
   url: https://files.pythonhosted.org/packages/source/o/opencv-python-headless/opencv_python_headless-5.1.0.95.tar.gz

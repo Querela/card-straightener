@@ -58,6 +58,7 @@ import {
  *   crossGuides: boolean, // measure mode: dashed lines through the pointer, horizontal and vertical, across the view; kept for the next image
  *   measure: {on: boolean, mode: MeasureMode, points: Point[]}, // measure mode, its kind and points (view only, not saved; the kind is kept for the next image)
  *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'static', lastCheck: number, failures: number},
+ *   detect: {source: 'bridge' | 'browser' | null, browser: 'unknown' | 'none' | 'idle' | 'loading' | 'ready' | 'failed', progress: number, running: boolean}, // where the detection runs (picker/detection.js); kept for the next image
  *   dirty: boolean,
  * }} State
  */
@@ -142,6 +143,7 @@ function initialState() {
     crossGuides: false,
     measure: { on: false, mode: 'distance', points: [] },
     bridge: { status: 'offline', lastCheck: 0, failures: 0 },
+    detect: { source: null, browser: 'unknown', progress: 0, running: false },
     dirty: false,
   };
 }
@@ -378,7 +380,7 @@ function isSample(s, sel) {
 function reduce(s, a) {
   switch (a.type) {
     case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
-      return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, show: s.show, place: s.place, lineScale: s.lineScale, bridge: s.bridge,
+      return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, show: s.show, place: s.place, lineScale: s.lineScale, bridge: s.bridge, detect: s.detect,
         grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, crossGuides: s.crossGuides, measure: { ...s.measure, points: [] },
         nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
     case 'setImagePath': // a picture opened from disk was uploaded to the bridge
@@ -555,6 +557,8 @@ function reduce(s, a) {
       return s.measure.points.length ? { ...s, measure: { ...s.measure, points: [] } } : s;
     case 'setBridge':
       return { ...s, bridge: { ...s.bridge, ...a.bridge } };
+    case 'setDetect':
+      return { ...s, detect: { ...s.detect, ...a.detect } };
     case 'markSaved':
       return { ...s, dirty: false };
     default:

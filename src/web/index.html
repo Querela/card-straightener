@@ -31,13 +31,15 @@
       <div class="combo-button" data-combo="aid" role="group" aria-label="Context aid"></div>
     </div>
 
-    <!-- backend features; the underline shows the connection state -->
+    <!-- backend and detection; the underline shows the backend's connection, the label where the detection runs -->
     <div class="toolbar__group backend-group backend-group--offline" role="group" aria-label="Backend">
       <button type="button" class="backend-group__status" data-action="bridge-check">
         <span class="backend-group__dot" aria-hidden="true"></span><span class="backend-group__label">offline</span>
       </button>
-      <button type="button" class="toolbar__button" data-action="hint-toggle" data-bridge data-needs="image" data-title="Show the detected outline as a hint">Hint</button>
-      <div class="combo-button" data-combo="adopt" data-bridge role="group" aria-label="Adopt the detection"></div>
+      <button type="button" class="backend-group__menu" data-role="detect-menu" aria-haspopup="menu" aria-expanded="false" title="Where the detection runs, loading it, optional models">▾</button>
+      <span class="detect-busy" data-role="detect-busy" role="status" hidden></span>
+      <button type="button" class="toolbar__button" data-action="hint-toggle" data-detect data-needs="image" data-title="Show the detected outline as a hint">Hint</button>
+      <div class="combo-button" data-combo="adopt" data-detect role="group" aria-label="Adopt the detection"></div>
       <div class="combo-button" data-combo="annotate" data-bridge role="group" aria-label="Save as annotation"
         data-title="Save the corners as annotation: data/annotations.jsonl, or for kept uploads the annotations.jsonl next to them (▾: with a note)"></div>
     </div>
@@ -45,6 +47,7 @@
     <div class="toolbar__group">
       <div class="combo-button" data-combo="export" role="group" aria-label="Download"></div>
       <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help and legend (?)" aria-label="Help and legend">?</button>
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="about" title="About: version, third-party parts and licenses" aria-label="About">i</button>
     </div>
   </header>
 
@@ -135,7 +138,7 @@
       <section class="side-panel__section layer-panel" data-tab="layers" hidden></section>
     </aside>
   </main>
-  <footer class="status-bar" data-role="status"></footer>
+  <footer class="status-bar"><span class="status-bar__text" data-role="status"></span><span class="about-meta" data-role="about"></span></footer>
 
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
   <dialog class="dialog" data-role="dialog"></dialog>

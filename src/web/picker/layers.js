@@ -1,9 +1,10 @@
 // @ts-check
 /* The Layers tab: the photo (the base layer, on and opaque by default, so it can be dimmed to
  * see the lines or the layers on their own), the width of the drawn lines, and the debug layers
- * from the pipeline (bridge only) under group headings (signals, outline, masks), as overlay
- * images the viewer draws over the photo. Layers are fetched lazily on first enable. Rows are
- * drawn bottom to top in list order. Without a backend (static mode) only the photo and the lines.
+ * from the pipeline under group headings (signals, outline, masks), as overlay images the viewer
+ * draws over the photo. They come with the detection, from the backend or from the browser's
+ * (picker/detection.js), keyed like the hint; fetched lazily on first enable. Rows are drawn bottom
+ * to top in list order. Without a detection only the photo and the lines.
  */
 import { LINE_SCALE } from './picker.js';
 import { candidateNote, candidateTitle, esc } from './ui.js';
@@ -19,21 +20,22 @@ const GROUP_TITLES = { signals: 'Signals', outline: 'Outline', masks: 'Masks' };
 /**
  * @param {HTMLElement} root the .layer-panel element
  * @param {any} store
- * @param {any} bridge client from storage.createBridge
- * @param {{onChange: () => void, onError: (msg: string) => void, onNeedBridge: () => Promise<boolean>}} env
+ * @param {{onChange: () => void, onError: (msg: string) => void, layerURL: (hint: any, name: string) => Promise<string>,
+ *   emptyText: (s: any) => string}} env layerURL: the layer of a detection (its hint) as an image URL;
+ *   emptyText: what to say while there is no detection
  */
-function createLayerPanel(root, store, bridge, env) {
-  /** @type {Map<string, {img: HTMLImageElement, ready: boolean, failed: boolean}>} key: path|name */
+function createLayerPanel(root, store, env) {
+  /** @type {Map<string, {img: HTMLImageElement, ready: boolean, failed: boolean}>} key: detection key|name */
   const cache = new Map();
   /** @type {any} */
   let renderedFor = null;
 
-  /** @param {string} path @param {string} name */
-  const key = (path, name) => `${path}|${name}`;
+  /** @param {string} at the detection's key @param {string} name */
+  const key = (at, name) => `${at}|${name}`;
 
-  /** @param {string} path @param {string} name */
-  function load(path, name) {
-    const k = key(path, name);
+  /** @param {any} hint @param {string} name */
+  function load(hint, name) {
+    const k = key(hint.key, name);
     if (cache.has(k)) return;
     const img = new Image();
     const entry = { img, ready: false, failed: false };
@@ -45,20 +47,24 @@ function createLayerPanel(root, store, bridge, env) {
       store.dispatch({ type: 'setLayer', name, patch: { on: false } });
       env.onError(`Layer "${name}" could not be loaded.`);
     };
-    img.src = bridge.layerURL(path, name);
+    env.layerURL(hint, name).then((url) => { img.src = url; }, (/** @type {Error} */ err) => {
+      cache.delete(k);
+      store.dispatch({ type: 'setLayer', name, patch: { on: false } });
+      env.onError(`Layer "${name}" could not be loaded: ${err.message}`);
+    });
     render();
   }
 
   /** Overlays for the viewer: enabled and loaded layers of the current image. */
   function overlays() {
     const s = store.getState();
-    const path = s.image && s.image.path;
-    if (!path || !s.hint || !s.hint.layers) return [];
+    const at = s.hint && s.hint.key;
+    if (!at || !s.hint.layers) return [];
     /** @type {{img: HTMLImageElement, opacity: number}[]} */
     const out = [];
     for (const l of s.hint.layers) {
       const st = s.layers[l.name];
-      const entry = cache.get(key(path, l.name));
+      const entry = cache.get(key(at, l.name));
       if (st && st.on && entry && entry.ready) out.push({ img: entry.img, opacity: st.opacity });
     }
     return out;
@@ -77,20 +83,14 @@ function createLayerPanel(root, store, bridge, env) {
 
   function render() {
     const s = store.getState();
-    renderedFor = { hint: s.hint, layers: s.layers, bridge: s.bridge.status };
-    const path = s.image && s.image.path;
+    renderedFor = { hint: s.hint, layers: s.layers, bridge: s.bridge.status, source: s.detect && s.detect.source };
     if (!s.image) { root.innerHTML = '<p class="layer-panel__empty">No image loaded.</p>'; return; }
     const photo = `<p class="layer-panel__hint">Drawn in this order, bottom to top: later rows cover earlier ones.</p>`
       + row(PHOTO, s.layers.photo || { on: true, opacity: 1 }, false) + linesRow(s);
     /** @param {string} msg */
     const only = (msg) => { root.innerHTML = photo + `<p class="layer-panel__empty">${msg}</p>`; };
-    if (!path) {
-      only(s.bridge.status === 'connected' ? 'Sending the picture to the backend…'
-        : s.bridge.status === 'static' ? 'Debug layers need the backend (card-straightener picker): this page is served without it.'
-          : 'Debug layers need the backend (the pipeline runs on the server).');
-      return;
-    }
-    if (!s.hint) { only('Waiting for the detection…'); return; }
+    if (!s.hint) { only(env.emptyText(s)); return; }
+    if (s.hint.error) { only(`No detection: ${esc(s.hint.error)}`); return; }
     if (!s.hint.layers || !s.hint.layers.length) { only('No layers for this image.'); return; }
     let html = photo, group = null;
     for (const l of s.hint.layers) {
@@ -99,8 +99,11 @@ function createLayerPanel(root, store, bridge, env) {
         html += `<h4 class="layer-panel__group">${esc(GROUP_TITLES[group] || group)}</h4>`;
       }
       const st = s.layers[l.name] || { on: false, opacity: 0.6 };
-      const entry = cache.get(key(path, l.name));
+      const entry = cache.get(key(s.hint.key, l.name));
       html += row(l, st, st.on && (!entry || !entry.ready));
+    }
+    if (s.hint.source === 'browser' && s.hint.models && !s.hint.models.depth) {
+      html += '<p class="layer-panel__hint">Depth: the depth model is not in use for the detection in this browser (status ▾ › <i>Optional models…</i>).</p>';
     }
     root.innerHTML = html + legend(s.hint);
   }
@@ -154,9 +157,8 @@ function createLayerPanel(root, store, bridge, env) {
       env.onChange();
       return;
     }
-    if (t.checked && !bridge.connected && !(await env.onNeedBridge())) { t.checked = false; return; }
     store.dispatch({ type: 'setLayer', name, patch: { on: t.checked } });
-    if (t.checked && s.image && s.image.path) load(s.image.path, name);
+    if (t.checked && s.hint && s.hint.key) load(s.hint, name);
     env.onChange();
   });
   root.addEventListener('click', (e) => {
@@ -174,7 +176,7 @@ function createLayerPanel(root, store, bridge, env) {
   /** @param {any} s */
   function update(s) {
     // re-render only when something the panel shows changed (keeps the slider usable)
-    if (!renderedFor || renderedFor.hint !== s.hint || renderedFor.bridge !== s.bridge.status || Object.keys(renderedFor.layers).some((k) => renderedFor.layers[k].on !== (s.layers[k] || {}).on)
+    if (!renderedFor || renderedFor.hint !== s.hint || renderedFor.bridge !== s.bridge.status || renderedFor.source !== (s.detect && s.detect.source) || Object.keys(renderedFor.layers).some((k) => renderedFor.layers[k].on !== (s.layers[k] || {}).on)
       || Object.keys(s.layers).some((k) => !renderedFor.layers[k])) render();
   }
 

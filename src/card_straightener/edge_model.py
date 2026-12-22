@@ -11,30 +11,14 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from .models import is_installed, model_path
+from . import models
 
-_SESSION = None
 MEAN_BGR = (104.007, 116.669, 122.679)  # the model's input normalisation
 PAD = 16  # context around each box (the model's receptive field is small)
 
 
 def available() -> bool:
-    try:
-        import onnxruntime  # noqa: F401
-    except ImportError:
-        return False
-    return is_installed("edges")
-
-
-def _session():
-    global _SESSION
-    if _SESSION is None:
-        import onnxruntime as ort
-
-        so = ort.SessionOptions()
-        so.log_severity_level = 3
-        _SESSION = ort.InferenceSession(str(model_path("edges")), so, providers=["CPUExecutionProvider"])
-    return _SESSION
+    return models.available("edges")
 
 
 def _run(bgr: np.ndarray) -> np.ndarray:
@@ -42,8 +26,7 @@ def _run(bgr: np.ndarray) -> np.ndarray:
     hh, ww = (h + 7) // 8 * 8, (w + 7) // 8 * 8  # the input must be a multiple of 8
     p = cv2.copyMakeBorder(bgr, 0, hh - h, 0, ww - w, cv2.BORDER_REFLECT)
     x = (p.astype(np.float32) - MEAN_BGR).transpose(2, 0, 1)[None].astype(np.float32)
-    sess = _session()
-    return sess.run(None, {sess.get_inputs()[0].name: x})[0][0, 0, :h, :w]
+    return models.run("edges", 0, x)[0, 0, :h, :w]
 
 
 def edge_probability(bgr: np.ndarray, boxes: list[tuple[int, int, int, int]] | None = None) -> np.ndarray:

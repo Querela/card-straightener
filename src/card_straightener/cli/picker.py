@@ -41,15 +41,19 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from card_straightener import MODELS_DIR
 from card_straightener import PROJECT_ROOT as ROOT
+from card_straightener.about import about
+from card_straightener.bundle import package_entry, package_zip
 from card_straightener.feedback import ANNOTATIONS_FILE, rel_path, upsert_annotation
 from card_straightener.imageio import IMAGE_SUFFIXES, iter_images, load_image, read_jsonl, to_jsonable
-from card_straightener.layers import LAYER_GROUPS, LAYER_INFO, available_layers, candidates_legend, render_layer
+from card_straightener.hints import EDGES, detect_json, outline_json
+from card_straightener.layers import render_layer
 from card_straightener.pipeline import DetectionError, Options, Result, process
-from card_straightener.outline import representations
 
 WEB_DIR = ROOT / "src" / "web"
-EDGES = ("top", "right", "bottom", "left")
+OFFLINE_DIR = ROOT / "dist" / "offline"  # scripts/build_offline.py: detection in the browser (plan 17)
+
 MAX_UPLOAD = 64 * 1024 * 1024
 UPLOAD_SUFFIX = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp", "AVIF": ".avif", "BMP": ".bmp", "TIFF": ".tif"}
 CORNERS = ("TL", "TR", "BR", "BL")
@@ -76,55 +80,6 @@ def oriented_size(path: Path) -> tuple[int, int]:
         if im.getexif().get(0x0112, 1) in (5, 6, 7, 8):  # rotated by 90 degrees
             w, h = h, w
     return w, h
-
-
-def line_through(a, b) -> list[float]:
-    """Homogeneous line [a, b, c] (a² + b² = 1) through two points."""
-    ln = np.cross([a[0], a[1], 1.0], [b[0], b[1], 1.0])
-    return [float(v) for v in ln / (np.hypot(ln[0], ln[1]) or 1.0)]
-
-
-def hint_sides(quad, refined) -> list[dict[str, Any]]:
-    """The sides of the final quad as lines, with the refinement's support and bend.
-
-    The refined side lines can differ from the final quad: a later step may move a side, e.g.
-    from the card's inner border line out onto its edge (warning "border_snap"). The hint shows
-    what the quad really uses; `offset` says how far (px, at the side's middle) the refined line
-    was, which the "refined" debug layer still shows.
-    """
-    q = np.asarray(quad, dtype=float)
-    by_name = {s.name: s for s in refined}
-    out = []
-    for i, name in enumerate(EDGES):  # top = TL-TR, right = TR-BR, bottom = BR-BL, left = BL-TL
-        a, b = q[i], q[(i + 1) % 4]
-        side = {"name": name, "line": line_through(a, b)}
-        r = by_name.get(name)
-        if r is not None:
-            mid = (a + b) / 2
-            ln = np.asarray(r.line, dtype=float)
-            side.update(support=round(float(r.support), 3), bend=round(float(r.bend), 4),
-                        offset=round(float(abs(ln[0] * mid[0] + ln[1] * mid[1] + ln[2]) / (np.hypot(ln[0], ln[1]) or 1.0)), 1))
-        out.append(side)
-    return out
-
-
-def outline_guides(r: Result) -> dict[str, Any]:
-    """The detected card outline for the picker ("Adopt: outline"), see docs/outline.md.
-
-    * `outline`: the exact output outline (debug tile 1b) as a closed polygon, for display.
-    * `key`: the model key points: 8 edge points on the quad's side lines (what Adopt's
-      corners already give), bend points where a side curves, one point per rounded corner.
-    * `simplified`: the measured outline thinned by Douglas–Peucker, one polyline per stretch
-      where a clear edge was found (for comparison).
-    """
-    rep = representations(r)
-    model = rep.model
-    def pts(a):
-        return np.round(np.asarray(a, float), 2).tolist()
-    return {"outline": pts(model.polygon(n_side=40, n_arc=8)), "key": [k.to_json() for k in rep.key],
-            "simplified": [pts(part) for part in rep.simplified], "radius": round(model.radius * model.side_scale(0), 2),
-            "stats": {k: {f: (None if isinstance(v, float) and not np.isfinite(v) else v) for f, v in st.items()}
-                      for k, st in rep.stats.items()}}  # NaN (nothing measured) is not valid JSON
 
 
 def save_guides(payload: dict[str, Any]) -> dict[str, Any]:
@@ -196,6 +151,8 @@ class Bridge:
         self._outlines: dict[str, dict[str, Any]] = {}  # per path, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
+        self.offline_dir = OFFLINE_DIR
+        self._package: tuple[str, bytes] | None = None  # the live package zip of the last offline.json
 
     # ------------------------------------------------------------------ helpers
 
@@ -248,6 +205,32 @@ class Bridge:
             while len(self._results) > self.cache_size:
                 self._results.popitem(last=False)
             return r
+
+    # ------------------------------------------------------------------ browser detection (plan 17)
+
+    def offline_manifest(self) -> dict[str, Any] | None:
+        """dist/offline/offline.json with the package entry of the current source (None: not built)."""
+        f = self.offline_dir / "offline.json"
+        if not f.exists():
+            return None
+        manifest = json.loads(f.read_text())
+        data = package_zip()
+        manifest["runtime"]["package"] = package_entry(data)
+        self._package = (manifest["runtime"]["package"]["path"], data)
+        return manifest
+
+    def offline_file(self, path: str) -> Path | bytes | None:
+        """A file of the browser bundle by its URL path (no query): the live package zip, a file of
+        dist/offline/, or a model from .models/ (dist/offline/models/ otherwise). None: not there."""
+        rel = path.lstrip("/")
+        if self._package and rel == self._package[0]:
+            return self._package[1]
+        roots = [(MODELS_DIR, rel[len("models/"):]), (self.offline_dir, rel)] if rel.startswith("models/") else [(self.offline_dir, rel)]
+        for root, sub in roots:
+            target = (root / sub).resolve()
+            if root.resolve() in target.parents and target.is_file():
+                return target
+        return None
 
     # ------------------------------------------------------------------ endpoints
 
@@ -329,20 +312,7 @@ class Bridge:
             r = self.result(p)
         except DetectionError as exc:
             return {"error": str(exc), "layers": []}
-        rec = r.to_json()
-        names = available_layers(r)
-        return {
-            "path": rel_path(p),
-            "quad": rec["quad"],
-            "flat": r.flat,
-            "sides": hint_sides(rec["quad"], r.refinement.sides),
-            "candidates": candidates_legend(r) if "candidates" in names else [],
-            "warnings": rec["warnings"],
-            "metrics": rec["metrics"],
-            "occlusion": rec["metrics"].get("occlusion"),
-            "timings": rec["timings"],
-            "layers": [{"name": n, "info": LAYER_INFO[n], "group": LAYER_GROUPS[n]} for n in names],
-        }
+        return detect_json(r, rel_path(p))
 
     def outline(self, path: str | None) -> dict[str, Any]:
         """The detected outline as guides to adopt ("Adopt: outline"): see `outline_guides`."""
@@ -355,9 +325,8 @@ class Bridge:
         with self._lock:
             if key not in self._outlines:
                 self._outlines = {k: v for k, v in self._outlines.items() if k in self._results}
-                self._outlines[key] = outline_guides(r)
-            guides = self._outlines[key]
-        return {"path": rel_path(p), "quad": np.round(r.quad, 2).tolist(), **guides}
+                self._outlines[key] = outline_json(r, rel_path(p))
+            return self._outlines[key]
 
     def layer_png(self, path: str | None, name: str | None) -> bytes:
         r = self.result(self.resolve(path))
@@ -498,6 +467,22 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
         def do_GET(self):
             if self.path.startswith("/api/"):
                 return self._api("GET")
+            url = urlsplit(self.path)
+            if url.path == "/about.json":
+                return self._json(about(ROOT))
+            if url.path == "/offline.json":
+                manifest = bridge.offline_manifest()
+                if manifest is None:
+                    return self._json({"error": "the browser bundle is not built: uv run scripts/build_offline.py"}, HTTPStatus.NOT_FOUND)
+                return self._json(manifest)
+            if url.path.startswith(("/pyodide/", "/ort/", "/models/")):
+                found = bridge.offline_file(unquote(url.path))
+                if found is None:
+                    return self._json({"error": "not in the browser bundle"}, HTTPStatus.NOT_FOUND)
+                if isinstance(found, bytes):
+                    return self._send(HTTPStatus.OK, found, "application/zip")
+                ctype = self.guess_type(str(found)) or "application/octet-stream"
+                return self._send(HTTPStatus.OK, found.read_bytes(), ctype)
             return super().do_GET()
 
         def do_POST(self):

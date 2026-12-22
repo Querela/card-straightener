@@ -5,6 +5,7 @@
 import { addBleed, CARD_W_MM, cardDpi, formatPad, MM_PER_INCH, parseLength, parseLengths } from '../lib/bleed.js';
 import { CORNER_RADIUS_RATIO, downloadBlob, stem, withDpi } from '../lib/warp.js';
 import { offerUpdates } from '../lib/update.js';
+import { mountAbout } from '../lib/about.js';
 // The modules as namespaces, only for the window.CS hook at the end.
 import * as bleed from '../lib/bleed.js';
 import * as warp from '../lib/warp.js';
@@ -461,6 +462,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 offerUpdates($('[data-role="toasts"]'));
+mountAbout(document.querySelector('[data-role="about"]'));
 
 /** For the end-to-end test and the console. */
 /** @type {any} */ (globalThis).CS = { bleed, warp, bleedApp: { openFile, options, get result() { return result; }, get busy() { return !busyEl.hidden; }, get view() { return view; } } };
