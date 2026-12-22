@@ -934,3 +934,23 @@ test('corner pie: only for a corner with an arc guide, while it or its arc guide
   const ends = (pts) => [pts[0], pts.at(-1)].map((p) => [p.x, p.y]).sort((u, w) => u[0] - w[0]);
   ends(two.parts.arc).forEach((p, i) => { close(p[0], ends(tl)[i][0], 1e-6); close(p[1], ends(tl)[i][1], 1e-6); });
 });
+
+test('grid lines snap to device pixels: a pan moves them all alike, no wobble', async () => {
+  const { crispLine, snapView } = await import('../../src/web/picker/viewer.js');
+  for (const dpr of [1, 1.25, 1.5, 2, 3]) {
+    const scale = 3.7, xs = Array.from({ length: 12 }, (_, i) => i * 5);
+    const at = (tx) => { // device px of each line, drawn as drawScene does (snapped view)
+      const v = snapView({ scale, tx, ty: 0 }, dpr);
+      return xs.map((x) => crispLine(x * scale + v.tx, dpr).at * dpr);
+    };
+    const tx0 = 12.345, base = at(tx0);
+    base.forEach((d, i) => assert.ok(Math.abs(d - (xs[i] * scale + tx0) * dpr) <= 1 + 1e-9, 'within a device px'));
+    for (let k = 1; k <= 40; k++) { // a slow pan in sub-pixel steps (Chrome reports fractional pointer positions)
+      const tx = tx0 + k * 0.137;
+      const shift = Math.round(tx * dpr) - Math.round(tx0 * dpr);
+      at(tx).forEach((d, i) => close(d, base[i] + shift, 1e-9));
+    }
+    const w = crispLine(0, dpr).width * dpr;
+    assert.equal(w, Math.max(1, Math.round(dpr)), 'whole device pixels wide');
+  }
+});

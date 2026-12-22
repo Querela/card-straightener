@@ -355,6 +355,9 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     s = page.evaluate("() => CS.app.viewer.toScreen(CS.app.store.getState().points.top[0])")
     page.mouse.click(box["x"] + s["x"], box["y"] + s["y"])
     check("tap on a point opens the radial menu", page.locator(".radial-menu--open .radial-menu__item").count() == 7)  # delete, use as bend guide, 4 edges, close
+    at = page.evaluate("() => { const m = document.querySelector('.radial-menu'); return [parseFloat(m.style.left), parseFloat(m.style.top)]; }")
+    check("the radial menu is centred on the point, without a second ring",
+          abs(at[0] - s["x"]) < 0.5 and abs(at[1] - s["y"]) < 0.5 and page.locator(".radial-menu__hub").count() == 0, f"{at} vs {s}")
     page.wait_for_timeout(200)
     shot("04_radial_menu.png")
     page.click('.radial-menu__item[data-edge="left"]')
@@ -413,6 +416,12 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
           page.get_attribute('[data-action="undo"]', "title") or "")
     page.keyboard.press("Control+z")
     check("one undo reverts the whole nudge", page.evaluate("() => CS.app.store.getState().points.bottom[0].x") == x0)
+    page.mouse.click(box["x"] + sp["x"], box["y"] + sp["y"])  # its menu again
+    opened = page.locator(".radial-menu--open").count() == 1
+    page.keyboard.press("ArrowLeft")
+    check("an arrow-key nudge closes the point's menu", opened and page.locator(".radial-menu--open").count() == 0
+          and page.evaluate("() => CS.app.store.getState().points.bottom[0].x") == x0 - 1)
+    page.keyboard.press("Control+z")
 
     # the undo ▾ list jumps several steps, or back to the start
     n = past()
@@ -452,8 +461,17 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
 
     # the eye's ▾ (plan 11): edge points, edge lines, bend guides and bend curves on their own
     show = lambda: page.evaluate("() => CS.app.store.getState().show")  # noqa: E731
-    page.click('[data-combo="show"] [data-role="toggle"]')
     menu = '.combo-button__menu[data-combo="show"]'
+    # a click on the photo while a ▾ list is open only closes it; the next one places a point
+    n0 = pts()
+    page.click('[data-combo="show"] [data-role="toggle"]')
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    check("a click on the photo closes an open ▾ list and places nothing",
+          page.locator(f"{menu}[hidden]").count() == 1 and pts() == n0, f"{n0} -> {pts()}")
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    check("the next click places a point again", pts() == n0 + 1, f"{n0} -> {pts()}")
+    page.keyboard.press("Control+z")
+    page.click('[data-combo="show"] [data-role="toggle"]')
     check("the eye's ▾ lists 5 groups, all on", page.locator(f'{menu} [role="menuitemcheckbox"][aria-checked="true"]').count() == 5)
     page.click(f'{menu} [data-value="lines"]')
     check("unticking Edge lines hides them, the list stays open",

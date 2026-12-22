@@ -62,6 +62,7 @@ function readColors() {
  * @param {any} env {state, derived, image, overlays, colors, loupe?, drag?, photoAlpha? (overrides the photo layer)}
  */
 function drawScene(ctx, v, box, env) {
+  v = snapView(v, box.dpr); // photo, grid and points move together, in whole device pixels
   const { state: s, derived: d, image, colors: C } = env;
   ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
   ctx.clearRect(0, 0, box.w, box.h);
@@ -341,10 +342,36 @@ function outlinedText(ctx, /** @type {string} */ text, /** @type {number} */ x, 
 }
 
 /**
+ * The view with its offset on whole device pixels. Pointer positions are fractional (125 % gives
+ * steps of 0.8 CSS px, and Chrome reports sub-pixel positions), so a pan leaves the offset anywhere;
+ * then each grid line rounds to the device grid at its own moment and the lines wobble against
+ * each other. With the offset snapped, a pan moves the photo and every line by the same whole
+ * number of device pixels. Drawing only: hit tests keep the exact view (at most half a device
+ * pixel apart).
+ * @param {View} v @param {number} dpr devicePixelRatio @returns {View}
+ */
+function snapView(v, dpr) {
+  return { scale: v.scale, tx: Math.round(v.tx * dpr) / dpr, ty: Math.round(v.ty * dpr) / dpr };
+}
+
+/**
+ * A crisp grid line: width in whole device pixels (about 1 CSS px) and its position snapped to the
+ * device-pixel grid, not the CSS one (with a fractional display scale, 125 % or 150 %, CSS pixels
+ * do not fall on device pixels). Together with snapView, a pan moves all lines alike.
+ * @param {number} pos position in CSS px @param {number} dpr devicePixelRatio
+ * @returns {{at: number, width: number}} position and line width in CSS px
+ */
+function crispLine(pos, dpr) {
+  const w = Math.max(1, Math.round(dpr)); // device px
+  const off = w % 2 ? 0.5 : 0; // odd widths sit on pixel centres, even ones on pixel edges
+  return { at: (Math.round(pos * dpr - off) + off) / dpr, width: w / dpr };
+}
+
+/**
  * Measuring grid along the photo axes, over the image only. Lines run through pixel centres
  * (integer coordinates, the picker's and the pipeline's convention); major lines are numbered
  * along the top and left edges of the canvas.
- * @param {CanvasRenderingContext2D} ctx @param {View} v @param {{w: number, h: number}} box
+ * @param {CanvasRenderingContext2D} ctx @param {View} v @param {{w: number, h: number, dpr: number}} box
  * @param {number} W @param {number} H image size @param {string} mode GridMode
  */
 function drawGrid(ctx, v, box, W, H, mode) {
@@ -355,17 +382,17 @@ function drawGrid(ctx, v, box, W, H, mode) {
   if (x0 >= x1 || y0 >= y1) return;
   const sx0 = toScreen(v, { x: x0, y: y0 }), sx1 = toScreen(v, { x: x1, y: y1 });
   ctx.save();
-  ctx.lineWidth = 1;
+  ctx.lineWidth = crispLine(0, box.dpr).width;
   for (const major of [false, true]) {
     ctx.beginPath();
     for (let x = Math.ceil(x0 / st.minor) * st.minor; x <= x1; x += st.minor) {
       if ((Math.abs(x % st.major) < 1e-6) !== major) continue;
-      const sx = Math.round(x * v.scale + v.tx) + 0.5; // crisp 1 px lines
+      const sx = crispLine(x * v.scale + v.tx, box.dpr).at;
       ctx.moveTo(sx, sx0.y); ctx.lineTo(sx, sx1.y);
     }
     for (let y = Math.ceil(y0 / st.minor) * st.minor; y <= y1; y += st.minor) {
       if ((Math.abs(y % st.major) < 1e-6) !== major) continue;
-      const sy = Math.round(y * v.scale + v.ty) + 0.5;
+      const sy = crispLine(y * v.scale + v.ty, box.dpr).at;
       ctx.moveTo(sx0.x, sy); ctx.lineTo(sx1.x, sy);
     }
     ctx.strokeStyle = major ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.22)';
@@ -500,6 +527,7 @@ function drawCrossGuides(ctx, v, box, p) {
  *   getOverlays: () => {img: CanvasImageSource, opacity: number}[],
  *   onTapHit: (hit: Hit, screen: Point) => void,
  *   onTapEmpty: () => boolean,
+ *   isMenuOpen?: () => boolean,
  *   onHiddenTap?: () => void,
  *   onViewChange?: () => void,
  *   onPointer?: (p: Point | null) => void,
@@ -677,7 +705,7 @@ function createViewer(root, store, env) {
   /**
    * @type {null | {
    *   mode: 'pending' | 'drag' | 'pan' | 'pinch' | 'idle', id: number, type: string, button: number,
-   *   start: Point, last: Point, hit: Hit | null, offset: Point, target: Point, moved: boolean,
+   *   start: Point, last: Point, hit: Hit | null, offset: Point, target: Point, moved: boolean, dismiss?: boolean,
    *   pinch?: {dist: number, mid: Point, view: View}
    * }}
    */
@@ -711,7 +739,10 @@ function createViewer(root, store, env) {
     const at = hit ? { x: hit.x, y: hit.y } : toImage(view, p);
     const ip = toImage(view, p);
     gesture = { mode: e.button === 1 ? 'pan' : 'pending', id: e.pointerId, type: e.pointerType, button: e.button,
-      start: p, last: p, hit, offset: { x: at.x - ip.x, y: at.y - ip.y }, target: at, moved: false };
+      start: p, last: p, hit, offset: { x: at.x - ip.x, y: at.y - ip.y }, target: at, moved: false,
+      // A ▾ list was open: this press closes it (the document listener runs after this one), so the
+      // tap only dismisses it and places, measures or opens nothing. Drags and pans still work.
+      dismiss: !!(env.isMenuOpen && env.isMenuOpen()) };
   });
 
   canvas.addEventListener('pointermove', (e) => {
@@ -821,7 +852,8 @@ function createViewer(root, store, env) {
       return;
     }
     if (g.mode !== 'pending' || g.button !== 0) return; // a left drag on the background does nothing
-    if (g.hit) { env.onTapHit(g.hit, g.start); return; }
+    if (g.dismiss) return; // the tap closed a ▾ list
+    if (g.hit) { env.onTapHit(g.hit, toScreen(view, g.hit)); return; } // centred on the point, not on the click
     if (env.onTapEmpty()) return; // e.g. a menu was closed by this tap
     const ip = toImage(view, g.start);
     const s = store.getState();
@@ -1090,4 +1122,4 @@ function createMinimap(root, store, viewer, getImage) {
   return { update, element: el };
 }
 
-export { createViewer, createMinimap, drawScene, fitView, zoomAt, toScreen, toImage };
+export { createViewer, createMinimap, crispLine, drawScene, snapView, fitView, zoomAt, toScreen, toImage };

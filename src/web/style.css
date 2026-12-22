@@ -1093,15 +1093,6 @@ kbd {
   pointer-events: none;
 }
 
-.radial-menu__hub {
-  position: absolute;
-  width: 16px;
-  height: 16px;
-  margin: -8px 0 0 -8px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-}
-
 .radial-menu__item {
   position: absolute;
   width: 40px;

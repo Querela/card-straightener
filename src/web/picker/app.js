@@ -11,7 +11,7 @@ import {
 } from '../lib/storage.js';
 import { downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
 import {
-  adoptedState, AIDS, aidValue, createDialog, createEdgePanel, createInfoPanel, createMeasurePanel,
+  adoptedState, AIDS, aidValue, anyPopupOpen, createDialog, createEdgePanel, createInfoPanel, createMeasurePanel,
   createMiniPreview, createPreviewPanel, createRadialMenu, createSidePanel, createStatusBar, createStatusChip,
   createToasts, createToolbar, helpHTML,
 } from './ui.js';
@@ -102,6 +102,7 @@ const viewer = createViewer(viewerRoot, store, {
   getImage,
   getOverlays: () => layerPanel.overlays(),
   onTapHit: (/** @type {any} */ hit, /** @type {any} */ at) => menu.open(hit, at),
+  isMenuOpen: anyPopupOpen,
   onTapEmpty: () => {
     if (menu.isOpen) { menu.close(); return true; }
     return false;
@@ -941,6 +942,7 @@ document.addEventListener('keydown', (e) => {
     const step = e.shiftKey ? 0.1 : 1;
     const [dx, dy] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[k] || [0, 0];
     handled = nudge(dx, dy);
+    if (handled) menu.close(); // like a click elsewhere: the menu would only cover the point being nudged
   } else handled = false;
   if (handled) e.preventDefault();
 });

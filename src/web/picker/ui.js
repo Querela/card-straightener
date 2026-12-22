@@ -103,6 +103,14 @@ function candidateNote(cands) {
 // Section: combo-button — click cycles through options, ▾ opens the list (block: combo-button)
 // ==========================================================================
 
+/** The ▾ lists that are open now (any combo button, the image list, the detection menu). */
+const openPopups = new Set();
+
+/** True while a ▾ list is open: a tap on the photo then only closes it, it places nothing. */
+function anyPopupOpen() {
+  return openPopups.size > 0;
+}
+
 /**
  * The ▾ list of a combo button. It lives in <body>: the toolbar scrolls horizontally on
  * phones and would clip it.
@@ -142,6 +150,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   function open(on) {
     if (on && itemsOnOpen) setItems(itemsOnOpen());
     menu.hidden = !on;
+    if (on) openPopups.add(menu); else openPopups.delete(menu);
     toggle.setAttribute('aria-expanded', String(on));
     root.classList.toggle('combo-button--open', on);
     if (!on) return;
@@ -635,7 +644,7 @@ function createRadialMenu(viewerRoot, store) {
       const mods = it.mod.split(' ').map((m) => (m.startsWith('radial-menu__') ? m : `radial-menu__item--${m}`)).join(' ');
       return `<button type="button" role="menuitem" class="radial-menu__item ${mods}" style="--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px"
         data-action="${it.action}"${it.edge ? ` data-edge="${it.edge}"` : ''} title="${esc(it.title)}" aria-label="${esc(it.title)}">${esc(it.label)}</button>`;
-    }).join('') + '<span class="radial-menu__hub"></span>';
+    }).join(''); // no ring in the middle: the viewer already marks the selected point
     const box = viewerRoot.getBoundingClientRect();
     const x = Math.min(Math.max(at.x, R + 24), box.width - R - 24);
     const y = Math.min(Math.max(at.y, R + 24), box.height - R - 24);
@@ -1496,4 +1505,4 @@ function helpHTML() {
 }
 
 export { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-  createSidePanel, createToasts, createDialog, createComboButton, createEdgePanel, createMeasurePanel, createStatusBar, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
+  createSidePanel, createToasts, createDialog, createComboButton, createEdgePanel, createMeasurePanel, createStatusBar, anyPopupOpen, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };

@@ -81,11 +81,10 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 13 — Detection in the browser ([13-port-eval.md](13-port-eval.md))
 
 - Restored (lost from the *04* list in commit `45ecda5`): Pyodide has opencv-python and could run the pipeline code unchanged, but it is a large download; OpenCV.js has a fast remap, but the bend maps still need writing. Plan 13 compares both, plus a JS port and WebAssembly.
-- Done in [16-build.md](16-build.md): type checking for the web code (`npm run check`).
-- Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.
-- Done in [17-pyodide.md](17-pyodide.md): in-browser detection in the picker via Pyodide with our OpenCV 5.1 build. The sketch was: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), copy the bundle into `dist/web/pyodide/` after the Vite build (generated and large, so not in `src/web/public/`), load it in a module worker `src/web/detect/worker.js` on demand (`new Worker(new URL(…, import.meta.url), {type: 'module'})`, which works unbuilt and built; `worker.format: 'es'` is set), and cache it on first use with a Workbox `runtimeCaching` rule in the app's service worker (sketched in `vite.config.mjs`); keep `/api/detect` as the fast path. Since 16 the pages know whether a backend is there (static mode), which decides between the two.
+- ~~Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.~~
+- ~~Done in [17-pyodide.md](17-pyodide.md): in-browser detection in the picker via Pyodide with our OpenCV 5.1 build. The sketch was: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), copy the bundle into `dist/web/pyodide/` after the Vite build (generated and large, so not in `src/web/public/`), load it in a module worker `src/web/detect/worker.js` on demand (`new Worker(new URL(…, import.meta.url), {type: 'module'})`, which works unbuilt and built; `worker.format: 'es'` is set), and cache it on first use with a Workbox `runtimeCaching` rule in the app's service worker (sketched in `vite.config.mjs`); keep `/api/detect` as the fast path. Since 16 the pages know whether a backend is there (static mode), which decides between the two.~~
 - Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped, vectorised `line_quads` evaluated, see section 14); still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
-- Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; `src/web/` is on the Vite build since [16-build.md](16-build.md); a library build of the port can become another Vite config or mode.
+- ~~Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; `src/web/` is on the Vite build since [16-build.md](16-build.md); a library build of the port can become another Vite config or mode.~~
 - Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
 - Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
 
@@ -103,14 +102,13 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 15 — One `src/` and one `tests/` ([15-src-layout.md](15-src-layout.md))
 
-- Done in [16-build.md](16-build.md) (with `bleed/app.js` for bleed-app, and `lab/port-eval` kept as its own package): with the ES module / Vite step: split `src/web/` into `lib/` (geometry, bend, warp, bleed, storage), `picker/` (app, ui, viewer, layers, picker), `bleed/` (bleed-app) and `public/` (favicons), with `index.html`, `bleed.html` and `style.css` at the top. A root `vite.config.mjs` with `root: 'src/web'` and both pages as `rollupOptions.input` builds into `dist/web/`; further outputs (Pages vs. bridge, a library like the lab's) become Vite modes or extra configs, and `lab/port-eval` could become an npm workspace of the root `package.json`.
-- Done in [16-build.md](16-build.md): type checking for `src/web/` in the root `package.json` (`npm run check` with a `jsconfig.json`).
+- further outputs (Pages vs. bridge, a library like the lab's) become Vite modes or extra configs; `lab/port-eval` could become an npm workspace of the root `package.json`.
 
 ## 16 — Build system for the web apps ([16-build.md](16-build.md))
 
 - the type check of `tests/web/`. On 2026-12-22 it gave 27 errors without strict (fixture data as `number[]` instead of `[number, number]`, state literals with `mode: string`), 182 with strict (mostly "possibly null" after an assert). So probably a separate config with `strict: false` for the tests.
 - Shared types as hand-written `.d.ts` files (types only, the browser never loads them, so no transpiling), if the JSDoc for the picker state, `Bend` or `Pixels` gets heavy. `.ts` sources are not planned: the backend serves `src/web/` unbuilt, and browsers do not run TypeScript.
-- `npm run dev` starts in static mode when the backend is not running yet (Vite's proxy answers 502); reload after starting `card-straightener picker`.
+- ~~`npm run dev` starts in static mode when the backend is not running yet (Vite's proxy answers 502); reload after starting `card-straightener picker`.~~
 
 ## 17 — Detection in the browser ([17-pyodide.md](17-pyodide.md))
 
@@ -132,13 +130,9 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - parity check between webapp and python pipeline?
 - web vm like https://progrium.github.io/minipg/ via https://progrium.github.io/hyper9/ ?
 
-## questions
-
-- does the webapp provide the python cli image as download or just the web version using the 4 corner points? the python cli is likely a bit more accurate? -- I think I already asked this...
-
 ## bugs
 
-- slowly panning with measurement grid enabled: grid seems to wobble
+- Done: slowly panning with measurement grid enabled: grid seems to wobble. The grid lines were snapped to whole CSS px; with a fractional display scale or fractional pan steps each line jumped at its own moment. Chrome also reports sub-pixel pointer positions, so pans leave the offset anywhere. The lines now snap to device pixels and the drawn view offset does too (`crispLine`, `snapView` in `picker/viewer.js`), so a pan moves the photo and all lines by the same whole number of device pixels.
 
 ## other project ideas - likely out of scope here?
 
