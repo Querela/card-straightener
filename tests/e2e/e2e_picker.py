@@ -271,7 +271,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     radius = page.input_value('[name="radius"]')
     want = str(round(100 * bent["ratio"] / 0.047)) if bent and bent["ratio"] else "100"
     check("the arc guides set the default corner radius", radius == want, f"{radius} % vs {want} % ({bent})")
-    rec = page.evaluate("() => CS.warp.cornerRecord(CS.app.store.getState(), CS.picker.derive(CS.app.store.getState()))")
+    rec = page.evaluate("() => CS.picker.cornerRecord(CS.app.store.getState(), CS.picker.derive(CS.app.store.getState()))")
     check("the corner JSON has the radius ratio (and the bend when an edge is bent)", "radius_ratio" in rec
           and (("bend" in rec and len(rec["bend"]["profiles"]) == 4) if bent["active"] else "bend" not in rec), str({k: rec.get(k) for k in ("bend", "radius_ratio")}))
     if bent["active"]:

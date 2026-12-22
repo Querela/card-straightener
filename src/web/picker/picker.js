@@ -999,8 +999,50 @@ function createStore(init) {
   };
 }
 
+// ==========================================================================
+// Section: records — the corner file and the bridge save
+// ==========================================================================
+
+/**
+ * The curved edges of the picks, for the corner record and the bridge save: `bend` in the form of
+ * warp.Bend.to_json ({size, profiles}; Bend.from_json rescales it to any card size) when an edge is
+ * bent, and `radius_ratio` (corner radius over the card width) when there are arc guides.
+ * @param {any} state @returns {{bend?: {size: number[], profiles: number[][]}, radius_ratio?: number}}
+ */
+function bendRecord(state) {
+  const b = deriveBend(state);
+  if (!b) return {};
+  const sig = (/** @type {number} */ v) => Number(v.toPrecision(6));
+  return {
+    ...(b.active ? { bend: { size: [...b.size], profiles: b.bend.profiles.map((c) => c.map(sig)) } } : {}),
+    ...(b.radiusRatio !== null ? { radius_ratio: Number(b.radiusRatio.toFixed(5)) } : {}),
+  };
+}
+
+/**
+ * The corner record: quad in the TL TR BR BL convention of data/annotations.jsonl,
+ * plus the picks that produced it.
+ * @param {any} state @param {any} derived
+ */
+function cornerRecord(state, derived) {
+  const img = state.image;
+  const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
+  return {
+    ...bendRecord(state),
+    name: img.name,
+    path: img.path,
+    sha256: img.sha256,
+    size: [img.width, img.height],
+    orientation: img.orientation, // 'pipeline': EXIF applied by load_image; 'browser': by the browser
+    quad: derived.quad ? derived.quad.map((/** @type {Point} */ p) => [r2(p.x), r2(p.y)]) : null,
+    convex: derived.convex,
+    ...picks(state),
+    created: new Date().toISOString(),
+  };
+}
+
 export {
   EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, nextOpenCorner, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
   initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
-  reduce, derive, deriveBend, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
+  reduce, derive, deriveBend, bendRecord, cornerRecord, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
 };

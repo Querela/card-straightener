@@ -57,8 +57,9 @@ export default defineConfig({
     modulePreload: { polyfill: false }, // every current browser has modulepreload
     rollupOptions: {
       input: { picker: web('index.html'), bleed: web('bleed.html') },
-      // the code both pages use (lib/, the picker model, style.css) as one chunk named for what it is
-      output: { manualChunks: (id) => (id.includes('/src/web/lib/') || id.endsWith('/picker/picker.js') || id.endsWith('.css') ? 'shared' : undefined) },
+      // the code both pages use (lib/, style.css) as one chunk named for what it is. Rolldown keeps its
+      // namespace helper (for the window.CS hook's `import * as`) in a tiny rolldown-runtime chunk of its own.
+      output: { manualChunks: (id) => (id.includes('/src/web/lib/') || id.endsWith('.css') ? 'shared' : undefined) },
     },
   },
   plugins: [pwa],

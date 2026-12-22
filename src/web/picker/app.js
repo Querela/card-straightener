@@ -3,13 +3,13 @@
  * restores and autosaves picks, and handles global keyboard shortcuts.
  */
 import {
-  CORNERS, createStore, derive, EDGES, findRecord, fromPicks, initialState, measureJSON, measureText,
+  bendRecord, cornerRecord, CORNERS, createStore, derive, EDGES, findRecord, fromPicks, initialState, measureJSON, measureText,
   parseCornerFile, picks as picksOf, placesCorner, statusHint,
 } from './picker.js';
 import {
   countPoints, createBridge, loadLocal, LOCAL_BRIDGE, probe, removeLocal, saveLocal, sha256,
 } from '../lib/storage.js';
-import { bendRecord, cornerRecord, downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
+import { downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
 import {
   adoptedState, AIDS, aidValue, createDialog, createEdgePanel, createInfoPanel, createMeasurePanel,
   createMiniPreview, createPreviewPanel, createRadialMenu, createSidePanel, createStatusBar, createStatusChip,

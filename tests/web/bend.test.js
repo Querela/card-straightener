@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import {
   arcRadius, fitBend, fitProfile, flat, isActive, outline, polyval, scaleBend, sourceMapper,
 } from '../../src/web/lib/bend.js';
-import { createStore } from '../../src/web/picker/picker.js';
-import { bendRecord, rectify } from '../../src/web/lib/warp.js';
+import { bendRecord, createStore } from '../../src/web/picker/picker.js';
+import { rectify } from '../../src/web/lib/warp.js';
 import fx from '../fixtures/bend-fixtures.json' with { type: 'json' };
 
 const close = (a, b, tol, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);

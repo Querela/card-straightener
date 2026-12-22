@@ -3,7 +3,6 @@
  * Coordinates follow the pipeline (OpenCV): pixel i has its centre at coordinate i.
  */
 import { isActive, scaleBend, sourceMapper } from './bend.js';
-import { deriveBend, picks as picksOf } from '../picker/picker.js';
 
 const CARD_RATIO = 63 / 88;
 const CORNER_RADIUS_RATIO = 0.047; // same as src/card_straightener/__init__.py
@@ -212,44 +211,6 @@ function downloadJSON(data, filename) {
   downloadBlob(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }), filename);
 }
 
-/**
- * The curved edges of the picks, for the corner record and the bridge save: `bend` in the form of
- * warp.Bend.to_json ({size, profiles}; Bend.from_json rescales it to any card size) when an edge is
- * bent, and `radius_ratio` (corner radius over the card width) when there are arc guides.
- * @param {any} state @returns {{bend?: {size: number[], profiles: number[][]}, radius_ratio?: number}}
- */
-function bendRecord(state) {
-  const b = deriveBend(state);
-  if (!b) return {};
-  const sig = (/** @type {number} */ v) => Number(v.toPrecision(6));
-  return {
-    ...(b.active ? { bend: { size: [...b.size], profiles: b.bend.profiles.map((c) => c.map(sig)) } } : {}),
-    ...(b.radiusRatio !== null ? { radius_ratio: Number(b.radiusRatio.toFixed(5)) } : {}),
-  };
-}
-
-/**
- * The corner record: quad in the TL TR BR BL convention of data/annotations.jsonl,
- * plus the picks that produced it.
- * @param {any} state @param {any} derived
- */
-function cornerRecord(state, derived) {
-  const img = state.image;
-  const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
-  return {
-    ...bendRecord(state),
-    name: img.name,
-    path: img.path,
-    sha256: img.sha256,
-    size: [img.width, img.height],
-    orientation: img.orientation, // 'pipeline': EXIF applied by load_image; 'browser': by the browser
-    quad: derived.quad ? derived.quad.map((/** @type {Point} */ p) => [r2(p.x), r2(p.y)]) : null,
-    convex: derived.convex,
-    ...picksOf(state),
-    created: new Date().toISOString(),
-  };
-}
-
 /** "image03.avif" -> "image03" @param {string} name */
 function stem(name) {
   const i = name.lastIndexOf('.');
@@ -257,4 +218,4 @@ function stem(name) {
 }
 
 export { CARD_RATIO, CORNER_RADIUS_RATIO, sourcePixels, dpiWidth, widthDpi, nativeWidth, withDpi, cardSize, clampMargin, outputSize, roundedCoverage, rectify, putImage,
-  downloadBlob, downloadPNG, downloadJSON, bendRecord, cornerRecord, stem };
+  downloadBlob, downloadPNG, downloadJSON, stem };
