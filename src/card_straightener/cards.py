@@ -30,8 +30,8 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .candidates import (Candidate, _valid_quad, contour_quads, dedupe, line_quads, promote_outer, score_quad,
-                         snap_to_lines)
+from .candidates import (Candidate, _valid_quad, contour_quads, dedupe, inner_quads, line_quads, prefer_inner_card,
+                         promote_outer, score_quad, snap_to_lines)
 from .signals import Signals, large_contours
 
 # Gates for another card (calibrated on examples/, scripts/cards.py; plan 20).
@@ -196,6 +196,9 @@ def masked_candidates(sig: Signals, cards: list[CardHypothesis], diag: float) ->
     raw = contour_quads(sig, contours)
     raw += [(s, "snapped") for q, _ in list(raw) if (s := snap_to_lines(q, lines, diag)) is not None]
     raw += line_quads(lines, (h, w))
+    # plan 23: also the quads with a card-like aspect (the area-biased pre-score keeps the large
+    # quads spanning several pockets or the whole page, as in the inner pass)
+    raw += line_quads(lines, (h, w), limit=300, prescore="card")
     raw = dedupe([(q, s) for q, s in raw if _valid_quad(q, (h, w), 0.02)], 0.006 * diag)
     out = [score_quad(q, sig, "mask:" + s) for q, s in raw]
     out.sort(key=lambda c: -c.score)
@@ -237,6 +240,8 @@ def find_cards(cands: list[Candidate], diag: float, sig: Signals | None = None, 
         return cards
     _add_cards(cards, cands, range(1, min(len(cands), POOL)), diag, masked=False)
     if sig is None or masked == "off" or (masked == "auto" and len(cards) < 2):
+        if sig is not None:
+            inner_cards(cards, cands, sig, diag)
         return cards
     for r in range(1, MASK_ROUNDS + 1):
         masked_ranks = [k.rank for k in cards]
@@ -248,7 +253,33 @@ def find_cards(cands: list[Candidate], diag: float, sig: Signals | None = None, 
             rounds.append(MaskRound(r, masked_ranks, [k.rank for k in cards[len(masked_ranks):]], len(extra)))
         if not added:
             break
+    inner_cards(cards, cands, sig, diag)
     return cards
+
+
+INNER_LIMIT = 100  # inner quads per further card (the primary's inner pass keeps 300)
+
+
+def inner_cards(cards: list[CardHypothesis], cands: list[Candidate], sig: Signals, diag: float) -> None:
+    """The card inside a card-shaped frame, for every card but the primary (plan 23): a found card
+    can be the top-loader or pocket around the card. The inner pass (`inner_quads`) runs inside it,
+    and `prefer_inner_card` decides as for the primary; a card it replaces gets the inner outline
+    (appended to `cands`, source "+inner")."""
+    h, w = sig.mag.shape
+    for k in cards[1:]:
+        seed = cands[k.candidate]
+        inner = dedupe([(q, s) for q, s in inner_quads(k.quad, sig.lines, (h, w), diag, limit=INNER_LIMIT)
+                        if _valid_quad(q, (h, w), 0.02)], 0.006 * diag)
+        if not inner:
+            continue
+        # the found card first, as the winner (a copy: prefer_inner_card marks its choice)
+        found = dataclasses.replace(seed, terms=dict(seed.terms))
+        pool = [found] + sorted((score_quad(q, sig, s) for q, s in inner), key=lambda c: -c.score)
+        best = prefer_inner_card(pool, diag)[0]
+        if best is found:
+            continue
+        cands.append(best)
+        k.quad, k.candidate, k.source = best.quad, len(cands) - 1, k.source + "+inner"
 
 
 def contains_point(quad: np.ndarray, point) -> bool:

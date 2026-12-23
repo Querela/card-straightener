@@ -63,7 +63,7 @@ def start_server(port: int, annotations: Path) -> subprocess.Popen:
             return proc
         except Exception:
             if proc.poll() is not None:
-                raise RuntimeError("bridge did not start")
+                raise RuntimeError("bridge did not start") from None
             time.sleep(0.2)
     proc.terminate()
     raise RuntimeError("bridge did not answer")
@@ -1202,9 +1202,10 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     st = page.evaluate("() => CS.geometry.gridSteps(CS.app.viewer.getView().scale, 'auto')")
     cx, cy = (truth[0][0] + truth[2][0]) / 2, (truth[0][1] + truth[2][1]) / 2
     gx = round(cx / st["major"]) * st["major"]
-    col = lambda: page.evaluate("""([x]) => { const c = document.querySelector('.viewer__canvas'), d = devicePixelRatio;
-        const px = Math.round((x + 0.5) * d) - 1; return [...c.getContext('2d').getImageData(px, 0, 3, c.height).data]; }""",
-        [to_screen(gx, cy)["x"]])  # noqa: E731
+    def col():
+        return page.evaluate("""([x]) => { const c = document.querySelector('.viewer__canvas'), d = devicePixelRatio;
+            const px = Math.round((x + 0.5) * d) - 1; return [...c.getContext('2d').getImageData(px, 0, 3, c.height).data]; }""",
+            [to_screen(gx, cy)["x"]])
     before = col()
     page.keyboard.press("g")
     page.wait_for_timeout(150)

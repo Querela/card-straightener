@@ -1,0 +1,544 @@
+{
+ "date": "2026-12-23T21:34:57",
+ "commit": "d96ad61+dirty",
+ "label": "plan 23 phase 4: card-like quads in the masked pass, frame rule for every card",
+ "summary": {
+  "real": {
+   "n": 22,
+   "mean": 0.030078181818181816,
+   "median": 0.002045,
+   "ok@1%": 0.6363636363636364,
+   "ok@2%": 0.6818181818181818,
+   "ok@5%": 0.8636363636363636
+  },
+  "cards": {
+   "n": 30,
+   "mean": 0.04011833333333333,
+   "median": 0.01807,
+   "ok@1%": 0.4666666666666667,
+   "ok@2%": 0.5333333333333333,
+   "ok@5%": 0.7333333333333333,
+   "annotated": 30,
+   "missed": 0,
+   "extra": 0,
+   "extra_photos": 22
+  }
+ },
+ "results": {
+  "real/image01.webp": {
+   "error": 0.00024,
+   "warnings": [
+    "glare"
+   ],
+   "time": 4.6,
+   "truth": "22ff6b721f"
+  },
+  "real/image06.webp": {
+   "error": 4e-05,
+   "warnings": [
+    "uneven_light"
+   ],
+   "time": 3.58,
+   "truth": "8878326871"
+  },
+  "real/image07.jpg": {
+   "error": 7e-05,
+   "warnings": [],
+   "time": 3.35,
+   "truth": "a546fde287"
+  },
+  "real/image09.jpg": {
+   "error": 0.001,
+   "warnings": [
+    "corner_anchor"
+   ],
+   "time": 4.12,
+   "truth": "7a133dd3a1"
+  },
+  "real/image10.jpg": {
+   "error": 0.00309,
+   "warnings": [
+    "curved_edge",
+    "border_snap",
+    "corner_anchor",
+    "corner_off"
+   ],
+   "time": 5.67,
+   "truth": "3c34a6f932"
+  },
+  "real/image11.jpg": {
+   "error": 0.00034,
+   "warnings": [],
+   "time": 2.88,
+   "truth": "3528008363"
+  },
+  "real/image12.jpg": {
+   "error": 3e-05,
+   "warnings": [],
+   "time": 3.02,
+   "truth": "aa0716cbed"
+  },
+  "real/image13.jpg": {
+   "error": 6e-05,
+   "warnings": [
+    "curved_edge",
+    "uneven_light"
+   ],
+   "time": 3.12,
+   "truth": "c513561f66"
+  },
+  "real/image14.jpg": {
+   "error": 0.00013,
+   "warnings": [],
+   "time": 3.13,
+   "truth": "347b0a50de"
+  },
+  "real/image15.jpg": {
+   "error": 0.00013,
+   "warnings": [
+    "blurry"
+   ],
+   "time": 3.06,
+   "truth": "bf221e4d0f"
+  },
+  "real/image05.jpg": {
+   "error": 0.0,
+   "warnings": [
+    "curved_edge",
+    "uneven_light",
+    "corner_anchor",
+    "corner_off"
+   ],
+   "time": 4.81,
+   "truth": "a220289698"
+  },
+  "real/image08.jpg": {
+   "error": 0.00517,
+   "warnings": [
+    "content_skew",
+    "uneven_light"
+   ],
+   "time": 2.98,
+   "truth": "4820556b14"
+  },
+  "real/foto11.jpg": {
+   "error": 1e-05,
+   "warnings": [
+    "multiple_cards"
+   ],
+   "time": 6.32,
+   "truth": "a2baf6dc61"
+  },
+  "real/foto07.jpg": {
+   "error": 0.00582,
+   "warnings": [
+    "card_in_frame"
+   ],
+   "time": 3.06,
+   "truth": "0ecee0e91e"
+  },
+  "real/foto09.jpg": {
+   "error": 0.03826,
+   "warnings": [
+    "curved_edge"
+   ],
+   "time": 2.94,
+   "truth": "961defbcb8"
+  },
+  "real/foto10.jpg": {
+   "error": 0.18108,
+   "warnings": [
+    "ratio",
+    "curved_edge",
+    "card_in_frame"
+   ],
+   "time": 4.34,
+   "truth": "40b5558602"
+  },
+  "real/foto03.jpg": {
+   "error": 0.24008,
+   "warnings": [
+    "content_skew",
+    "uneven_light",
+    "corner_anchor"
+   ],
+   "time": 3.6,
+   "truth": "3c6b4a60f9"
+  },
+  "real/foto06.jpg": {
+   "error": 0.0173,
+   "warnings": [
+    "uneven_light",
+    "border_snap",
+    "corner_anchor",
+    "corner_off",
+    "card_in_frame"
+   ],
+   "time": 5.08,
+   "truth": "b11946b49f"
+  },
+  "real/foto02.jpg": {
+   "error": 0.04191,
+   "warnings": [
+    "uneven_light"
+   ],
+   "time": 2.85,
+   "truth": "c13a5e3be5"
+  },
+  "real/foto05.jpg": {
+   "error": 0.02394,
+   "warnings": [],
+   "time": 3.38,
+   "truth": "d4f4f71119"
+  },
+  "real/foto08.jpg": {
+   "error": 0.06035,
+   "warnings": [
+    "ratio",
+    "curved_edge",
+    "blurry",
+    "multiple_cards"
+   ],
+   "time": 5.1,
+   "truth": "2a2390bfbd"
+  },
+  "real/foto01.jpg": {
+   "error": 0.04267,
+   "warnings": [
+    "multiple_cards"
+   ],
+   "time": 7.32,
+   "truth": "20d92a84ec"
+  },
+  "real/image01.webp#1": {
+   "truth": "22ff6b721f",
+   "recall": {
+    "iou": 0.996,
+    "rank": 2,
+    "rel_score": 0.953
+   },
+   "error": 0.00024,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image06.webp#1": {
+   "truth": "8878326871",
+   "recall": {
+    "iou": 0.991,
+    "rank": 1,
+    "rel_score": 1.0
+   },
+   "error": 4e-05,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image07.jpg#1": {
+   "truth": "a546fde287",
+   "recall": {
+    "iou": 0.996,
+    "rank": 1,
+    "rel_score": 1.0
+   },
+   "error": 7e-05,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image09.jpg#1": {
+   "truth": "7a133dd3a1",
+   "recall": {
+    "iou": 0.994,
+    "rank": 1,
+    "rel_score": 1.0
+   },
+   "error": 0.001,
+   "found_rank": 1,
+   "pair_iou": 0.998
+  },
+  "real/image10.jpg#1": {
+   "truth": "3c34a6f932",
+   "recall": {
+    "iou": 0.978,
+    "rank": 63,
+    "rel_score": 0.758
+   },
+   "error": 0.00309,
+   "found_rank": 1,
+   "pair_iou": 0.995
+  },
+  "real/image11.jpg#1": {
+   "truth": "3528008363",
+   "recall": {
+    "iou": 0.99,
+    "rank": 1,
+    "rel_score": 1.0
+   },
+   "error": 0.00034,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image12.jpg#1": {
+   "truth": "aa0716cbed",
+   "recall": {
+    "iou": 0.993,
+    "rank": 9,
+    "rel_score": 0.763
+   },
+   "error": 3e-05,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image13.jpg#1": {
+   "truth": "c513561f66",
+   "recall": {
+    "iou": 0.991,
+    "rank": 144,
+    "rel_score": 0.739
+   },
+   "error": 6e-05,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image14.jpg#1": {
+   "truth": "347b0a50de",
+   "recall": {
+    "iou": 0.996,
+    "rank": 1,
+    "rel_score": 1.0
+   },
+   "error": 0.00013,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image15.jpg#1": {
+   "truth": "bf221e4d0f",
+   "recall": {
+    "iou": 0.99,
+    "rank": 1,
+    "rel_score": 1.0
+   },
+   "error": 0.00013,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image05.jpg#1": {
+   "truth": "a220289698",
+   "recall": {
+    "iou": 0.995,
+    "rank": 10,
+    "rel_score": 0.92
+   },
+   "error": 0.0,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/image08.jpg#1": {
+   "truth": "4820556b14",
+   "recall": {
+    "iou": 0.99,
+    "rank": 13,
+    "rel_score": 0.856
+   },
+   "error": 0.00517,
+   "found_rank": 1,
+   "pair_iou": 0.989
+  },
+  "real/foto11.jpg#1": {
+   "truth": "1ddd1d672f",
+   "recall": {
+    "iou": 0.984,
+    "rank": 1,
+    "rel_score": 1.0
+   },
+   "error": 1e-05,
+   "found_rank": 1,
+   "pair_iou": 1.0
+  },
+  "real/foto11.jpg#2": {
+   "truth": "a17a6cee56",
+   "recall": {
+    "iou": 0.977,
+    "rank": 18,
+    "rel_score": 0.838
+   },
+   "error": 0.01884,
+   "found_rank": 2,
+   "pair_iou": 0.959
+  },
+  "real/foto11.jpg#3": {
+   "truth": "5ec0fe558d",
+   "recall": {
+    "iou": 0.918,
+    "rank": 257,
+    "rel_score": 0.368
+   },
+   "error": 0.054,
+   "found_rank": 3,
+   "pair_iou": 0.892
+  },
+  "real/foto11.jpg#4": {
+   "truth": "6fbbfd0888",
+   "recall": {
+    "iou": 0.929,
+    "rank": 191,
+    "rel_score": 0.498
+   },
+   "error": 0.02989,
+   "found_rank": 4,
+   "pair_iou": 0.911
+  },
+  "real/foto07.jpg#1": {
+   "truth": "0ecee0e91e",
+   "recall": {
+    "iou": 0.993,
+    "rank": 15,
+    "rel_score": 0.778
+   },
+   "error": 0.00582,
+   "found_rank": 1,
+   "pair_iou": 0.991
+  },
+  "real/foto09.jpg#1": {
+   "truth": "961defbcb8",
+   "recall": {
+    "iou": 0.919,
+    "rank": 22,
+    "rel_score": 0.691
+   },
+   "error": 0.03826,
+   "found_rank": 1,
+   "pair_iou": 0.862
+  },
+  "real/foto10.jpg#1": {
+   "truth": "40b5558602",
+   "recall": {
+    "iou": 0.852,
+    "rank": 73,
+    "rel_score": 0.869
+   },
+   "error": 0.18108,
+   "found_rank": 1,
+   "pair_iou": 0.698
+  },
+  "real/foto03.jpg#1": {
+   "truth": "3c6b4a60f9",
+   "recall": {
+    "iou": 0.916,
+    "rank": 98,
+    "rel_score": 0.279
+   },
+   "error": 0.24008,
+   "found_rank": 1,
+   "pair_iou": 0.499
+  },
+  "real/foto06.jpg#1": {
+   "truth": "b11946b49f",
+   "recall": {
+    "iou": 0.993,
+    "rank": 105,
+    "rel_score": 0.693
+   },
+   "error": 0.0173,
+   "found_rank": 1,
+   "pair_iou": 0.965
+  },
+  "real/foto02.jpg#1": {
+   "truth": "c13a5e3be5",
+   "recall": {
+    "iou": 0.991,
+    "rank": 3,
+    "rel_score": 0.855
+   },
+   "error": 0.04191,
+   "found_rank": 1,
+   "pair_iou": 0.913
+  },
+  "real/foto05.jpg#1": {
+   "truth": "d4f4f71119",
+   "recall": {
+    "iou": 0.992,
+    "rank": 8,
+    "rel_score": 0.843
+   },
+   "error": 0.02394,
+   "found_rank": 1,
+   "pair_iou": 0.975
+  },
+  "real/foto08.jpg#1": {
+   "truth": "a9ef720fd5",
+   "recall": {
+    "iou": 0.981,
+    "rank": 129,
+    "rel_score": 0.367
+   },
+   "error": 0.06035,
+   "found_rank": 1,
+   "pair_iou": 0.887
+  },
+  "real/foto08.jpg#2": {
+   "truth": "031824c49b",
+   "recall": {
+    "iou": 0.968,
+    "rank": 104,
+    "rel_score": 0.52
+   },
+   "error": 0.05345,
+   "found_rank": 2,
+   "pair_iou": 0.909
+  },
+  "real/foto08.jpg#3": {
+   "truth": "0b57e61497",
+   "recall": {
+    "iou": 0.854,
+    "rank": 454,
+    "rel_score": 0.292
+   },
+   "error": 0.10771,
+   "found_rank": 3,
+   "pair_iou": 0.777
+  },
+  "real/foto01.jpg#1": {
+   "truth": "ba7c913910",
+   "recall": {
+    "iou": 0.938,
+    "rank": 15,
+    "rel_score": 0.817
+   },
+   "error": 0.04267,
+   "found_rank": 1,
+   "pair_iou": 0.876
+  },
+  "real/foto01.jpg#2": {
+   "truth": "6125fb6ead",
+   "recall": {
+    "iou": 0.978,
+    "rank": 759,
+    "rel_score": 0.897
+   },
+   "error": 0.09658,
+   "found_rank": 2,
+   "pair_iou": 0.818
+  },
+  "real/foto01.jpg#3": {
+   "truth": "5cb0501e53",
+   "recall": {
+    "iou": 0.949,
+    "rank": 1056,
+    "rel_score": 0.944
+   },
+   "error": 0.02844,
+   "found_rank": 3,
+   "pair_iou": 0.955
+  },
+  "real/foto01.jpg#4": {
+   "truth": "ae64d2f1c4",
+   "recall": {
+    "iou": 0.814,
+    "rank": 808,
+    "rel_score": 0.641
+   },
+   "error": 0.15292,
+   "found_rank": 4,
+   "pair_iou": 0.651
+  }
+ }
+}

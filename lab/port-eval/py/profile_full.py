@@ -51,7 +51,7 @@ def profile(images: dict, top: int = 40) -> None:
     st = pstats.Stats(prof)
     n = len(stems)
     rows = []
-    for func, (cc, nc, tt, ct, _callers) in st.stats.items():  # type: ignore[attr-defined]
+    for func, (_cc, nc, tt, ct, _callers) in st.stats.items():  # type: ignore[attr-defined]
         rows.append({"function": label(func), "calls": nc / n, "own_s": tt / n, "cum_s": ct / n})
     rows.sort(key=lambda r: -r["own_s"])
     total = sum(r["own_s"] for r in rows)

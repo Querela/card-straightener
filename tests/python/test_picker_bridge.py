@@ -282,7 +282,7 @@ def test_bridge_kept_upload(scene_dir, tmp_path):
 
 
 def test_hint_sides_follow_the_final_quad():
-    mod = load_server_module()
+    load_server_module()
 
     class Side:
         def __init__(self, name, line):

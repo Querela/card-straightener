@@ -10,6 +10,7 @@ ratio               detected card shape differs from 63:88 (wrong quad or non-ca
 low_confidence      weak winner or close runner-up hypothesis
 cutoff              card touches or leaves the image border (lists missing corners/edges)
 multiple_cards      several cards side by side; the best outlined one was extracted
+card_in_frame       the card sits in a larger card-shaped frame (image box, window), which was left out
 border_snap         a side sat on the inner border line and was moved onto the card edge
 corner_anchor       a side's end was moved onto a clearly visible rounded corner (curled corner)
 corner_hidden       corner evaluator (corners.py): no rounded corner outline visible (finger, stand)

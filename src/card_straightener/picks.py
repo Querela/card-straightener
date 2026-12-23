@@ -259,6 +259,22 @@ def best_quad(quad: np.ndarray, quads) -> np.ndarray:
     return max(quads, key=lambda q: iou(quad, q))
 
 
+def pair_cards(found, refs, min_iou: float = 0.3) -> list[tuple[int, int, float]]:
+    """One-to-one pairs (found index, reference index, IoU) of the found cards and the reference
+    cards of a photo: greedily by the highest IoU, each card at most once, pairs below `min_iou`
+    left out (a missed reference, an extra found card)."""
+    scores = sorted(((iou(f, r), i, j) for i, f in enumerate(found) for j, r in enumerate(refs)), reverse=True)
+    used_f, used_r, out = set(), set(), []
+    for v, i, j in scores:
+        if v < min_iou:
+            break
+        if i not in used_f and j not in used_r:
+            used_f.add(i)
+            used_r.add(j)
+            out.append((i, j, v))
+    return out
+
+
 # ---------------------------------------------------------------------------- comparison
 
 PARTS = ("TL", "top", "TR", "right", "BR", "bottom", "BL", "left")
@@ -359,5 +375,5 @@ def describe(m: dict) -> str:
             f"only pipeline {m['only_pipeline_pct']:.2f} %, only reference {m['only_reference_pct']:.2f} %")
 
 
-__all__ = ["Reference", "reference", "parse_records", "load_records", "file_sha256", "resolve", "match",
+__all__ = ["pair_cards", "Reference", "reference", "parse_records", "load_records", "file_sha256", "resolve", "match",
            "Comparison", "model_of", "compare", "describe", "DIFF_PIPELINE", "DIFF_REFERENCE"]

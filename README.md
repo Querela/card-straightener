@@ -58,9 +58,9 @@ Developer scripts, run with `uv run scripts/<name>.py`:
 | --- | --- |
 | `scripts/regression.py` | Store the outline of results you confirmed as good (`record`) and fail when a code change moves any of them (`check`). |
 | `scripts/cards.py` | Card count per example photo against the tags in `examples/links.jsonl` (`multiple` + `number`, else 1): extra cards on single-card photos (must stay 0) and cards found on multi-card photos, compared with the previous run (`data/cards/`). |
-| `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). |
+| `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). Real photos are also scored per annotated card (every found card paired with an annotation by overlap; missed and extra cards counted, plan 23); `--recall` prints whether each annotated card's outline was among the candidates at all (best IoU, rank, score), `--recall-images DIR` draws it. |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off ([docs/ablation.md](docs/ablation.md)). |
-| `scripts/run_tests.py` | Run the test suites (`uv run pytest`, and `npm test` when node is installed), also from another folder. |
+| `scripts/run_tests.py` | Run the lint (`ruff check`, configured in `pyproject.toml`) and the test suites (`uv run pytest`, and `npm test` when node is installed), also from another folder. |
 
 Every command and script has `--help` with examples.
 
@@ -84,7 +84,7 @@ Every command and script has `--help` with examples.
 
 ## Given outlines and comparison
 
-`card-straightener extract` reads card outlines from a picker download (*Save: JSON*, one JSON object), a JSON array, or JSON Lines such as `data/annotations.jsonl` and an earlier run's `manifest.jsonl`. Each record gives the quad and, if present, the bend (`bend`) and the corner radius (`radius_ratio`); manifests record both since plan 10. Images are matched by content (sha256), path or a unique file name; without image inputs, the records' own paths are used. A photo can have several cards ([plan 22](docs/plans/22-multi-annotations.md)): each record carries its `card` (annotations: a number local to the photo, in saving order; manifests: the pipeline's rank; none means card 1). When a card has several records (manifests are appended to), the last one counts. `--picks` renders every card of a photo (card 1 as `<name>.<ext>`, the others as `<name>-<card>.<ext>`); `--compare` compares each detected card (with `--cards all`: every one) with the reference card it overlaps most, and `compare.jsonl` names both (`card`, `reference_card`). `scripts/benchmark.py` and `scripts/ablation.py` score the detected card against the reference card it overlaps most.
+`card-straightener extract` reads card outlines from a picker download (*Save: JSON*, one JSON object), a JSON array, or JSON Lines such as `data/annotations.jsonl` and an earlier run's `manifest.jsonl`. Each record gives the quad and, if present, the bend (`bend`) and the corner radius (`radius_ratio`); manifests record both since plan 10. Images are matched by content (sha256), path or a unique file name; without image inputs, the records' own paths are used. A photo can have several cards ([plan 22](docs/plans/22-multi-annotations.md)): each record carries its `card` (annotations: a number local to the photo, in saving order; manifests: the pipeline's rank; none means card 1). When a card has several records (manifests are appended to), the last one counts. `--picks` renders every card of a photo (card 1 as `<name>.<ext>`, the others as `<name>-<card>.<ext>`); `--compare` compares each detected card (with `--cards all`: every one) with the reference card it overlaps most, and `compare.jsonl` names both (`card`, `reference_card`). `scripts/benchmark.py` and `scripts/ablation.py` score the detected card against the reference card it overlaps most; the benchmark also scores every annotated card (see the scripts table).
 
 ```bash
 # render a hand-picked outline, without detection (all output options work: --width, --margin, --transparent, --debug)
@@ -161,7 +161,7 @@ npm run preview
 npm run icons
 ```
 
-The workflow builds and publishes `dist/web/` on every push to `main` that changes the web apps, the package, the scripts, the tests or the build files (or manually via *Run workflow*): it builds our OpenCV wheel for Pyodide when its recipe changed (`scripts/pyodide/build_opencv.sh`, about 15 minutes, otherwise from the cache), the browser bundle, the site, and runs the type check, the node tests, pytest and the end-to-end checks of the installable app and the detection in the browser first. [ci.yml](.github/workflows/ci.yml) runs pytest and the web checks on every pull request. One-time setup: in the repository settings under *Pages*, set *Source* to *GitHub Actions*.
+The workflow builds and publishes `dist/web/` on every push to `main` that changes the web apps, the package, the scripts, the tests or the build files (or manually via *Run workflow*): it builds our OpenCV wheel for Pyodide when its recipe changed (`scripts/pyodide/build_opencv.sh`, about 15 minutes, otherwise from the cache), the browser bundle, the site, and runs the type check, the node tests, pytest and the end-to-end checks of the installable app and the detection in the browser first. [ci.yml](.github/workflows/ci.yml) runs pytest, ruff and the web checks on every pull request. One-time setup: in the repository settings under *Pages*, set *Source* to *GitHub Actions*.
 
 The OpenCV wheel locally: `scripts/pyodide/build_opencv.sh` (Emscripten and pyodide-build are set up on the first run; `OPENCV_JOBS`, `EMSDK_DIR`), into `dist/pyodide-build/dist/`, where `build_offline.py` finds it. `npm run dev` and the backend serve `dist/offline/` too, so the browser detection works there once it is built; the backend zips the package from the current source on the fly. `uv run scripts/pyodide/smoke.py [--models depth,ocr,edges] [--regression]` compares the browser's engine (in Node) with CPython.
 
@@ -219,7 +219,7 @@ Tests: `npm run check` (types) and `npm test` (`node --test` on `tests/web/`: ge
 
 ## Warnings
 
-Each result carries warnings (printed, and stored in `manifest.jsonl` and `analysis.json`), for example `ratio` (non-standard card ratio), `cutoff` (lists the corners/edges outside the photo), `multiple_cards` (other cards in the photo: how many, and which one was extracted), `border_snap` (a side was moved from the inner border line onto the card edge), `corner_anchor` (a side's end was moved onto a clearly visible rounded corner), `corner_hidden` / `corner_off` (corner evaluator), `occluded_edge` (stand, finger), `curved_edge`, `heavy_tilt`, `glare`, `uneven_light`, `blurry`, `content_skew`, `extra_content`, and the layout classes `art_only` (painted / art-only custom card) and `nonstandard_layout`. The full list is documented in `src/card_straightener/analysis.py`.
+Each result carries warnings (printed, and stored in `manifest.jsonl` and `analysis.json`), for example `ratio` (non-standard card ratio), `cutoff` (lists the corners/edges outside the photo), `multiple_cards` (other cards in the photo: how many, and which one was extracted), `card_in_frame` (the card inside a card-shaped frame such as a page's image box was taken, not the frame), `border_snap` (a side was moved from the inner border line onto the card edge), `corner_anchor` (a side's end was moved onto a clearly visible rounded corner), `corner_hidden` / `corner_off` (corner evaluator), `occluded_edge` (stand, finger), `curved_edge`, `heavy_tilt`, `glare`, `uneven_light`, `blurry`, `content_skew`, `extra_content`, and the layout classes `art_only` (painted / art-only custom card) and `nonstandard_layout`. The full list is documented in `src/card_straightener/analysis.py`.
 
 ## Tracking quality over time
 
@@ -239,7 +239,7 @@ uv run scripts/regression.py record --depth examples/image26.webp
 Typical loop after a code change:
 
 ```bash
-# pytest and the web tests (npm test)
+# ruff, pytest and the web tests (npm test)
 uv run scripts/run_tests.py
 
 # confirmed results must not move (about 2 min)

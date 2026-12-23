@@ -179,7 +179,7 @@
   {
    "py": "card_straightener.candidates:line_quads",
    "js": "opencvjs/src/candidates.mjs#lineQuads",
-   "hash": "3f4a160960eff4d3"
+   "hash": "b950f94d38c538f1"
   },
   {
    "py": "card_straightener.candidates:snap_to_lines",
@@ -229,7 +229,7 @@
   {
    "py": "card_straightener.candidates:generate_candidates",
    "js": "opencvjs/src/candidates.mjs#generateCandidates",
-   "hash": "a6817ada327e5fc1"
+   "hash": "fff0c745b93ff01a"
   },
   {
    "py": "card_straightener.imageio:_loaded",

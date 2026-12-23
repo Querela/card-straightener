@@ -1,5 +1,5 @@
-"""Run the test suites from any folder: pytest (tests/python, the lab tests) and, when node is on
-the PATH, the web tests (tests/web). uv run scripts/run_tests.py [pytest args]
+"""Run the test suites from any folder: ruff (lint), pytest (tests/python, the lab tests) and, when
+node is on the PATH, the web tests (tests/web). uv run scripts/run_tests.py [pytest args]
 
 pytest args (e.g. -k bleed) only filter the Python tests; the web tests always run in full.
 """
@@ -14,6 +14,8 @@ import pytest
 root = Path(__file__).resolve().parents[1]
 # the pyproject's testpaths, given explicitly: pytest uses testpaths only when started in the project
 testpaths = [str(root / "tests" / "python"), str(root / "lab" / "port-eval" / "tests")]
+print("lint (ruff check)", flush=True)
+lint = subprocess.run([sys.executable, "-m", "ruff", "check", str(root)], cwd=root).returncode
 py = pytest.main(["--rootdir", str(root), "-c", str(root / "pyproject.toml"), *testpaths, *sys.argv[1:]])
 node = shutil.which("node")
 if node:
@@ -22,6 +24,6 @@ if node:
 else:
     print("\nweb tests skipped: node is not on the PATH", flush=True)
     js = 0
-print(f"\npytest: {'passed' if py == 0 else f'failed ({py})'}; web: "
+print(f"\nruff: {'passed' if lint == 0 else 'failed'}; pytest: {'passed' if py == 0 else f'failed ({py})'}; web: "
       f"{'skipped' if not node else 'passed' if js == 0 else f'failed ({js})'}")
-sys.exit(py or js)
+sys.exit(lint or py or js)

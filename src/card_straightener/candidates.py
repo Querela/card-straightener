@@ -9,13 +9,18 @@ string names the generator and, for masks, the mask:
 * ``minrect:<mask>``: the minimum-area rectangle around each of those contours,
 * ``lines``: two pairs of roughly parallel major lines intersected into a quad
   (corners from line intersections are immune to the card's rounded corners),
-* ``snapped``: contour quads whose sides were replaced by a nearby major line.
+* ``snapped``: contour quads whose sides were replaced by a nearby major line,
+* ``inner:lines``: line quads from only the major lines inside the first winner (plan 23): a
+  card in a frame (a page's image box, a slab bag's window, a stand's pocket) loses its sides
+  to the frame's and the page's longer lines among the strongest lines and the best quads.
 
 Then ``generate_candidates`` adds completions (``<source>+complete:<side>``: one side
 re-placed from the other three and the card ratio, for a hidden side) and checks the
 winner twice: a larger rectangle with parallel sides replaces an inner one
 (``promote_outer``), and a portrait card replaces a landscape pair of cards
-(``single_card``).
+(``single_card``). Then a card-shaped candidate well inside the winner replaces a winner that
+is a card-shaped frame around it (``inner_card``, plan 23: a screenshot's image box, a slab bag's
+window), the reverse of ``promote_outer`` for frames much larger than a card border.
 
 Each candidate gets one score, a product of named terms (see ``score_quad``), so the debug
 grid can explain why it won or lost. With a depth map, a side's edge support is the larger
@@ -34,7 +39,7 @@ import numpy as np
 
 from . import CARD_RATIO
 from .geometry import (_cross3, angle_diff, corner_angles, default_focal, estimate_focal_and_ratio, intersect, is_convex,
-                       line_through, order_corners, quad_area, quad_from_lines, ratio_deviation, side_lengths, sides)
+                       line_through, order_corners, quad_area, quad_from_lines, ratio_deviation, sides)
 from .signals import EDGE_UNIT, MajorLine, Signals
 
 DEPTH_STEP = 0.12  # relative depth step across a side that counts as full support
@@ -263,8 +268,16 @@ def contour_quads(sig: Signals, contours: list[dict] | None = None) -> list[tupl
 
 
 def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 32,
-               limit: int = 600) -> list[tuple[np.ndarray, str]]:
-    """Intersect two pairs of near-parallel major lines."""
+               limit: int = 600, prescore: str = "area") -> list[tuple[np.ndarray, str]]:
+    """Intersect two pairs of near-parallel major lines.
+
+    prescore: which quads are kept up to `limit`: "area" (line coverage of the perimeter x sqrt of
+    the area: the whole image, where the card is usually the large object) or "card" (coverage x
+    a card-like aspect of the side lengths: inside a frame, `inner_quads`, where the card is
+    smaller than the frame and the area would favour the frame-sized quads).
+
+    Vectorised over all pairs of pairs (plan 23; was a Python loop of ~4 000 quads, ~0.4 s): the
+    same quads, filters (`_valid_quad`), pre-score and order (stable, in generation order)."""
     h, w = shape
     min_dim = min(h, w)
     use = [m for m in lines if m.coverage > 0.04 * min_dim][:max_lines]
@@ -279,19 +292,69 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
             continue
         # Mean direction of the pair (angles wrap at 180, where averaging fails: take one of them).
         pairs.append((a, b, (la.angle + lb.angle) / 2 if abs(la.angle - lb.angle) < 90 else la.angle))
-    scored = []
-    for (a1, b1, ang1), (a2, b2, ang2) in itertools.combinations(pairs, 2):
-        if len({a1, b1, a2, b2}) < 4 or angle_diff(ang1, ang2) < 50:
-            continue
-        quad = quad_from_lines(use[a1].line, use[a2].line, use[b1].line, use[b2].line)
-        if not _valid_quad(quad, shape):
-            continue
-        # Cheap pre-score: how much of the perimeter is covered by the line support
-        # (the corners are already in cyclic order; sorted to TL TR BR BL only if kept).
-        cover = sum(min(use[i].coverage, 1e9) for i in (a1, b1, a2, b2)) / side_lengths(quad).sum()
-        scored.append((min(cover, 1.0) * math.sqrt(quad_area(quad)), quad))
-    scored.sort(key=lambda s: -s[0])
-    return [(order_corners(q), "lines") for _, q in scored[:limit]]
+    if len(pairs) < 2:
+        return []
+    pa = np.array([p[0] for p in pairs])
+    pb = np.array([p[1] for p in pairs])
+    pg = np.array([p[2] for p in pairs], np.float64)
+    i, j = np.triu_indices(len(pairs), 1)  # all pairs of pairs, in itertools.combinations order
+    a1, b1, a2, b2 = pa[i], pb[i], pa[j], pb[j]
+    d = np.abs(pg[i] - pg[j]) % 180.0
+    keep = ((a1 != a2) & (a1 != b2) & (b1 != a2) & (b1 != b2)
+            & (np.minimum(d, 180.0 - d) >= 50))
+    a1, b1, a2, b2 = a1[keep], b1[keep], a2[keep], b2[keep]
+    L = np.array([m.line for m in use], np.float64)  # (n, 3)
+    cov = np.array([m.coverage for m in use], np.float64)
+
+    def meet(u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Intersections of the lines u[k] and v[k] (as `geometry.intersect`), and which exist."""
+        lu, lv = L[u], L[v]
+        z = lu[:, 0] * lv[:, 1] - lu[:, 1] * lv[:, 0]
+        ok = np.abs(z) >= 1e-9
+        zs = np.where(ok, z, 1.0)
+        pt = np.stack([(lu[:, 1] * lv[:, 2] - lu[:, 2] * lv[:, 1]) / zs,
+                       (lu[:, 2] * lv[:, 0] - lu[:, 0] * lv[:, 2]) / zs], axis=1)
+        return pt, ok
+
+    # quad_from_lines(top=a1, right=a2, bottom=b1, left=b2): TL, TR, BR, BL
+    corners = [meet(a1, b2), meet(a1, a2), meet(b1, a2), meet(b1, b2)]
+    q = np.stack([c[0] for c in corners], axis=1)  # (k, 4, 2)
+    ok = corners[0][1] & corners[1][1] & corners[2][1] & corners[3][1]
+    ok &= np.isfinite(q).all(axis=(1, 2))
+    q = np.where(ok[:, None, None], q, 0.0)
+    nxt = [1, 2, 3, 0]
+    e1 = q[:, nxt] - q
+    e2 = e1[:, nxt]
+    cross = e1[..., 0] * e2[..., 1] - e1[..., 1] * e2[..., 0]
+    ok &= (cross > 0).all(axis=1) | (cross < 0).all(axis=1)  # convex
+    x, y = q[..., 0], q[..., 1]
+    area = 0.5 * np.abs((x * y[:, nxt]).sum(axis=1) - (y * x[:, nxt]).sum(axis=1))
+    pad = 0.15 * max(w, h)
+    ok &= (area >= 0.03 * w * h) & (x.min(axis=1) > -pad) & (y.min(axis=1) > -pad) \
+        & (x.max(axis=1) < w + pad) & (y.max(axis=1) < h + pad)
+    # Cheap pre-score: how much of the perimeter is covered by the line support
+    # (the corners are already in cyclic order; sorted to TL TR BR BL only if kept).
+    perim = np.linalg.norm(e1, axis=2).sum(axis=1)
+    cover = (cov[a1] + cov[b1] + cov[a2] + cov[b2]) / np.where(perim > 0, perim, 1.0)
+    if prescore == "card":
+        sl = np.linalg.norm(e1, axis=2)  # top, right, bottom, left
+        a, b = sl[:, 0] + sl[:, 2], sl[:, 1] + sl[:, 3]
+        aspect = np.minimum(a, b) / np.maximum(np.maximum(a, b), 1e-9)
+        pre = np.minimum(cover, 1.0) * np.exp(-0.5 * ((aspect / CARD_RATIO - 1) / 0.15) ** 2)
+    else:
+        pre = np.minimum(cover, 1.0) * np.sqrt(area)
+    idx = np.flatnonzero(ok)
+    order = idx[np.argsort(-pre[idx], kind="stable")][:limit]
+    return [(order_corners(q[k]), "lines") for k in order]
+
+
+def inner_quads(outer: np.ndarray, lines: list[MajorLine], shape: tuple[int, int], diag: float,
+                limit: int = 300) -> list[tuple[np.ndarray, str]]:
+    """`line_quads` from only the major lines lying inside `outer` (both ends, 1 % of the diagonal
+    of slack): the sides of a card inside a frame, which the frame's and the page's longer lines
+    push out of the strongest lines and the best quads of the whole image."""
+    inside = [m for m in lines if contains(outer, np.array([m.p0, m.p1]), 0.01 * diag)]
+    return [(q, "inner:lines") for q, _ in line_quads(inside, shape, limit=limit, prescore="card")]
 
 
 def snap_to_lines(quad: np.ndarray, lines: list[MajorLine], diag: float,
@@ -473,10 +536,55 @@ def promote_outer(cands: list[Candidate], diag: float, rel_score: float = 0.75) 
     return [outer] + [c for c in cands if c is not outer]
 
 
+def prefer_inner_card(cands: list[Candidate], diag: float, rel_score: float = 0.75, rel_score_framed: float = 0.6,
+                      max_area: float = 0.8) -> list[Candidate]:
+    """The card inside a card-shaped frame (plan 23).
+
+    A page's image box, a slab bag's window or an info panel can have the card's ratio and
+    clean, straight sides all round, and so outscore the card inside it. A candidate replaces the
+    winner when it lies inside it, covers at most `max_area` of it (a card's inner border frame
+    covers ~86 %: that case is `promote_outer`'s), is card-shaped (ratio within 3 %) in the same
+    orientation (short sides within 30 deg of the winner's: the ratio alone also takes a landscape
+    part of a card, such as its lower half below the art box), lies clearly inside it on at least
+    two sides (side midpoints >= 2 % of the diagonal from the frame: a line inside the card, such as
+    the weakness bar of a tilted card, moves only one side), has strong
+    edges on every side (weakest side and mean edge support >= 0.9) and scores at least
+    `rel_score` of the winner (`rel_score_framed` when three or four sides lie inside: a frame
+    all round is stronger evidence than a strip on two sides), and the ring outside it is still
+    background-like (`bg_out` at least half the winner's: a frame's inside is background to the card,
+    while around a rectangle inside a card, such as the text box below its name bar, lies card print). Not after `promote_outer` moved the winner out (its inner
+    candidate is the border frame). The best-scoring such candidate wins.
+    """
+    if not cands or "promoted_over" in cands[0].terms:
+        return cands
+    best = cands[0]
+    b = best.terms
+    short = side_angles(best.quad)[0]  # the TL-TR side: a short side (order_corners, portrait)
+    pool = [c for c in cands[1:200]
+            if c.score >= rel_score_framed * best.score and angle_diff(side_angles(c.quad)[0], short) <= 30 and c.terms["area"] <= max_area * b["area"]
+            and abs(c.terms["ratio_dev"]) <= 0.03 and c.terms["min_side"] >= 0.9 and c.terms["edge"] >= 0.9
+            and c.terms["bg_out"] >= 0.5 * b["bg_out"]
+            and "complete:" not in c.source and contains(best.quad, c.quad, 0.01 * diag)]
+    if not pool:
+        return cands
+    poly = best.quad.astype(np.float32).reshape(-1, 1, 2)
+
+    def moved(c: Candidate) -> int:  # sides of c whose midpoint lies clearly inside the winner
+        mids = (c.quad + c.quad[[1, 2, 3, 0]]) / 2
+        return sum(cv2.pointPolygonTest(poly, (float(x), float(y)), True) >= 0.02 * diag for x, y in mids)
+
+    pool = [c for c in pool if (m := moved(c)) >= 3 or (m == 2 and c.score >= rel_score * best.score)]
+    if not pool:
+        return cands
+    inner = max(pool, key=lambda c: c.score)
+    inner.terms["demoted"] = best.score
+    return [inner] + [c for c in cands if c is not inner]
+
+
 def generate_candidates(sig: Signals, skip: frozenset[str] | set[str] = frozenset()) -> list[Candidate]:
     """All candidate generators, scored and sorted best first.
 
-    skip (ablation): "completion", "promote_outer", "single_card".
+    skip (ablation): "completion", "promote_outer", "single_card", "inner_pass", "inner_card".
     """
     h, w = sig.mag.shape
     diag = math.hypot(w, h)
@@ -488,6 +596,16 @@ def generate_candidates(sig: Signals, skip: frozenset[str] | set[str] = frozense
     raw = dedupe(raw, 0.006 * diag)
     cands = [score_quad(q, sig, s) for q, s in raw]
     cands.sort(key=lambda c: -c.score)
+
+    # Inner pass: the lines inside the winner, intersected again (only quads not seen yet).
+    if "inner_pass" not in skip and cands:
+        inner = dedupe([(q, s) for q, s in inner_quads(cands[0].quad, sig.lines, (h, w), diag)
+                        if _valid_quad(q, (h, w), 0.02)], 0.006 * diag)
+        if inner and raw:
+            seen = np.array([q for q, _ in raw])  # (N, 4, 2)
+            inner = [(q, s) for q, s in inner if np.abs(seen - q).max(axis=(1, 2)).min() > 0.006 * diag]
+        cands += [score_quad(q, sig, s) for q, s in inner]
+        cands.sort(key=lambda c: -c.score)
 
     # Occlusion completion: for the best hypotheses, re-place each side by the card ratio.
     completed = []
@@ -502,6 +620,8 @@ def generate_candidates(sig: Signals, skip: frozenset[str] | set[str] = frozense
         cands = promote_outer(cands, diag)
     if "single_card" not in skip:
         cands = prefer_single_card(cands, diag)
+    if "inner_card" not in skip:
+        cands = prefer_inner_card(cands, diag)
     return cands
 
 

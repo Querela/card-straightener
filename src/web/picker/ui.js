@@ -67,6 +67,7 @@ const GENERATORS = {
   lines: 'two pairs of long straight lines, intersected',
   contour: 'a four-cornered shape traced from edge and foreground masks',
   snapped: 'a traced shape whose sides were moved onto nearby straight lines',
+  'inner:lines': 'two pairs of straight lines inside the first winner, intersected (a card in a frame: image box, window, pocket)',
 };
 
 /** Tooltip of a candidate: generator and the parts of its score. @param {any} c */
@@ -92,6 +93,10 @@ function candidateNote(cands) {
       + '(border line, art box), so a larger card-shaped outline with parallel sides wins.';
   }
   if ('split_from' in t) return `#0 replaced a landscape outline (score ${fmt(t.split_from, 3)}) that held two cards side by side.`;
+  if ('demoted' in t) {
+    return `#0 replaced a larger card-shaped outline around it (score ${fmt(t.demoted, 3)}): a frame such as a page's image box `
+      + 'or a window, with the card inside it.';
+  }
   return '';
 }
 

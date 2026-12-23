@@ -113,7 +113,7 @@ def fig_edge_lines():
     x0, y0, x1, y1, r = 190, 50, 380, 315, 13
     b = []
     b.append(poly(rounded_rect(x0, y0, x1, y1, r), CARD_LINE, 1.5, CARD, True))
-    b.append(f'<path d="M150 330 Q170 270 215 268 Q250 275 240 330 Z" fill="#d9b99b" stroke="#b08968"/>')  # a thumb
+    b.append('<path d="M150 330 Q170 270 215 268 Q250 275 240 330 Z" fill="#d9b99b" stroke="#b08968"/>')  # a thumb
     b.append(text((150, 345), "hidden corner", "s"))
     sides = {"top": ((x0, y0), (x1, y0)), "right": ((x1, y0), (x1, y1)), "bottom": ((x1, y1), (x0, y1)),
              "left": ((x0, y1), (x0, y0))}
@@ -445,7 +445,7 @@ def fig_pipeline_candidates():
     b = []
     b.append(text((20, 32), "1–2. Signals and candidates", "h"))
     # photo: background lines, card, an inner frame, a stand edge
-    b.append(f'<rect x="20" y="50" width="340" height="300" fill="#e9ecef"/>')
+    b.append('<rect x="20" y="50" width="340" height="300" fill="#e9ecef"/>')
     b.append(line((20, 300), (360, 290), "#868e96", 2))  # table edge
     card = np.array([[110, 80], [270, 70], [285, 300], [100, 305]], float)
     b.append(poly(card, CARD_LINE, 1.5, CARD, True))
@@ -454,7 +454,6 @@ def fig_pipeline_candidates():
     # candidates
     b.append(poly(card + 0.0, KEY["edge"], 2.2, "none", True))
     b.append(poly(inner, "#f59f00", 1.6, "none", True, 'stroke-dasharray="6 3"'))
-    stand = np.array([[100, 305], [285, 300], [360, 297], [20, 307]])
     b.append(poly([[20, 310], [360, 300]], "#e03131", 1.4, extra='stroke-dasharray="2 3"'))
     b.append(text((372, 300), "overhang: an edge that runs on past", "s"))
     b.append(text((372, 315), "the corners is a table or stand", "s"))
@@ -804,7 +803,7 @@ def fig_occlusion_growth():
     b.append(f'<rect x="210" y="170" width="250" height="170" fill="none" stroke="{ACCENT}" stroke-dasharray="5 4"/>')
     b.append(text((300, 186), "GrabCut window", "s"))
     # finger from the right
-    finger = f'M460 230 C400 228 352 240 340 262 C330 285 352 300 380 300 L460 300Z'
+    finger = 'M460 230 C400 228 352 240 340 262 C330 285 352 300 380 300 L460 300Z'
     b.append(f'<path d="{finger}" fill="{SKIN}" stroke="#b08968"/>')
     for yy in (240, 252, 264, 276, 288):  # occluder seeds on the strip at the crossing
         b.append(line((404, yy), (418, yy), OCC, 3))

@@ -31,6 +31,9 @@ jobs:
       - name: Run Python tests
         run: uv run pytest
 
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
   web:
     runs-on: ubuntu-latest
     steps:

@@ -57,7 +57,7 @@ def main() -> int:
     ap.add_argument("--shots", type=Path, default=None, help="write screenshots to this directory")
     args = ap.parse_args()
     img = load_image(args.image)
-    w, h = img.bgr.shape[1], img.bgr.shape[0]
+    w = img.bgr.shape[1]
 
     with StaticServer() as static_url, sync_playwright() as pw:
         browser = pw.chromium.launch()

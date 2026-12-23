@@ -263,3 +263,17 @@ def test_cli_picks_and_compare_with_several_cards(tmp_path):
     assert sorted((row["card"], row["reference_card"]) for row in rows) in ([(1, 1), (2, 2)], [(1, 2), (2, 1)])
     assert len({row["reference_card"] for row in rows}) == 2  # each card found its own reference
     assert (tmp_path / "cmp" / "pair-2_diff.png").exists()
+
+
+def test_pair_cards_one_to_one_by_iou():
+    from card_straightener.picks import pair_cards
+
+    sq = lambda x, y, s=100: np.array([[x, y], [x + s, y], [x + s, y + s], [x, y + s]], float)  # noqa: E731
+    refs = [sq(0, 0), sq(200, 0), sq(400, 0)]
+    found = [sq(205, 5), sq(2, 0), sq(0, 0, 300), sq(800, 0)]  # card 2, card 1, a frame around card 1, nothing
+    pairs = pair_cards(found, refs)
+    assert [(i, j) for i, j, _ in pairs] == [(1, 0), (0, 1)]  # the frame loses card 1 to the better match
+    assert all(v >= 0.3 for _, _, v in pairs)
+    assert pair_cards([], refs) == [] and pair_cards(found, []) == []
+    # the frame alone (IoU 1/9 with card 1) is below the threshold: card 1 missed, the frame an extra card
+    assert pair_cards([sq(0, 0, 300)], refs) == []

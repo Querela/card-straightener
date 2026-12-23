@@ -40,8 +40,10 @@ class DetectionError(RuntimeError):
 # Steps that Options.skip can switch off (ablation study, scripts/ablation.py).
 STEPS = {
     "completion": "re-place a hidden side by the card ratio (candidate generation)",
+    "inner_pass": "line quads from the lines inside the first winner (a card in a frame)",
     "promote_outer": "prefer a slightly larger candidate with the same shape (outer border)",
     "single_card": "pick one card from a side-by-side pair",
+    "inner_card": "prefer a card-shaped candidate inside a card-shaped frame (image box, window)",
     "refine": "snap the sides to straight edges at full resolution",
     "bend": "correct bulging and curled sides",
     "border_snap": "move sides out by one border width (border as a ruler)",
@@ -906,6 +908,9 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
                                         "(choose with --card / --at, all with --cards all; --single turns this off)")
     elif candidates and candidates[0].terms.get("split_from") is not None and not opts.single:
         analysis.warn("multiple_cards", "several cards side by side: extracted the best outlined one")
+    if candidates and candidates[0].terms.get("demoted") is not None:
+        analysis.warn("card_in_frame", "the card sits in a larger card-shaped frame (image box, window): "
+                                       "took the card inside it", "info")
     if not flat:
         missing, parts = missing_parts(coverage, size, opts.margin)
         analysis.metrics["missing_fraction"] = missing

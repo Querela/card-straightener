@@ -142,13 +142,22 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - The static (browser-only) picker has no saved annotations, so no *Saved cards*; picks there stay one set per photo (*Save: JSON*).
 - `upsert_annotation` rewrites the whole file on every save; fine for hundreds of records, not for many thousands.
 
+## 23 — Cards in frames, screenshots and stands ([23-framed-cards.md](23-framed-cards.md))
+
+- foto03 (card in a Reddit image box) and foto10 (card in a slab bag's window): the card inside has no precise, card-shaped candidate; its top and bottom edges are weak in the grey image, the foreground and the Lab a*/b* channels. A full-resolution second detection inside the frame found foto10's card (IoU 0.99) but cost ~2 s per photo and did nothing for foto03 (measured in phase 3b, not kept). Maybe: complete a strong inner candidate's weak sides from the card ratio and its corners, or edge evidence along the expected side.
+- foto01 card 4 (15 %) and foto08 card 3 (11 %): found, but rough; their best candidates are 0.81 / 0.85 IoU.
+- `Options.skip` "inner_card" switches off the primary's rule only; `cards.inner_cards` (every further card) does not see it, so the ablation cannot measure it.
+- A learned card detector; a higher work resolution for all photos (the trace showed it is not the cause here).
+- Screenshots as a recognised input kind (status bar, UI detection).
+- New annotations of further photos.
+
 ## Debug images and layers for the steps that have none (likely the next task)
 
 Found on 2026-12-23 (after plan 21's `cards.jpg` and *cards* layer). The photo-space steps are covered (signals, candidates, cards, refinement, fit, occlusion); the steps that adjust the outline on the rectified card mostly leave a warning and numbers in the metrics tile. Their intermediate data is not kept on the `Result`, so each needs a record first (as `mask_rounds` for the masked pass). Order by value:
 
 - **Border snap** (`border_snap`): the edge profiles across each side, the estimated border width and the proposed / applied moves (pipeline steps 1–4 of the snap). Today only the warning and the old line's offset in the *refined* layer; it changes the outline and is the hardest to follow.
 - **Level / content align** (`level`, `content_align`, `analysis.content_skew`): the detected inner lines on the rectified card with their angles, the skew of top and bottom, the rotation applied. Today only "inner lines N: skew ±x°" in the metrics tile.
-- **Candidate decisions**: completion (`+complete:<side>`: the hidden side placed by the card ratio, with the quad it came from), `promote_outer` (the inner candidate and the outer one that replaced it) and `prefer_single_card` (the pair rectangle and the card chosen from it). Today only the source names in the candidates legend.
+- **Candidate decisions**: completion (`+complete:<side>`: the hidden side placed by the card ratio, with the quad it came from), `promote_outer` (the inner candidate and the outer one that replaced it), `prefer_single_card` (the pair rectangle and the card chosen from it) and `prefer_inner_card` (plan 23: the frame and the card inside it that replaced it; `terms["demoted"]`). Today only the source names in the candidates legend.
 - **Corner anchor** (`corner_anchor`): the side end before and after the move onto the rounded corner, with the corner evidence. Today only "TL … shift" text in the rectified tile.
 - **Glare and lighting**: the clipped-highlight mask behind `glare_frac` (cheap).
 - Not worth a picture: the flat check and the pose (a yes/no and a few numbers).

@@ -397,7 +397,7 @@ def start_bridge(port: int, annotations: Path) -> subprocess.Popen:
             return proc
         except Exception:
             if proc.poll() is not None:
-                raise RuntimeError("bridge did not start")
+                raise RuntimeError("bridge did not start") from None
             time.sleep(0.2)
     proc.terminate()
     raise RuntimeError("bridge did not answer")

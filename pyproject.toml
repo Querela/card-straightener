@@ -23,7 +23,10 @@ ocr = ["rapidocr-onnxruntime>=1.4"]
 card-straightener = "card_straightener.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "ruff>=0.17.8",
+]
 # browser end-to-end checks (tests/e2e/); browsers: uv run playwright install --only-shell chromium
 e2e = ["playwright>=1.45"]
 
@@ -39,3 +42,17 @@ addopts = ["-q", "-p", "no:cacheprovider"]
 # rapidocr-onnxruntime depends on the GUI build opencv-python, which installs the same cv2 as
 # opencv-python-headless; keep only the headless one (the OCR works with it).
 override-dependencies = ["opencv-python; sys_platform == 'never'"]
+
+[tool.ruff]
+line-length = 130
+extend-exclude = ["lab/pyodide-build", "build", "dist", "node_modules"]
+
+[tool.ruff.lint]
+# real mistakes, not style: pyflakes (undefined/unused names), syntax/statement errors, bugbear
+select = ["E4", "E7", "E9", "F", "B"]
+ignore = ["B905", "E741"]  # zip() without strict=, short names like l: style here
+
+[tool.ruff.lint.per-file-ignores]
+# closures called within the same loop iteration (crop helpers, the e2e view/step helpers)
+"src/card_straightener/debug.py" = ["B023"]
+"tests/e2e/e2e_picker.py" = ["B023"]

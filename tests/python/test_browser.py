@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 import pytest
 
-from card_straightener import browser, depth, layout, models
+from card_straightener import browser, models
 from card_straightener.hints import detect_json
 from card_straightener.pipeline import Options, process
 from card_straightener.synth import make_scene
