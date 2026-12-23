@@ -1,8 +1,15 @@
 # Card Straightener
 
-Extract a Pokémon card from a photo and turn it into a flat, scan-like image: perspective, tilt, rotation and slight bending are corrected. Everything runs on-device (OpenCV; optional small ONNX models stored in `.models/`). It is a [uv](https://docs.astral.sh/uv/) project: `uv run card-straightener …` installs the dependencies (pinned in `uv.lock`) into `.venv/` on the first run. Title OCR needs the `ocr` extra once: `uv sync --extra ocr`.
+Extract a Pokémon card from a photo and turn it into a flat, scan-like image: perspective, tilt, rotation and slight bending are corrected. Everything runs on-device (OpenCV; optional small ONNX models stored in `.models/`).
 
-How it works: [docs/approach.md](docs/approach.md); how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md); what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md); running the detection in the browser or in Java (Pyodide, a JS port, WebAssembly): [docs/porting.md](docs/porting.md). Plans, in order: [docs/plans/](docs/plans/README.md).
+It is a [uv](https://docs.astral.sh/uv/) project: `uv run card-straightener …` installs the dependencies (pinned in `uv.lock`) into `.venv/` on the first run. Title OCR needs the `ocr` extra once: `uv sync --extra ocr`.
+
+Documentation:
+- How it works: [docs/approach.md](docs/approach.md)
+- how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md)
+- what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md)
+- running the detection in the browser or in Java (Pyodide, a JS port, WebAssembly): [docs/porting.md](docs/porting.md).
+- Claude implementation plans, in order: [docs/plans/](docs/plans/README.md).
 
 ## Quick start
 
@@ -20,9 +27,14 @@ uv run card-straightener extract examples --skip-official --links examples/links
 Optional models (checksums are verified):
 
 ```bash
-uv run card-straightener models ocr     # title OCR + layout classification (~16 MB)
-uv run card-straightener models depth   # depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image)
-uv run card-straightener models edges   # TEED edge detector for --edge-model (~0.25 MB, ~0.5 s per image)
+# title OCR + layout classification (~16 MB)
+uv run card-straightener models ocr
+
+# depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image)
+uv run card-straightener models depth
+
+# TEED edge detector for --edge-model (~0.25 MB, ~0.5 s per image)
+uv run card-straightener models edges
 ```
 
 ## Commands
@@ -31,14 +43,14 @@ uv run card-straightener models edges   # TEED edge detector for --edge-model (~
 
 | Command | Purpose |
 | --- | --- |
-| `card-straightener extract` | Detect, rectify and export cards; warnings, `manifest.jsonl`, debug grids. |
-| `card-straightener picker` | Serve the manual corner picker (`src/web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
-| `card-straightener bleed` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
-| `card-straightener title` | OCR of title, HP, collector number and illustrator from extracted cards. |
-| `card-straightener models` | Download the optional ONNX models into `.models/`. |
-| `card-straightener find-images` | Find (and download) listing images from eBay pages, other pages or saved HTML. |
-| `card-straightener feedback` | Record your verdict on a result (`add`, `list`) and re-check rated images after code changes (`check`). |
-| `card-straightener synth` | Render synthetic photos from official scans with ground-truth corners (and occluder masks). |
+| `extract` | Detect, rectify and export cards; warnings, `manifest.jsonl`, debug grids. |
+| `picker` | Serve the manual corner picker (`src/web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
+| `bleed` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
+| `title` | OCR of title, HP, collector number and illustrator from extracted cards. |
+| `models` | Download the optional ONNX models into `.models/`. |
+| `find-images` | Find (and download) listing images from eBay pages, other pages or saved HTML. |
+| `feedback` | Record your verdict on a result (`add`, `list`) and re-check rated images after code changes (`check`). |
+| `synth` | Render synthetic photos from official scans with ground-truth corners (and occluder masks). |
 
 Developer scripts, run with `uv run scripts/<name>.py`:
 
@@ -91,13 +103,24 @@ uv run card-straightener extract --compare data/annotations.jsonl --results out/
 
 ## Manual corner picker (`src/web/`)
 
-A browser tool for marking a card by hand when the detector fails, or for creating and correcting reference corners. Click twice on each edge of the card (top, right, bottom, left); each edge becomes an extended line, and the corners are where the lines meet, so rounded or hidden corners do not matter. Design: [docs/plans/02-picker.md](docs/plans/02-picker.md).
+A browser tool for marking a card by hand when the detector fails, or for creating and correcting reference corners. 
+
+Click twice on each edge of the card (top, right, bottom, left); each edge becomes an extended line, and the corners are where the lines meet, so rounded or hidden corners do not matter.
+
+Design: [docs/plans/02-picker.md](docs/plans/02-picker.md).
 
 ```bash
-uv run card-straightener picker            # http://127.0.0.1:8765, images from examples/
-uv run card-straightener picker --host 0.0.0.0   # also reachable from a phone in the same network
-uv run card-straightener picker --uploads data/uploads   # keep pictures opened in the browser (needed to annotate them)
-uv run card-straightener picker --occlusion --depth      # add the occlusion mask as a layer (on top of fit)
+# http://127.0.0.1:8765, images from examples/
+uv run card-straightener picker
+
+# also reachable from a phone in the same network
+uv run card-straightener picker --host 0.0.0.0
+
+# keep pictures opened in the browser (needed to annotate them)
+uv run card-straightener picker --uploads data/uploads
+
+# add the occlusion mask as a layer (on top of fit)
+uv run card-straightener picker --occlusion --depth --edge-model
 ```
 
 The pages also work without the backend, in **static mode**: on GitHub Pages, from `npm run preview`, or from any static web server (they are ES modules, so they need http(s); opening `index.html` from disk does not work). Picking, the output and downloads work, the backend-only parts (annotations, the image list) are hidden, and the status chip says *static (no backend)*, or *in browser* when the site has the detection in the browser (below); a click on it explains this. When a backend is running at the default address, the note offers to open the picker there and hands the current points over. From a page on this computer (localhost) it looks for that backend on its own; from a website only after the click, since the browser may ask for permission to reach the local network.
@@ -111,19 +134,33 @@ The right end of the status bar shows the version and the commit (a link to it) 
 Web development (Node 22.12 or newer; see [docs/plans/16-build.md](docs/plans/16-build.md)):
 
 ```bash
-npm ci                    # once: TypeScript, Vite, the PWA plugin
-npm run check             # type check of src/web/ (tsc --checkJs over the JSDoc types)
-npm test                  # node tests of tests/web/
-npm run dev               # http://localhost:5173 with live reload; /api goes to a running card-straightener picker
-uv run scripts/build_offline.py   # dist/offline/: the detection in the browser (Pyodide, our OpenCV wheel, onnxruntime-web, models); --no-models
-npm run build             # dist/web/: what GitHub Pages serves (hashed assets, manifest, service worker), with dist/offline/ and about.json
-npm run preview           # serve dist/web/ (static mode)
-npm run icons             # regenerate the app icons in src/web/public/ from favicon.svg
+# once: TypeScript, Vite, the PWA plugin
+npm ci
+
+# type check of src/web/ (tsc --checkJs over the JSDoc types)
+npm run check
+# node tests of tests/web/
+npm test
+
+# http://localhost:5173 with live reload; /api goes to a running card-straightener picker
+npm run dev
+
+# dist/offline/: the detection in the browser (Pyodide, our OpenCV wheel, onnxruntime-web, models); --no-models
+uv run scripts/build_offline.py
+# dist/web/: what GitHub Pages serves (hashed assets, manifest, service worker), with dist/offline/ and about.json
+npm run build
+# serve dist/web/ (static mode)
+npm run preview
+
+# regenerate the app icons in src/web/public/ from favicon.svg
+npm run icons
 ```
 
 The workflow builds and publishes `dist/web/` on every push to `main` that changes the web apps, the package, the scripts, the tests or the build files (or manually via *Run workflow*): it builds our OpenCV wheel for Pyodide when its recipe changed (`scripts/pyodide/build_opencv.sh`, about 15 minutes, otherwise from the cache), the browser bundle, the site, and runs the type check, the node tests, pytest and the end-to-end checks of the installable app and the detection in the browser first. [ci.yml](.github/workflows/ci.yml) runs pytest and the web checks on every pull request. One-time setup: in the repository settings under *Pages*, set *Source* to *GitHub Actions*.
 
 The OpenCV wheel locally: `scripts/pyodide/build_opencv.sh` (Emscripten and pyodide-build are set up on the first run; `OPENCV_JOBS`, `EMSDK_DIR`), into `dist/pyodide-build/dist/`, where `build_offline.py` finds it. `npm run dev` and the backend serve `dist/offline/` too, so the browser detection works there once it is built; the backend zips the package from the current source on the fly. `uv run scripts/pyodide/smoke.py [--models depth,ocr,edges] [--regression]` compares the browser's engine (in Node) with CPython.
+
+Web interface:
 
 - **Points**: tap or click to add a point to the active edge (the next edge becomes active after two points; keys `1`–`4` or the edges panel choose one; while a ▾ list or a point's menu is open, a click only closes it). The edges panel floats at the top left of the image (drag it by its grip ⠿): *Add* first (key `B`: what a click adds: an *Edge point* by default or a *Bend guide* to the active edge, or a *Corner* pin or an *Arc guide* at the active corner), then four buttons that follow it (Top, Right, Bottom, Left with their count of edge points or bend guides; for the corner kinds Top left … Bottom left with 0 or 1), and Clear. After a corner gets its pin or arc guide the next open corner becomes active, and a corner that has one takes no second from a click (drag it, or delete it first); keys `1`–`4` choose the edge or the corner. It shows and hides with the points (the eye) and is hidden in measure mode, where nothing is edited. The points of the active edge have a white ring. Drag a point to move it (a loupe magnifies), drop it on the trash to delete it, or tap it for a menu (delete, move to another edge). Arrow keys nudge the selection by 1 px (`Shift`: 0.1 px) and close its menu. Undo/redo with `Ctrl+Z` / `Ctrl+Y`; the buttons' tooltips name the step, and their ▾ lists the history to jump several steps or to either end. Arrow-key nudges of one point within a second count as one step.
 - **Corners**: drag a corner to pin it by hand, or click with *Add: Corner* (four pins make a quad without any edge points); the distance to the intersection of the edge lines is shown. *Add: Arc guide* places a point on a rounded corner by hand (it sets the corner radius of the transparent output, like the arc guides of *Adopt ▾ Outline*); drag it to move it, tap it for its menu or drop it on the trash to delete it. While *Add* is *Arc guide*, the corner markers do not catch clicks, so it can be placed right next to a corner. `L` switches between one fitted line per edge and lines through neighbouring points (shows bent edges and outliers). With 3 or more points on an edge, each point shows its distance to the fitted line in image px (`+` outside, `−` inside the card).
@@ -146,12 +183,22 @@ The OpenCV wheel locally: `scripts/pyodide/build_opencv.sh` (Emscripten and pyod
 
 ## Print bleed (`card-straightener bleed`, `src/web/bleed.html`)
 
-Print shops want image beyond the cut line, because cutting is never exact. Both tools take a flat card (official scan, `card-straightener extract` output, a download from the picker), square its rounded corners and add a bleed generated from the card itself. Details, the methods compared and sources: [docs/bleed.md](docs/bleed.md). Design and decisions: [docs/plans/03-bleed.md](docs/plans/03-bleed.md).
+Print shops want image beyond the cut line, because cutting is never exact.
+
+Both tools take a flat card (official scan, `card-straightener extract` output, a download from the picker), square its rounded corners and add a bleed generated from the card itself.
+
+Details, the methods compared and sources: [docs/bleed.md](docs/bleed.md).  
+Design and decisions: [docs/plans/03-bleed.md](docs/plans/03-bleed.md).
 
 ```bash
-uv run card-straightener bleed examples/SM8_EN_149.png                 # 1/8 in, automatic method -> out/bleed/
-uv run card-straightener bleed out/cards --dpi 300 --bleed 3mm         # resample to 300 dpi first, 3 mm on every side
-uv run card-straightener bleed examples --grid                         # out/bleed/grid.jpg: every method side by side
+# 1/8 in, automatic method -> out/bleed/
+uv run card-straightener bleed examples/SM8_EN_149.png
+
+# resample to 300 dpi first, 3 mm on every side
+uv run card-straightener bleed out/cards --dpi 300 --bleed 3mm
+
+# out/bleed/grid.jpg: every method side by side
+uv run card-straightener bleed examples --grid
 ```
 
 - **Amount** (`--bleed`): `px`, `mm`, `in`, `pt` or `%` of the card width, fractions allowed (`1/8in`), 1–4 values in CSS order (top right bottom left), or a preset (`mpc` = 1/8 in, `3mm`). Physical units use the resolution at which the card is 63 mm wide, or `--dpi`; the output PNG records that dpi.
@@ -184,9 +231,14 @@ uv run scripts/regression.py record --depth examples/image26.webp
 Typical loop after a code change:
 
 ```bash
-uv run scripts/run_tests.py           # pytest and the web tests (npm test)
-uv run scripts/regression.py check        # confirmed results must not move (about 2 min)
-uv run card-straightener synth --links examples/links.jsonl -n 4 -o out/synthetic   # once
+# pytest and the web tests (npm test)
+uv run scripts/run_tests.py
+
+# confirmed results must not move (about 2 min)
+uv run scripts/regression.py check
+
+# once
+uv run card-straightener synth --links examples/links.jsonl -n 4 -o out/synthetic
 uv run scripts/benchmark.py --synthetic out/synthetic --label "what changed"
 uv run card-straightener feedback check
 ```
