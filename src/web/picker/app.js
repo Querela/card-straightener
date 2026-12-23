@@ -17,6 +17,7 @@ import {
 } from './ui.js';
 import { createMinimap, createViewer } from './viewer.js';
 import { createLayerPanel } from './layers.js';
+import { createEdgeGridPanel } from './edgegrid.js';
 import { createDetection } from './detection.js';
 import { offerUpdates } from '../lib/update.js';
 import { mountAbout, openAbout } from '../lib/about.js';
@@ -124,6 +125,13 @@ const info = createInfoPanel($('.info-panel'), (/** @type {any} */ im) => bridge
 const preview = createPreviewPanel($('.preview-panel'), store, getSource);
 const mini = createMiniPreview($('.mini-preview'), store, getSource, () => preview.bend());
 $('[name="debend"]').addEventListener('change', () => mini.update()); // the mini preview follows Straighten bends
+// the Edges tab: the straightened card's edges at the Output tab's width; a click shows the spot in the photo
+const edgeGrid = createEdgeGridPanel($('.edge-grid-panel'), store, {
+  getSource,
+  getSettings: () => preview.settings(),
+  onLocate: (/** @type {{x: number, y: number}} */ p) => viewer.zoomTo(Math.max(viewer.getView().scale, 4), p),
+  onCopy: (/** @type {string} */ text) => copyText(text),
+});
 const layerPanel = createLayerPanel($('.layer-panel'), store, {
   onChange: () => viewer.requestDraw(),
   onError: (/** @type {string} */ msg) => toasts.show(msg, 'error'),
@@ -149,6 +157,7 @@ function need(x) {
 }
 const side = createSidePanel($('[data-role="side"]'), (/** @type {string} */ tab) => {
   preview.setVisible(tab === 'output');
+  edgeGrid.setVisible(tab === 'edges');
   scheduleUI();
 });
 
@@ -185,7 +194,7 @@ store.subscribe((/** @type {any} */ s, /** @type {any} */ prev, /** @type {any} 
   if (!action || !action.nudge) nudgeGroup = null; // anything else (an undo too) ends the group
   scheduleUI();
   mini.update();
-  if (s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs || s.image !== prev.image) preview.update();
+  if (s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs || s.image !== prev.image) { preview.update(); edgeGrid.update(); }
   if (s.image && s.image === prev.image && (s.points !== prev.points || s.pinned !== prev.pinned)) autosave();
   if (menu.isOpen && (s.image !== prev.image || s.measure.on)) menu.close(); // measure mode edits nothing
 });
@@ -762,6 +771,11 @@ async function copyMeasure(pointer, pointerFirst = false, format = 'text') {
   const s = store.getState();
   const text = format === 'json' ? measureJSON(s, pointer, pointerFirst) : measureText(s, pointer, pointerFirst);
   if (!text) { toasts.show('Nothing to copy: point at the photo or measure first.', 'info'); return; }
+  await copyText(text);
+}
+
+/** Put text on the clipboard and say so. @param {string} text */
+async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
     toasts.show(`Copied: ${text}`, 'ok');
@@ -926,6 +940,7 @@ document.addEventListener('keydown', (e) => {
   else if ((k === 'm' || k === 'M') && s.image) { store.dispatch({ type: 'setShowMeasure', show: true }); store.dispatch({ type: 'setMeasureMode' }); }
   else if ((k === 'z' || k === 'Z') && s.image) store.dispatch({ type: 'setHoverLoupe' });
   else if ((k === 'x' || k === 'X') && s.image) store.dispatch({ type: 'setCrossGuides' });
+  else if ((k === 'c' || k === 'C') && edgeGrid.hovered) copyText(edgeGrid.hovered); // pointing at an Edges tile
   else if ((k === 'c' || k === 'C') && s.image) copyMeasure(viewer.getPointer(), true);
   else if (k === 'Escape' && s.measure.on) { // first the measurement, then measure mode
     store.dispatch(s.measure.points.length ? { type: 'clearMeasure' } : { type: 'setMeasureMode', on: false });
@@ -960,4 +975,4 @@ offerUpdates($('[data-role="toasts"]'));
 /** Version and commit in the status bar's right end (lib/about.js); the i button opens the About dialog. */
 const aboutInfo = mountAbout(document.querySelector('[data-role="about"]'));
 
-/** @type {any} */ (globalThis).CS = { geometry, bend, picker, storage, warp, app: { store, viewer, bridge, det, openFile, openFiles, importPicks, openBridgeImage } };
+/** @type {any} */ (globalThis).CS = { geometry, bend, picker, storage, warp, app: { store, viewer, bridge, det, edgeGrid, side, openFile, openFiles, importPicks, openBridgeImage } };

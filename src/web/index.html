@@ -107,6 +107,7 @@
         <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="output">Output</button>
         <button type="button" class="side-panel__tab" data-tab-button="info">Info</button>
         <button type="button" class="side-panel__tab" data-tab-button="layers">Layers</button>
+        <button type="button" class="side-panel__tab" data-tab-button="edges" title="Zoomed edges of the straightened card, numbered by the distance from the outline">Edges</button>
       </nav>
 
       <section class="side-panel__section preview-panel" data-tab="output">
@@ -137,6 +138,41 @@
       <section class="side-panel__section info-panel" data-tab="info" hidden></section>
 
       <section class="side-panel__section layer-panel" data-tab="layers" hidden></section>
+
+      <section class="side-panel__section edge-grid-panel" data-tab="edges" hidden>
+        <!-- the head stays at the top while the tiles scroll, so the readout stays in view -->
+        <div class="edge-grid-panel__head">
+        <div class="edge-grid-panel__sides" role="group" aria-label="Side">
+          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--top" data-side="top" aria-pressed="true">Top</button>
+          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--right" data-side="right" aria-pressed="false">Right</button>
+          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--bottom" data-side="bottom" aria-pressed="false">Bottom</button>
+          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--left" data-side="left" aria-pressed="false">Left</button>
+        </div>
+        <div class="edge-grid-panel__options">
+          <label class="edge-grid-panel__field" title="How much of the card a tile shows: this many output px out and in from the outline, and along the side. Corner tiles reach half of it further into the card.">Window <select class="preview-panel__select" name="window">
+            <option value="20">±20 px</option>
+            <option value="30">±30 px</option>
+            <option value="40" selected>±40 px</option>
+            <option value="60">±60 px</option>
+            <option value="80">±80 px</option>
+          </select></label>
+          <span class="edge-grid-panel__size" data-role="size" title="Output px: the card width of the Output tab"></span>
+        </div>
+        <div class="edge-grid-panel__readout-row">
+          <output class="edge-grid-panel__readout" data-role="readout"></output>
+          <button type="button" class="edge-grid-panel__copy" data-action="edge-copy" title="Copy the offsets under the pointer, else the clicked ones (C copies while pointing at a tile)" disabled>Copy</button>
+        </div>
+        </div>
+        <div class="edge-grid-panel__tiles" data-role="tiles">
+          <figure class="edge-grid-panel__tile" data-tile="0"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
+          <figure class="edge-grid-panel__tile" data-tile="1"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
+          <figure class="edge-grid-panel__tile" data-tile="2"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
+          <figure class="edge-grid-panel__tile" data-tile="3"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
+          <figure class="edge-grid-panel__tile" data-tile="4"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
+          <p class="edge-grid-panel__legend"><span class="edge-grid-panel__key edge-grid-panel__key--across">Yellow</span>: distance from the outline, + = outward. White: px along the side, from the tile's centre. <span class="edge-grid-panel__key edge-grid-panel__key--outline">Red</span>: the output outline, <span class="edge-grid-panel__key edge-grid-panel__key--zero">cyan</span>: its straight sides.</p>
+        </div>
+        <p class="edge-grid-panel__empty" data-role="empty" hidden>Open an image to start.</p>
+      </section>
     </aside>
   </main>
   <footer class="status-bar"><span class="status-bar__text" data-role="status"></span><span class="about-meta" data-role="about"></span></footer>

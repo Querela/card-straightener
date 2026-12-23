@@ -120,22 +120,33 @@ function rectify(src, quad, opts = {}) {
     for (let x = 0; x < W; x++) {
       const k = (y * W + x) * 4;
       const q = map(x, y);
-      const sx = q.x, sy = q.y;
-      if (!(sx >= -0.5 && sy >= -0.5 && sx <= sw - 0.5 && sy <= sh - 0.5)) continue; // outside: transparent
-      const xc = Math.min(Math.max(sx, 0), sw - 1), yc = Math.min(Math.max(sy, 0), sh - 1);
-      const x0 = Math.floor(xc), y0 = Math.floor(yc);
-      const x1 = Math.min(x0 + 1, sw - 1), y1 = Math.min(y0 + 1, sh - 1);
-      const fx = xc - x0, fy = yc - y0;
-      const i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4, i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4;
-      for (let c = 0; c < 4; c++) {
-        const top = s[i00 + c] + (s[i10 + c] - s[i00 + c]) * fx;
-        const bot = s[i01 + c] + (s[i11 + c] - s[i01 + c]) * fx;
-        o[k + c] = top + (bot - top) * fy;
-      }
+      if (!samplePixel(s, sw, sh, q.x, q.y, o, k)) continue; // outside: transparent
       if (opts.transparent) o[k + 3] = o[k + 3] * roundedCoverage(x, y, m, w, h, r);
     }
   }
   return out;
+}
+
+/**
+ * Bilinear sample of the photo at (sx, sy) into `out[k..k+3]` (RGBA). Points more than half a pixel
+ * outside the photo are left alone (false); the border pixels are extended up to that half pixel.
+ * @param {Uint8ClampedArray} s photo RGBA @param {number} sw @param {number} sh photo size
+ * @param {number} sx @param {number} sy @param {Uint8ClampedArray} out @param {number} k
+ * @returns {boolean}
+ */
+function samplePixel(s, sw, sh, sx, sy, out, k) {
+  if (!(sx >= -0.5 && sy >= -0.5 && sx <= sw - 0.5 && sy <= sh - 0.5)) return false;
+  const xc = Math.min(Math.max(sx, 0), sw - 1), yc = Math.min(Math.max(sy, 0), sh - 1);
+  const x0 = Math.floor(xc), y0 = Math.floor(yc);
+  const x1 = Math.min(x0 + 1, sw - 1), y1 = Math.min(y0 + 1, sh - 1);
+  const fx = xc - x0, fy = yc - y0;
+  const i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4, i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4;
+  for (let c = 0; c < 4; c++) {
+    const top = s[i00 + c] + (s[i10 + c] - s[i00 + c]) * fx;
+    const bot = s[i01 + c] + (s[i11 + c] - s[i01 + c]) * fx;
+    out[k + c] = top + (bot - top) * fy;
+  }
+  return true;
 }
 
 /** Draw ImageData into a canvas, resizing the canvas to it. @param {HTMLCanvasElement} canvas @param {ImageData} img */
@@ -217,5 +228,5 @@ function stem(name) {
   return i > 0 ? name.slice(0, i) : name;
 }
 
-export { CARD_RATIO, CORNER_RADIUS_RATIO, sourcePixels, dpiWidth, widthDpi, nativeWidth, withDpi, cardSize, clampMargin, outputSize, roundedCoverage, rectify, putImage,
+export { CARD_RATIO, CORNER_RADIUS_RATIO, sourcePixels, dpiWidth, widthDpi, nativeWidth, withDpi, cardSize, clampMargin, outputSize, roundedCoverage, rectify, samplePixel, putImage,
   downloadBlob, downloadPNG, downloadJSON, stem };

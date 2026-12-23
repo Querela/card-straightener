@@ -9,7 +9,7 @@ Setup once:   uv run --group e2e playwright install --only-shell chromium
 Run:          uv run --group e2e tests/e2e/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
-save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, static mode (no backend), navigation (drag, touch, trackpad
+save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, static mode (no backend), corner kinds, the Edges tab, navigation (drag, touch, trackpad
 swipe and pinch, mouse wheel), laptop width (toolbar fits, combo buttons, help, negative
 margin), phone layout with touch, and the
 bridge reconnect schedule (~40 s; skip with --skip-reconnect).
@@ -902,6 +902,95 @@ def corner_kinds(browser, image: Path, truth, shots: Path | None) -> None:
     ctx.close()
 
 
+def edge_grid(browser, image: Path, truth, shots: Path | None) -> None:
+    """Plan 18: the Edges tab shows 5 tiles of one side, switches sides, reads offsets, locates a spot,
+    keeps a clicked readout and copies it."""
+    ctx = browser.new_context(viewport={"width": 1300, "height": 850}, permissions=["clipboard-read", "clipboard-write"])
+    page = ctx.new_page()
+    watch(page, expect_network_errors=True)  # static mode, as corner_kinds
+    page.goto(static_url + "index.html")
+    page.evaluate("() => localStorage.clear()")
+    page.set_input_files('[data-role="file"]', str(image))
+    page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
+    if page.locator("dialog[open]").count():
+        page.click("dialog .dialog__button:has-text('Start fresh')")
+    page.wait_for_timeout(200)
+    page.click('.side-panel__tab[data-tab-button="edges"]')
+    check("edges tab without points says what is missing", page.locator('.edge-grid-panel [data-role="empty"]').is_visible()
+          and "2 points on every edge" in page.locator('.edge-grid-panel [data-role="empty"]').inner_text())
+    place(page, truth)
+    wait_points(page, 8)
+    page.wait_for_function("() => CS.app.edgeGrid.tiles.length === 5", timeout=3000)
+    captions = lambda: page.locator(".edge-grid-panel__caption").all_inner_texts()  # noqa: E731
+    check("edges tab: 5 tiles of the top side", captions() == ["TL", "top 25% from left", "top 50% from left", "top 75% from left", "TR"], str(captions()))
+    drawn = page.evaluate("""() => [...document.querySelectorAll('.edge-grid-panel__canvas')].map((c) => {
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let lit = 0; for (let k = 0; k < d.length; k += 4) if (d[k] + d[k + 1] + d[k + 2] > 60) lit++;
+        return c.width > 100 && lit > d.length / 16; })""")
+    check("edges tab: every tile is drawn", drawn == [True] * 5, str(drawn))
+    size = page.locator('.edge-grid-panel [data-role="size"]').inner_text()
+    width = page.evaluate("() => Number(document.querySelector('[name=\"width\"]').value)")
+    check("edges tab: numbers in output px of the Output tab's width", size.startswith(f"card {width} "), f"{size} / {width}")
+    if shots:
+        page.locator(".side-panel").screenshot(path=str(shots / "edges-top.png"))
+    page.click('.edge-grid-panel__side[data-side="right"]')
+    check("edges tab: Right shows the right side's tiles", captions()[0] == "TR" and captions()[-1] == "BR"
+          and page.locator('.edge-grid-panel__side[data-side="right"]').get_attribute("aria-pressed") == "true", str(captions()))
+    tile = page.locator('.edge-grid-panel__tile[data-tile="2"] canvas')
+    tile.hover()
+    readout = page.locator('.edge-grid-panel [data-role="readout"]').inner_text()
+    check("edges tab: the readout gives the distance from the outline", re.fullmatch(r"right 50% from top: (0|[+-]\d+) at (0|[+-]\d+)", readout) is not None, readout)
+    tile.click()
+    page.wait_for_timeout(100)
+    clicked = page.locator('.edge-grid-panel [data-role="readout"]').inner_text()
+    centre = page.evaluate("() => { const b = CS.app.viewer.getBox(); return CS.app.viewer.toImage({x: b.w / 2, y: b.h / 2}); }")
+    mid = ((truth[1][0] + truth[2][0]) / 2, (truth[1][1] + truth[2][1]) / 2)
+    scale = page.evaluate("() => CS.app.viewer.getView().scale")
+    check("edges tab: a click on a tile zooms the photo to that spot", scale >= 4 and math.dist((centre["x"], centre["y"]), mid) < 15,
+          f"scale {scale:.2f}, {math.dist((centre['x'], centre['y']), mid):.1f} px from the side's middle")
+    readout_el = page.locator('.edge-grid-panel [data-role="readout"]')
+    page.locator('.edge-grid-panel [data-action="edge-copy"]').hover()
+    check("edges tab: a clicked readout stays when the pointer leaves the tiles",
+          readout_el.inner_text() == clicked and "edge-grid-panel__readout--kept" in (readout_el.get_attribute("class") or ""), clicked)
+    page.click('.edge-grid-panel [data-action="edge-copy"]')
+    page.wait_for_timeout(100)
+    clip = page.evaluate("() => navigator.clipboard.readText()")
+    check("edges tab: Copy puts the clicked readout on the clipboard", clip == clicked, clip)
+    page.locator('.edge-grid-panel__tile[data-tile="0"] canvas').hover(position={"x": 5, "y": 5})
+    page.keyboard.press("c")
+    page.wait_for_timeout(100)
+    clip = page.evaluate("() => navigator.clipboard.readText()")
+    check("edges tab: C copies the readout under the pointer", clip.startswith("TR: top ") and clip == readout_el.inner_text(), clip)
+    page.set_viewport_size({"width": 1300, "height": 560})  # a small screen: the tiles scroll
+    page.wait_for_timeout(200)
+    page.evaluate("() => { const s = document.querySelector('.edge-grid-panel'); s.scrollTop = s.scrollHeight; }")
+    page.wait_for_timeout(100)
+    sec = page.locator(".edge-grid-panel").bounding_box()
+    ro = readout_el.bounding_box()
+    last = page.locator('.edge-grid-panel__tile[data-tile="4"] canvas').bounding_box()
+    scrolled = page.evaluate("() => document.querySelector('.edge-grid-panel').scrollTop")
+    check("edges tab: the readout stays in view while the tiles scroll", scrolled > 0 and ro["y"] >= sec["y"] - 1
+          and ro["y"] + ro["height"] <= sec["y"] + sec["height"] and last["y"] + last["height"] <= sec["y"] + sec["height"] + 1,
+          f"scrolled {scrolled}, readout at {ro['y'] - sec['y']:.0f} px in the section")
+    if shots:
+        page.locator(".side-panel").screenshot(path=str(shots / "edges-scrolled.png"))
+    page.set_viewport_size({"width": 1300, "height": 850})
+    page.wait_for_timeout(200)
+    page.select_option('.edge-grid-panel [name="window"]', "80")
+    check("edges tab: Window ±80 px widens the tiles", page.evaluate("() => CS.app.edgeGrid.tiles[1].n") == 160)
+    before = page.evaluate("() => CS.app.edgeGrid.renders")
+    page.evaluate("() => { const s = CS.app.store.getState(); const p = s.points.right[0]; CS.app.store.dispatch({ type: 'movePoint', edge: 'right', id: p.id, x: p.x + 3, y: p.y }); }")
+    page.wait_for_timeout(400)
+    after = page.evaluate("() => CS.app.edgeGrid.renders")
+    check("edges tab: follows a moved point", after > before, f"{before} -> {after}")
+    page.keyboard.press("p")  # hide the side panel
+    page.wait_for_timeout(100)
+    page.evaluate("() => { const s = CS.app.store.getState(); const p = s.points.right[0]; CS.app.store.dispatch({ type: 'movePoint', edge: 'right', id: p.id, x: p.x - 3, y: p.y }); }")
+    page.wait_for_timeout(400)
+    check("edges tab: no drawing while the side panel is hidden", page.evaluate("() => CS.app.edgeGrid.renders") == after)
+    ctx.close()
+
+
 def boxes_overlap(page, a: str, b: str) -> bool:
     """Do the bounding boxes of two visible elements intersect?"""
     return page.evaluate("""([a, b]) => {
@@ -1440,6 +1529,8 @@ def main() -> int:
                 static_mode(browser, image, truth, tmp, args.shots)
                 print("-- corner kinds (plan 12)")
                 corner_kinds(browser, image, truth, args.shots)
+                print("-- edges tab (plan 18)")
+                edge_grid(browser, image, truth, args.shots)
                 print("-- navigation")
                 navigation(browser, image)
                 print("-- laptop width (1280 px)")

@@ -38,7 +38,6 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 06 — Measuring grid in the picker ([06-measure-grid.md](06-measure-grid.md))
 
-- A card-aligned grid like `edge_grid.jpg`: lines parallel to each side of the outline, numbered by the distance from it. Not chosen for now (the measuring tool gives the offset to the outline instead).
 - The ruler numbers along the top of the image can sit under the measure panel at the top left.
 
 ## 07 — Occlusion mask ([07-occlusion.md](07-occlusion.md))
@@ -112,6 +111,15 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Firefox and Safari: depth and text detection should work (no JSPI needed), TEED reports "not used"; only Chromium is in the e2e checks.
 
 ---
+
+## 18 — Edges tab in the picker ([18-edge-grid.md](18-edge-grid.md))
+
+- The placements not chosen (mockups in the plan): the edge grid instead of the photo (a *Photo | Edge grid* view switch with the full ring), two columns (photo and ring side by side), and a *Card-aligned* mode of the measuring grid drawn on the photo (lines parallel to each side, numbered by the distance from the outline).
+- All four sides at once (the full ring of `edge_grid.jpg`) in a wider panel or a pop-out window.
+- Keep the chosen side and window in localStorage across reloads.
+- Measure inside a tile (two clicks: a distance in output px), ~~or copy the readout with `C` as the measuring panel does~~.
+- Animation or grid border around selected (or all) tiles in input photo.
+- A 4 corners tiles only mode (besides T/L/R/B)
 
 ## Spontaneous ideas
 

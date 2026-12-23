@@ -867,14 +867,20 @@ function createPreviewPanel(root, store, getSource) {
     return f > 1.02 ? f : null;
   }
 
-  function render() {
-    timer = null;
-    const s = store.getState();
-    const d = derive(s);
+  /** Width and corner radius follow the current quad and arc guides (also while the tab is hidden). */
+  function sync() {
+    const d = derive(store.getState());
     native = d.quad ? nativeWidth(d.quad) : null;
     originalOption.textContent = native ? `Original (${native} px)` : 'Original';
     syncWidth();
     syncBend();
+    return d;
+  }
+
+  function render() {
+    timer = null;
+    const s = store.getState();
+    const d = sync();
     updateResets(); // also catches fields the browser restored on reload without an input event
     const src = d.quad && d.convex ? getSource() : null;
     const o = options();
@@ -951,6 +957,8 @@ function createPreviewPanel(root, store, getSource) {
     /** Current output, rendered now if needed. */
     output() { if (timer || !last) render(); return last; },
     options,
+    /** The options for the current points, without rendering (for the Edges tab). */
+    settings() { sync(); return options(); },
     upscale,
     /** Print resolution of the current card width. */
     dpi() { return widthDpi(options().width); },
@@ -1488,6 +1496,7 @@ function helpHTML() {
       <li>The edges panel at the top left (drag it by ⠿) starts with <b>Add</b> (<kbd>B</kbd>): what a click adds. <i>Edge point</i> (the default) and <i>Bend guide</i> go to the active edge; <i>Corner</i> pins the active corner where you click, and <i>Arc guide</i> places the active corner's arc guide (a point on its rounded edge). The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. After a corner gets its pin or arc guide, the next open corner becomes active; a corner that has one takes no second (drag it, or delete it first). Clear removes all points. The panel shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
       <li>The eye (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides <i>Edge points</i> (with the corners), <i>Edge lines</i>, <i>Bend guides</i> (with the arc guides) and <i>Bend curves</i> (the fitted bent edges with the corner arcs: the outline the output uses) and the dashed <i>Detected outline</i> on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's <b>Add</b> to <i>Bend guide</i> (from <i>Corner</i>: to <i>Arc guide</i>), ticking them switches it back. With both off, ticking one of them switches <b>Add</b> to that kind. While <b>Add</b> is <i>Arc guide</i>, the corner markers do not catch clicks, so an arc guide can be placed right next to a corner. A click that adds a hidden kind shows it again.</li>
       <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers come with the detection, on the backend or in this browser.</li>
+      <li><b>Edges</b> tab: one side of the straightened card (<i>Top</i>, <i>Right</i>, <i>Bottom</i>, <i>Left</i>) as 5 zoomed tiles, its two corners and its ¼, ½ and ¾ points, like <code>edge_grid.jpg</code> from <code>--debug</code>. The numbers are output pixels at the Output tab's card width: yellow the distance from the output outline (red; + = outward), white the position along the side from the tile's centre. Point at a tile to read both (e.g. <i>top 25% from left: -6 at +20</i>: the card's edge is 6 px inside the outline there); <kbd>C</kbd> copies it. A click keeps the value in the field (to select or <b>Copy</b> it) and zooms the photo to that spot. <i>Window</i> sets how much a tile shows. The tiles follow the points.</li>
       <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
       <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
       <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. <b>Guides</b> (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>

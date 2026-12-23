@@ -1464,6 +1464,170 @@ kbd {
 }
 
 /* ==========================================================================
+   Block: edge-grid-panel — zoomed edges of the straightened card (the Edges tab)
+   ========================================================================== */
+
+.edge-grid-panel__head {
+  position: sticky;
+  z-index: 1;
+  /* cover the section's top padding too, so no tile shows above the head while scrolling */
+  top: calc(-1 * var(--space-3));
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border); /* where the tiles scroll in under it */
+  background: var(--color-surface);
+}
+
+.edge-grid-panel__sides {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.edge-grid-panel__side {
+  min-height: 30px;
+  border: 1px solid var(--color-border);
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.edge-grid-panel__side--top { border-bottom-color: color-mix(in srgb, var(--edge-top) 45%, var(--color-border)); }
+.edge-grid-panel__side--right { border-bottom-color: color-mix(in srgb, var(--edge-right) 45%, var(--color-border)); }
+.edge-grid-panel__side--bottom { border-bottom-color: color-mix(in srgb, var(--edge-bottom) 45%, var(--color-border)); }
+.edge-grid-panel__side--left { border-bottom-color: color-mix(in srgb, var(--edge-left) 45%, var(--color-border)); }
+
+.edge-grid-panel__side[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface-2));
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.edge-grid-panel__side--top[aria-pressed="true"] { border-bottom-color: var(--edge-top); }
+.edge-grid-panel__side--right[aria-pressed="true"] { border-bottom-color: var(--edge-right); }
+.edge-grid-panel__side--bottom[aria-pressed="true"] { border-bottom-color: var(--edge-bottom); }
+.edge-grid-panel__side--left[aria-pressed="true"] { border-bottom-color: var(--edge-left); }
+
+.edge-grid-panel__options {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.edge-grid-panel__field {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.edge-grid-panel__size {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.edge-grid-panel__readout-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: stretch;
+  margin-bottom: var(--space-2);
+}
+
+.edge-grid-panel__copy {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+
+.edge-grid-panel__copy:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.edge-grid-panel__readout.edge-grid-panel__readout--idle {
+  color: var(--color-muted);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.edge-grid-panel__readout.edge-grid-panel__readout--kept {
+  border-color: var(--color-accent);
+}
+
+.edge-grid-panel__readout {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  min-height: 2.6em;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+  font-family: ui-monospace, "DejaVu Sans Mono", monospace;
+  font-size: 12px;
+}
+
+.edge-grid-panel__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.edge-grid-panel__tiles[hidden] {
+  display: none;
+}
+
+.edge-grid-panel__tile {
+  margin: 0;
+  min-width: 0;
+}
+
+.edge-grid-panel__caption {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edge-grid-panel__canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  cursor: crosshair; /* a precise hotspot: the readout names the pixel under it */
+}
+
+.edge-grid-panel__legend {
+  margin: 0;
+  padding-top: var(--space-3);
+  color: var(--color-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.edge-grid-panel__key--across { color: #ffd54f; }
+.edge-grid-panel__key--outline { color: #ff6b6b; }
+.edge-grid-panel__key--zero { color: #00e5ff; }
+
+.edge-grid-panel__empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+/* ==========================================================================
    Block: info-panel — picks, corners, detection details
    ========================================================================== */
 
