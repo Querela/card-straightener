@@ -17,9 +17,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Snap-to-edge: drag a corridor, points snap to the strongest gradient (needs a JS gradient pass or a bridge endpoint using `refine.fit_side`), then thin the points to a few distinctive ones while keeping the full set.
 - A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) for strongly bent cards, as an alternative to homography + bend.
 - Curve editing in the picker: drag Bézier handles and corner arcs (the 8-segment form of [../outline.md](../outline.md#bézier-segments)).
-- Done in [16-build.md](16-build.md): type checking for the web code (`npm run check`, `tsc --checkJs` over the JSDoc types).
 - Snap to grid / snap to line intersections. Automatic corner detection from a sharp angle change.
-- Offline auto-detect in the browser (OpenCV.js), and packaging as a PWA or mobile app. The PWA shell (installable, offline) is done in [16-build.md](16-build.md); offline detection is the Pyodide item under *13*.
 
 ## 03 — Print bleed ([03-bleed.md](03-bleed.md))
 
@@ -71,11 +69,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 13 — Detection in the browser ([13-port-eval.md](13-port-eval.md))
 
-- Restored (lost from the *04* list in commit `45ecda5`): Pyodide has opencv-python and could run the pipeline code unchanged, but it is a large download; OpenCV.js has a fast remap, but the bend maps still need writing. Plan 13 compares both, plus a JS port and WebAssembly.
-- ~~Raise the minimum to `opencv-python-headless>=5.1`: with OpenCV 4.x two regression photos fail, because `cv2.remap` quantises sub-pixel positions in 4.x and `measure_bend` flips on it ([docs/porting.md](../porting.md#dependency-versions)). Alternatively make the bend choice robust to resampling, which would also let Pyodide (OpenCV 4.11) and a bytedeco Java port (4.14) agree.~~
-- ~~Done in [17-pyodide.md](17-pyodide.md): in-browser detection in the picker via Pyodide with our OpenCV 5.1 build. The sketch was: move `lab/port-eval/pyodide/{build.py,build_opencv.sh,recipes/}` to `scripts/` (build the wheel in CI or keep it as a release asset), copy the bundle into `dist/web/pyodide/` after the Vite build (generated and large, so not in `src/web/public/`), load it in a module worker `src/web/detect/worker.js` on demand (`new Worker(new URL(…, import.meta.url), {type: 'module'})`, which works unbuilt and built; `worker.format: 'es'` is set), and cache it on first use with a Workbox `runtimeCaching` rule in the app's service worker (sketched in `vite.config.mjs`); keep `/api/detect` as the fast path. Since 16 the pages know whether a backend is there (static mode), which decides between the two.~~
 - Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped, vectorised `line_quads` evaluated, see section 14); still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
-- ~~Grow the JS port stage by stage (rectify, refine, bend) behind the fixture and port-map guards, with the custom opencv.js build in CI; `src/web/` is on the Vite build since [16-build.md](16-build.md); a library build of the port can become another Vite config or mode.~~
 - Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
 - Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
 
