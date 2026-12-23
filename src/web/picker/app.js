@@ -19,6 +19,7 @@ import { createMinimap, createViewer } from './viewer.js';
 import { createLayerPanel } from './layers.js';
 import { createEdgeGridPanel } from './edgegrid.js';
 import { createDetection } from './detection.js';
+import { openShared } from './share.js';
 import { offerUpdates } from '../lib/update.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 // The modules as namespaces, only for the window.CS hook at the end.
@@ -970,6 +971,8 @@ if (window.innerWidth < 800) side.toggle(false); // after scheduleUI's state exi
 scheduleUI();
 bridge.start();
 receiveTransfer();
+// opened from the share sheet of the installed app (public/share-target-sw.js): open the shared picture
+openShared({ openFile: (f) => openFile(f), isImageFile, toast: (m, kind, ms) => toasts.show(m, kind, ms) });
 offerUpdates($('[data-role="toasts"]'));
 // The app and the pure modules on window.CS: handy in the console, and the end-to-end tests use them (CS.app.store, CS.picker.derive, …).
 /** Version and commit in the status bar's right end (lib/about.js); the i button opens the About dialog. */

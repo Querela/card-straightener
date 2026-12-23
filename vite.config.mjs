@@ -88,8 +88,8 @@ const pwa = VitePWA({
   injectRegister: 'script',
   manifest: {
     id: './',
-    name: 'Card straightener',
-    short_name: 'Card straightener',
+    name: 'Card Straightener',
+    short_name: 'Card Straightener',
     description: 'Straighten photos of trading cards by their corners and edges, and add print bleed to flat card images.',
     start_url: './',
     scope: './',
@@ -106,6 +106,14 @@ const pwa = VitePWA({
       { name: 'Corner picker', url: './', icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Print bleed', url: './bleed.html', icons: [{ src: 'favicon-bleed.svg', sizes: 'any', type: 'image/svg+xml' }] },
     ],
+    // The Android share sheet (installed app): shared pictures go to the picker, received by public/share-target-sw.js
+    // (docs/plans/19-share-target.md). One share_target per manifest, so the bleed page has none.
+    share_target: {
+      action: './share-target',
+      method: 'POST',
+      enctype: 'multipart/form-data',
+      params: { files: [{ name: 'image', accept: ['image/*'] }] },
+    },
   },
   workbox: {
     // everything the two pages need, precached on install (not the source maps, not the browser detection)
@@ -113,6 +121,9 @@ const pwa = VitePWA({
     globIgnores: ['pyodide/**', 'ort/**', 'models/**'],
     navigateFallback: null, // two real pages, no single-page routing
     cleanupOutdatedCaches: true,
+    importScripts: ['share-target-sw.js'], // the share target's POST handler, before Workbox's routes
+    // the share target redirects to ./?share-target: served from the precache too (offline); utm_, fbclid: Workbox's default
+    ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^share-target$/],
     // The detection in the browser (Pyodide, onnxruntime-web, models; tens of MB): downloaded only when the
     // user agrees, into this cache by detect/offline.js, which also removes old versions. The rule serves
     // the modules the worker imports from there (pyodide.mjs, the onnxruntime-web glue), so the detection

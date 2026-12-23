@@ -34,6 +34,85 @@ def controlled(page) -> bool:
     return page.evaluate("() => !!navigator.serviceWorker.controller")
 
 
+# Submits a form like the Android share sheet does (docs/plans/19-share-target.md): a navigation POST,
+# multipart, the files in the field "image". The pictures are drawn on a canvas: name, width, height, type
+# (image/png or image/webp; Chromium cannot encode AVIF from a canvas).
+SHARE_JS = """async ({ images }) => {
+  const dt = new DataTransfer();
+  for (const [name, w, h, type] of images) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c33'; g.fillRect(0, 0, w, h);
+    const blob = await new Promise((r) => c.toBlob(r, type));
+    if (blob.type !== type) throw new Error(`canvas made ${blob.type}, not ${type}`);
+    dt.items.add(new File([blob], name, { type }));
+  }
+  const form = document.createElement('form');
+  form.method = 'post';
+  form.enctype = 'multipart/form-data';
+  form.action = 'share-target';
+  const input = document.createElement('input');
+  input.type = 'file'; input.name = 'image'; input.multiple = true;
+  input.files = dt.files;
+  form.appendChild(input);
+  document.body.appendChild(form);
+  form.submit();
+}"""
+
+OPENED_JS = "(name) => !!(window.CS && CS.app && CS.app.store.getState().image && CS.app.store.getState().image.name === name)"
+INBOX_JS = "() => caches.open('cs-share-target').then((c) => c.keys()).then((k) => k.length)"
+
+
+def share(page, images: list[tuple[str, int, int, str]], opened: str) -> bool:
+    """Share `images` from the current page; True when the picker opened `opened`."""
+    with page.expect_navigation(timeout=10000):
+        page.evaluate(SHARE_JS, {"images": [list(i) for i in images]})
+    try:
+        page.wait_for_function(OPENED_JS, arg=opened, timeout=10000)
+        return True
+    except Exception:
+        return False
+
+
+def share_target(page, url: str, manifest: dict, ctx) -> None:
+    """The share target: the manifest entry, and a shared picture opening in the picker (also offline)."""
+    st = manifest.get("share_target") or {}
+    files = (st.get("params") or {}).get("files") or []
+    check("manifest: share_target POSTs multipart images to ./share-target",
+          st.get("action") == "./share-target" and st.get("method") == "POST" and st.get("enctype") == "multipart/form-data"
+          and len(files) == 1 and files[0].get("name") == "image" and files[0].get("accept") == ["image/*"], json.dumps(st))
+
+    page.goto(url + "index.html")
+    page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
+    ok = share(page, [("shared-a.png", 63, 88, "image/png")], "shared-a.png")
+    size = page.evaluate("() => { const i = CS.app.store.getState().image; return i && [i.width, i.height]; }")
+    check("share target: the shared picture opens in the picker", ok and size == [63, 88], str(size))
+    check("share target: the address is cleaned", page.evaluate("() => location.search") == "", page.url)
+    check("share target: the inbox is emptied", page.evaluate(INBOX_JS) == 0)
+    page.reload()
+    page.wait_for_function("() => !!(window.CS && CS.app)", timeout=10000)
+    page.wait_for_timeout(500)
+    check("share target: a reload opens nothing", page.evaluate("() => !CS.app.store.getState().image"))
+
+    ok = share(page, [("shared-b.png", 40, 56, "image/png"), ("shared-c.png", 30, 42, "image/png")], "shared-b.png")
+    try:
+        page.wait_for_selector(".toast:has-text('2 pictures were shared; opened the first (shared-b.png)')", timeout=5000)
+        toast = True
+    except Exception:
+        toast = False
+    check("share target: of several pictures the first opens, with a note", ok and toast)
+
+    ok = share(page, [("shared-d.webp", 45, 63, "image/webp")], "shared-d.webp")
+    size = page.evaluate("() => { const i = CS.app.store.getState().image; return i && [i.width, i.height]; }")
+    check("share target: a WebP picture opens", ok and size == [45, 63], str(size))
+
+    ctx.set_offline(True)
+    ok = share(page, [("shared-offline.png", 50, 70, "image/png")], "shared-offline.png")
+    check("share target: works offline", ok)
+    ctx.set_offline(False)
+
+
 def main() -> int:
     if not (DIST / "sw.js").exists():
         print("needs the build: npm run build", file=sys.stderr)
@@ -61,6 +140,8 @@ def main() -> int:
             check("the service worker controls the page", controlled(page))
             page.goto(url + "bleed.html")
             check("manifest linked from the bleed page", page.locator('link[rel="manifest"]').count() == 1)
+
+            share_target(page, url, manifest, ctx)
 
             ctx.set_offline(True)
             page.goto(url + "index.html")

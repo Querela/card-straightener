@@ -115,6 +115,14 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - Animation or grid border around selected (or all) tiles in input photo.
 - A 4 corners tiles only mode (besides T/L/R/B)
 
+## 19 — Shared images in the installed app ([19-share-target.md](19-share-target.md))
+
+- The bleed page as a share target too. A manifest has one `share_target`, so either ask on arrival (picker or print bleed) or hand the image over from the picker ("Open in print bleed").
+- Several shared images as a queue in the picker (next/previous), instead of opening only the first.
+- Desktop "Open with" for image files: `file_handlers` in the manifest and `window.launchQueue` (desktop Chromium only).
+- iOS/iPadOS: no share target for web apps in Safari; revisit if WebKit adds it.
+- HEIC/HEIF photos: the share sheet offers the app (`image/*`), but Chrome cannot decode them, so the picker shows the generic *Could not open the image*. Cheap: recognise them (`image/heic`, `image/heif`, `.heic`, `.heif`) and say why, with the hint to share as JPEG. Fuller: decode them in the browser with a WebAssembly HEIF decoder (libheif, a few MB, loaded only for such a file, its license in About).
+
 ## Spontaneous ideas
 
 - using outline points create simple SVG in format of the original photo where the outline is the path; additional features could be adding each of the signals/layers from the pipeline as separate SVG groups (which could be controlled via javascript, -> visibility); image could be embed or relative import; either as python CLI extract card result or in webapp as download
