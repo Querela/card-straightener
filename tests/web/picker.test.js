@@ -10,7 +10,7 @@ import {
   neighbourLines, orderCorners, pathLength, polygonArea, polygonOffset, signedDistance, sortAlong,
 } from '../../src/web/lib/geometry.js';
 import {
-  adoptedState, addsGuide, cardOf, constrainMeasure, cornerPie, overlappingCard, quadIoU, CORNERS, createStore, derive, deriveBend, EDGES, findRecord, fromPicks,
+  adoptedState, addsGuide, cardOf, matchCards, constrainMeasure, cornerPie, overlappingCard, quadIoU, CORNERS, createStore, derive, deriveBend, EDGES, findRecord, fromPicks,
   guideCount, initialState, LINE_SCALE, mainCount, measureJSON, measureLive, measureText, offsetToOutline,
   parseCornerFile, picks as picksOf, PLACE_KINDS, placesCorner, recordPicks, reduce, sampleCount, SHOW_GROUPS,
   statusHint,
@@ -1024,4 +1024,25 @@ test('adopt ticks: only while the card they were adopted from is shown (Cards ro
   assert.equal(reduce(s, { type: 'removeAdopted' }).adoptedFrom.corners, null);
   assert.equal(reduce(s, { type: 'removeGuides' }).adoptedFrom.outline, null);
   assert.equal(reduce(s, { type: 'adoptQuad', quad, detected: false }).adoptedFrom.corners, null);
+});
+
+test('detected and saved cards: matched one to one by overlap (plan 24)', () => {
+  const sq = (/** @type {number} */ x, /** @type {number} */ y, s = 100) => [[x, y], [x + s, y], [x + s, y + s], [x, y + s]];
+  const detected = [{ rank: 1, quad: sq(200, 0) }, { rank: 2, quad: sq(0, 0) }, { rank: 3, quad: sq(400, 0) }];
+  const saved = [{ card: 1, quad: sq(2, 2) }, { card: 3, quad: sq(205, 0) }, { quad: sq(800, 0) }]; // the last has no card id
+  const m = matchCards(detected, saved.slice(0, 2));
+  assert.deepEqual([...m.rankToCard].map(([r, v]) => [r, v.card]).sort(), [[1, 3], [2, 1]]);
+  assert.deepEqual([...m.cardToRank].map(([c, v]) => [c, v.rank]).sort(), [[1, 2], [3, 1]]);
+  assert.ok(!m.rankToCard.has(3)); // detected, not saved
+  assert.ok(m.rankToCard.get(1).iou > 0.9);
+  // one to one: a frame around two detected cards matches neither once both are taken; the better pair wins
+  const frame = { card: 5, quad: sq(0, 0, 120) };
+  const m2 = matchCards(detected, [frame, { card: 6, quad: sq(1, 1) }]);
+  assert.equal(m2.rankToCard.get(2).card, 6);
+  assert.ok(!m2.cardToRank.has(5));
+  // below the threshold: unmatched; a record without a card id is card 1; empty or missing inputs
+  assert.equal(matchCards(detected, [{ card: 2, quad: sq(60, 60) }]).cardToRank.size, 0);
+  assert.equal(matchCards([{ rank: 1, quad: sq(800, 0) }], [saved[2]]).cardToRank.get(1).rank, 1);
+  assert.equal(matchCards([], saved).rankToCard.size, 0);
+  assert.equal(matchCards(detected, null).rankToCard.size, 0);
 });

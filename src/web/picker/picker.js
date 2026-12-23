@@ -1138,9 +1138,39 @@ function overlappingCard(quad, cards, min = 0.5) {
   return best;
 }
 
+/**
+ * Detected cards and saved cards of one photo matched one to one (plan 24): greedily by the
+ * highest IoU of their quads (as picks.pair_cards), pairs below `min` left out. The two numberings
+ * are unrelated: the pipeline's ranks and the saved ids (order of saving).
+ * @param {any[]} detected the hint's cards ({rank, quad: [[x, y] x 4]}, photo px)
+ * @param {any[]} saved saved records ({quad, card})
+ * @param {number} [min]
+ * @returns {{rankToCard: Map<number, {card: number, iou: number}>, cardToRank: Map<number, {rank: number, iou: number}>}}
+ */
+function matchCards(detected, saved, min = 0.5) {
+  const pts = (/** @type {any} */ q) => q.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] }));
+  const ok = (/** @type {any} */ r) => r && Array.isArray(r.quad) && r.quad.length === 4;
+  /** @type {{rank: number, card: number, iou: number}[]} */
+  const pairs = [];
+  for (const d of (detected || []).filter(ok)) {
+    for (const r of (saved || []).filter(ok)) {
+      const iou = quadIoU(pts(d.quad), pts(r.quad));
+      if (iou >= min) pairs.push({ rank: d.rank, card: cardOf(r), iou });
+    }
+  }
+  pairs.sort((a, b) => b.iou - a.iou);
+  const rankToCard = new Map(), cardToRank = new Map();
+  for (const p of pairs) {
+    if (rankToCard.has(p.rank) || cardToRank.has(p.card)) continue;
+    rankToCard.set(p.rank, { card: p.card, iou: p.iou });
+    cardToRank.set(p.card, { rank: p.rank, iou: p.iou });
+  }
+  return { rankToCard, cardToRank };
+}
+
 export {
   EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, nextOpenCorner, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
   initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
   reduce, derive, deriveBend, bendRecord, cornerRecord, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
-  cardOf, quadIoU, overlappingCard, adoptedState,
+  cardOf, quadIoU, overlappingCard, matchCards, adoptedState,
 };

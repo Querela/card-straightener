@@ -1067,6 +1067,23 @@ def saved_cards(browser, base: str, ann: Path, image: str = "examples/image24.we
         except Exception:
             check(what, False, str(state()))
 
+    def wait_match(card_rank: int, text: str, what: str) -> None:
+        """Plan 24: wait until the Cards row button of a detected card shows its match ("saved card N" / "not saved")."""
+        sel = f'.info-panel__card[data-action="card-choose"][data-value="{card_rank}"]'
+        try:
+            page.wait_for_function("([s, t]) => { const b = document.querySelector(s); return !!b && b.textContent.includes(t); }", arg=[sel, text], timeout=10000)
+            check(what, True)
+        except Exception:
+            check(what, False, page.locator(sel).text_content() if page.locator(sel).count() else "no button")
+
+    def wait_saved_text(text: str, n: int, what: str) -> None:
+        """Plan 24: wait until n rows of the Saved cards list contain the text."""
+        try:
+            page.wait_for_function("([t, n]) => [...document.querySelectorAll('.info-panel__saved')].filter((e) => e.textContent.includes(t)).length === n", arg=[text, n], timeout=10000)
+            check(what, True)
+        except Exception:
+            check(what, False, " | ".join(page.locator(".info-panel__saved").all_inner_texts()))
+
     def adopt(card: int) -> None:
         switch = (state()["card"] or 1) != card
         if switch:
@@ -1091,6 +1108,9 @@ def saved_cards(browser, base: str, ann: Path, image: str = "examples/image24.we
     page.click('[data-combo="annotate"] [data-role="main"]')
     wait_rows(1, "saved cards: the first card is saved")
     wait_state("s.editing === 1", "saved cards: the page edits card 1 after saving")
+    wait_match(1, "saved card 1", "saved cards: the Cards row names the saved card of detected card 1")
+    wait_match(2, "not saved", "saved cards: the Cards row marks detected card 2 as not saved")
+    wait_saved_text("detected as card 1", 1, "saved cards: the Saved cards list names the detected card of card 1")
     check("saved cards: the first record is card 1, now being edited", rows()[0].get("card") == 1 and state()["editing"] == 1, str(state()))
     # the user's flow (foto11): another detected card adopted right after saving card 1, no New card
     adopt(2)
@@ -1101,6 +1121,8 @@ def saved_cards(browser, base: str, ann: Path, image: str = "examples/image24.we
     check("saved cards: the other card is added as card 2, not replacing card 1",
           sorted(r["card"] for r in rows()) == [1, 2] and state()["saved"] == [1, 2] and state()["editing"] == 2, str(state()))
     check("saved cards: the Info tab lists both", page.locator(".info-panel__saved").count() == 2)
+    wait_match(2, "saved card 2", "saved cards: after saving the second, detected card 2 names saved card 2")
+    wait_saved_text("detected as card", 2, "saved cards: both saved cards name their detected card")
     # a new outline over card 1: asks first
     page.click('.info-panel [data-action="saved-new"]')
     check("saved cards: New card clears the points and edits a new card",
@@ -1123,6 +1145,7 @@ def saved_cards(browser, base: str, ann: Path, image: str = "examples/image24.we
     wait_state("s.savedCards.length === 1", "saved cards: the page lists one card after Remove")
     check("saved cards: Remove moves card 2 to the history", state()["saved"] == [1]
           and json.loads(history.read_text().splitlines()[-1])["reason"] == "removed", str(state()))
+    wait_match(2, "not saved", "saved cards: after Remove, detected card 2 is not saved again")
     # editing card 1, points picked by hand on the other card: Annotate adds a card, card 1 stays
     q2 = next(json.loads(ln)["quad"] for ln in reversed(history.read_text().splitlines()) if json.loads(ln)["reason"] == "removed")
     page.evaluate("(q) => CS.app.store.dispatch({ type: 'adoptQuad', detected: false, quad: q.map(([x, y]) => ({ x, y })) })", q2)

@@ -1773,6 +1773,16 @@ kbd {
   gap: 4px;
 }
 
+/* plan 24: the saved card of a detected card (Cards row) and the detected card of a saved one */
+.info-panel__match {
+  font-weight: 400;
+}
+
+.info-panel__match--none {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
 .info-panel__card:disabled {
   opacity: 0.5;
   cursor: default;

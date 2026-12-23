@@ -126,11 +126,9 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 20 — Several cards in one photo ([20-multi-card.md](20-multi-card.md))
 
 - Per-card reference quads in `data/annotations.jsonl` (a `card` index) and the corner error per card in the benchmark; the evaluation counts cards only so far.
-- `--picks` / `--compare` and saved picker annotations with several cards per image (a record has no card index yet). The user's question during phase 5: annotate several cards of one photo in the picker without overwriting, also when the pipeline found none (no ranks). Idea: a saved outline that overlaps an existing record of the same photo (IoU > 0.5) replaces it (the same card, corrected), one that does not is added as another card; each record gets a card id local to the photo (order of saving), not the pipeline's rank; replaced records optionally kept as history. Readers (`benchmark.py`, `regression.py`, `--picks`, the picker's restore) then take a list per photo. **Done in [plan 22](22-multi-annotations.md).**
-- Click-to-select a card on the picker's canvas (clicks add points there; the selection is in the info panel).
+- ~~Click-to-select a card on the picker's canvas (clicks add points there; the selection is in the info panel).~~
 - `candidates.overlap` uses `cv2.intersectConvexConvex`, which returns 0 for overlapping quads whose sides nearly coincide (OpenCV 5.1, found on image03 in phase 2). `prefer_single_card` relies on it (`overlap ≥ 0.85`), so a pair could be missed; switching it to `cards.overlap` may change primary results, so measure with `regression.py check` first.
 - Grid completion (phase 3, skipped): proposals at the grid positions of found cards (shift by the neighbour step, the 4th corner of an L of three cards), accepted with relaxed gates since they are implied by other cards; measured on foto11 (score 0.43, weakest side 0.51), see the plan. A local re-detection per region (~3 s) did not help. Needs more grid photos.
-- Mask found cards before generating more candidates (the user's idea during phase 5): the card list already drops every candidate overlapping an accepted card, but the generators keep only the 32 strongest lines (`line_quads`) and the 4 largest contours, which the first card's edges and frames can fill. Drop lines and contour pixels inside accepted cards and run `line_quads` / contour quads again on the existing signals (no new signals, cheap), then the same gates. Might recover foto01's and foto11's missed cards. **Done in [plan 21](21-masked-pass.md)** (foto01 2 → 3, foto11 3 → 4).
 - foto01 (cards in top-loaders in a stand): the primary card is a landscape rectangle around two top-loaders, and the second listed card is a top-loader outline, not the card.
 - A learned multi-card detector; cards partly hidden by another card (stacks, fans) as extra cards; video/live multi-card scanning.
 
@@ -138,9 +136,8 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - Browse and restore the history (`annotations.history.jsonl`) in the picker; today it is only a file.
 - The per-card corner error in `scripts/cards.py` (it counts cards only); needs the multi-card photos annotated card by card.
-- Matching saved cards with the pipeline's ranks beyond the overlap (e.g. show "card 2 of the detection = saved card 3" in the Cards row).
-- The static (browser-only) picker has no saved annotations, so no *Saved cards*; picks there stay one set per photo (*Save: JSON*).
-- `upsert_annotation` rewrites the whole file on every save; fine for hundreds of records, not for many thousands.
+- ~~The static (browser-only) picker has no saved annotations, so no *Saved cards*; picks there stay one set per photo (*Save: JSON*).~~
+- ~~`upsert_annotation` rewrites the whole file on every save; fine for hundreds of records, not for many thousands.~~
 
 ## 23 — Cards in frames, screenshots and stands ([23-framed-cards.md](23-framed-cards.md))
 
@@ -148,8 +145,8 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - foto01 card 4 (15 %) and foto08 card 3 (11 %): found, but rough; their best candidates are 0.81 / 0.85 IoU.
 - `Options.skip` "inner_card" switches off the primary's rule only; `cards.inner_cards` (every further card) does not see it, so the ablation cannot measure it.
 - A learned card detector; a higher work resolution for all photos (the trace showed it is not the cause here).
-- Screenshots as a recognised input kind (status bar, UI detection).
-- New annotations of further photos.
+~~- Screenshots as a recognised input kind (status bar, UI detection).~~ (?)
+- ~~New annotations of further photos.~~ (?)
 
 ## Debug images and layers for the steps that have none (likely the next task)
 

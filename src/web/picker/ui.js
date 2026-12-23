@@ -5,7 +5,7 @@
  */
 import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
-  adoptedState, cardOf, cornerFilled, CORNERS, derive, deriveBend, EDGES, guideCount, mainCount, MIN_POINTS, offsetToOutline,
+  adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, guideCount, mainCount, MIN_POINTS, offsetToOutline,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
 } from './picker.js';
 import { CORNER_RADIUS_RATIO, dpiWidth, nativeWidth, outputSize, putImage, rectify, widthDpi } from '../lib/warp.js';
@@ -758,7 +758,7 @@ function createInfoPanel(root, getEntry = () => null) {
       <table class="info-panel__table"><tbody>${cornerRows}</tbody></table>
       <p class="info-panel__status">Quad: ${quadState}</p>
       ${savedInfo(s)}
-      ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true })}
+      ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true }, s.savedCards || [])}
       ${shortcuts()}`;
   }
 
@@ -771,6 +771,15 @@ function createInfoPanel(root, getEntry = () => null) {
     const list = s.savedCards || [];
     if (!list.length) return '';
     const date = (/** @type {string} */ iso) => (iso ? new Date(iso).toLocaleDateString() : '');
+    // plan 24: the detected card of each saved card, with a current detection that lists cards
+    const detected = s.hint && !s.hint.error && Array.isArray(s.hint.cards) && s.hint.cards.length ? s.hint.cards : null;
+    const match = detected ? matchCards(detected, list).cardToRank : null;
+    const found = (/** @type {number} */ card) => {
+      if (!match) return '';
+      const m = match.get(card);
+      return m ? ` · <span class="info-panel__match" title="${esc(`the detection's card ${m.rank} (outlines overlap by ${Math.round(100 * m.iou)} %)`)}">detected as card ${m.rank}</span>`
+        : ' · <span class="info-panel__match info-panel__match--none" title="the detection found no card there">not detected</span>';
+    };
     const rows = list.map((/** @type {any} */ r) => {
       const card = cardOf(r);
       const on = card === s.editing;
@@ -778,7 +787,7 @@ function createInfoPanel(root, getEntry = () => null) {
       const what = [pts ? `${pts} points` : 'corners only', date(r.saved_at) || r.checked_by || '', r.note ? `“${r.note}”` : '']
         .filter(Boolean).join(' · ');
       return `<li class="info-panel__saved${on ? ' info-panel__saved--on' : ''}">
-        <span><strong>Card ${card}</strong>${on ? ' (editing)' : ''} · ${esc(what)}</span>
+        <span><strong>Card ${card}</strong>${on ? ' (editing)' : ''} · ${esc(what)}${found(card)}</span>
         <span class="info-panel__saved-actions">
           <button type="button" class="info-panel__card" data-action="saved-edit" data-value="${card}"${on ? ' disabled' : ''}>Edit</button>
           <button type="button" class="info-panel__card" data-action="saved-remove" data-value="${card}">Remove</button>
@@ -794,9 +803,10 @@ function createInfoPanel(root, getEntry = () => null) {
   /**
    * The Cards row (plan 20): one button per card of the photo (choosing one detects that card), whether
    * the other cards' outlines are drawn, and the single card mode (Look for other cards off).
-   * @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view
+   * With saved cards (plan 24) each button names the saved card it matches, or "not saved".
+   * @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view @param {any[]} saved
    */
-  function cardsInfo(hint, view) {
+  function cardsInfo(hint, view, saved) {
     const list = hint.cards || [];
     const look = (/** @type {boolean} */ on) => `<label class="info-panel__check"><input type="checkbox" data-action="cards-look"${on ? ' checked' : ''}> Look for other cards</label>`;
     if (!view.look) {
@@ -804,9 +814,17 @@ function createInfoPanel(root, getEntry = () => null) {
         <p class="info-panel__meta">Single card mode: other cards in the photo are not looked for.</p>${look(false)}`;
     }
     if (list.length < 2) return '';
-    const buttons = list.map((/** @type {any} */ c) => `<button type="button" class="info-panel__card${c.rank === hint.card ? ' info-panel__card--on' : ''}"
+    const match = saved.length ? matchCards(list, saved).rankToCard : null;
+    const buttons = list.map((/** @type {any} */ c) => {
+      const m = match && match.get(c.rank);
+      const tip = !match ? '' : m ? `\nmatches saved card ${m.card} (outlines overlap by ${Math.round(100 * m.iou)} %)`
+        : '\nno saved card overlaps it: still to annotate';
+      const suffix = !match ? '' : m ? ` <span class="info-panel__match">· saved card ${m.card}</span>`
+        : ' <span class="info-panel__match info-panel__match--none">· not saved</span>';
+      return `<button type="button" class="info-panel__card${c.rank === hint.card ? ' info-panel__card--on' : ''}"
       data-action="card-choose" data-value="${c.rank}" aria-pressed="${c.rank === hint.card}"
-      title="${esc(`${c.source} · score ${fmt(c.rel_score, 2)} of card 1's`)}">Card ${c.rank}${c.rank === 1 ? ' (primary)' : ''}</button>`).join(' ');
+      title="${esc(`${c.source} · score ${fmt(c.rel_score, 2)} of card 1's${tip}`)}">Card ${c.rank}${c.rank === 1 ? ' (primary)' : ''}${suffix}</button>`;
+    }).join(' ');
     return `<h4 class="info-panel__heading" title="choosing a card detects it: Hint, Adopt and the debug layers then use it">Cards (${list.length} in the photo)</h4>
       <p class="info-panel__cards">${buttons}</p>
       <label class="info-panel__check" title="the hint of card ${hint.card}: its side lines reach beyond the card and can cover the other cards'"><input type="checkbox" data-action="cards-main"${view.main !== false ? ' checked' : ''}> Show main card</label>
@@ -814,8 +832,8 @@ function createInfoPanel(root, getEntry = () => null) {
       ${look(true)}`;
   }
 
-  /** @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view the Cards row's settings */
-  function hintInfo(hint, view) {
+  /** @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view the Cards row's settings @param {any[]} saved the saved cards */
+  function hintInfo(hint, view, saved) {
     if (!hint) return '';
     if (hint.error) return `<h4 class="info-panel__heading">Detection</h4><p class="info-panel__warn">${esc(hint.error)}</p>`;
     const m = hint.metrics || {};
@@ -827,7 +845,7 @@ function createInfoPanel(root, getEntry = () => null) {
     return `<h4 class="info-panel__heading">Detection (pipeline, ${esc(where)})</h4>
       <p class="info-panel__meta">ratio ${fmt(m.ratio, 3)} · confidence ${fmt(m.confidence, 2)} · ${hint.timings ? `${fmt(hint.timings.browser_total || hint.timings.total, 1)} s` : ''}</p>
       ${warn ? `<ul class="info-panel__list">${warn}</ul>` : '<p class="info-panel__meta">no warnings</p>'}
-      ${cardsInfo(hint, view)}
+      ${cardsInfo(hint, view, saved)}
       ${cand ? `<h4 class="info-panel__heading" title="rank · score (higher = better) · generator; hover a row for details">Candidate outlines</h4>
         <ul class="info-panel__list">${cand}</ul>` : ''}`;
   }
