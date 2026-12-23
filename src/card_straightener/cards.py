@@ -225,22 +225,24 @@ def _add_cards(cards: list[CardHypothesis], cands: list[Candidate], indices, dia
 
 
 def find_cards(cands: list[Candidate], diag: float, sig: Signals | None = None, masked: str = "auto",
-               rounds: list[MaskRound] | None = None) -> list[CardHypothesis]:
+               rounds: list[MaskRound] | None = None, skip: frozenset[str] = frozenset()) -> list[CardHypothesis]:
     """The cards in the photo: the primary (rank 1), then other cards by score (see the module doc).
 
     `diag`: diagonal of the working image (as for `promote_outer`). With `sig`, the masked pass runs
     (`masked`: "auto" = when at least two cards were found, "always", "off"); its candidates are
     appended to `cands` (the list is extended in place, existing indices stay). `rounds`, if given,
-    gets one MaskRound per masked round run (for the "cards" debug layer).
+    gets one MaskRound per masked round run (for the "cards" debug layer). `skip` (ablation, as
+    `generate_candidates`): "inner_card" or "inner_pass" switches `inner_cards` off.
     """
     if masked not in MASK_MODES:
         raise ValueError(f"masked: one of {MASK_MODES}, not {masked!r}")
     cards = primary_card(cands)
     if not cards:
         return cards
+    inner = not skip & INNER_STEPS
     _add_cards(cards, cands, range(1, min(len(cands), POOL)), diag, masked=False)
     if sig is None or masked == "off" or (masked == "auto" and len(cards) < 2):
-        if sig is not None:
+        if sig is not None and inner:
             inner_cards(cards, cands, sig, diag)
         return cards
     for r in range(1, MASK_ROUNDS + 1):
@@ -253,10 +255,12 @@ def find_cards(cands: list[Candidate], diag: float, sig: Signals | None = None, 
             rounds.append(MaskRound(r, masked_ranks, [k.rank for k in cards[len(masked_ranks):]], len(extra)))
         if not added:
             break
-    inner_cards(cards, cands, sig, diag)
+    if inner:
+        inner_cards(cards, cands, sig, diag)
     return cards
 
 
+INNER_STEPS = frozenset({"inner_card", "inner_pass"})  # Options.skip entries that switch inner_cards off
 INNER_LIMIT = 100  # inner quads per further card (the primary's inner pass keeps 300)
 
 

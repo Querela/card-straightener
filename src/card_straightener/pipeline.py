@@ -759,7 +759,7 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
         h_w, w_w = signals.mag.shape
         # the masked pass appends its candidates to the list (after all others: the primary is unchanged)
         cards = (primary_card(candidates) if opts.single
-                 else find_cards(candidates, math.hypot(w_w, h_w), signals, opts.masked_pass, mask_rounds))
+                 else find_cards(candidates, math.hypot(w_w, h_w), signals, opts.masked_pass, mask_rounds, opts.skip))
         timings["cards"] = time.perf_counter() - t
         if not candidates:
             if not card_shaped(image):

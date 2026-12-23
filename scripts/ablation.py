@@ -8,7 +8,10 @@ real photos and, with --synthetic, generated scenes). Per variant it reports:
 * worse / better: images whose error changed by more than 0.5 % against the full pipeline,
 * edge residual: remaining curvature of the output's sides (px at 750 px card width), which the
   corner error cannot see (bending changes the output, not the corners),
-* time per image, and the full pipeline's time per step.
+* time per image, and the full pipeline's time per step,
+* per annotated card (real photos with several annotated cards, plan 25): every found card is
+  paired with an annotated card (one to one by outline overlap); found share, corner error of the
+  found ones, missed cards, worse / better per card. The masked pass is a variant too (`-masked_pass`).
 
 The report goes to docs/ablation.md and the raw numbers to data/ablations/<date>.json.
 
@@ -30,19 +33,25 @@ import numpy as np
 
 from card_straightener.feedback import git_commit
 from card_straightener.imageio import read_jsonl
-from card_straightener.picks import best_quad
-from card_straightener.pipeline import STEPS, DetectionError, Options, choose_bend, corner_error, measure_bend, process
+from card_straightener.imageio import load_image
+from card_straightener.picks import best_quad, pair_cards
+from card_straightener.pipeline import (STEPS, DetectionError, Options, choose_bend, corner_error, detect, finish,
+                                        measure_bend, process)
 
 ROOT = Path(__file__).resolve().parents[1]
 
 OUT_DIR = ROOT / "data" / "ablations"
 REPORT = ROOT / "docs" / "ablation.md"
 BASE = Options(classify=False)
+# variants beyond STEPS (an option, not a skip entry)
+EXTRA = {"masked_pass": "look for further cards with the found ones masked out (plan 21)"}
+PAIR_IOU = 0.3  # a found card and an annotated card are the same card (as benchmark.py)
 
 
 def variants() -> dict[str, Options]:
     v = {"full": BASE, "full+depth": replace(BASE, depth=True), "full+layout": replace(BASE, classify=True)}
     v |= {f"-{s}": replace(BASE, skip=frozenset({s})) for s in STEPS}
+    v["-masked_pass"] = replace(BASE, masked_pass="off")
     v["minimal"] = replace(BASE, skip=frozenset(STEPS))
     return v
 
@@ -73,14 +82,35 @@ def edge_residual(r) -> float | None:
     return float(np.mean(peaks)) * 750 / size[0] if peaks else None
 
 
+def card_errors(found: list[np.ndarray], refs: np.ndarray) -> list[float | None]:
+    """Per annotated card (in file order): the corner error of the found card paired with it, or
+    None (missed). Pairs one to one by outline overlap (`pair_cards`)."""
+    out: list[float | None] = [None] * len(refs)
+    for i, j, _ in pair_cards(found, list(refs), PAIR_IOU):
+        out[j] = corner_error(found[i], refs[j])
+    return out
+
+
 def run_one(job: tuple[str, str, str, list, Options]) -> dict:
     variant, key, path, truth, opts = job
+    truth = np.asarray(truth, float)
+    several = truth.ndim == 3
     try:
-        r = process(path, opts)
-        return {"variant": variant, "key": key, "error": corner_error(r.quad, best_quad(r.quad, truth)),
-                "residual": edge_residual(r), "timings": r.timings}
+        if several:
+            # every card of the list (the primary first: the same result as `process`)
+            det = detect(load_image(path, opts.work_size), opts)
+            found = [finish(det, k.candidate, k.rank) for k in det.cards] if det.cards else [finish(det, None, 1)]
+            r = found[0]
+        else:
+            r = process(path, opts)
+        row = {"variant": variant, "key": key, "error": corner_error(r.quad, best_quad(r.quad, truth)),
+               "residual": edge_residual(r), "timings": r.timings}
+        if several:
+            row["cards"] = card_errors([f.quad for f in found], truth)
+        return row
     except DetectionError:
-        return {"variant": variant, "key": key, "error": 1.0, "residual": None, "timings": {}}
+        failed = {"variant": variant, "key": key, "error": 1.0, "residual": None, "timings": {}}
+        return failed | ({"cards": [None] * len(truth)} if several else {})
 
 
 def summarize(rows: list[dict], base: dict[str, float]) -> dict:
@@ -92,6 +122,37 @@ def summarize(rows: list[dict], base: dict[str, float]) -> dict:
             "ok@1%": float((e < 0.01).mean()), "ok@2%": float((e < 0.02).mean()),
             "worse": int((diff > 0.005).sum()), "better": int((diff < -0.005).sum()),
             "residual_px": float(np.mean(res)) if res else float("nan"), "time": float(np.mean(t))}
+
+
+def card_rows(rows: list[dict]) -> dict[str, float | None]:
+    """Every annotated card of the rows: a photo with one annotated card counts as one card (its
+    primary's error, missed above 50 %), a photo with several as each paired card."""
+    out = {}
+    for r in rows:
+        if "cards" in r:
+            out |= {f"{r['key']}#{j + 1}": e for j, e in enumerate(r["cards"])}
+        else:
+            out[r["key"]] = r["error"] if r["error"] < 0.5 else None
+    return out
+
+
+def summarize_cards(rows: list[dict], base: dict[str, float | None]) -> dict:
+    """Per-card summary: annotated cards, found share, error of the found ones, worse / better
+    (a card missed counts as 100 % error against `full`)."""
+    cards = card_rows(rows)
+    e = np.array([v for v in cards.values() if v is not None])
+    as_err = lambda v: 1.0 if v is None else v  # noqa: E731
+    diff = np.array([as_err(v) - as_err(base.get(k, v)) for k, v in cards.items()])
+    return {"n": len(cards), "found": len(e) / max(1, len(cards)), "missed": len(cards) - len(e),
+            "mean": float(e.mean()) if len(e) else float("nan"), "median": float(np.median(e)) if len(e) else float("nan"),
+            "ok@2%": float((e < 0.02).sum() / max(1, len(cards))),
+            "worse": int((diff > 0.005).sum()), "better": int((diff < -0.005).sum())}
+
+
+def describe(name: str) -> str:
+    return {**STEPS, **EXTRA}.get(name.lstrip("-"), {"full": "all steps", "full+depth": "plus depth map (optional model)",
+                                                   "full+layout": "plus layout classification (optional OCR)",
+                                                   "minimal": "all listed steps off"}.get(name, ""))
 
 
 def report(record: dict) -> str:
@@ -107,11 +168,21 @@ def report(record: dict) -> str:
                   "| variant | step | mean error | median | ok@1% | ok@2% | worse | better | residual px | time s |",
                   "|---|---|---|---|---|---|---|---|---|---|"]
         for name, s in rows.items():
-            step = STEPS.get(name.lstrip("-"), {"full": "all steps", "full+depth": "plus depth map (optional model)",
-                                                  "full+layout": "plus layout classification (optional OCR)",
-                                                  "minimal": "all listed steps off"}.get(name, ""))
+            step = describe(name)
             lines.append(f"| `{name}` | {step} | {s['mean']:.2%} | {s['median']:.2%} | {s['ok@1%']:.0%} | {s['ok@2%']:.0%} "
                          f"| {s['worse']} | {s['better']} | {s['residual_px']:.2f} | {s['time']:.2f} |")
+        lines.append("")
+    if record.get("cards"):
+        rows = record["cards"]
+        lines += [f"## Every annotated card (real photos, {next(iter(rows.values()))['n']} cards)", "",
+                  "Photos with several annotated cards: every found card (not only the primary) paired one to one with an annotated card by outline overlap; "
+                  "photos with one annotated card count their primary. Found: share of annotated cards with a found card (IoU ≥ 0.3). "
+                  "Error: of the found ones. ok@2%: share of all annotated cards found within 2 %. Worse/better: cards whose error changed by more than 0.5 % against `full` (a missed card counts as 100 %).", "",
+                  "| variant | step | found | missed | mean error | median | ok@2% | worse | better |",
+                  "|---|---|---|---|---|---|---|---|---|"]
+        for name, s in rows.items():
+            lines.append(f"| `{name}` | {describe(name)} | {s['found']:.0%} | {s['missed']} | {s['mean']:.2%} | {s['median']:.2%} "
+                         f"| {s['ok@2%']:.0%} | {s['worse']} | {s['better']} |")
         lines.append("")
     lines += ["## Time per step (full pipeline + depth + layout, real photos)", "",
               "| step | mean s | share |", "|---|---|---|"]
@@ -160,13 +231,25 @@ def main() -> int:
         for r in rows:
             if r["variant"] != "full" and abs(r["error"] - base[r["key"]]) > 0.005:
                 changes.append((r["variant"], r["key"], base[r["key"]], r["error"]))
+    real_rows = [r for r in results if r["key"].startswith("real")]
+    cards = {}
+    if any("cards" in r for r in real_rows):
+        base_cards = card_rows([r for r in real_rows if r["variant"] == "full"])
+        cards = {name: summarize_cards([r for r in real_rows if r["variant"] == name], base_cards) for name in vs}
+        for name in vs:
+            if name == "full":
+                continue
+            for k, v in card_rows([r for r in real_rows if r["variant"] == name]).items():
+                b = base_cards.get(k, v)
+                if "#" in k and abs((1.0 if v is None else v) - (1.0 if b is None else b)) > 0.005:
+                    changes.append((name, k, 1.0 if b is None else b, 1.0 if v is None else v))
     # Step costs: the real photos with every optional step on (one more pass, timings only).
     real = [(k, p) for k, p, _ in todo if k.startswith("real")] or [(k, p) for k, p, _ in todo]
     step_runs = [process(p, replace(BASE, depth=True, classify=True)).timings for _, p in real]
     step_times = {k: float(np.mean([t.get(k, 0.0) for t in step_runs])) for k in {k for t in step_runs for k in t}}
 
     record = {"date": dt.datetime.now().isoformat(timespec="seconds"), "commit": git_commit(), "jobs": args.jobs,
-              "groups": groups, "step_times": step_times, "changes": sorted(changes),
+              "groups": groups, "cards": cards, "step_times": step_times, "changes": sorted(changes),
               "results": [{k: v for k, v in r.items() if k != "timings"} | {"time": r["timings"].get("total")} for r in results]}
     text = report(record)
     print("\n" + text)

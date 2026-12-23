@@ -184,6 +184,30 @@ def test_masked_pass_only_appends_candidates():
         find_cards(cands, diag, sig, "sometimes")
 
 
+@pytest.mark.parametrize("skip, runs", [(frozenset(), True), (frozenset({"inner_card"}), False),
+                                        (frozenset({"inner_pass"}), False), (frozenset({"bend"}), True)])
+def test_skip_reaches_the_further_cards_inner_rule(monkeypatch, skip, runs):
+    """Plan 25: the ablation's "inner_card" / "inner_pass" switch off `inner_cards` (every further card) too."""
+    import card_straightener.cards as cards_mod
+    calls = []
+    monkeypatch.setattr(cards_mod, "inner_cards", lambda *a: calls.append(a))
+    img, _ = layout(2, 1)
+    sig, cands, diag, _ = detection_stage(img)
+    assert len(find_cards(cands, diag, sig, "off", skip=skip)) == 2
+    assert len(find_cards(cands, diag, sig, "always", skip=skip)) == 2
+    assert len(calls) == (2 if runs else 0)
+
+
+def test_pipeline_passes_the_skip_to_the_card_list(monkeypatch):
+    import card_straightener.pipeline as pipeline_mod
+    seen = []
+    real = pipeline_mod.find_cards
+    monkeypatch.setattr(pipeline_mod, "find_cards", lambda *a: seen.append(a[-1]) or real(*a))
+    img, _ = layout(2, 1)
+    run(img, skip=frozenset({"inner_card"}))
+    assert seen == [frozenset({"inner_card"})]
+
+
 def test_forced_masked_pass_adds_nothing_on_single_cards():
     rng = np.random.default_rng(7)
     card = fake_card()

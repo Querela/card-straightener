@@ -143,7 +143,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - foto03 (card in a Reddit image box) and foto10 (card in a slab bag's window): the card inside has no precise, card-shaped candidate; its top and bottom edges are weak in the grey image, the foreground and the Lab a*/b* channels. A full-resolution second detection inside the frame found foto10's card (IoU 0.99) but cost ~2 s per photo and did nothing for foto03 (measured in phase 3b, not kept). Maybe: complete a strong inner candidate's weak sides from the card ratio and its corners, or edge evidence along the expected side.
 - foto01 card 4 (15 %) and foto08 card 3 (11 %): found, but rough; their best candidates are 0.81 / 0.85 IoU.
-- `Options.skip` "inner_card" switches off the primary's rule only; `cards.inner_cards` (every further card) does not see it, so the ablation cannot measure it.
+- `Options.skip` "inner_card" switches off the primary's rule only; `cards.inner_cards` (every further card) does not see it, so the ablation cannot measure it. **Done in [plan 25](25-ablation-cards.md)** (and the ablation now scores every annotated card).
 - A learned card detector; a higher work resolution for all photos (the trace showed it is not the cause here).
 ~~- Screenshots as a recognised input kind (status bar, UI detection).~~ (?)
 - ~~New annotations of further photos.~~ (?)
@@ -188,3 +188,7 @@ Found on 2026-12-23 (after plan 21's `cards.jpg` and *cards* layer). The photo-s
     - card modifications: stickers, drawings
     - card condition: creases, bends, rips
     - image quality: glares, blurs, ...
+
+## 25 — Every skip reaches every card; per-card scores in the ablation ([25-ablation-cards.md](25-ablation-cards.md))
+
+- The depth map (`full+depth`) hurts the real photos now (3.05 → 5.96 %): foto01 loses cards 1 and 2 (card 1 4.3 → 100 %, card 2 9.7 → 65 %) and foto07 jumps 0.6 → 76 %; but it fixes foto03 (25.1 → 0.5 %), the card in a Reddit image box. Worth a look: why depth helps there (the image box's edges?) and whether that signal can be used without the model, or depth only as a tie-breaker.
