@@ -32,7 +32,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 from static_server import ROOT, StaticServer
 
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -256,6 +256,11 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path) -> None:
         close_dialog(page)
 
         # a change in the dialog applies from the next detection: Detect is highlighted and runs it
+        # the toolbar is redrawn in the next animation frame after the dialog closes: wait for it, do not just look
+        try:
+            page.wait_for_selector('[data-action="detect"].toolbar__button--attention', timeout=5_000)
+        except PlaywrightError:
+            pass
         check("models: after a change Detect is highlighted", page.locator('[data-action="detect"].toolbar__button--attention').count() == 1)
         page.click('[data-action="detect"]')
         page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.models && h.models.depth; }", timeout=LONG)
