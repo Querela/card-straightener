@@ -6,6 +6,7 @@ in onnxruntime-web, which is async, while the pipeline is sync, so the worker ru
 1. `prepare(pixels, w, h, key)`: the loaded image, kept under `key` (the picture's sha256).
 2. With the depth model: `depth_input(key)` -> the worker runs the model -> `run(..., depth=...)`.
 3. `run(key, options)`: `pipeline.process_image`, the hint as JSON (as the bridge's /api/detect).
+   `select(key, options)`: another card of that detection (options `card` or `at`), no new detection.
 4. With the text detector: `layout_input(key)` -> the worker runs it -> `apply_layout(key, prob)`;
    without it `apply_layout(key, None)`, which records "unknown" as the CPython pipeline does.
 
@@ -32,7 +33,7 @@ from .imageio import LoadedImage, from_pixels
 from .layers import render_layer
 from .layout import Layout
 from .pipeline import DetectionError, Options, Result, apply_layout as pipeline_apply_layout, note_model_failures
-from .pipeline import process_image
+from .pipeline import Detection, detect, extract
 
 KEEP = 3  # pictures kept (loaded image and result), for outline and layers after the detection
 
@@ -42,6 +43,7 @@ class _Entry:
         self.image = image
         self.result: Result | None = None
         self.hint: dict[str, Any] | None = None
+        self.detection: Detection | None = None  # steps 1-3 of the last run, for `select`
 
 
 _entries: OrderedDict[str, _Entry] = OrderedDict()
@@ -119,9 +121,35 @@ def depth_input(key: str) -> tuple[bytes, list[int]]:
     return _out(depth_mod.depth_input(_entry(key).image.work))
 
 
+def _choice(o: dict[str, Any]) -> tuple[int, tuple[float, float] | None]:
+    at = o.get("at")
+    return int(o.get("card") or 1), (float(at[0]), float(at[1])) if at else None
+
+
+def _finish(e: _Entry, card: int, at: tuple[float, float] | None, depth_used: bool) -> str:
+    try:
+        e.result = extract(e.detection, card, at)
+    except DetectionError as exc:
+        e.result, e.hint = None, {"error": str(exc), "layers": []}
+        return json.dumps(e.hint)
+    e.hint = detect_json(e.result, None)
+    e.hint["models"] = _used(e.result, depth_used)
+    return json.dumps(e.hint)
+
+
+def select(key: str, options: str = "{}") -> str:
+    """Another card of the last detection of this picture; `options` JSON: card (rank) or at ([x, y],
+    photo px). Returns the hint JSON (or {"error": ...}); the text detector runs after it as after `run`."""
+    e = _entry(key)
+    if e.detection is None:
+        return json.dumps({"error": "no detection to choose a card from", "layers": []})
+    card, at = _choice(json.loads(options or "{}"))
+    return _finish(e, card, at, e.detection.depth_map is not None)
+
+
 def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = None) -> str:
-    """The detection; `options` JSON: depth, occlusion, edge_model (bool). `depth`: the depth
-    model's output for `depth_input`. Returns the hint JSON (or {"error": ...})."""
+    """The detection; `options` JSON: occlusion, edge_model, single (bool), card (rank) or at ([x, y]).
+    `depth`: the depth model's output for `depth_input`. Returns the hint JSON (or {"error": ...})."""
     e = _entry(key)
     o = json.loads(options or "{}")
     depth_map = None
@@ -129,15 +157,14 @@ def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = Non
         h, w = e.image.work.shape[:2]
         depth_map = depth_mod.depth_from_output(_array(depth, depth_shape)[0], (w, h))
     opts = Options(depth=depth_map is not None, classify=False, occlusion=bool(o.get("occlusion")),
-                   edge_model=bool(o.get("occlusion") and o.get("edge_model")))
+                   edge_model=bool(o.get("occlusion") and o.get("edge_model")), single=bool(o.get("single")))
     try:
-        e.result = process_image(e.image, opts, depth_map=depth_map)
+        e.detection = detect(e.image, opts, depth_map=depth_map)
     except DetectionError as exc:
-        e.result, e.hint = None, {"error": str(exc), "layers": []}
+        e.detection, e.result, e.hint = None, None, {"error": str(exc), "layers": []}
         return json.dumps(e.hint)
-    e.hint = detect_json(e.result, None)
-    e.hint["models"] = _used(e.result, depth_map is not None)
-    return json.dumps(e.hint)
+    card, at = _choice(o)
+    return _finish(e, card, at, depth_map is not None)
 
 
 def layout_input(key: str) -> tuple[bytes, list[int]] | None:
@@ -184,4 +211,4 @@ def layer(key: str, name: str) -> tuple[bytes, list[int]]:
     return _out(np.ascontiguousarray(rgba, dtype=np.uint8))
 
 
-__all__ = ["set_models", "mark_failed", "prepare", "depth_input", "run", "layout_input", "apply_layout", "outline", "layer"]
+__all__ = ["set_models", "mark_failed", "prepare", "depth_input", "run", "select", "layout_input", "apply_layout", "outline", "layer"]

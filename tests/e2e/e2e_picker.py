@@ -472,7 +472,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     check("the next click places a point again", pts() == n0 + 1, f"{n0} -> {pts()}")
     page.keyboard.press("Control+z")
     page.click('[data-combo="show"] [data-role="toggle"]')
-    check("the eye's ▾ lists 5 groups, all on", page.locator(f'{menu} [role="menuitemcheckbox"][aria-checked="true"]').count() == 5)
+    check("the eye's ▾ lists 6 groups, all on", page.locator(f'{menu} [role="menuitemcheckbox"][aria-checked="true"]').count() == 6)
     page.click(f'{menu} [data-value="lines"]')
     check("unticking Edge lines hides them, the list stays open",
           show()["lines"] is False and page.locator(f"{menu}:not([hidden])").count() == 1
@@ -989,6 +989,158 @@ def edge_grid(browser, image: Path, truth, shots: Path | None) -> None:
     page.wait_for_timeout(400)
     check("edges tab: no drawing while the side panel is hidden", page.evaluate("() => CS.app.edgeGrid.renders") == after)
     ctx.close()
+
+
+def several_cards(browser, base: str, image: str = "examples/image24.webp") -> None:
+    """Plan 20: a photo with two cards. The info panel's Cards row chooses the card the hint shows,
+    draws the other cards on request, and switches to single card mode and back."""
+    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    watch(page)
+    page.goto(f"{base}/?image={image}")
+    page.wait_for_selector(".backend-group--connected", timeout=10000)
+    page.click('[data-tab-button="info"]')
+    page.wait_for_selector(".info-panel__cards", timeout=60000)
+
+    def state():
+        return page.evaluate("""() => { const s = CS.app.store.getState(), h = s.hint;
+            return {card: h && h.card, n: h && h.cards ? h.cards.length : 0, quad: h && h.quad, cards: s.cards}; }""")
+
+    first = state()
+    labels = page.locator(".info-panel__card").all_text_contents()
+    check("cards: the Cards row lists both cards, card 1 shown", labels == ["Card 1 (primary)", "Card 2"] and first["card"] == 1,
+          f"{labels} {first['card']}")
+    check("cards: the multiple_cards warning is shown", page.locator(".info-panel code:text('multiple_cards')").count() == 1)
+    layers = page.evaluate("() => (CS.app.store.getState().hint.layers || []).map((l) => l.name)")
+    check("cards: the cards layer (masked pass) is offered", "cards" in layers, str(layers))
+    tag_line = page.locator(".info-panel__meta:has-text('Tags:')").all_text_contents()
+    check("cards: the links.jsonl tags are shown, multiple with its count",
+          len(tag_line) == 1 and "multiple (2 cards)" in tag_line[0], str(tag_line))
+    page.click('.info-panel__card[data-value="2"]')
+    page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.card === 2; }", timeout=30000)
+    second = state()
+    check("cards: Card 2 moves the hint to the other card", maxdist(second["quad"], first["quad"]) > 50,
+          f"{maxdist(second['quad'], first['quad']):.0f} px")
+    check("cards: the chosen card's button is pressed", page.locator('.info-panel__card--on[data-value="2"]').count() == 1)
+    check("cards: the other cards' outlines are off by default", second["cards"]["show"] is False)
+    page.click('.info-panel [data-action="cards-show"]')
+    check("cards: Show other cards switches them on", state()["cards"]["show"] is True)
+    check("cards: Show main card is on by default", second["cards"]["main"] is True
+          and page.locator('.info-panel [data-action="cards-main"]').is_checked())
+    page.click('.info-panel [data-action="cards-main"]')
+    check("cards: Show main card off leaves only the other cards", state()["cards"]["main"] is False
+          and not page.locator('.info-panel [data-action="cards-main"]').is_checked())
+    page.click('.info-panel [data-action="cards-main"]')
+    page.click('.info-panel [data-action="cards-look"]')
+    page.wait_for_selector(".info-panel:has-text('Single card mode')", timeout=30000)
+    page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.cards; }", timeout=30000)
+    one = state()
+    check("cards: single card mode lists one card, no Cards buttons, no warning",
+          one["n"] == 1 and page.locator(".info-panel__card").count() == 0
+          and page.locator(".info-panel code:text('multiple_cards')").count() == 0, str(one["n"]))
+    check("cards: single card mode is kept in localStorage",
+          page.evaluate("() => JSON.parse(localStorage.getItem('cs.detect')).cards") is False)
+    page.click('.info-panel [data-action="cards-look"]')
+    page.wait_for_selector(".info-panel__cards", timeout=30000)
+    check("cards: Look for other cards brings the list back", state()["n"] == 2)
+    page.close()
+
+
+def saved_cards(browser, base: str, ann: Path, image: str = "examples/image24.webp") -> None:
+    """Plan 22: two cards of one photo annotated, the second as a new card; an outline over a saved
+    card asks before replacing it; Remove moves a card to the history file; reopening offers both."""
+    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    watch(page)
+    history = ann.with_name("annotations.history.jsonl")
+    rows = lambda: [json.loads(ln) for ln in ann.read_text().splitlines() if image in ln]  # noqa: E731
+    state = lambda: page.evaluate("() => { const s = CS.app.store.getState(); return {editing: s.editing, saved: s.savedCards.map((r) => r.card), card: s.hint && s.hint.card}; }")  # noqa: E731
+
+    def wait_rows(n: int, what: str) -> None:
+        for _ in range(100):  # the file, not the toast (an earlier toast may still be shown)
+            if len(rows()) == n:
+                return
+            page.wait_for_timeout(100)
+        check(what, False, f"{len(rows())} rows")
+
+    def wait_state(js: str, what: str) -> None:
+        try:  # the page handles the answer after the file is written: wait for the page, not the file
+            page.wait_for_function(f"() => {{ const s = CS.app.store.getState(); return {js}; }}", timeout=10000)
+        except Exception:
+            check(what, False, str(state()))
+
+    def adopt(card: int) -> None:
+        switch = (state()["card"] or 1) != card
+        if switch:
+            page.click(f'.info-panel__card[data-action="card-choose"][data-value="{card}"]')
+        page.wait_for_function(f"() => {{ const h = CS.app.store.getState().hint; return h && h.quad && (h.card || 1) === {card}; }}", timeout=90000)
+        if switch and page.evaluate("() => CS.picker.EDGES.some(e => CS.app.store.getState().points[e].some(p => p.detected))"):
+            # the points adopted from the card shown before stay, but the Adopt list no longer ticks them
+            page.click('[data-combo="adopt"] [data-role="toggle"]')
+            menu = '.combo-button__menu[data-combo="adopt"]'
+            page.wait_for_selector(f"{menu} [data-value]", timeout=5000)
+            ticked = page.locator(f"{menu} .combo-button__option--selected").evaluate_all("els => els.map(e => e.dataset.value)")
+            check(f"saved cards: after choosing card {card} the Adopt list ticks nothing (the corners came from another card)", ticked == [], str(ticked))
+            page.keyboard.press("Escape")
+        page.click('[data-combo="adopt"] [data-role="main"]')
+        page.wait_for_function("() => !!CS.picker.derive(CS.app.store.getState()).quad", timeout=5000)
+
+    page.goto(f"{base}/?image={image}")
+    page.wait_for_selector(".backend-group--connected", timeout=10000)
+    page.click('[data-tab-button="info"]')
+    page.wait_for_selector(".info-panel__cards", timeout=90000)
+    adopt(1)
+    page.click('[data-combo="annotate"] [data-role="main"]')
+    wait_rows(1, "saved cards: the first card is saved")
+    wait_state("s.editing === 1", "saved cards: the page edits card 1 after saving")
+    check("saved cards: the first record is card 1, now being edited", rows()[0].get("card") == 1 and state()["editing"] == 1, str(state()))
+    # the user's flow (foto11): another detected card adopted right after saving card 1, no New card
+    adopt(2)
+    wait_state("s.editing === null", "saved cards: adopting another detected card edits a new card")
+    page.click('[data-combo="annotate"] [data-role="main"]')
+    wait_rows(2, "saved cards: the second card is added")
+    wait_state("s.editing === 2 && document.querySelectorAll('.info-panel__saved').length === 2", "saved cards: the page shows card 2")
+    check("saved cards: the other card is added as card 2, not replacing card 1",
+          sorted(r["card"] for r in rows()) == [1, 2] and state()["saved"] == [1, 2] and state()["editing"] == 2, str(state()))
+    check("saved cards: the Info tab lists both", page.locator(".info-panel__saved").count() == 2)
+    # a new outline over card 1: asks first
+    page.click('.info-panel [data-action="saved-new"]')
+    check("saved cards: New card clears the points and edits a new card",
+          state()["editing"] is None and page.evaluate("() => CS.picker.derive(CS.app.store.getState()).quad") is None)
+    # points picked by hand over card 1 (Adopt would switch to card 1 itself): Annotate has to ask
+    q1 = next(r["quad"] for r in rows() if r["card"] == 1)
+    page.evaluate("(q) => CS.app.store.dispatch({ type: 'adoptQuad', detected: false, quad: q.map(([x, y]) => ({ x: x + 3, y: y + 2 })) })", q1)
+    page.click('[data-combo="annotate"] [data-role="main"]')
+    page.wait_for_selector("dialog[open]", timeout=5000)
+    check("saved cards: an outline over a saved card asks", "Replace card 1" in (page.text_content("dialog[open]") or ""))
+    page.click('dialog[open] .dialog__button[value="replace"]')
+    wait_state("s.editing === 1", "saved cards: the page edits card 1 after replacing it")
+    check("saved cards: Replace keeps two cards and moves the old record to the history",
+          len(rows()) == 2 and history.exists() and json.loads(history.read_text().splitlines()[-1])["reason"] == "replaced"
+          and state()["editing"] == 1, str(state()))
+    page.click('.info-panel [data-action="saved-remove"][data-value="2"]')
+    page.wait_for_selector("dialog[open]", timeout=5000)
+    page.click('dialog[open] .dialog__button[value="yes"]')
+    wait_rows(1, "saved cards: Remove leaves one card")
+    wait_state("s.savedCards.length === 1", "saved cards: the page lists one card after Remove")
+    check("saved cards: Remove moves card 2 to the history", state()["saved"] == [1]
+          and json.loads(history.read_text().splitlines()[-1])["reason"] == "removed", str(state()))
+    # editing card 1, points picked by hand on the other card: Annotate adds a card, card 1 stays
+    q2 = next(json.loads(ln)["quad"] for ln in reversed(history.read_text().splitlines()) if json.loads(ln)["reason"] == "removed")
+    page.evaluate("(q) => CS.app.store.dispatch({ type: 'adoptQuad', detected: false, quad: q.map(([x, y]) => ({ x, y })) })", q2)
+    page.click('[data-combo="annotate"] [data-role="main"]')
+    wait_rows(2, "saved cards: an outline elsewhere while editing card 1 adds a card")
+    check("saved cards: ... as number 3 (2 is in the history), card 1 unchanged", sorted(r["card"] for r in rows()) == [1, 3]
+          and page.locator("dialog[open]").count() == 0, str([r["card"] for r in rows()]))
+    # Annotate as new card: never asks, never replaces
+    wait_state("s.editing === 3", "saved cards: the page edits card 3")
+    page.click('[data-combo="annotate"] [data-role="toggle"]')
+    page.click('.combo-button__menu[data-combo="annotate"] [data-value="new"]')
+    wait_rows(3, "saved cards: Annotate as new card adds a card")
+    check("saved cards: Annotate as new card adds card 4", sorted(r["card"] for r in rows()) == [1, 3, 4], str([r["card"] for r in rows()]))
+    page.goto(f"{base}/?image={image}")
+    page.wait_for_selector("dialog[open]", timeout=15000)
+    labels = page.locator("dialog[open] .dialog__button").all_inner_texts()
+    check("saved cards: reopening offers every saved card", sum("Saved card" in t for t in labels) == 3, " | ".join(labels))
+    page.close()
 
 
 def boxes_overlap(page, a: str, b: str) -> bool:
@@ -1529,6 +1681,10 @@ def main() -> int:
                 static_mode(browser, image, truth, tmp, args.shots)
                 print("-- corner kinds (plan 12)")
                 corner_kinds(browser, image, truth, args.shots)
+                print("-- several cards (plan 20)")
+                several_cards(browser, f"http://127.0.0.1:{port}")
+                print("-- saved cards (plan 22)")
+                saved_cards(browser, f"http://127.0.0.1:{port}", ann)
                 print("-- edges tab (plan 18)")
                 edge_grid(browser, image, truth, args.shots)
                 print("-- navigation")

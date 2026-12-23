@@ -15,12 +15,13 @@ import { esc } from './ui.js';
 /** @typedef {import('../detect/engine.js').Manifest} Manifest @typedef {import('../detect/offline.js').FileState} FileState */
 
 const KEY = 'cs.detect';
-/** @typedef {{source: 'auto' | 'browser', use: Record<string, boolean>, occlusion: boolean}} Settings */
+/** @typedef {{source: 'auto' | 'browser', use: Record<string, boolean>, occlusion: boolean, cards: boolean}} Settings
+ *  cards: look for other cards in the photo (plan 20); off is the forced single card mode, for bridge and browser alike */
 
 /** @returns {Settings} */
 function loadSettings() {
   /** @type {Settings} */
-  const s = { source: 'auto', use: {}, occlusion: false };
+  const s = { source: 'auto', use: {}, occlusion: false, cards: true };
   try { Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* defaults */ }
   return s;
 }
@@ -325,10 +326,19 @@ export function createDetection(env) {
     openModels,
     /** Load the detection into this browser now (asks first where needed), without an image. */
     load: () => ensureBrowser(),
-    /** Run the browser detection. @param {string} sha @param {ImageBitmap | HTMLImageElement} img @param {string} name */
-    detect(sha, img, name) {
+    /** Run the browser detection. @param {string} sha @param {ImageBitmap | HTMLImageElement} img @param {string} name @param {number} [card] rank */
+    detect(sha, img, name, card = 1) {
       const use = modelsInUse();
-      return local.detect(sha, img, { models: use, occlusion: settings.occlusion, edgeModel: settings.occlusion && use.includes('edges'), name });
+      return local.detect(sha, img, { models: use, occlusion: settings.occlusion, edgeModel: settings.occlusion && use.includes('edges'), name,
+        single: !settings.cards, card });
     },
+    /** Another card of the browser's last detection of this picture. @param {string} sha @param {number} card rank */
+    select(sha, card) {
+      const use = modelsInUse();
+      return local.select(sha, { card, occlusion: settings.occlusion, edgeModel: settings.occlusion && use.includes('edges') });
+    },
+    /** Look for other cards in the photo (off: forced single card mode); kept in localStorage. */
+    get lookForCards() { return settings.cards !== false; },
+    set lookForCards(on) { settings.cards = !!on; save(); },
   };
 }

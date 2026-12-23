@@ -244,9 +244,10 @@ def _valid_quad(quad: np.ndarray | None, shape: tuple[int, int], min_area: float
                 and quad[:, 0].max() < w + pad and quad[:, 1].max() < h + pad)
 
 
-def contour_quads(sig: Signals) -> list[tuple[np.ndarray, str]]:
+def contour_quads(sig: Signals, contours: list[dict] | None = None) -> list[tuple[np.ndarray, str]]:
+    """Quads from the contours of the signals (or the given ones: `cards.masked_candidates`)."""
     out = []
-    for item in sig.contours:
+    for item in sig.contours if contours is None else contours:
         hull = item["hull"].astype(np.float32)
         peri = cv2.arcLength(hull, True)
         for eps in (0.01, 0.02, 0.03, 0.05, 0.08):

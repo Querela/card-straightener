@@ -10,12 +10,12 @@ import {
   neighbourLines, orderCorners, pathLength, polygonArea, polygonOffset, signedDistance, sortAlong,
 } from '../../src/web/lib/geometry.js';
 import {
-  addsGuide, constrainMeasure, cornerPie, CORNERS, createStore, derive, deriveBend, EDGES, findRecord, fromPicks,
+  adoptedState, addsGuide, cardOf, constrainMeasure, cornerPie, overlappingCard, quadIoU, CORNERS, createStore, derive, deriveBend, EDGES, findRecord, fromPicks,
   guideCount, initialState, LINE_SCALE, mainCount, measureJSON, measureLive, measureText, offsetToOutline,
   parseCornerFile, picks as picksOf, PLACE_KINDS, placesCorner, recordPicks, reduce, sampleCount, SHOW_GROUPS,
   statusHint,
 } from '../../src/web/picker/picker.js';
-import { countPoints, HEARTBEAT, nextDelay, sha256Fallback, statusFor } from '../../src/web/lib/storage.js';
+import { countPoints, HEARTBEAT, localKey, nextDelay, sha256Fallback, statusFor } from '../../src/web/lib/storage.js';
 import fixtures from '../fixtures/picker-fixtures.json' with { type: 'json' };
 
 const close = (a, b, tol = 1e-6, msg = '') => assert.ok(Math.abs(a - b) <= tol, `${msg} ${a} vs ${b} (tol ${tol})`);
@@ -632,8 +632,8 @@ test('demotePoint: a point becomes a bend guide, undoable', () => {
 test('show groups: one by one, kept by the eye and for the next image; a new point or an entry shows again', () => {
   const store = storeWithImage();
   const s0 = store.getState();
-  assert.deepEqual(s0.show, { points: true, lines: true, guides: true, curves: true, outline: true });
-  assert.deepEqual(SHOW_GROUPS.map((g) => g.value), ['points', 'lines', 'guides', 'curves', 'outline']);
+  assert.deepEqual(s0.show, { points: true, lines: true, guides: true, curves: true, outline: true, saved: true });
+  assert.deepEqual(SHOW_GROUPS.map((g) => g.value), ['points', 'lines', 'guides', 'curves', 'outline', 'saved']);
   store.dispatch({ type: 'setShow', group: 'lines', on: false });
   assert.equal(store.getState().show.lines, false);
   assert.equal(store.getState().show.points, true);
@@ -953,4 +953,75 @@ test('grid lines snap to device pixels: a pan moves them all alike, no wobble', 
     const w = crispLine(0, dpr).width * dpr;
     assert.equal(w, Math.max(1, Math.round(dpr)), 'whole device pixels wide');
   }
+});
+
+// ---------------------------------------------------------------- several cards (plan 20)
+
+test('cards view: show, main and look are set on their own and kept for the next image', () => {
+  const store = createStore();
+  assert.deepEqual(store.getState().cards, { show: false, main: true, look: true });
+  store.dispatch({ type: 'setCards', show: true });
+  store.dispatch({ type: 'setCards', main: false });
+  store.dispatch({ type: 'setCards', look: false });
+  assert.deepEqual(store.getState().cards, { show: true, main: false, look: false });
+  store.dispatch({ type: 'setHint', hint: { quad: [[0, 0], [1, 0], [1, 1], [0, 1]], card: 2, cards: [] } });
+  store.dispatch({ type: 'loadImage', image: { name: 'b.jpg', sha256: 'y', width: 100, height: 100, source: 'file', path: null, orientation: 'browser' } });
+  assert.deepEqual(store.getState().cards, { show: true, main: false, look: false });
+  assert.equal(store.getState().hint, null); // the chosen card belongs to the old picture's detection
+});
+
+// ---------------------------------------------------------------- saved cards (plan 22)
+
+test('saved cards: IoU of quads and the overlapping saved card', () => {
+  const sq = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + w }, { x, y: y + w }];
+  assert.equal(quadIoU(sq(0, 0, 10), sq(0, 0, 10)), 1);
+  assert.equal(quadIoU(sq(0, 0, 10), sq(20, 0, 10)), 0);
+  assert.ok(Math.abs(quadIoU(sq(0, 0, 10), sq(5, 0, 10)) - 50 / 150) < 1e-9);
+  assert.ok(Math.abs(quadIoU(sq(0, 0, 10), [...sq(5, 0, 10)].reverse()) - 50 / 150) < 1e-9); // any corner order
+  const rec = (/** @type {number} */ card, /** @type {number} */ x) => ({ card, quad: sq(x, 0, 10).map((p) => [p.x, p.y]) });
+  const saved = [rec(1, 0), rec(2, 30)];
+  assert.equal(overlappingCard(sq(1, 0, 10), saved)?.card, 1);
+  assert.equal(overlappingCard(sq(31, 1, 10), saved)?.card, 2);
+  assert.equal(overlappingCard(sq(15, 0, 10), saved), null); // in between: no card by more than half
+  assert.equal(cardOf({ quad: [] }), 1); // records before plan 22 are card 1
+});
+
+test('saved cards: editing state, reset on a new image, a removed card is no longer edited', () => {
+  const store = createStore();
+  assert.equal(store.getState().editing, null);
+  store.dispatch({ type: 'setSavedCards', cards: [{ card: 1, quad: [] }, { card: 2, quad: [] }] });
+  store.dispatch({ type: 'setEditing', card: 2 });
+  assert.equal(store.getState().editing, 2);
+  store.dispatch({ type: 'setSavedCards', cards: [{ card: 1, quad: [] }] }); // card 2 removed
+  assert.equal(store.getState().editing, null);
+  store.dispatch({ type: 'setEditing', card: 1 });
+  store.dispatch({ type: 'loadImage', image: { name: 'b.jpg', sha256: 'y', width: 100, height: 100, source: 'file', path: null, orientation: 'browser' } });
+  assert.equal(store.getState().editing, null);
+  assert.deepEqual(store.getState().savedCards, []);
+});
+
+test('saved cards: one autosave key per card, card 1 under the plain hash', () => {
+  assert.equal(localKey('abc', 1), 'abc');
+  assert.equal(localKey('abc', 3), 'abc#3');
+  assert.equal(localKey('abc', null), 'abc#new');
+});
+
+test('adopt ticks: only while the card they were adopted from is shown (Cards row)', () => {
+  const quad = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 140 }, { x: 0, y: 140 }];
+  let s = reduce({ ...initialState(), hint: { card: 1, cards: [{ rank: 1 }, { rank: 2 }] } }, { type: 'adoptQuad', quad, card: 1 });
+  s = reduce(s, { type: 'setGuides', bend: {}, arc: { TL: { x: 2, y: 2 } }, outline: quad, card: 1 });
+  assert.deepEqual(adoptedState(s), { corners: true, outline: true });
+  const other = reduce(s, { type: 'setHint', hint: { ...s.hint, card: 2 } }); // another card chosen: the old points stay
+  assert.deepEqual(adoptedState(other), { corners: false, outline: false });
+  const back = reduce(other, { type: 'setHint', hint: { ...s.hint, card: 1 } });
+  assert.deepEqual(adoptedState(back), { corners: true, outline: true });
+  // adopting the shown card ticks again; no hint (detecting again) keeps the ticks; single detections have no card
+  assert.equal(adoptedState(reduce(other, { type: 'adoptQuad', quad, card: 2 })).corners, true);
+  assert.equal(adoptedState(reduce(s, { type: 'setHint', hint: null })).corners, true);
+  assert.equal(adoptedState(reduce(reduce(initialState(), { type: 'setHint', hint: {} }), { type: 'adoptQuad', quad, card: 1 })).corners, true);
+  // removing or clearing forgets the source; restored reference corners are not adopted
+  assert.deepEqual(reduce(s, { type: 'clearPoints' }).adoptedFrom, { corners: null, outline: null });
+  assert.equal(reduce(s, { type: 'removeAdopted' }).adoptedFrom.corners, null);
+  assert.equal(reduce(s, { type: 'removeGuides' }).adoptedFrom.outline, null);
+  assert.equal(reduce(s, { type: 'adoptQuad', quad, detected: false }).adoptedFrom.corners, null);
 });

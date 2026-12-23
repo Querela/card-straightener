@@ -1718,6 +1718,66 @@ kbd {
   color: var(--color-muted);
 }
 
+/* the Cards row (plan 20): one button per card of the photo, the chosen one pressed */
+.info-panel__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 var(--space-2);
+}
+
+.info-panel__card {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.info-panel__card--on {
+  border-color: var(--color-accent);
+  font-weight: 600;
+}
+
+.info-panel__check {
+  display: block;
+  font-size: 12px;
+}
+
+.info-panel__saved-list {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.info-panel__saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 4px;
+  border-left: 2px solid transparent;
+}
+
+.info-panel__saved--on {
+  border-left-color: var(--color-accent);
+}
+
+.info-panel__saved-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.info-panel__card:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .info-panel__help {
   margin-top: var(--space-4);
   color: var(--color-muted);

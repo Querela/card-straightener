@@ -189,7 +189,8 @@ export function createEngine(opts) {
     clearFailed(name) { if (name) failed.delete(name); else failed.clear(); },
     /**
      * @param {string} key the picture's sha256 @param {Uint8Array | Uint8ClampedArray} rgba @param {number} width @param {number} height
-     * @param {{occlusion?: boolean, edgeModel?: boolean, name?: string}} [o]
+     * @param {{occlusion?: boolean, edgeModel?: boolean, name?: string, single?: boolean, card?: number}} [o]
+     *   single: forced single card mode; card: rank of the card to give (plan 20)
      */
     async detect(key, rgba, width, height, o = {}) {
       await load();
@@ -205,23 +206,25 @@ export function createEngine(opts) {
         depth = await runModel('depth', 0, floats(x.data), x.shape).catch(() => null);
         if (depth) steps.depth = (Date.now() - t) / 1000;
       }
-      const optsJSON = JSON.stringify({ occlusion: !!o.occlusion, edge_model: !!o.edgeModel });
+      const optsJSON = JSON.stringify({ occlusion: !!o.occlusion, edge_model: !!o.edgeModel, single: !!o.single, card: o.card || 1 });
       const args = [key, optsJSON, depth ? bytes(depth.data) : undefined, depth ? depth.dims : undefined]; // undefined: Python None
       // TEED runs inside the pipeline: only with stack switching (JSPI); otherwise it is skipped and noted
-      let hint = JSON.parse(o.occlusion && o.edgeModel && usable('edges') && jspi
+      const hint = JSON.parse(o.occlusion && o.edgeModel && usable('edges') && jspi
         ? await browser.run.callPromising(...args) : browser.run(...args));
-      if (!hint.error) {
-        let prob = null;
-        if (usable('ocr')) {
-          const x = pair(browser.layout_input, key);
-          const t = Date.now();
-          if (x) prob = await runModel('ocr', 0, floats(x.data), x.shape).catch(() => null);
-          if (prob) steps.layout_model = (Date.now() - t) / 1000;
-        }
-        hint = JSON.parse(prob ? browser.apply_layout(key, bytes(prob.data), prob.dims) : browser.apply_layout(key));
-      }
-      hint.timings = { ...(hint.timings || {}), ...steps, browser_total: (Date.now() - t0) / 1000 };
-      return hint;
+      return afterRun(key, hint, steps, t0);
+    },
+    /**
+     * Another card of the last detection of this picture (plan 20): no new detection, only the steps
+     * after it (refinement, output, occlusion) and the text detector.
+     * @param {string} key @param {{card: number, occlusion?: boolean, edgeModel?: boolean}} o
+     */
+    async select(key, o) {
+      await load();
+      const t0 = Date.now();
+      const args = [key, JSON.stringify({ card: o.card })];
+      const hint = JSON.parse(o.occlusion && o.edgeModel && usable('edges') && jspi
+        ? await browser.select.callPromising(...args) : browser.select(...args));
+      return afterRun(key, hint, {}, t0);
     },
     /** @param {string} key */
     async outline(key) { await load(); return JSON.parse(browser.outline(key)); },
@@ -232,4 +235,23 @@ export function createEngine(opts) {
       return { data: x.data, width: x.shape[1], height: x.shape[0] };
     },
   };
+
+  /**
+   * The steps after the pipeline: the text detector on the straightened card, the timings.
+   * @param {string} key @param {any} hint @param {Record<string, number>} steps @param {number} t0
+   */
+  async function afterRun(key, hint, steps, t0) {
+    if (!hint.error) {
+      let prob = null;
+      if (usable('ocr')) {
+        const x = pair(browser.layout_input, key);
+        const t = Date.now();
+        if (x) prob = await runModel('ocr', 0, floats(x.data), x.shape).catch(() => null);
+        if (prob) steps.layout_model = (Date.now() - t) / 1000;
+      }
+      hint = JSON.parse(prob ? browser.apply_layout(key, bytes(prob.data), prob.dims) : browser.apply_layout(key));
+    }
+    hint.timings = { ...(hint.timings || {}), ...steps, browser_total: (Date.now() - t0) / 1000 };
+    return hint;
+  }
 }

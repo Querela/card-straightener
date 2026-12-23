@@ -44,7 +44,7 @@ def cmd_add(args) -> int:
         if len(quad) != 4:
             print("--corners needs 4 points: TL TR BR BL as x,y", file=sys.stderr)
             return 2
-        upsert_annotation(args.image, quad, args.notes)
+        upsert_annotation(args.image, quad, args.notes, card=args.card)
         print(f"reference corners updated; current result is off by {corner_error(np.array(record['quad']), np.array(quad)):.2%}")
     return 0
 
@@ -97,6 +97,9 @@ def main() -> int:
     a.add_argument("--manifest", type=Path, default=PROJECT_ROOT / "out/cards/manifest.jsonl",
                    help="take the rated result from this manifest (default: out/cards/manifest.jsonl)")
     a.add_argument("--corners", nargs=4, metavar="X,Y", help="correct corners TL TR BR BL in original pixels")
+    a.add_argument("--card", type=int, default=1, metavar="N",
+                   help="with --corners: which card of the photo they belong to (default 1; the record of that "
+                        "card is replaced, the old one goes to annotations.history.jsonl)")
     a.set_defaults(func=cmd_add)
     ls = sub.add_parser("list", help="show stored feedback")
     ls.add_argument("--rating", choices=RATINGS)

@@ -3,6 +3,8 @@
  * The top level touches no browser API (node tests load this file); localStorage,
  * fetch, crypto and timers are only used inside functions called at runtime.
  */
+/** Which card of a photo the detection gives (plan 20): rank (1 = primary), single card mode. @typedef {{card?: number, single?: boolean}} Choice */
+
 // ==========================================================================
 // Section: hashing — SHA-256 of the image file bytes
 // ==========================================================================
@@ -71,7 +73,16 @@ async function sha256(buffer) {
 
 const PREFIX = 'cs-picker:';
 
-/** @param {string} sha @returns {{points: any, pinned: any, savedAt: string, name: string} | null} */
+/**
+ * The autosave key of the picks of one card (plan 22): card 1 under the image hash (as before,
+ * so older autosaves still load), another saved card under hash#N, a new card under hash#new.
+ * @param {string} sha @param {number | null} card the saved card being edited, null: a new card
+ */
+function localKey(sha, card) {
+  return card === 1 ? sha : `${sha}#${card === null ? 'new' : card}`;
+}
+
+/** @param {string} sha the image hash, or a `localKey` @returns {{points: any, pinned: any, savedAt: string, name: string, card?: number | null} | null} */
 function loadLocal(sha) {
   try {
     const raw = globalThis.localStorage && localStorage.getItem(PREFIX + sha);
@@ -81,7 +92,7 @@ function loadLocal(sha) {
   }
 }
 
-/** @param {string} sha @param {string} name @param {{points: any, pinned: any}} picks @param {string} [savedAt] */
+/** @param {string} sha the image hash, or a `localKey` @param {string} name @param {{points: any, pinned: any, card?: number | null}} picks @param {string} [savedAt] */
 function saveLocal(sha, name, picks, savedAt) {
   try {
     localStorage.setItem(PREFIX + sha, JSON.stringify({ ...picks, name, savedAt: savedAt || new Date().toISOString() }));
@@ -245,6 +256,8 @@ function createBridge(opts) {
   }
 
   const q = encodeURIComponent;
+  /** The card asked for (plan 20): &card=N beyond the first, &single=1 in single card mode. @param {Choice} [c] */
+  const cq = (c) => `${c && c.single ? '&single=1' : ''}${c && c.card && c.card > 1 ? `&card=${c.card}` : ''}`;
   return {
     start,
     check,
@@ -254,11 +267,12 @@ function createBridge(opts) {
     images: () => getJSON('/api/images'),
     picks: (/** @type {string} */ sha) => getJSON(`/api/picks?sha256=${q(sha)}`),
     image: (/** @type {string} */ path) => getBlob(`/api/image?path=${q(path)}`),
-    detect: (/** @type {string} */ path) => getJSON(`/api/detect?path=${q(path)}`),
-    outline: (/** @type {string} */ path) => getJSON(`/api/outline?path=${q(path)}`),
-    layerURL: (/** @type {string} */ path, /** @type {string} */ name) => `${base}/api/layer?path=${q(path)}&name=${q(name)}`,
-    layer: (/** @type {string} */ path, /** @type {string} */ name) => getBlob(`/api/layer?path=${q(path)}&name=${q(name)}`),
+    detect: (/** @type {string} */ path, /** @type {Choice | undefined} */ c) => getJSON(`/api/detect?path=${q(path)}${cq(c)}`),
+    outline: (/** @type {string} */ path, /** @type {Choice | undefined} */ c) => getJSON(`/api/outline?path=${q(path)}${cq(c)}`),
+    layerURL: (/** @type {string} */ path, /** @type {string} */ name, /** @type {Choice | undefined} */ c) => `${base}/api/layer?path=${q(path)}&name=${q(name)}${cq(c)}`,
+    layer: (/** @type {string} */ path, /** @type {string} */ name, /** @type {Choice | undefined} */ c) => getBlob(`/api/layer?path=${q(path)}&name=${q(name)}${cq(c)}`),
     save: (/** @type {any} */ payload) => postJSON('/api/save', payload),
+    remove: (/** @type {string} */ path, /** @type {number} */ card) => postJSON('/api/remove', { path, card }),
     upload,
   };
 }
@@ -285,6 +299,6 @@ async function probe(url = LOCAL_BRIDGE) {
 }
 
 export {
-  sha256, sha256Fallback, loadLocal, saveLocal, removeLocal, countPoints,
+  sha256, sha256Fallback, localKey, loadLocal, saveLocal, removeLocal, countPoints,
   FAST_RETRIES, SLOW_RETRY, HEARTBEAT, nextDelay, statusFor, createBridge, probe, LOCAL_BRIDGE,
 };

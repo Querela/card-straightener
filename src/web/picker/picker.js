@@ -47,6 +47,7 @@ import {
  *   preview: boolean,
  *   hint: any,
  *   showHint: boolean,
+ *   cards: {show: boolean, main: boolean, look: boolean}, // several cards in the photo (plan 20): draw the other cards' outlines; draw the shown card's hint (off: only the others, its side lines can cover theirs); look for them at all (off: single card mode); kept for the next image
  *   showPicks: boolean, // points, help lines, corners and masks drawn (off: look at the photo / layers alone)
  *   lineScale: number, // width factor of the drawn lines (edge lines, curves, outlines), the Layers tab's Lines; kept for the next image
  *   place: PlaceKind, // what a click on the photo adds (the edges panel's Add); kept for the next image
@@ -60,12 +61,15 @@ import {
  *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'static', lastCheck: number, failures: number},
  *   detect: {source: 'bridge' | 'browser' | null, browser: 'unknown' | 'none' | 'idle' | 'loading' | 'ready' | 'failed', progress: number, running: boolean, stale: boolean}, // stale: the settings changed since the browser's last result // where the detection runs (picker/detection.js); kept for the next image
  *   dirty: boolean,
+ *   editing: number | null, // the saved card being edited (plan 22: Annotate replaces it), null: a new card; reset on a new image
+ *   savedCards: any[], // the saved annotations of the photo (backend), by card id; reset on a new image
+ *   adoptedFrom: {corners: number | null, outline: number | null}, // the detected card (rank) Adopt took the corners / the outline from: the Adopt ticks show only while that card is shown
  * }} State
  */
 
 /** @typedef {'off' | 'auto' | 'fine' | '1' | '5' | '10' | '50' | '100'} GridMode */
 /** @typedef {'point' | 'distance' | 'polygon'} MeasureMode */
-/** @typedef {'points' | 'lines' | 'guides' | 'curves' | 'outline'} ShowGroup */
+/** @typedef {'points' | 'lines' | 'guides' | 'curves' | 'outline' | 'saved'} ShowGroup */
 /** @typedef {'point' | 'guide' | 'corner' | 'arc'} PlaceKind */
 
 const EDGES = /** @type {Edge[]} */ (['top', 'right', 'bottom', 'left']);
@@ -99,6 +103,7 @@ const SHOW_GROUPS = /** @type {{value: ShowGroup, label: string, title: string}[
   { value: 'guides', label: 'Bend guides', title: 'The bend guides (hollow dots) and the arc guides (squares)' },
   { value: 'curves', label: 'Bend curves', title: 'The fitted bent edges and the corner arcs: the outline the output uses' },
   { value: 'outline', label: 'Detected outline', title: 'The outline measured by the pipeline (Adopt ▾ Outline), dashed: a fixed reference, it does not follow your edits' },
+  { value: 'saved', label: 'Saved cards', title: 'The other saved cards of this photo (thin outlines): what is already annotated' },
 ]);
 
 // ==========================================================================
@@ -132,10 +137,11 @@ function initialState() {
     preview: false,
     hint: null,
     showHint: true,
+    cards: { show: false, main: true, look: true },
     showPicks: true,
     lineScale: 1,
     place: 'point',
-    show: { points: true, lines: true, guides: true, curves: true, outline: true },
+    show: { points: true, lines: true, guides: true, curves: true, outline: true, saved: true },
     layers: { photo: { on: true, opacity: 1 } },
     grid: 'off',
     showMeasure: false,
@@ -145,6 +151,9 @@ function initialState() {
     bridge: { status: 'offline', lastCheck: 0, failures: 0 },
     detect: { source: null, browser: 'unknown', progress: 0, running: false, stale: false },
     dirty: false,
+    editing: null,
+    savedCards: [],
+    adoptedFrom: { corners: null, outline: null },
   };
 }
 
@@ -380,7 +389,7 @@ function isSample(s, sel) {
 function reduce(s, a) {
   switch (a.type) {
     case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
-      return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, show: s.show, place: s.place, lineScale: s.lineScale, bridge: s.bridge, detect: s.detect,
+      return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, cards: s.cards, show: s.show, place: s.place, lineScale: s.lineScale, bridge: s.bridge, detect: s.detect,
         grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, crossGuides: s.crossGuides, measure: { ...s.measure, points: [] },
         nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
     case 'setImagePath': // a picture opened from disk was uploaded to the bridge
@@ -441,10 +450,11 @@ function reduce(s, a) {
       for (const e of EDGES) points[e] = mainPoints(s.points[e]);
       const sel = s.selected && ((s.selected.kind === 'point' && !points[s.selected.edge].some((p) => p.id === /** @type {any} */ (s.selected).id))
         || s.selected.kind === 'arc') ? null : s.selected;
-      return { ...s, points, arcs: emptyPinned(), outline: null, selected: sel, dirty: true };
+      return { ...s, points, arcs: emptyPinned(), outline: null, selected: sel, adoptedFrom: { ...s.adoptedFrom, outline: null }, dirty: true };
     }
     case 'clearPoints':
-      return { ...s, points: emptyPoints(), pinned: emptyPinned(), arcs: emptyPinned(), outline: null, selected: null, activeEdge: 'top', activeCorner: 'TL', dirty: true };
+      return { ...s, points: emptyPoints(), pinned: emptyPinned(), arcs: emptyPinned(), outline: null, selected: null, activeEdge: 'top', activeCorner: 'TL',
+        adoptedFrom: { corners: null, outline: null }, dirty: true };
     case 'adoptQuad': { // 2 points per side of a quad (TL TR BR BL) replace the points; guides stay
       const sides = sidePoints(a.quad, a.ts);
       const points = emptyPoints();
@@ -454,7 +464,8 @@ function reduce(s, a) {
         points[e] = [...sides[i].map((p) => (detected ? { id: id++, x: p.x, y: p.y, detected } : { id: id++, x: p.x, y: p.y })),
           ...s.points[e].filter((p) => p.sample)];
       });
-      return { ...s, points, pinned: emptyPinned(), nextId: id, selected: null, activeEdge: 'top', dirty: true };
+      return { ...s, points, pinned: emptyPinned(), nextId: id, selected: null, activeEdge: 'top',
+        adoptedFrom: { ...s.adoptedFrom, corners: detected ? (a.card ?? null) : null }, dirty: true };
     }
     case 'setGuides': { // replace the outline guides: bend {edge: [{x, y}]}, arc {corner: {x, y}}, outline [{x, y}]; the points stay
       const points = emptyPoints(), arcs = emptyPinned();
@@ -463,14 +474,14 @@ function reduce(s, a) {
         points[e] = [...mainPoints(s.points[e]), ...((a.bend && a.bend[e]) || []).map((/** @type {Point} */ p) => ({ id: id++, x: p.x, y: p.y, sample: true }))];
       }
       for (const c of CORNERS) if (a.arc && a.arc[c]) arcs[c] = { x: a.arc[c].x, y: a.arc[c].y };
-      return { ...s, points, arcs, outline: a.outline || null, nextId: id, dirty: true };
+      return { ...s, points, arcs, outline: a.outline || null, nextId: id, adoptedFrom: { ...s.adoptedFrom, outline: a.card ?? null }, dirty: true };
     }
     case 'removeAdopted': { // drop the points taken over from the detection (moved or not); own points and guides stay
       const points = emptyPoints();
       for (const e of EDGES) points[e] = s.points[e].filter((p) => !p.detected);
       const sel = s.selected && s.selected.kind === 'point' && !points[s.selected.edge].some((p) => p.id === /** @type {any} */ (s.selected).id) ? null : s.selected;
       const active = mainCount(points.top) < MIN_POINTS ? 'top' : nextOpenEdge(points, 'top');
-      return { ...s, points, selected: sel, activeEdge: active, dirty: true };
+      return { ...s, points, selected: sel, activeEdge: active, adoptedFrom: { ...s.adoptedFrom, corners: null }, dirty: true };
     }
     case 'restorePicks': {
       const r = fromPicks(a.picks, s.nextId);
@@ -479,7 +490,7 @@ function reduce(s, a) {
         for (const c of CORNERS) { r.pinned[c] = s.pinned[c] || r.pinned[c]; r.arcs[c] = s.arcs[c] || r.arcs[c]; }
       }
       const active = mainCount(r.points.top) < MIN_POINTS ? 'top' : nextOpenEdge(r.points, 'top');
-      return { ...s, ...r, selected: null, activeEdge: active, dirty: a.dirty !== false };
+      return { ...s, ...r, selected: null, activeEdge: active, adoptedFrom: a.merge ? s.adoptedFrom : { corners: null, outline: null }, dirty: a.dirty !== false };
     }
     case 'setActiveEdge':
       return { ...s, activeEdge: a.edge };
@@ -495,6 +506,11 @@ function reduce(s, a) {
       return { ...s, hint: a.hint };
     case 'setShowHint':
       return { ...s, showHint: a.show };
+    case 'setCards': { // {show?, main?, look?}
+      const cards = { ...s.cards };
+      for (const k of /** @type {const} */ (['show', 'main', 'look'])) if (a[k] !== undefined) cards[k] = !!a[k];
+      return { ...s, cards };
+    }
     case 'setShowPicks': // hiding also drops the selection: nothing invisible can be edited
       return { ...s, showPicks: a.show, selected: a.show ? s.selected : null };
     case 'setShow': { // {group, on}: one drawing group; on while all is hidden shows all again; off drops a selection in it
@@ -561,6 +577,10 @@ function reduce(s, a) {
       return { ...s, detect: { ...s.detect, ...a.detect } };
     case 'markSaved':
       return { ...s, dirty: false };
+    case 'setSavedCards': // {cards}: the photo's saved annotations (plan 22); a card removed meanwhile is no longer edited
+      return { ...s, savedCards: a.cards || [], editing: s.editing !== null && !(a.cards || []).some((/** @type {any} */ r) => cardOf(r) === s.editing) ? null : s.editing };
+    case 'setEditing': // {card}: the saved card Annotate replaces, null for a new card
+      return { ...s, editing: a.card ?? null };
     default:
       throw new Error(`unknown action ${a.type}`);
   }
@@ -1045,8 +1065,82 @@ function cornerRecord(state, derived) {
   };
 }
 
+/**
+ * Which adopt entries are on: points taken over from the detection, outline guides. With several
+ * cards an entry is ticked only while the card it was taken from is the one shown (the Cards row):
+ * after choosing another card the entry is off, and choosing it adopts that card.
+ * @param {any} s
+ */
+function adoptedState(s) {
+  const from = s.adoptedFrom || {};
+  /** @param {number | null | undefined} card */
+  const shown = (card) => card == null || !s.hint || (s.hint.card || 1) === card;
+  return {
+    corners: EDGES.some((e) => s.points[e].some((/** @type {any} */ p) => p.detected)) && shown(from.corners),
+    outline: (guideCount(s) > 0 || !!s.outline) && shown(from.outline),
+  };
+}
+
+// ==========================================================================
+// Section: saved cards — several annotated cards per photo (plan 22)
+// ==========================================================================
+
+/** The card id of a saved record: 1 when it has none (records before plan 22). @param {any} rec */
+function cardOf(rec) {
+  const c = rec && rec.card;
+  return typeof c === 'number' && c >= 1 ? c : 1;
+}
+
+/** Signed area of a polygon. @param {Point[]} p */
+function signedArea(p) {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q.x * r.y - r.x * q.y; }
+  return a / 2;
+}
+
+/**
+ * Intersection over union of two convex quads (Sutherland–Hodgman, any corner order), as
+ * `picks.iou` on the Python side.
+ * @param {Point[]} a @param {Point[]} b
+ */
+function quadIoU(a, b) {
+  const sign = signedArea(b) > 0 ? 1 : -1;
+  let out = a.slice();
+  for (let i = 0; i < b.length && out.length; i++) {
+    const p0 = b[i], p1 = b[(i + 1) % b.length];
+    const side = (/** @type {Point} */ q) => sign * ((p1.x - p0.x) * (q.y - p0.y) - (p1.y - p0.y) * (q.x - p0.x));
+    const pts = out;
+    out = [];
+    for (let j = 0; j < pts.length; j++) {
+      const p = pts[j], q = pts[(j + 1) % pts.length];
+      const sp = side(p), sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }); }
+    }
+  }
+  const inter = out.length >= 3 ? Math.abs(signedArea(out)) : 0;
+  const union = Math.abs(signedArea(a)) + Math.abs(signedArea(b)) - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+/**
+ * The saved card a new outline overlaps most, if by more than `min` (IoU): Annotate then asks
+ * whether to replace it. null if none does.
+ * @param {Point[]} quad @param {any[]} cards saved records ({quad: [[x, y] x 4], card}) @param {number} [min]
+ */
+function overlappingCard(quad, cards, min = 0.5) {
+  let best = null, bestIoU = min;
+  for (const rec of cards || []) {
+    if (!rec || !Array.isArray(rec.quad) || rec.quad.length !== 4) continue;
+    const iou = quadIoU(quad, rec.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })));
+    if (iou > bestIoU) { best = rec; bestIoU = iou; }
+  }
+  return best;
+}
+
 export {
   EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, nextOpenCorner, UNDOABLE, GRID_MODES, MEASURE_MODES, offsetToOutline, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
   initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
   reduce, derive, deriveBend, bendRecord, cornerRecord, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
+  cardOf, quadIoU, overlappingCard, adoptedState,
 };

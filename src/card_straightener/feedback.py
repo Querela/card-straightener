@@ -3,7 +3,9 @@
 * ``data/feedback.jsonl``: one verdict per line with a snapshot of the result it refers
   to (quad, warnings, key metrics, code version), so later runs can be compared with it.
 * ``data/annotations.jsonl``: reference corners for real photos (benchmark ground truth).
-  Corrected corners given with feedback are written here.
+  Corrected corners given with feedback are written here. A photo can have several cards
+  (plan 22): each record has a `card` id local to the photo (1, 2, ... in saving order; a record
+  without one is card 1). Replaced and removed records go to ``annotations.history.jsonl``.
 """
 
 from __future__ import annotations
@@ -72,23 +74,84 @@ def add_feedback(source: str | Path, rating: str, record: dict[str, Any], notes:
     return entry
 
 
+def card_of(row: dict[str, Any]) -> int:
+    """The card id of an annotation record (plan 22): 1 when it has none (records before plan 22)."""
+    c = row.get("card", 1)
+    return int(c) if isinstance(c, (int, float)) and not isinstance(c, bool) and c >= 1 else 1
+
+
+def history_path(path: Path) -> Path:
+    """Where replaced and removed records of an annotations file go: annotations.history.jsonl."""
+    return path.with_name(f"{path.stem}.history.jsonl")
+
+
+def annotations_of(rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
+    """The records of one photo (its `path` key), by card id."""
+    return sorted((r for r in rows if r.get("path") == key), key=card_of)
+
+
+def _read_lines(path: Path) -> list[tuple[str, dict[str, Any] | None]]:
+    """The file's lines with their record (None for comments and blank lines)."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    return [(ln, None if not ln.strip() or ln.lstrip().startswith("#") else json.loads(ln)) for ln in lines]
+
+
+def _write_lines(path: Path, lines: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _to_history(path: Path, records: list[dict[str, Any]], reason: str) -> None:
+    now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    for r in records:
+        append_jsonl(history_path(path), r | {"replaced_at": now, "reason": reason})
+
+
 def upsert_annotation(source: str | Path, quad: list[list[float]], note: str = "",
                       path: Path = ANNOTATIONS_FILE, checked_by: str = "user feedback",
-                      extra: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Replace (or add) the reference corners of an image, keeping comment lines.
+                      extra: dict[str, Any] | None = None, card: int | None = 1) -> dict[str, Any]:
+    """Replace card `card` of an image (or add it), or add a new card (`card=None`), keeping
+    comment lines and the order of the file. The replaced record goes to the history file.
 
-    `extra` adds fields to the record (the web picker stores its edge points, pinned
-    corners, the image's sha256 and a timestamp); readers that only need `quad` ignore them.
+    A new card gets the next id of the photo, counting the history too, so an id is never
+    reused after a removal. `extra` adds fields to the record (the web picker stores its edge
+    points, pinned corners, the image's sha256 and a timestamp); readers that only need `quad`
+    ignore them.
     """
     key = rel_path(source)
-    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    out = [ln for ln in lines if not ln.strip() or ln.lstrip().startswith("#")
-           or json.loads(ln).get("path") != key]
-    record = {"path": key, "quad": quad, "checked_by": checked_by, "note": note} | (extra or {})
-    out.append(json.dumps(record, ensure_ascii=False, default=to_jsonable))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+    lines = _read_lines(path)
+    if card is None:
+        seen = [card_of(r) for _, r in lines if r is not None and r.get("path") == key]
+        seen += [card_of(r) for r in read_jsonl(history_path(path)) if r.get("path") == key]
+        card = max(seen, default=0) + 1
+    record = {"path": key, "card": card, "quad": quad, "checked_by": checked_by, "note": note} | (extra or {})
+    text = json.dumps(record, ensure_ascii=False, default=to_jsonable)
+    out, old, placed = [], [], False
+    for ln, r in lines:
+        if r is not None and r.get("path") == key and card_of(r) == card:
+            old.append(r)
+            if not placed:  # in place of the first one (duplicates of the card are dropped)
+                out.append(text)
+                placed = True
+            continue
+        out.append(ln)
+    if not placed:
+        out.append(text)
+    _to_history(path, old, "replaced")
+    _write_lines(path, out)
     return record
+
+
+def remove_annotation(source: str | Path, card: int, path: Path = ANNOTATIONS_FILE) -> dict[str, Any] | None:
+    """Remove card `card` of an image; the record goes to the history file. None if there was none."""
+    key = rel_path(source)
+    lines = _read_lines(path)
+    gone = [r for _, r in lines if r is not None and r.get("path") == key and card_of(r) == card]
+    if not gone:
+        return None
+    _to_history(path, gone, "removed")
+    _write_lines(path, [ln for ln, r in lines if not (r is not None and r.get("path") == key and card_of(r) == card)])
+    return gone[0]
 
 
 def load_feedback(path: Path = FEEDBACK_FILE) -> list[dict[str, Any]]:

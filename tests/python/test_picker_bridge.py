@@ -108,13 +108,16 @@ def test_bridge_images_official_and_links(scene_dir, tmp_path):
     for name in ("photo.jpg", "scan.jpg", "bare.jpg"):
         (folder / name).write_bytes((d / "scene.jpg").read_bytes())
     (folder / "links.jsonl").write_text("# sources\n"
-        + json.dumps({"name": "photo.jpg", "url": "https://x.test/p.jpg", "page": "https://x.test/item"}) + "\n"
+        + json.dumps({"name": "photo.jpg", "url": "https://x.test/p.jpg", "page": "https://x.test/item",
+                     "tags": ["custom", "multiple"], "number": 2}) + "\n"
         + json.dumps({"name": "scan.jpg", "url": "https://x.test/s.png", "official": True}) + "\n")
     images = {im["name"]: im for im in mod.Bridge([folder], tmp_path / "ann.jsonl").images()["images"]}
     assert images["photo.jpg"]["official"] is False
     assert images["photo.jpg"]["link"] == {"url": "https://x.test/p.jpg", "page": "https://x.test/item"}
     assert images["scan.jpg"]["official"] is True and images["scan.jpg"]["link"] == {"url": "https://x.test/s.png"}
     assert images["bare.jpg"]["official"] is False and images["bare.jpg"]["link"] is None
+    assert images["photo.jpg"]["tags"] == ["custom", "multiple"] and images["photo.jpg"]["number"] == 2
+    assert images["scan.jpg"]["tags"] == [] and images["scan.jpg"]["number"] is None
 
 
 def test_bridge_paths_detect_and_save(scene_dir, tmp_path):
@@ -160,6 +163,60 @@ def test_bridge_paths_detect_and_save(scene_dir, tmp_path):
     assert bridge.images()["images"][0]["annotation"] == row
     with pytest.raises(mod.BridgeError):
         bridge.save({"path": path, "quad": [[0, 0], [1, 1]]})
+    bridge.cleanup()
+
+
+def test_annotation_cards_replace_add_remove(tmp_path):
+    """Plan 22: card ids per photo, replaced and removed records in the history, ids never reused."""
+    from card_straightener.feedback import annotations_of, card_of, history_path, remove_annotation
+
+    a = tmp_path / "ann.jsonl"
+    a.write_text("# comment\n" + json.dumps({"path": "examples/x.jpg", "quad": [[0, 0], [1, 0], [1, 1], [0, 1]]}) + "\n"
+                 + json.dumps({"path": "examples/y.jpg", "quad": [[0, 0], [1, 0], [1, 1], [0, 1]]}) + "\n")
+    q = lambda k: [[0, 0], [k, 0], [k, k], [0, k]]  # noqa: E731
+    second = upsert_annotation("examples/x.jpg", q(2), path=a, card=None)  # the old record without id is card 1
+    assert second["card"] == 2
+    upsert_annotation("examples/x.jpg", q(3), path=a, card=1)  # replaced in place
+    lines = a.read_text().splitlines()
+    assert lines[0] == "# comment" and json.loads(lines[1])["quad"] == q(3) and json.loads(lines[2])["path"] == "examples/y.jpg"
+    rows = [json.loads(ln) for ln in lines[1:]]
+    assert [card_of(r) for r in annotations_of(rows, "examples/x.jpg")] == [1, 2]
+    history = [json.loads(ln) for ln in history_path(a).read_text().splitlines()]
+    assert len(history) == 1 and history[0]["reason"] == "replaced" and history[0]["quad"] == [[0, 0], [1, 0], [1, 1], [0, 1]]
+    assert remove_annotation("examples/x.jpg", 2, path=a)["quad"] == q(2)
+    assert remove_annotation("examples/x.jpg", 2, path=a) is None
+    assert upsert_annotation("examples/x.jpg", q(4), path=a, card=None)["card"] == 3  # 2 is in the history: not reused
+    assert [json.loads(ln)["reason"] for ln in history_path(a).read_text().splitlines()] == ["replaced", "removed"]
+
+
+def test_bridge_saves_several_cards(scene_dir, tmp_path):
+    mod = load_server_module()
+    d, _ = scene_dir
+    ann = tmp_path / "ann.jsonl"
+    bridge = mod.Bridge([d], ann)
+    path = str(d / "scene.jpg")
+    quad = [[100, 100], [700, 100], [700, 800], [100, 800]]
+    first = bridge.save({"path": path, "quad": quad})  # no card: a new one
+    second = bridge.save({"path": path, "quad": [[0, 0], [50, 0], [50, 70], [0, 70]], "card": None, "note": "other"})
+    assert first["annotation"]["card"] == 1 and second["annotation"]["card"] == 2
+    assert [r["card"] for r in second["annotations"]] == [1, 2]
+    again = bridge.save({"path": path, "quad": quad, "card": 2})
+    assert again["annotation"]["card"] == 2 and len(again["annotations"]) == 2
+    entry = bridge.images()["images"][0]
+    assert [r["card"] for r in entry["annotations"]] == [1, 2] and entry["annotation"]["card"] == 1
+    picks = bridge.picks(entry["sha256"])
+    assert [r["card"] for r in picks["annotations"]] == [1, 2] and picks["annotation"]["card"] == 1
+    for bad, status in (({"card": 0}, 400), ({"card": "2"}, 400), ({"card": 9}, 409)):
+        with pytest.raises(mod.BridgeError) as exc:
+            bridge.save({"path": path, "quad": quad, **bad})
+        assert exc.value.status == status, bad
+    removed = bridge.remove({"path": path, "card": 1})
+    assert removed["removed"]["card"] == 1 and [r["card"] for r in removed["annotations"]] == [2]
+    with pytest.raises(mod.BridgeError) as exc:
+        bridge.remove({"path": path, "card": 1})
+    assert exc.value.status == 404
+    assert (tmp_path / "ann.history.jsonl").exists()
+    assert bridge.save({"path": path, "quad": quad})["annotation"]["card"] == 3
     bridge.cleanup()
 
 
@@ -260,6 +317,17 @@ def test_bridge_http(scene_dir, tmp_path):
         with pytest.raises(urllib.error.HTTPError) as exc:
             urllib.request.urlopen(req)
         assert exc.value.code == 415
+        # remove (plan 22): JSON only, and a card that is not saved is a 404
+        req = urllib.request.Request(base + "/api/remove", data=b"path=x", method="POST",
+                                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(req)
+        assert exc.value.code == 415
+        req = urllib.request.Request(base + "/api/remove", method="POST", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"path": str(d / "scene.jpg"), "card": 1}).encode())
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(req)
+        assert exc.value.code == 404
         # DNS rebinding guard: unexpected Host header
         req = urllib.request.Request(base + "/api/ping", headers={"Host": "evil.example:80"})
         with pytest.raises(urllib.error.HTTPError) as exc:

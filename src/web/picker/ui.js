@@ -5,7 +5,7 @@
  */
 import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
-  cornerFilled, CORNERS, derive, deriveBend, EDGES, guideCount, mainCount, MIN_POINTS, offsetToOutline,
+  adoptedState, cardOf, cornerFilled, CORNERS, derive, deriveBend, EDGES, guideCount, mainCount, MIN_POINTS, offsetToOutline,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
 } from './picker.js';
 import { CORNER_RADIUS_RATIO, dpiWidth, nativeWidth, outputSize, putImage, rectify, widthDpi } from '../lib/warp.js';
@@ -48,16 +48,12 @@ const EYE_ICONS = '<svg class="toolbar__icon toolbar__icon--shown" viewBox="0 0 
 /** The ▾ of `Annotate`: the button itself saves at once, keeping the image's note. */
 const ANNOTATES = [
   { value: 'note', label: 'Annotate with note…', title: 'Write or change the note saved with the annotation (e.g. what is unusual about this picture)' },
+  { value: 'new', label: 'Annotate as new card', title: 'Save the outline as another card of this photo, never replacing a saved card (several cards in one photo)' },
 ];
 const ADOPTS = [
   { value: 'corners', label: 'Corners', title: 'The detected outline as 2 points per edge, to correct by hand (replaces your points)' },
   { value: 'outline', label: 'Outline', title: 'The detected outline as guides: a thin line, a point on each rounded corner and a few where an edge curves. They show where the real edge runs; the lines use only the points' },
 ];
-/** Which adopt entries are on: points taken over from the detection, outline guides. @param {any} s */
-const adoptedState = (s) => ({
-  corners: EDGES.some((e) => s.points[e].some((/** @type {any} */ p) => p.detected)),
-  outline: guideCount(s) > 0 || !!s.outline,
-});
 const EXPORTS = [
   { value: 'png', label: 'PNG', title: 'The straightened card as shown in the Output panel' },
   { value: 'json', label: 'JSON', title: 'Corners, edge points and pins of this image' },
@@ -343,8 +339,12 @@ function createImagePicker(root, onPick) {
   let current = null;
   const dir = (/** @type {string} */ p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '.');
   /** @param {any} im */
-  const state = (im) => (!im.annotation ? 'not annotated'
-    : im.annotation.points ? 'annotated, with points' : 'reference corners');
+  const state = (im) => {
+    const n = Array.isArray(im.annotations) ? im.annotations.length : im.annotation ? 1 : 0;
+    if (!n) return 'not annotated';
+    if (n > 1) return `annotated (${n} cards)`;
+    return im.annotation && im.annotation.points ? 'annotated, with points' : 'reference corners';
+  };
   // Filters (kept across reloads): kind = all | photo | official, state = all | annotated | open
   const KEY = 'cs.imageFilter';
   let filter = { kind: 'all', state: 'all' };
@@ -699,6 +699,15 @@ function createInfoPanel(root, getEntry = () => null) {
     return parts.length ? `<p class="info-panel__meta">Source: ${parts.join(' · ')}${entry.official ? ' · official scan' : ''}</p>` : '';
   }
 
+  /** The tags of links.jsonl (bridge only), `multiple` with its card count; '' without tags. @param {any} entry */
+  function tags(entry) {
+    const list = entry && Array.isArray(entry.tags) ? entry.tags : [];
+    if (!list.length) return '';
+    const n = entry.number;
+    const items = list.map((/** @type {string} */ t) => esc(t) + (t === 'multiple' && n ? ` (${n} cards)` : ''));
+    return `<p class="info-panel__meta">Tags: ${items.join(' · ')}</p>`;
+  }
+
   /** @param {any} s */
   function update(s) {
     if (!s.image) { root.innerHTML = '<p class="info-panel__empty">No image loaded.</p>' + shortcuts(); return; }
@@ -739,16 +748,69 @@ function createInfoPanel(root, getEntry = () => null) {
     root.innerHTML = `
       <h3 class="info-panel__title">${esc(im.name)}</h3>
       <p class="info-panel__meta">${im.width} × ${im.height} px · sha256 ${esc(im.sha256.slice(0, 12))}… · ${im.source === 'bridge' ? 'from backend (EXIF applied by the pipeline)' : 'local file (EXIF applied by the browser)'}</p>
-      ${source(getEntry(im))}
+      ${source(getEntry(im))}${tags(getEntry(im))}
       <table class="info-panel__table"><tbody>${edgeRows}</tbody></table>
       <table class="info-panel__table"><tbody>${cornerRows}</tbody></table>
       <p class="info-panel__status">Quad: ${quadState}</p>
-      ${hintInfo(s.hint)}
+      ${savedInfo(s)}
+      ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true })}
       ${shortcuts()}`;
   }
 
-  /** @param {any} hint */
-  function hintInfo(hint) {
+  /**
+   * Saved cards (plan 22, backend only): the photo's annotated cards, the one being edited marked,
+   * Edit (its picks; Annotate then replaces it), Remove (to the history file) and New card.
+   * @param {any} s
+   */
+  function savedInfo(s) {
+    const list = s.savedCards || [];
+    if (!list.length) return '';
+    const date = (/** @type {string} */ iso) => (iso ? new Date(iso).toLocaleDateString() : '');
+    const rows = list.map((/** @type {any} */ r) => {
+      const card = cardOf(r);
+      const on = card === s.editing;
+      const pts = r.points ? Object.values(r.points).reduce((n, p) => n + /** @type {any[]} */ (p).length, 0) : 0;
+      const what = [pts ? `${pts} points` : 'corners only', date(r.saved_at) || r.checked_by || '', r.note ? `“${r.note}”` : '']
+        .filter(Boolean).join(' · ');
+      return `<li class="info-panel__saved${on ? ' info-panel__saved--on' : ''}">
+        <span><strong>Card ${card}</strong>${on ? ' (editing)' : ''} · ${esc(what)}</span>
+        <span class="info-panel__saved-actions">
+          <button type="button" class="info-panel__card" data-action="saved-edit" data-value="${card}"${on ? ' disabled' : ''}>Edit</button>
+          <button type="button" class="info-panel__card" data-action="saved-remove" data-value="${card}">Remove</button>
+        </span></li>`;
+    }).join('');
+    const editing = s.editing === null ? 'a new card (Annotate adds it)' : `card ${s.editing} (Annotate replaces it)`;
+    return `<h4 class="info-panel__heading" title="several cards of one photo can be annotated; each record has its own card number">Saved cards (${list.length})</h4>
+      <ul class="info-panel__saved-list">${rows}</ul>
+      <p class="info-panel__meta">Editing ${editing}
+        <button type="button" class="info-panel__card" data-action="saved-new"${s.editing === null ? ' disabled' : ''}>New card</button></p>`;
+  }
+
+  /**
+   * The Cards row (plan 20): one button per card of the photo (choosing one detects that card), whether
+   * the other cards' outlines are drawn, and the single card mode (Look for other cards off).
+   * @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view
+   */
+  function cardsInfo(hint, view) {
+    const list = hint.cards || [];
+    const look = (/** @type {boolean} */ on) => `<label class="info-panel__check"><input type="checkbox" data-action="cards-look"${on ? ' checked' : ''}> Look for other cards</label>`;
+    if (!view.look) {
+      return `<h4 class="info-panel__heading">Cards</h4>
+        <p class="info-panel__meta">Single card mode: other cards in the photo are not looked for.</p>${look(false)}`;
+    }
+    if (list.length < 2) return '';
+    const buttons = list.map((/** @type {any} */ c) => `<button type="button" class="info-panel__card${c.rank === hint.card ? ' info-panel__card--on' : ''}"
+      data-action="card-choose" data-value="${c.rank}" aria-pressed="${c.rank === hint.card}"
+      title="${esc(`${c.source} · score ${fmt(c.rel_score, 2)} of card 1's`)}">Card ${c.rank}${c.rank === 1 ? ' (primary)' : ''}</button>`).join(' ');
+    return `<h4 class="info-panel__heading" title="choosing a card detects it: Hint, Adopt and the debug layers then use it">Cards (${list.length} in the photo)</h4>
+      <p class="info-panel__cards">${buttons}</p>
+      <label class="info-panel__check" title="the hint of card ${hint.card}: its side lines reach beyond the card and can cover the other cards'"><input type="checkbox" data-action="cards-main"${view.main !== false ? ' checked' : ''}> Show main card</label>
+      <label class="info-panel__check"><input type="checkbox" data-action="cards-show"${view.show ? ' checked' : ''}> Show other cards</label>
+      ${look(true)}`;
+  }
+
+  /** @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view the Cards row's settings */
+  function hintInfo(hint, view) {
     if (!hint) return '';
     if (hint.error) return `<h4 class="info-panel__heading">Detection</h4><p class="info-panel__warn">${esc(hint.error)}</p>`;
     const m = hint.metrics || {};
@@ -760,6 +822,7 @@ function createInfoPanel(root, getEntry = () => null) {
     return `<h4 class="info-panel__heading">Detection (pipeline, ${esc(where)})</h4>
       <p class="info-panel__meta">ratio ${fmt(m.ratio, 3)} · confidence ${fmt(m.confidence, 2)} · ${hint.timings ? `${fmt(hint.timings.browser_total || hint.timings.total, 1)} s` : ''}</p>
       ${warn ? `<ul class="info-panel__list">${warn}</ul>` : '<p class="info-panel__meta">no warnings</p>'}
+      ${cardsInfo(hint, view)}
       ${cand ? `<h4 class="info-panel__heading" title="rank · score (higher = better) · generator; hover a row for details">Candidate outlines</h4>
         <ul class="info-panel__list">${cand}</ul>` : ''}`;
   }

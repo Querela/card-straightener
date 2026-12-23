@@ -4,7 +4,10 @@ reference to compare a pipeline result with (`--compare`). See docs/plans/10-pic
 
 Every format is normalised to a `Reference`: the quad (TL TR BR BL, photo pixels, EXIF
 applied), optionally the bend in the form of `warp.Bend.to_json` and the corner radius ratio,
-plus what identifies the photo (path, file name, sha256, size).
+plus what identifies the photo (path, file name, sha256, size). A photo can have several cards
+(plan 22): each reference has its card id (`card`, 1 when the record has none), and an image is
+matched with all references of its cards; a detected card is compared with the reference it
+overlaps most (`best_reference`).
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ class Reference:
     kind: str = "annotation"  # picker | annotation | manifest
     origin: str = ""  # file:line, for messages
     note: str = ""  # e.g. why the bend is missing
+    card: int = 1  # card id within the photo (annotations: saving order; manifests: the pipeline's rank)
     raw: dict = field(default_factory=dict, repr=False)
 
     def given(self):
@@ -95,7 +99,11 @@ def reference(rec: dict, origin: str = "") -> Reference | None:
         sha256=rec.get("sha256"), size=tuple(int(v) for v in size[:2]) if size else None,
         orientation=rec.get("orientation"), bend=bend,
         radius_ratio=float(ratio) if isinstance(ratio, (int, float)) else None,
-        kind=kind, origin=origin, note=note, raw=rec)
+        kind=kind, origin=origin, note=note, card=_card(rec.get("card")), raw=rec)
+
+
+def _card(value: Any) -> int:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 1 else 1
 
 
 def parse_records(text: str) -> list[tuple[int, dict]]:
@@ -122,9 +130,14 @@ def parse_records(text: str) -> list[tuple[int, dict]]:
     return out
 
 
-def image_key(ref: Reference) -> str:
-    """What identifies a record's image, for the last-record-wins rule."""
+def image_of(ref: Reference) -> str:
+    """What identifies a record's image."""
     return ref.sha256 or ref.source or ref.name or ref.origin
+
+
+def image_key(ref: Reference) -> str:
+    """What identifies a record's card, for the last-record-wins rule: the image and the card id."""
+    return f"{image_of(ref)}#{ref.card}"
 
 
 def load_records(path: str | Path, warn=None) -> list[Reference]:
@@ -174,45 +187,76 @@ def match(refs: list[Reference], images: list[Path] | None, record_file: str | P
     With `images` (given on the command line): each image takes the reference with its sha256
     (only computed when a record has one), else the one whose path resolves to it, else the one
     with its file name (only if that name is unique among the references). Without `images`:
-    every reference whose path resolves (see `resolve`)."""
+    every reference whose path resolves (see `resolve`).
+
+    Each pair holds all references of the image (its cards, by card id)."""
     msgs: list[str] = []
     if images is None:
-        pairs = []
+        grouped: dict[Path, list[Reference]] = {}
         for ref in refs:
             p = resolve(ref, record_file)
             if p is None:
                 msgs.append(f"no image for {ref.origin} ({ref.source or ref.name or 'no path'})")
             else:
-                pairs.append((p, ref))
-        return pairs, msgs
-    by_sha = {r.sha256: r for r in refs if r.sha256}
-    by_path = {}
+                grouped.setdefault(p, []).append(ref)
+        return [(p, _by_card(rs)) for p, rs in grouped.items()], msgs
+    by_sha: dict[str, list[Reference]] = {}
+    by_path: dict[Path, list[Reference]] = {}
+    names: dict[str, dict[str, list[Reference]]] = {}  # file name -> image -> its references
     for r in refs:
+        if r.sha256:
+            by_sha.setdefault(r.sha256, []).append(r)
         p = resolve(r, record_file)
         if p is not None:
-            by_path[p.resolve()] = r
-    names: dict[str, list[Reference]] = {}
-    for r in refs:
+            by_path.setdefault(p.resolve(), []).append(r)
         if r.name:
-            names.setdefault(r.name, []).append(r)
+            names.setdefault(r.name, {}).setdefault(image_of(r), []).append(r)
     pairs = []
     for img in images:
-        ref = None
+        found: list[Reference] = []
         if by_sha:
-            ref = by_sha.get(file_sha256(img))
-        ref = ref or by_path.get(Path(img).resolve())
-        if ref is None:
-            same = names.get(Path(img).name, [])
+            found = by_sha.get(file_sha256(img), [])
+        found = found or by_path.get(Path(img).resolve(), [])
+        if not found:
+            same = names.get(Path(img).name, {})
             if len(same) == 1:
-                ref = same[0]
+                found = next(iter(same.values()))
             elif len(same) > 1:
                 msgs.append(f"{img}: {len(same)} records with this file name and none with its content or path")
                 continue
-        if ref is None:
+        if not found:
             msgs.append(f"{img}: no record")
         else:
-            pairs.append((Path(img), ref))
+            pairs.append((Path(img), _by_card(found)))
     return pairs, msgs
+
+
+def _by_card(refs: list[Reference]) -> list[Reference]:
+    return sorted(refs, key=lambda r: r.card)
+
+
+def iou(a: np.ndarray, b: np.ndarray) -> float:
+    """Intersection over union of two convex quads (any corner order)."""
+    from .cards import clip_convex, quad_signed_area
+
+    a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
+    part = clip_convex(a, b)
+    inter = abs(quad_signed_area(part)) if len(part) >= 3 else 0.0
+    union = abs(quad_signed_area(a)) + abs(quad_signed_area(b)) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def best_reference(quad: np.ndarray, refs: list[Reference]) -> Reference:
+    """The reference whose outline overlaps `quad` most (the first one on a tie)."""
+    return max(refs, key=lambda r: iou(quad, r.quad))
+
+
+def best_quad(quad: np.ndarray, quads) -> np.ndarray:
+    """`best_reference` for plain quads: one (4, 2) quad, or the best of several (k, 4, 2)."""
+    quads = np.asarray(quads, np.float64)
+    if quads.ndim == 2:
+        return quads
+    return max(quads, key=lambda q: iou(quad, q))
 
 
 # ---------------------------------------------------------------------------- comparison

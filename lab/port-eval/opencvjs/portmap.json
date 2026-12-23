@@ -174,7 +174,7 @@
   {
    "py": "card_straightener.candidates:contour_quads",
    "js": "opencvjs/src/candidates.mjs#contourQuads",
-   "hash": "776c651cb6748d05"
+   "hash": "7dfd6bb11c66be18"
   },
   {
    "py": "card_straightener.candidates:line_quads",

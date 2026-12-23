@@ -1,0 +1,786 @@
+{
+ "date": "2026-12-23T12:00:48",
+ "commit": "ee0a8f2+dirty",
+ "label": "phase 2: find_cards (gates, exact convex overlap)",
+ "summary": {
+  "photos": 42,
+  "singles": 38,
+  "false_extra": 0,
+  "singles_with_extra": [],
+  "multi": 4,
+  "multi_found": 9,
+  "multi_expected": 13,
+  "multi_extra": 0,
+  "exact": 39,
+  "time": 73.8
+ },
+ "results": {
+  "image08.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6565,
+     "rel_score": 1.0,
+     "source": "minrect:edges"
+    }
+   ],
+   "time": 1.75,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image09.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5341,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.02,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image10.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5044,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.82,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image11.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6624,
+     "rel_score": 1.0,
+     "source": "snapped"
+    }
+   ],
+   "time": 1.37,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image12.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.7078,
+     "rel_score": 1.0,
+     "source": "minrect:grabcut"
+    }
+   ],
+   "time": 1.43,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image13.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.3168,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.5,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "occluded"
+   ]
+  },
+  "image14.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.3306,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.44,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "occluded"
+   ]
+  },
+  "image07.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6705,
+     "rel_score": 1.0,
+     "source": "snapped"
+    }
+   ],
+   "time": 1.36,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image03.avif": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6034,
+     "rel_score": 1.0,
+     "source": "snapped"
+    }
+   ],
+   "time": 1.4,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image04.webp": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6609,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.35,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "occluded"
+   ]
+  },
+  "image05.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6144,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.11,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "art-only"
+   ]
+  },
+  "image02.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5999,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.36,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image01.webp": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.7143,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.88,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "occluded"
+   ]
+  },
+  "image06.webp": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6144,
+     "rel_score": 1.0,
+     "source": "minrect:edges"
+    }
+   ],
+   "time": 1.72,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image15.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5838,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.78,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "art-only",
+    "occluded"
+   ]
+  },
+  "image16.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "source": "flat",
+     "rel_score": 1.0
+    }
+   ],
+   "time": 0.01,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "card",
+    "non-pokemon"
+   ]
+  },
+  "image17.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6754,
+     "rel_score": 1.0,
+     "source": "minrect:edges"
+    }
+   ],
+   "time": 1.74,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image18.avif": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "source": "flat",
+     "rel_score": 1.0
+    }
+   ],
+   "time": 0.05,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "card"
+   ]
+  },
+  "image19.avif": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6472,
+     "rel_score": 1.0,
+     "source": "minrect:edges"
+    }
+   ],
+   "time": 2.55,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image20.avif": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.7478,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.67,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image21.avif": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5759,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.73,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image22.webp": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4816,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.46,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image23.webp": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5474,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.65,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image24.webp": {
+   "found": 2,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.3604,
+     "rel_score": 1.0,
+     "source": "lines"
+    },
+    {
+     "rank": 2,
+     "quad": null,
+     "score": 0.3148,
+     "rel_score": 0.874,
+     "source": "lines"
+    }
+   ],
+   "time": 1.35,
+   "expected": 2,
+   "tags": [
+    "custom",
+    "multiple"
+   ]
+  },
+  "image25.webp": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.3153,
+     "rel_score": 1.0,
+     "source": "lines+complete:top"
+    }
+   ],
+   "time": 2.02,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "cutoff"
+   ]
+  },
+  "image26.webp": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6906,
+     "rel_score": 1.0,
+     "source": "snapped"
+    }
+   ],
+   "time": 1.57,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image27.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4018,
+     "rel_score": 1.0,
+     "source": "minrect:fg"
+    }
+   ],
+   "time": 1.91,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image28.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4916,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.64,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image29.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4839,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.97,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image30.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.7627,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.89,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "art-only"
+   ]
+  },
+  "image31.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5329,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.36,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "image32.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4546,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.13,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "foto01.jpg": {
+   "found": 2,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.3404,
+     "rel_score": 1.0,
+     "source": "lines"
+    },
+    {
+     "rank": 2,
+     "quad": null,
+     "score": 0.2233,
+     "rel_score": 0.656,
+     "source": "lines"
+    }
+   ],
+   "time": 3.06,
+   "expected": 4,
+   "tags": [
+    "custom",
+    "occluded",
+    "multiple"
+   ]
+  },
+  "foto02.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5216,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.5,
+   "expected": 1,
+   "tags": [
+    "official",
+    "lighting"
+   ]
+  },
+  "foto03.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5963,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.32,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "foto05.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4607,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.3,
+   "expected": 1,
+   "tags": [
+    "custom"
+   ]
+  },
+  "foto06.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4586,
+     "rel_score": 1.0,
+     "source": "minrect:edges+complete:bottom"
+    }
+   ],
+   "time": 1.54,
+   "expected": 1,
+   "tags": [
+    "custom",
+    "art-only"
+   ]
+  },
+  "foto07.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.6623,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 1.25,
+   "expected": 1,
+   "tags": [
+    "official"
+   ]
+  },
+  "foto08.jpg": {
+   "found": 2,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.3083,
+     "rel_score": 1.0,
+     "source": "lines"
+    },
+    {
+     "rank": 2,
+     "quad": null,
+     "score": 0.2277,
+     "rel_score": 0.738,
+     "source": "lines"
+    }
+   ],
+   "time": 1.51,
+   "expected": 3,
+   "tags": [
+    "official",
+    "multiple"
+   ]
+  },
+  "foto09.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.5645,
+     "rel_score": 1.0,
+     "source": "minrect:fg"
+    }
+   ],
+   "time": 1.23,
+   "expected": 1,
+   "tags": [
+    "official",
+    "occluded"
+   ]
+  },
+  "foto10.jpg": {
+   "found": 1,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.3496,
+     "rel_score": 1.0,
+     "source": "lines"
+    }
+   ],
+   "time": 2.31,
+   "expected": 1,
+   "tags": [
+    "official",
+    "lighting"
+   ]
+  },
+  "foto11.jpg": {
+   "found": 3,
+   "cards": [
+    {
+     "rank": 1,
+     "quad": null,
+     "score": 0.4693,
+     "rel_score": 1.0,
+     "source": "snapped"
+    },
+    {
+     "rank": 2,
+     "quad": null,
+     "score": 0.3932,
+     "rel_score": 0.838,
+     "source": "snapped"
+    },
+    {
+     "rank": 3,
+     "quad": null,
+     "score": 0.3856,
+     "rel_score": 0.822,
+     "source": "snapped"
+    }
+   ],
+   "time": 2.75,
+   "expected": 4,
+   "tags": [
+    "official",
+    "multiple",
+    "lighting"
+   ]
+  }
+ }
+}

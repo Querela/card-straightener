@@ -35,6 +35,7 @@ import numpy as np
 
 from card_straightener.feedback import git_commit
 from card_straightener.imageio import annotation_path, iter_images, official_names, read_jsonl
+from card_straightener.picks import best_quad
 from card_straightener.pipeline import DetectionError, Options, corner_error, process
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,10 +51,15 @@ def items(args) -> list[tuple[str, Path, np.ndarray, Path | None]]:
             occ = args.synthetic / row["occluder"] if row.get("occluder") else None
             out.append((f"synthetic/{row['name']}", args.synthetic / row["name"], np.array(row["quad"]), occ))
     if args.annotations and args.annotations.exists():
+        # several cards of one photo (plan 22): their quads together, (k, 4, 2); the detected card is
+        # scored against the one it overlaps most (picks.best_quad)
+        photos: dict[str, list] = {}
         for row in read_jsonl(args.annotations):
-            path = ROOT / row["path"]
-            if path.exists():
-                out.append((f"real/{path.name}", path, np.array(row["quad"]), None))
+            if (ROOT / row["path"]).exists():
+                photos.setdefault(row["path"], []).append(row["quad"])
+        for rel, quads in photos.items():
+            path = ROOT / rel
+            out.append((f"real/{path.name}", path, np.array(quads if len(quads) > 1 else quads[0], float), None))
     return out
 
 
@@ -160,6 +166,8 @@ def main() -> int:
                 results[key] = {"error": 1.0, "warnings": ["failed"], "time": 0.0,
                                 "truth": hashlib.sha1(np.round(truth, 1).tobytes()).hexdigest()[:10]}
             continue
+        fp = hashlib.sha1(np.round(truth, 1).tobytes()).hexdigest()[:10] if truth is not None else None
+        truth = best_quad(r.quad, truth) if truth is not None else None  # the reference card it overlaps most
         if occlusion and r.occlusion is None and not key.startswith("synthetic"):
             print(f"         {path.name}: flat input, occlusion not scored")
         if r.occlusion is not None and not key.startswith("synthetic"):
@@ -176,8 +184,7 @@ def main() -> int:
         t = r.timings.get("total", 0.0)
         if r.occlusion is not None and key.startswith("synthetic"):
             occ_scores.append((occluder is not None, occlusion_scores(r.occlusion.photo_mask, occluder, truth)))
-        # Fingerprint of the ground truth: only identical test items are compared across runs.
-        fp = hashlib.sha1(np.round(truth, 1).tobytes()).hexdigest()[:10]
+        # fp: fingerprint of the ground truth (all cards): only identical test items are compared across runs.
         results[key] = {"error": round(err, 5), "warnings": codes, "time": round(t, 2), "truth": fp}
         flag = "" if err < 0.02 else "  <-- off" if err < 0.05 else "  <-- WRONG"
         print(f"{err:7.2%}  {key}{flag}")

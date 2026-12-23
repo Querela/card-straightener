@@ -30,6 +30,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 from collections import OrderedDict
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -45,11 +46,12 @@ from card_straightener import MODELS_DIR
 from card_straightener import PROJECT_ROOT as ROOT
 from card_straightener.about import about
 from card_straightener.bundle import package_entry, package_zip
-from card_straightener.feedback import ANNOTATIONS_FILE, rel_path, upsert_annotation
+from card_straightener.feedback import (ANNOTATIONS_FILE, annotations_of, card_of, rel_path, remove_annotation,
+                                        upsert_annotation)
 from card_straightener.imageio import IMAGE_SUFFIXES, iter_images, load_image, read_jsonl, to_jsonable
 from card_straightener.hints import EDGES, detect_json, outline_json
 from card_straightener.layers import render_layer
-from card_straightener.pipeline import DetectionError, Options, Result, process
+from card_straightener.pipeline import Detection, DetectionError, Options, Result, detect, extract
 
 WEB_DIR = ROOT / "src" / "web"
 OFFLINE_DIR = ROOT / "dist" / "offline"  # scripts/build_offline.py: detection in the browser (plan 17)
@@ -133,7 +135,8 @@ class Bridge:
     """The API behind the HTTP handler (kept separate so it can be tested without a server)."""
 
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
-                 cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False, edge_model: bool = False):
+                 cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False, edge_model: bool = False,
+                 masked_pass: str = "auto"):
         self.dirs = [d.resolve() for d in dirs]
         # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
         self.keep_uploads = uploads is not None
@@ -145,10 +148,11 @@ class Bridge:
         else:
             self.uploads = Path(tempfile.mkdtemp(prefix="card-picker-uploads-")).resolve()
         self.annotations = annotations
-        self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model)
+        self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model, masked_pass=masked_pass)
         self.cache_size = cache_size
-        self._results: OrderedDict[str, Result] = OrderedDict()
-        self._outlines: dict[str, dict[str, Any]] = {}  # per path, for the results still cached
+        self._detections: OrderedDict[tuple, Detection] = OrderedDict()  # per (path, single): steps 1-3, shared by its cards
+        self._results: OrderedDict[tuple, Result] = OrderedDict()  # per (path, single, card, at)
+        self._outlines: dict[tuple, dict[str, Any]] = {}  # per result key, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
         self.offline_dir = OFFLINE_DIR
@@ -194,13 +198,39 @@ class Bridge:
             rows += read_jsonl(extra)
         return rows
 
-    def result(self, p: Path) -> Result:
-        key = str(p)
-        with self._lock:  # one detection at a time; results are cached
+    @staticmethod
+    def choice(q: dict[str, str]) -> tuple[bool, int, tuple[float, float] | None]:
+        """Which card a request asks for (plan 20): single=1 (forced single card mode), card=N
+        (rank), at=X,Y (photo px). BridgeError for malformed values."""
+        try:
+            at = tuple(float(v) for v in q["at"].split(",")) if q.get("at") else None
+            card = int(q.get("card") or 1)
+        except ValueError:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "card=N or at=X,Y expected") from None
+        if at is not None and len(at) != 2 or card < 1:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "card=N (from 1) or at=X,Y expected")
+        return q.get("single") in ("1", "true"), card, at
+
+    def result(self, p: Path, choice: tuple[bool, int, tuple[float, float] | None] = (False, 1, None)) -> Result:
+        """The pipeline's result for the chosen card; detections and results are cached, so choosing
+        another card of the same picture does not detect again."""
+        single, card, at = choice
+        dkey, key = (str(p), single), (str(p), single, card, at)
+        with self._lock:  # one detection at a time
             if key in self._results:
                 self._results.move_to_end(key)
                 return self._results[key]
-            r = process(p, self.options)
+            det = self._detections.get(dkey)
+            if det is None:
+                opts = Options(**{**self.options.__dict__, "single": single})
+                t0 = time.perf_counter()
+                image = load_image(p, opts.work_size)
+                det = detect(image, opts, load_s=time.perf_counter() - t0)
+                self._detections[dkey] = det
+                while len(self._detections) > self.cache_size:
+                    self._detections.popitem(last=False)
+            self._detections.move_to_end(dkey)
+            r = extract(det, card, at)
             self._results[key] = r
             while len(self._results) > self.cache_size:
                 self._results.popitem(last=False)
@@ -273,12 +303,18 @@ class Bridge:
         return {"path": rel_path(p), "name": p.name, "sha256": sha, "kept": self.keep_uploads}
 
     def images(self) -> dict[str, Any]:
-        """Every image of the served folders, with its annotation and whether it is an official scan.
+        """Every image of the served folders, with its annotations and whether it is an official scan.
+
+        `annotations`: the saved cards of the image (plan 22), by card id; `annotation`: the first of
+        them (the list's annotated state).
 
         Official: flagged `"official": true` in the `links.jsonl` of its folder (as for
         `card-straightener extract --links`); the picker lists them apart from the photos. That file's
-        `url` (the image) and `page` (where it was found) come along as `link`, for the info panel."""
-        rows = {r["path"]: r for r in self.annotation_rows()}
+        `url` (the image) and `page` (where it was found) come along as `link`, its `tags` (and `number`,
+        the cards in a photo tagged `multiple`) as they are, for the info panel."""
+        rows: dict[str, list[dict[str, Any]]] = {}
+        for r in self.annotation_rows():
+            rows.setdefault(r.get("path"), []).append(r)
         links: dict[Path, dict[str, dict[str, Any]]] = {}
         out = []
         for p in iter_images(self.dirs):
@@ -291,55 +327,92 @@ class Bridge:
                 w, h = oriented_size(p)
             except OSError:
                 continue
-            ann = rows.get(key)
+            anns = annotations_of(rows.get(key, []), key)
+            tags = [str(t) for t in meta.get("tags", []) if isinstance(t, str)] if isinstance(meta.get("tags"), list) else []
+            number = meta.get("number") if isinstance(meta.get("number"), int) else None
             out.append({"path": key, "name": p.name, "sha256": self.sha256(p), "size": [w, h],
-                        "official": meta.get("official") is True, "link": link or None, "annotation": ann})
+                        "official": meta.get("official") is True, "link": link or None, "tags": tags, "number": number,
+                        "annotation": anns[0] if anns else None, "annotations": anns})
         return {"images": out}
 
     def picks(self, sha256: str) -> dict[str, Any]:
-        """Saved annotation of an image identified by content (files opened from disk)."""
-        for row in reversed(self.annotation_rows()):
-            if row.get("sha256") == sha256:
-                return {"annotation": row}
-        return {"annotation": None}
+        """Saved annotations of an image identified by content (files opened from disk), by card id;
+        `annotation`: the first of them. The cards come from the records of one path (the newest
+        record with this content names it)."""
+        rows = self.annotation_rows()
+        last = next((r for r in reversed(rows) if sha256 and r.get("sha256") == sha256), None)
+        if last is None:
+            return {"annotation": None, "annotations": []}
+        anns = annotations_of(rows, last.get("path"))
+        return {"annotation": anns[0], "annotations": anns}
+
+    def _annotatable(self, path: str | None) -> Path:
+        p = self.resolve(path)
+        if self.is_temporary_upload(p):
+            raise BridgeError(HTTPStatus.CONFLICT, "uploaded pictures are only kept while the server runs; "
+                              "start it with --uploads DIR (e.g. data/uploads) to annotate them")
+        return p
+
+    def saved_cards(self, p: Path) -> list[dict[str, Any]]:
+        f = self.annotations_for(p)
+        return annotations_of(read_jsonl(f), rel_path(p))
+
+    @staticmethod
+    def card_id(value: Any, allow_new: bool) -> int | None:
+        if value is None and allow_new:
+            return None
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "card must be a card id (1, 2, ...)"
+                              + (" or null for a new card" if allow_new else ""))
+        return value
+
+    def remove(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Remove one saved card of an image (it goes to the history file)."""
+        p = self._annotatable(payload.get("path"))
+        card = self.card_id(payload.get("card"), allow_new=False)
+        removed = remove_annotation(p, card, path=self.annotations_for(p))
+        if removed is None:
+            raise BridgeError(HTTPStatus.NOT_FOUND, f"card {card} is not saved for this image")
+        return {"ok": True, "removed": removed, "annotations": self.saved_cards(p), "file": rel_path(self.annotations_for(p))}
 
     def image_png(self, path: str | None) -> bytes:
         return encode_png(load_image(self.resolve(path)).bgr)
 
-    def detect(self, path: str | None) -> dict[str, Any]:
+    def detect(self, path: str | None, choice=(False, 1, None)) -> dict[str, Any]:
         p = self.resolve(path)
         try:
-            r = self.result(p)
+            r = self.result(p, choice)
         except DetectionError as exc:
             return {"error": str(exc), "layers": []}
         return detect_json(r, rel_path(p))
 
-    def outline(self, path: str | None) -> dict[str, Any]:
+    def outline(self, path: str | None, choice=(False, 1, None)) -> dict[str, Any]:
         """The detected outline as guides to adopt ("Adopt: outline"): see `outline_guides`."""
         p = self.resolve(path)
         try:
-            r = self.result(p)
+            r = self.result(p, choice)
         except DetectionError as exc:
             return {"error": str(exc)}
-        key = str(p)
+        key = (str(p), *choice)
         with self._lock:
             if key not in self._outlines:
                 self._outlines = {k: v for k, v in self._outlines.items() if k in self._results}
                 self._outlines[key] = outline_json(r, rel_path(p))
             return self._outlines[key]
 
-    def layer_png(self, path: str | None, name: str | None) -> bytes:
-        r = self.result(self.resolve(path))
+    def layer_png(self, path: str | None, name: str | None, choice=(False, 1, None)) -> bytes:
+        r = self.result(self.resolve(path), choice)
         try:
             return encode_png(render_layer(r, name or ""))
         except KeyError:
             raise BridgeError(HTTPStatus.NOT_FOUND, f"layer not available: {name}") from None
 
     def save(self, payload: dict[str, Any]) -> dict[str, Any]:
-        p = self.resolve(payload.get("path"))
-        if self.is_temporary_upload(p):
-            raise BridgeError(HTTPStatus.CONFLICT, "uploaded pictures are only kept while the server runs; "
-                              "start it with --uploads DIR (e.g. data/uploads) to annotate them")
+        """Save one card of an image: `card` replaces that saved card, null (or missing) adds a new one."""
+        p = self._annotatable(payload.get("path"))
+        card = self.card_id(payload.get("card"), allow_new=True)
+        if card is not None and card not in {card_of(r) for r in self.saved_cards(p)}:
+            raise BridgeError(HTTPStatus.CONFLICT, f"card {card} is not saved for this image (removed meanwhile?)")
         quad = payload.get("quad")
         try:
             quad = [[round(float(x), 2), round(float(y), 2)] for x, y in quad]
@@ -357,8 +430,9 @@ class Bridge:
                  **save_bend(payload),
                  "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
         record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations_for(p),
-                                   checked_by="manual (web picker)", extra=extra)
-        return {"ok": True, "annotation": record, "file": rel_path(self.annotations_for(p))}
+                                   checked_by="manual (web picker)", extra=extra, card=card)
+        return {"ok": True, "annotation": record, "annotations": self.saved_cards(p),
+                "file": rel_path(self.annotations_for(p))}
 
 
 def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
@@ -372,13 +446,16 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     * GET /api/ping: server status, served folders, whether uploads are kept.
     * GET /api/images: the images in the served folders with their saved annotations, and from
       the folder's links.jsonl whether each is an official scan and its source links.
-    * GET /api/picks?sha256=: the saved annotation of an image identified by its content.
+    * GET /api/picks?sha256=: the saved annotations (cards) of an image identified by its content.
     * GET /api/image?path=: the image as PNG (EXIF orientation applied).
-    * GET /api/detect?path=: run the pipeline: quad, side hints, candidates, warnings, layer names.
+    * GET /api/detect?path=: run the pipeline: quad, side hints, candidates, cards, warnings, layer names.
     * GET /api/outline?path=: the detected outline as guides ("Adopt: outline").
     * GET /api/layer?path=&name=: one debug layer as PNG.
+      All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, and &single=1.
     * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
-    * POST /api/save: JSON annotation (quad, edge points, pins, guides, bend, note); replaces the image's record.
+    * POST /api/save: JSON annotation (quad, edge points, pins, guides, bend, note) of one card: `card`
+      replaces that saved card, null adds a new card (plan 22); the old record goes to the history file.
+    * POST /api/remove: {path, card}: remove a saved card (to the history file).
 
     With `allowed_hosts`, API requests with another Host header are refused (DNS rebinding).
     """
@@ -435,11 +512,11 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                 if route == ("GET", "/api/image"):
                     return self._send(HTTPStatus.OK, bridge.image_png(q.get("path")), "image/png")
                 if route == ("GET", "/api/detect"):
-                    return self._json(bridge.detect(q.get("path")))
+                    return self._json(bridge.detect(q.get("path"), bridge.choice(q)))
                 if route == ("GET", "/api/outline"):
-                    return self._json(bridge.outline(q.get("path")))
+                    return self._json(bridge.outline(q.get("path"), bridge.choice(q)))
                 if route == ("GET", "/api/layer"):
-                    return self._send(HTTPStatus.OK, bridge.layer_png(q.get("path"), q.get("name")), "image/png")
+                    return self._send(HTTPStatus.OK, bridge.layer_png(q.get("path"), q.get("name"), bridge.choice(q)), "image/png")
                 if route == ("POST", "/api/upload"):
                     ctype = self.headers.get("Content-Type") or ""
                     if not (ctype.startswith("application/octet-stream") or ctype.startswith("image/")):
@@ -457,6 +534,13 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                         raise BridgeError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "payload too large")
                     payload = json.loads(self.rfile.read(length) or b"{}")
                     return self._json(bridge.save(payload))
+                if route == ("POST", "/api/remove"):
+                    if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                        raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
+                    length = int(self.headers.get("Content-Length") or 0)
+                    if length > 100_000:
+                        raise BridgeError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "payload too large")
+                    return self._json(bridge.remove(json.loads(self.rfile.read(length) or b"{}")))
                 raise BridgeError(HTTPStatus.NOT_FOUND, "unknown endpoint")
             except BridgeError as exc:
                 self._json({"error": str(exc)}, exc.status)
@@ -503,6 +587,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="compute the occlusion mask (what covers the card) as a layer; better with --depth")
     p.add_argument("--edge-model", action="store_true",
                    help="occlusion with the learned edge detector (implies --occlusion; needs the optional model)")
+    p.add_argument("--masked-pass", choices=("auto", "always", "off"), default="auto",
+                   help="several cards: look again with the found cards masked out, as extract --masked-pass "
+                        "(auto = when at least two cards were found)")
     p.add_argument("--annotations", type=Path, default=ANNOTATIONS_FILE, help="where saved corners go")
     p.add_argument("--uploads", type=Path, help="keep pictures uploaded from the browser in this folder "
                    "(default: a temporary folder, removed on exit; uploads cannot be annotated then)")
@@ -512,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
     if not dirs:
         p.error("no existing image folder given")
     bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion,
-                    edge_model=args.edge_model)
+                    edge_model=args.edge_model, masked_pass=args.masked_pass)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))

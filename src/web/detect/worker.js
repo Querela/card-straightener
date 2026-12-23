@@ -27,6 +27,7 @@ async function handle(msg) {
     case 'load': await need().load(); return true;
     case 'models': need().setModels(msg.names); if (msg.clear) need().clearFailed(); return need().failed;
     case 'detect': return need().detect(msg.key, new Uint8Array(msg.pixels), msg.width, msg.height, msg.options || {});
+    case 'select': return need().select(msg.key, msg.options);
     case 'outline': return need().outline(msg.key);
     case 'layer': return need().layer(msg.key, msg.name);
     default: throw new Error(`unknown message ${msg.type}`);

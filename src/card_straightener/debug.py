@@ -52,16 +52,21 @@ class Tile:
         put_text(self.img, s, self.pt(p), color, scale)
 
 
-def put_text(img, s, org, color=WHITE, scale=0.45, thickness=1):
-    """Text with a dark outline for contrast on any background. The outline is the same text,
-    shifted by a pixel in each direction: a thicker stroke would be drawn with wider glyph
-    advances by some OpenCV builds, so it would drift away from the text along the line."""
+def put_text(img, s, org, color=WHITE, scale=0.45, thickness=1, outline: int = 1):
+    """Text with a dark outline for contrast on any background: use this for all outlined text.
+
+    The outline is the same text, shifted by `outline` px in each direction: a thicker stroke is
+    drawn with wider glyphs by OpenCV 5, so a thick dark copy under the text would drift away from
+    it along the line (ghost letters at the end). On a BGRA image (a picker layer) text and
+    outline are opaque."""
     x, y = org
-    for dx in (-1, 0, 1):
-        for dy in (-1, 0, 1):
+    opaque = (255,) if img.ndim == 3 and img.shape[2] == 4 else ()
+    dark, color = (0, 0, 0) + opaque, tuple(color)[:3] + opaque
+    for dx in (-outline, 0, outline):
+        for dy in (-outline, 0, outline):
             if dx or dy:
-                cv2.putText(img, s, (x + dx, y + dy), FONT, scale, (0, 0, 0), thickness, cv2.LINE_AA)
-    cv2.putText(img, s, org, FONT, scale, color, thickness, cv2.LINE_AA)
+                cv2.putText(img, s, (x + dx, y + dy), FONT, scale, dark, thickness, cv2.LINE_AA)
+    cv2.putText(img, s, (x, y), FONT, scale, color, thickness, cv2.LINE_AA)
 
 
 def titled(img: np.ndarray, title: str) -> np.ndarray:
@@ -228,6 +233,7 @@ def _panel(r: Result, rep: Representations, width: int, title: str, draw, crop_c
         cv2.rectangle(t.img, t.pt((x0, y0)), t.pt((x1, y1)), WHITE, 1)
         crops += [z.img, np.zeros((side, 2, 3), np.uint8)]
     strip = np.hstack(crops[:-1])
+    width = t.img.shape[1]  # the photo tile's own width (its height is rounded, so it can be a pixel narrower)
     strip = cv2.copyMakeBorder(strip, 2, 0, 0, max(0, width - strip.shape[1]), cv2.BORDER_CONSTANT, value=(0, 0, 0))
     return titled(np.vstack([t.img, strip[:, :width]]), title)
 
@@ -330,10 +336,28 @@ def compare_image(bgr: np.ndarray, cmp, title: str = "", width: int = 900) -> np
         cv2.rectangle(t.img, t.pt((x0, y0)), t.pt((x1, y1)), YELLOW if j == 4 else WHITE, 1)
         crops += [z.img, np.zeros((side, 2, 3), np.uint8)]
     strip = np.hstack(crops[:-1])
+    width = t.img.shape[1]  # the photo tile's own width (its height is rounded, so it can be a pixel narrower)
     strip = cv2.copyMakeBorder(strip, 2, 0, 0, max(0, width - strip.shape[1]), cv2.BORDER_CONSTANT, value=(0, 0, 0))
     head = (f"{title}: " if title else "") + (f"corners max {m['corners_max_px']:.1f} px, outline max {m['outline_max_px']:.1f} px "
                                               f"at {m['at']}, IoU {m['iou']:.4f} | red: pipeline only, cyan: reference only")
     return titled(np.vstack([t.img, strip[:, :width]]), head)
+
+
+def cards_image(r: Result, width: int = 1400) -> np.ndarray | None:
+    """The "cards" layer (the cards and the masked pass, plan 21) over the dimmed photo; None when
+    the photo has one card and the masked pass did not run."""
+    from .layers import available_layers, layer_cards  # layers imports this module
+
+    if "cards" not in available_layers(r):
+        return None
+    layer = layer_cards(r)
+    h, w = layer.shape[:2]
+    base = cv2.resize(dim(r.image.bgr), (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+    a = layer[..., 3:4].astype(np.float32) / 255
+    out = (base * (1 - a) + layer[..., :3].astype(np.float32) * a).astype(np.uint8)
+    if w > width:
+        out = cv2.resize(out, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
+    return titled(out, f"cards and masked pass: {r.path.name}")
 
 
 def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: int = 20) -> np.ndarray:

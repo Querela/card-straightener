@@ -3,11 +3,11 @@
  * restores and autosaves picks, and handles global keyboard shortcuts.
  */
 import {
-  bendRecord, cornerRecord, CORNERS, createStore, derive, EDGES, findRecord, fromPicks, initialState, measureJSON, measureText,
-  parseCornerFile, picks as picksOf, placesCorner, statusHint,
+  bendRecord, cardOf, cornerRecord, CORNERS, createStore, derive, EDGES, findRecord, fromPicks, initialState, measureJSON, measureText,
+  overlappingCard, parseCornerFile, picks as picksOf, placesCorner, quadIoU, statusHint,
 } from './picker.js';
 import {
-  countPoints, createBridge, loadLocal, LOCAL_BRIDGE, probe, removeLocal, saveLocal, sha256,
+  countPoints, createBridge, loadLocal, LOCAL_BRIDGE, localKey, probe, removeLocal, saveLocal, sha256,
 } from '../lib/storage.js';
 import { downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
 import {
@@ -48,7 +48,7 @@ let loadToken = 0; // ignores results of loads that were superseded
 let currentFile = null;
 /** @type {{sha: string, promise: Promise<string>} | null} */
 let uploading = null;
-/** @type {{key: string, promise: Promise<void>} | null} the detection running (key: bridge path or sha:<sha256>) */
+/** @type {{key: string, card: number, promise: Promise<void>} | null} the detection running (key: bridge path or sha:<sha256>; card: rank asked for) */
 let detecting = null;
 const NUDGE_GROUP_MS = 1000;
 /** @type {{target: string, at: number} | null} the arrow-key nudges being grouped into one undo step */
@@ -137,12 +137,18 @@ const layerPanel = createLayerPanel($('.layer-panel'), store, {
   onChange: () => viewer.requestDraw(),
   onError: (/** @type {string} */ msg) => toasts.show(msg, 'error'),
   layerURL: async (/** @type {any} */ hint, /** @type {string} */ name) => (hint.source === 'browser'
-    ? need(det).local.layerURL(hint.key.slice(4), name) : bridge.layerURL(hint.key, name)),
+    ? need(det).local.layerURL(hint.key.slice(4), name) : bridge.layerURL(hint.key, name, hint.choice)),
   emptyText: (/** @type {any} */ s) => (detecting ? 'Waiting for the detection…'
     : s.detect.source === null ? 'Debug layers come with the detection, which needs the backend (card-straightener picker): this page is served without it.'
       : 'Debug layers come with the detection: press Hint or Adopt.'),
 });
 det = createDetection({ store, bridge, dialog, toasts, onChange: () => scheduleUI(), onSettingsChanged: () => settingsChanged() });
+store.dispatch({ type: 'setCards', look: need(det).lookForCards });
+// the info panel's Cards row (plan 20): choose a card, show the other cards, single card mode
+$('.info-panel').addEventListener('click', (/** @type {Event} */ e) => {
+  const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
+  if (el) onAction(/** @type {string} */ (el.dataset.action), el, el.dataset.value);
+});
 
 /** The settings of the browser detection changed (models, occlusion): the open picture's result is from
  * before, so Detect is highlighted (it runs only when asked). */
@@ -223,9 +229,12 @@ async function openFile(file, opts = {}) {
     currentFile = file;
     setImage({ name: file.name || 'pasted image', sha256: sha, width: w, height: h, source: 'file', path: null, orientation: 'browser' }, img);
     autoDetect();
-    let annotation = null;
-    if (bridge.connected) annotation = (await bridge.picks(sha).catch(() => ({ annotation: null }))).annotation;
-    if (token === loadToken && opts.offerRestore !== false) await offerRestore(sha, annotation);
+    /** @type {any[]} */
+    let annotations = [];
+    if (bridge.connected) annotations = savedOf(await bridge.picks(sha).catch(() => ({ annotation: null })));
+    if (token !== loadToken) return;
+    store.dispatch({ type: 'setSavedCards', cards: annotations });
+    if (opts.offerRestore !== false) await offerRestore(sha, annotations);
   } catch (err) {
     toasts.show(`Could not open the image: ${/** @type {Error} */ (err).message}`, 'error', 6000);
   }
@@ -245,7 +254,8 @@ async function openBridgeImage(path) {
     setImage({ name: entry.name, sha256: entry.sha256, width: w, height: h, source: 'bridge', path, orientation: 'pipeline' }, img);
     history.replaceState(null, '', `?image=${encodeURIComponent(path)}`);
     autoDetect();
-    await offerRestore(entry.sha256, entry.annotation);
+    store.dispatch({ type: 'setSavedCards', cards: savedOf(entry) });
+    await offerRestore(entry.sha256, savedOf(entry));
   } catch (err) {
     toasts.show(`Could not open ${path}: ${/** @type {Error} */ (err).message}`, 'error', 6000);
   }
@@ -261,20 +271,26 @@ function keyFor(src) {
 /**
  * Ask the pipeline for the detected quad, sides, warnings and layers (one run per image at a time).
  * The hint keeps its key and source, so a hint of another image or source is never shown.
- * @param {string} key @param {'bridge' | 'browser'} src
+ * `card`: which card of the photo (plan 20, rank; 1 = primary). Another card of the shown detection
+ * does not detect again: the bridge caches the detection, the browser only re-runs the steps after it.
+ * The hint keeps the choice (card, single card mode) for its outline and layers.
+ * @param {string} key @param {'bridge' | 'browser'} src @param {number} [card]
  */
-function detect(key, src) {
-  if (detecting && detecting.key === key) return detecting.promise;
+function detect(key, src, card = 1) {
+  if (detecting && detecting.key === key && detecting.card === card) return detecting.promise;
+  const prev = store.getState().hint;
+  const reuse = src === 'browser' && prev && !prev.error && prev.key === key && prev.source === 'browser' && prev.card !== card;
+  const choice = { card, single: !need(det).lookForCards };
   store.dispatch({ type: 'setHint', hint: null });
   /** @type {Promise<void> | undefined} */
   let promise; // declared first: the finally below compares against it
   promise = (async () => {
     try {
       const s = store.getState();
-      const hint = src === 'browser'
-        ? await need(det).detect(key.slice(4), /** @type {ImageBitmap | HTMLImageElement} */ (bitmap), s.image ? s.image.name : 'picture')
-        : await bridge.detect(key);
-      if (keyFor(src) === key) store.dispatch({ type: 'setHint', hint: { ...hint, key, source: src } });
+      const hint = src === 'bridge' ? await bridge.detect(key, choice)
+        : reuse ? await need(det).select(key.slice(4), card)
+          : await need(det).detect(key.slice(4), /** @type {ImageBitmap | HTMLImageElement} */ (bitmap), s.image ? s.image.name : 'picture', card);
+      if (keyFor(src) === key) store.dispatch({ type: 'setHint', hint: { ...hint, key, source: src, choice } });
     } catch (err) {
       if (keyFor(src) === key) store.dispatch({ type: 'setHint', hint: { error: /** @type {Error} */ (err).message, layers: [], key, source: src } });
     } finally {
@@ -283,7 +299,7 @@ function detect(key, src) {
       scheduleUI();
     }
   })();
-  detecting = { key, promise };
+  detecting = { key, card, promise };
   layerPanel.clear(); // its images belong to the previous result
   store.dispatch({ type: 'setDetect', detect: src === 'browser' ? { running: true, stale: false } : { running: true } });
   return promise;
@@ -352,44 +368,72 @@ async function sendToBridge() {
 /** @param {string} iso */
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : 'unknown date');
 
+/** The saved cards of a bridge list entry or a /api/picks answer, by card id (plan 22). @param {any} x */
+function savedOf(x) {
+  if (!x) return [];
+  const list = Array.isArray(x.annotations) ? x.annotations : x.annotation ? [x.annotation] : [];
+  return list.filter((/** @type {any} */ r) => r && Array.isArray(r.quad)).sort((/** @type {any} */ a, /** @type {any} */ b) => cardOf(a) - cardOf(b));
+}
+
 /**
- * Offer earlier picks of the same image (same content hash): the local autosave and/or
- * the saved annotation; the newer one is the default.
- * @param {string} sha @param {any} annotation
+ * Offer earlier picks of the same image (same content hash): the local autosaves (one per card,
+ * plan 22) and the saved cards; the newest is the default. Choosing one also sets the card being
+ * edited. With `only` (Edit in the Saved cards list): that card's autosave and record, loaded
+ * without asking when there is only one of them.
+ * @param {string} sha @param {any[]} annotations the saved cards @param {number} [only]
+ * @returns {Promise<boolean>} whether something was loaded
  */
-async function offerRestore(sha, annotation) {
-  const local = loadLocal(sha);
-  const describe = describePicks;
-  const localN = local ? countPoints(local) + Object.keys(local.pinned || {}).length : 0;
-  /** @type {{label: string, value: string, primary?: boolean, time: number}[]} */
+async function offerRestore(sha, annotations, only) {
+  const saved = (annotations || []).filter((r) => only === undefined || cardOf(r) === only);
+  const several = (annotations || []).length > 1;
+  const label = (/** @type {number | null} */ card) => (card === null ? 'a new card' : several || card > 1 ? `card ${card}` : '');
+  /** @type {{label: string, value: string, primary?: boolean, time: number, apply: () => void}[]} */
   const options = [];
-  if (local && localN > 0) options.push({ label: `My last picks (${describe(local)}, ${when(local.savedAt)})`, value: 'local', time: Date.parse(local.savedAt) || 0 });
-  const same = local && annotation && annotation.points
-    && JSON.stringify(normalisePicks(local)) === JSON.stringify(normalisePicks(annotation));
-  if (same) options.length = 0; // the autosave holds exactly what was saved: offer it once
-  if (annotation && annotation.quad) {
-    const what = annotation.points && countPoints(annotation) ? describe(annotation) : 'reference corners';
-    options.push({ label: `Saved annotation (${what}, ${annotation.saved_at ? when(annotation.saved_at) : annotation.checked_by || 'checked'})`,
-      value: 'annotation', time: Date.parse(annotation.saved_at) || 0 });
+  /** @type {(number | null)[]} */
+  const keys = only === undefined ? [null, ...new Set([1, ...saved.map(cardOf)])] : [only];
+  for (const card of keys) {
+    const local = loadLocal(localKey(sha, card));
+    if (!local || countPoints(local) + Object.keys(local.pinned || {}).length === 0) continue;
+    const rec = card === null ? null : saved.find((r) => cardOf(r) === card);
+    if (rec && rec.points && JSON.stringify(normalisePicks(local)) === JSON.stringify(normalisePicks(rec))) continue; // = what was saved
+    const which = label(card);
+    options.push({ label: `My last picks (${which ? `${which}, ` : ''}${describePicks(local)}, ${when(local.savedAt)})`,
+      value: `local:${card}`, time: Date.parse(local.savedAt) || 0,
+      apply: () => {
+        store.dispatch({ type: 'setEditing', card: rec ? card : null }); // card 1's key also holds older autosaves of unsaved picks
+        store.dispatch({ type: 'restorePicks', picks: local });
+      } });
   }
-  if (!options.length) return;
+  for (const rec of saved) {
+    const card = cardOf(rec);
+    const what = rec.points && countPoints(rec) ? describePicks(rec) : 'reference corners';
+    const which = label(card);
+    options.push({ label: `Saved ${which || 'annotation'} (${what}, ${rec.saved_at ? when(rec.saved_at) : rec.checked_by || 'checked'})`,
+      value: `card:${card}`, time: Date.parse(rec.saved_at) || 0,
+      apply: () => {
+        store.dispatch({ type: 'setEditing', card });
+        if (rec.points && countPoints(rec) > 0) store.dispatch({ type: 'restorePicks', picks: rec, dirty: false });
+        else {
+          store.dispatch({ type: 'adoptQuad', detected: false, quad: rec.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
+          store.dispatch({ type: 'markSaved' });
+        }
+        toasts.show(which ? `Saved ${which} loaded: Annotate replaces it.` : 'Annotation loaded.', 'ok');
+      } });
+  }
+  if (!options.length) return false;
   options.sort((a, b) => b.time - a.time);
   options[0].primary = true;
+  if (only !== undefined && options.length === 1) { options[0].apply(); return true; }
   const choice = await dialog.ask({
-    title: 'Restore points?',
-    message: 'This image was picked before (recognised by its content, whatever its file name).',
-    buttons: [...options, { label: 'Start fresh', value: 'fresh' }],
+    title: only === undefined ? 'Restore points?' : `Edit card ${only}`,
+    message: only === undefined ? 'This image was picked before (recognised by its content, whatever its file name).'
+      : 'Your last picks of this card differ from the saved ones. Which do you want to edit?',
+    buttons: [...options.map(({ label: l, value, primary }) => ({ label: l, value, primary })),
+      only === undefined ? { label: 'Start fresh', value: 'fresh' } : { label: 'Cancel', value: 'cancel' }],
   });
-  if (choice === 'local') {
-    store.dispatch({ type: 'restorePicks', picks: local });
-  } else if (choice === 'annotation') {
-    if (annotation.points && countPoints(annotation) > 0) store.dispatch({ type: 'restorePicks', picks: annotation, dirty: false });
-    else {
-      store.dispatch({ type: 'adoptQuad', detected: false, quad: annotation.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
-      store.dispatch({ type: 'markSaved' });
-    }
-    toasts.show('Annotation loaded.', 'ok');
-  }
+  const chosen = options.find((o) => o.value === choice);
+  if (chosen) chosen.apply();
+  return !!chosen;
 }
 
 /** "8 points + 1 pinned + 7 guides" @param {any} p picks */
@@ -497,16 +541,23 @@ function normalisePicks(picks) {
 }
 
 let autosaveTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
+/** The picks of the card being edited, under its key (`localKey`: one autosave per card, plan 22). */
+function writeAutosave() {
+  autosaveTimer = null;
+  const s = store.getState();
+  if (!s.image) return;
+  const picks = picksOf(s);
+  const key = localKey(s.image.sha256, s.editing);
+  if (countPoints(picks) === 0 && !Object.keys(picks.pinned).length) removeLocal(key);
+  else saveLocal(key, s.image.name, { ...picks, card: s.editing });
+}
 function autosave() {
   if (autosaveTimer) clearTimeout(autosaveTimer);
-  autosaveTimer = setTimeout(() => {
-    autosaveTimer = null;
-    const s = store.getState();
-    if (!s.image) return;
-    const picks = picksOf(s);
-    if (countPoints(picks) === 0 && !Object.keys(picks.pinned).length) removeLocal(s.image.sha256);
-    else saveLocal(s.image.sha256, s.image.name, picks);
-  }, 400);
+  autosaveTimer = setTimeout(writeAutosave, 400);
+}
+/** Write a pending autosave now (before the card being edited changes). */
+function flushAutosave() {
+  if (autosaveTimer) { clearTimeout(autosaveTimer); writeAutosave(); }
 }
 
 // ==========================================================================
@@ -555,8 +606,13 @@ async function requireBridge() {
   return ok;
 }
 
-/** Save the picks as the image's annotation. @param {boolean} [askNote] ask for the note first (else the saved note stays) */
-async function save(askNote = false) {
+/**
+ * Save the picks as one card of the image's annotations (plan 22): the card being edited is
+ * replaced; a new outline that overlaps a saved card asks whether to replace it.
+ * @param {boolean} [askNote] ask for the note first (else the card's saved note stays)
+ * @param {boolean} [asNew] always a new card (Annotate ▾ Annotate as new card)
+ */
+async function save(askNote = false, asNew = false) {
   const s = store.getState();
   const d = derive(s);
   if (!s.image || !d.quad) return;
@@ -572,7 +628,28 @@ async function save(askNote = false) {
   if (!d.convex && (await dialog.ask({ title: 'Save a non-convex quad?', message: 'The corners do not form a convex quadrilateral.',
     buttons: [{ label: 'Save anyway', value: 'yes' }, { label: 'Cancel', value: 'no', primary: true }] })) !== 'yes') return;
   const entry = bridgeImages.find((im) => im.path === path);
-  let note = (entry && entry.annotation && entry.annotation.note) || '';
+  const now = store.getState();
+  const here = now.savedCards.filter((/** @type {any} */ r) => r.path === path); // the saved cards of this file
+  /** @type {number | null} */
+  let card = asNew || !here.some((/** @type {any} */ r) => cardOf(r) === now.editing) ? null : now.editing;
+  /** @type {number | null} */
+  let other = null; // the card being edited, when the outline is another card: it is not replaced
+  if (card !== null) {
+    const rec = here.find((/** @type {any} */ r) => cardOf(r) === card);
+    if (quadIoU(d.quad, rec.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] }))) < 0.5) { other = card; card = null; }
+  }
+  if (card === null && !asNew) {
+    const over = overlappingCard(d.quad, here);
+    if (over) {
+      const choice = await dialog.ask({ title: `Replace card ${cardOf(over)}?`,
+        message: `This outline overlaps saved card ${cardOf(over)} of this photo. Replace that card, or save the outline as another card?`,
+        buttons: [{ label: `Replace card ${cardOf(over)}`, value: 'replace', primary: true }, { label: 'Save as new card', value: 'new' }, { label: 'Cancel', value: 'cancel' }] });
+      if (choice === 'replace') card = cardOf(over);
+      else if (choice !== 'new') return;
+    }
+  }
+  const target = here.find((/** @type {any} */ r) => cardOf(r) === card);
+  let note = (target && target.note) || '';
   if (askNote) {
     const text = await dialog.prompt({ title: 'Annotate with note', confirm: 'Annotate', value: note,
       placeholder: 'e.g. top left corner hidden by a finger',
@@ -582,10 +659,18 @@ async function save(askNote = false) {
   }
   try {
     const r2 = (/** @type {number} */ v) => Math.round(v * 100) / 100;
-    const res = await bridge.save({ path, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...picksOf(s), ...bendRecord(s), note });
+    const res = await bridge.save({ path, card, quad: d.quad.map((/** @type {any} */ p) => [r2(p.x), r2(p.y)]), ...picksOf(s), ...bendRecord(s), note });
+    flushAutosave();
+    const was = store.getState().editing;
+    const saved = savedOf(res);
+    store.dispatch({ type: 'setSavedCards', cards: saved });
+    store.dispatch({ type: 'setEditing', card: cardOf(res.annotation) });
+    if (was === null) removeLocal(localKey(image.sha256, null)); // the new card's autosave is saved now
     store.dispatch({ type: 'markSaved' });
-    if (entry) { entry.annotation = res.annotation; toolbar.setImages(bridgeImages, path); }
-    toasts.show(`Saved to ${res.file || 'the annotations'}${note ? ' with the note' : ''}.`, 'ok');
+    if (entry) { entry.annotations = saved; entry.annotation = saved[0] || null; toolbar.setImages(bridgeImages, path); }
+    const which = saved.length > 1 || cardOf(res.annotation) > 1 ? `card ${cardOf(res.annotation)} ` : '';
+    const kept = other !== null && cardOf(res.annotation) !== other ? ` (as a new card: the outline is not card ${other}, which stays)` : '';
+    toasts.show(`Saved ${which}to ${res.file || 'the annotations'}${note ? ' with the note' : ''}${kept}.`, 'ok', kept ? 6000 : undefined);
   } catch (err) {
     toasts.show(`Save failed: ${/** @type {Error} */ (err).message}`, 'error', 6000);
   }
@@ -732,13 +817,23 @@ async function adopt(what) {
   const found = await detection();
   if (!found) return;
   if (what !== 'outline') {
-    store.dispatch({ type: 'adoptQuad', quad: found.hint.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })) });
-    toasts.show('Detected corners adopted: 2 points per edge. Undo with Ctrl+Z.', 'ok');
+    const quad = found.hint.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] }));
+    // plan 22: the card being edited follows the adopted outline (the saved card it overlaps, else a
+    // new card), so adopting another detected card never replaces the card edited before
+    const now = store.getState();
+    const over = overlappingCard(quad, now.savedCards);
+    const target = over ? cardOf(over) : null;
+    const switched = now.savedCards.length > 0 && target !== now.editing;
+    if (switched) { flushAutosave(); store.dispatch({ type: 'setEditing', card: target }); }
+    store.dispatch({ type: 'adoptQuad', quad, card: found.hint.card || 1 });
+    toasts.show('Detected corners adopted: 2 points per edge.'
+      + (switched ? ` Now editing ${target === null ? 'a new card (Annotate adds it)' : `saved card ${target}`}.` : '')
+      + ' Undo with Ctrl+Z.', 'ok');
     return;
   }
   let res;
   try {
-    res = found.src === 'browser' ? await need(det).local.outline(found.key.slice(4)) : await bridge.outline(found.key);
+    res = found.src === 'browser' ? await need(det).local.outline(found.key.slice(4)) : await bridge.outline(found.key, found.hint.choice);
   } catch (err) {
     toasts.show(`Outline failed: ${/** @type {Error} */ (err).message}`, 'error');
     return;
@@ -756,7 +851,7 @@ async function adopt(what) {
     if (k.kind === 'bend') (bend[k.where] = bend[k.where] || []).push(pt(k));
     else if (k.kind === 'corner') arc[k.where] = pt(k);
   }
-  store.dispatch({ type: 'setGuides', bend, arc, outline: (res.outline || []).map(pt) });
+  store.dispatch({ type: 'setGuides', bend, arc, outline: (res.outline || []).map(pt), card: found.hint.card || 1 });
   const nBend = Object.values(bend).reduce((a, l) => a + l.length, 0);
   const curved = Object.keys(bend).length;
   toasts.show(`Outline adopted: ${Object.keys(arc).length} corner guides`
@@ -849,10 +944,71 @@ async function onAction(action, el, value) {
         });
       }
       break;
+    case 'card-choose': { // the info panel's Cards row: detect this card of the photo (value: rank)
+      const card = Number(value);
+      if (!s.image || !card) break;
+      await onceAtATime('detect', async () => {
+        const found = await detectionKey();
+        if (!found) return;
+        store.dispatch({ type: 'setShowHint', show: true });
+        await detect(found.key, found.src, card);
+      });
+      break;
+    }
+    case 'cards-show': store.dispatch({ type: 'setCards', show: /** @type {HTMLInputElement} */ (el).checked }); break;
+    case 'cards-main': store.dispatch({ type: 'setCards', main: /** @type {HTMLInputElement} */ (el).checked }); break;
+    case 'cards-look': { // look for other cards (off: single card mode); the shown detection is run again with it
+      const on = /** @type {HTMLInputElement} */ (el).checked;
+      need(det).lookForCards = on;
+      store.dispatch({ type: 'setCards', look: on });
+      if (!s.image || !s.hint || s.hint.error) break;
+      await onceAtATime('detect', async () => {
+        const found = await detectionKey();
+        if (!found) return;
+        store.dispatch({ type: 'setHint', hint: null });
+        await detect(found.key, found.src);
+      });
+      break;
+    }
     case 'hint-adopt': // value: 'corners' | 'outline' (toggles from the list) or 'corners-on' (the button)
       if (s.image && value) await onceAtATime('adopt', () => adopt(value));
       break;
-    case 'save': save(value === 'note'); break;
+    case 'save': save(value === 'note', value === 'new'); break;
+    case 'saved-edit': { // the Saved cards list: edit this saved card (its picks; Annotate then replaces it)
+      const card = Number(value);
+      if (!s.image || !card) break;
+      flushAutosave();
+      await offerRestore(s.image.sha256, s.savedCards, card);
+      break;
+    }
+    case 'saved-new': // start a new card: the points of the card being edited stay in its autosave
+      if (!s.image) break;
+      flushAutosave();
+      store.dispatch({ type: 'setEditing', card: null });
+      store.dispatch({ type: 'clearPoints' });
+      store.dispatch({ type: 'markSaved' });
+      toasts.show('New card: pick its edges (or Adopt a detected card), then Annotate.', 'ok');
+      break;
+    case 'saved-remove': {
+      const card = Number(value);
+      const rec = s.savedCards.find((/** @type {any} */ r) => cardOf(r) === card);
+      if (!rec) break;
+      const ok = await dialog.ask({ title: `Remove card ${card}?`,
+        message: 'The record is moved to the history file next to the annotations (annotations.history.jsonl); its card number is not used again.',
+        buttons: [{ label: `Remove card ${card}`, value: 'yes' }, { label: 'Cancel', value: 'no', primary: true }] });
+      if (ok !== 'yes') break;
+      try {
+        const res = await bridge.remove(rec.path, card);
+        const saved = savedOf(res);
+        store.dispatch({ type: 'setSavedCards', cards: saved }); // editing it: now a new card
+        const entry = bridgeImages.find((im) => im.path === rec.path);
+        if (entry) { entry.annotations = saved; entry.annotation = saved[0] || null; toolbar.setImages(bridgeImages, rec.path); }
+        toasts.show(`Card ${card} removed (kept in the history file).`, 'ok');
+      } catch (err) {
+        toasts.show(`Remove failed: ${/** @type {Error} */ (err).message}`, 'error', 6000);
+      }
+      break;
+    }
     case 'export-png': {
       const out = preview.output();
       if (!out || !s.image) { toasts.show('No output yet: the quad is incomplete or not convex.', 'error'); break; }

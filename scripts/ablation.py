@@ -30,6 +30,7 @@ import numpy as np
 
 from card_straightener.feedback import git_commit
 from card_straightener.imageio import read_jsonl
+from card_straightener.picks import best_quad
 from card_straightener.pipeline import STEPS, DetectionError, Options, choose_bend, corner_error, measure_bend, process
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,9 +50,12 @@ def variants() -> dict[str, Options]:
 def items(args) -> list[tuple[str, Path, np.ndarray]]:
     out = []
     if args.annotations.exists():
+        photos: dict[str, list] = {}  # several cards of one photo (plan 22): scored against the best overlap
         for row in read_jsonl(args.annotations):
             if (ROOT / row["path"]).exists():
-                out.append((f"real/{Path(row['path']).name}", ROOT / row["path"], np.array(row["quad"])))
+                photos.setdefault(row["path"], []).append(row["quad"])
+        for rel, quads in photos.items():
+            out.append((f"real/{Path(rel).name}", ROOT / rel, np.array(quads if len(quads) > 1 else quads[0], float)))
     if args.synthetic:
         for row in read_jsonl(args.synthetic / "truth.jsonl"):
             out.append((f"synthetic/{row['name']}", args.synthetic / row["name"], np.array(row["quad"])))
@@ -73,7 +77,7 @@ def run_one(job: tuple[str, str, str, list, Options]) -> dict:
     variant, key, path, truth, opts = job
     try:
         r = process(path, opts)
-        return {"variant": variant, "key": key, "error": corner_error(r.quad, np.array(truth)),
+        return {"variant": variant, "key": key, "error": corner_error(r.quad, best_quad(r.quad, truth)),
                 "residual": edge_residual(r), "timings": r.timings}
     except DetectionError:
         return {"variant": variant, "key": key, "error": 1.0, "residual": None, "timings": {}}

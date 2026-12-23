@@ -64,6 +64,15 @@ def outline_guides(r: Result) -> dict[str, Any]:
                       for k, st in rep.stats.items()}}  # NaN (nothing measured) is not valid JSON
 
 
+def picker_warning(w: dict[str, Any], rec: dict[str, Any]) -> dict[str, Any]:
+    """The pipeline's warning in the picker's words: the card list's note names the Cards row, not
+    the command line's flags."""
+    if w["code"] == "multiple_cards" and len(rec["cards"]) > 1:
+        return w | {"message": f"{len(rec['cards'])} cards in the photo, showing card {rec['card']}: "
+                               "choose another one under Cards (Look for other cards off: single card mode)"}
+    return w
+
+
 def detect_json(r: Result, path: str | None) -> dict[str, Any]:
     """The hint: quad, side lines, candidates, warnings, metrics and the available layers."""
     rec = r.to_json()
@@ -74,7 +83,10 @@ def detect_json(r: Result, path: str | None) -> dict[str, Any]:
         "flat": r.flat,
         "sides": hint_sides(rec["quad"], r.refinement.sides),
         "candidates": candidates_legend(r) if "candidates" in names else [],
-        "warnings": rec["warnings"],
+        # the cards in the photo (plan 20): rank, quad (coarse, photo px), score relative to card 1; `card`: the one shown
+        "card": rec["card"],
+        "cards": [{k: c[k] for k in ("rank", "quad", "rel_score", "source")} for c in rec["cards"]],
+        "warnings": [picker_warning(w, rec) for w in rec["warnings"]],
         "metrics": rec["metrics"],
         "occlusion": rec["metrics"].get("occlusion"),
         "timings": rec["timings"],

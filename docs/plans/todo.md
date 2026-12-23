@@ -123,6 +123,37 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - iOS/iPadOS: no share target for web apps in Safari; revisit if WebKit adds it.
 - HEIC/HEIF photos: the share sheet offers the app (`image/*`), but Chrome cannot decode them, so the picker shows the generic *Could not open the image*. Cheap: recognise them (`image/heic`, `image/heif`, `.heic`, `.heif`) and say why, with the hint to share as JPEG. Fuller: decode them in the browser with a WebAssembly HEIF decoder (libheif, a few MB, loaded only for such a file, its license in About).
 
+## 20 — Several cards in one photo ([20-multi-card.md](20-multi-card.md))
+
+- Per-card reference quads in `data/annotations.jsonl` (a `card` index) and the corner error per card in the benchmark; the evaluation counts cards only so far.
+- `--picks` / `--compare` and saved picker annotations with several cards per image (a record has no card index yet). The user's question during phase 5: annotate several cards of one photo in the picker without overwriting, also when the pipeline found none (no ranks). Idea: a saved outline that overlaps an existing record of the same photo (IoU > 0.5) replaces it (the same card, corrected), one that does not is added as another card; each record gets a card id local to the photo (order of saving), not the pipeline's rank; replaced records optionally kept as history. Readers (`benchmark.py`, `regression.py`, `--picks`, the picker's restore) then take a list per photo. **Done in [plan 22](22-multi-annotations.md).**
+- Click-to-select a card on the picker's canvas (clicks add points there; the selection is in the info panel).
+- `candidates.overlap` uses `cv2.intersectConvexConvex`, which returns 0 for overlapping quads whose sides nearly coincide (OpenCV 5.1, found on image03 in phase 2). `prefer_single_card` relies on it (`overlap ≥ 0.85`), so a pair could be missed; switching it to `cards.overlap` may change primary results, so measure with `regression.py check` first.
+- Grid completion (phase 3, skipped): proposals at the grid positions of found cards (shift by the neighbour step, the 4th corner of an L of three cards), accepted with relaxed gates since they are implied by other cards; measured on foto11 (score 0.43, weakest side 0.51), see the plan. A local re-detection per region (~3 s) did not help. Needs more grid photos.
+- Mask found cards before generating more candidates (the user's idea during phase 5): the card list already drops every candidate overlapping an accepted card, but the generators keep only the 32 strongest lines (`line_quads`) and the 4 largest contours, which the first card's edges and frames can fill. Drop lines and contour pixels inside accepted cards and run `line_quads` / contour quads again on the existing signals (no new signals, cheap), then the same gates. Might recover foto01's and foto11's missed cards. **Done in [plan 21](21-masked-pass.md)** (foto01 2 → 3, foto11 3 → 4).
+- foto01 (cards in top-loaders in a stand): the primary card is a landscape rectangle around two top-loaders, and the second listed card is a top-loader outline, not the card.
+- A learned multi-card detector; cards partly hidden by another card (stacks, fans) as extra cards; video/live multi-card scanning.
+
+## 22 — Several annotated cards per photo ([22-multi-annotations.md](22-multi-annotations.md))
+
+- Browse and restore the history (`annotations.history.jsonl`) in the picker; today it is only a file.
+- The per-card corner error in `scripts/cards.py` (it counts cards only); needs the multi-card photos annotated card by card.
+- Matching saved cards with the pipeline's ranks beyond the overlap (e.g. show "card 2 of the detection = saved card 3" in the Cards row).
+- The static (browser-only) picker has no saved annotations, so no *Saved cards*; picks there stay one set per photo (*Save: JSON*).
+- `upsert_annotation` rewrites the whole file on every save; fine for hundreds of records, not for many thousands.
+
+## Debug images and layers for the steps that have none (likely the next task)
+
+Found on 2026-12-23 (after plan 21's `cards.jpg` and *cards* layer). The photo-space steps are covered (signals, candidates, cards, refinement, fit, occlusion); the steps that adjust the outline on the rectified card mostly leave a warning and numbers in the metrics tile. Their intermediate data is not kept on the `Result`, so each needs a record first (as `mask_rounds` for the masked pass). Order by value:
+
+- **Border snap** (`border_snap`): the edge profiles across each side, the estimated border width and the proposed / applied moves (pipeline steps 1–4 of the snap). Today only the warning and the old line's offset in the *refined* layer; it changes the outline and is the hardest to follow.
+- **Level / content align** (`level`, `content_align`, `analysis.content_skew`): the detected inner lines on the rectified card with their angles, the skew of top and bottom, the rotation applied. Today only "inner lines N: skew ±x°" in the metrics tile.
+- **Candidate decisions**: completion (`+complete:<side>`: the hidden side placed by the card ratio, with the quad it came from), `promote_outer` (the inner candidate and the outer one that replaced it) and `prefer_single_card` (the pair rectangle and the card chosen from it). Today only the source names in the candidates legend.
+- **Corner anchor** (`corner_anchor`): the side end before and after the move onto the rounded corner, with the corner evidence. Today only "TL … shift" text in the rectified tile.
+- **Glare and lighting**: the clipped-highlight mask behind `glare_frac` (cheap).
+- Not worth a picture: the flat check and the pose (a yes/no and a few numbers).
+- Design question for the picker (ask the user): steps 1–4 work on the rectified card, the picker's layers lie over the photo. Either map the drawings back onto the photo (a layer like the others), or add card-space layers to the Output / Edges tabs.
+
 ## Spontaneous ideas
 
 - using outline points create simple SVG in format of the original photo where the outline is the path; additional features could be adding each of the signals/layers from the pipeline as separate SVG groups (which could be controlled via javascript, -> visibility); image could be embed or relative import; either as python CLI extract card result or in webapp as download

@@ -6,6 +6,7 @@ coordinates where applicable) so the CLI can save outputs and the debug grid can
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import time
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ import numpy as np
 from . import CARD_RATIO, CORNER_RADIUS_RATIO, __version__
 from .analysis import Analysis, analyze, content_skew
 from .candidates import Candidate, generate_candidates, sample
+from .cards import CardHypothesis, MaskRound, card_at, find_cards, primary_card
 from .corners import Anchor, CornerCheck, card_radius, corner_anchors, evaluate_corners
 from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
 from .imageio import LoadedImage, load_image
@@ -84,6 +86,10 @@ class Options:
     skip: frozenset[str] = frozenset()  # ablation: steps to switch off, see STEPS
     work_size: int = 1024  # long side of the detection working image
     given: Given | None = None  # outline from a record: no detection, steps 2-7 skipped (see Given)
+    single: bool = False  # forced single card mode: no card list, no multiple_cards warning (the primary card is the same)
+    card: int = 1  # which card to extract: rank in the card list (1 = primary)
+    at: tuple[float, float] | None = None  # or the card at this point (photo px, EXIF applied)
+    masked_pass: str = "auto"  # auto | always | off: look again with the found cards masked (auto: when >= 2 were found)
 
 
 @dataclass
@@ -108,6 +114,9 @@ class Result:
     corners: list[CornerCheck] = field(default_factory=list)
     timings: dict[str, float] = field(default_factory=dict)
     occlusion: Occlusion | None = None  # with Options.occlusion (not for flat inputs)
+    cards: list[CardHypothesis] = field(default_factory=list)  # the cards in the photo, primary first (cards.py; empty: flat or given)
+    card: int = 1  # rank of this result's card in `cards`
+    mask_rounds: list[MaskRound] = field(default_factory=list)  # the masked pass's rounds (cards.py), if it ran
 
     @property
     def card_size(self) -> tuple[int, int]:
@@ -138,6 +147,12 @@ class Result:
             # so a manifest row can be rendered again or compared (card-straightener extract --picks / --compare)
             **({"bend": self.bend.to_json(self.card_size)} if self.bend.active else {}),
             "radius_ratio": round(self.radius_ratio, 5),
+            # the cards in the photo (plan 20): rank 1 is this result's card; quads are the coarse candidates
+            "card": self.card,
+            "cards": ([k.to_json(self.image.to_original) for k in self.cards] if self.cards else
+                      [{"rank": 1, "quad": np.round(self.quad, 2).tolist(), "score": None, "rel_score": 1.0,
+                        "source": "given" if self.options.given is not None else "flat"}]),
+            "mask_rounds": [m.to_json() for m in self.mask_rounds],  # the masked pass (plan 21), if it ran
             "warnings": self.analysis.warnings,
             "metrics": self.analysis.metrics | ({"depth": self.depth_metrics} if self.depth_metrics else {}),
             "timings": {k: round(v, 3) for k, v in self.timings.items()},
@@ -585,6 +600,29 @@ def note_model_failures(analysis: Analysis) -> None:
             analysis.warn("model_failed", f"{name} model failed, ran without it ({err})", "info")
 
 
+@dataclass
+class Detection:
+    """Steps 1-3 for one photo (`detect`): what every card extracted from it shares."""
+
+    image: LoadedImage
+    options: Options
+    flat: bool
+    signals: Signals | None
+    candidates: list[Candidate]
+    cards: list[CardHypothesis]  # primary first; empty for flat inputs and given outlines
+    depth_map: np.ndarray | None
+    timings: dict[str, float]
+    detect_s: float  # time of steps 1-3, loading included
+    mask_rounds: list[MaskRound] = field(default_factory=list)  # the masked pass's rounds, if it ran
+    _field: GradientField | None = None
+
+    def field(self) -> GradientField:
+        """The full-resolution gradient field for the refinement, built once per photo."""
+        if self._field is None:
+            self._field = GradientField(self.image.bgr)
+        return self._field
+
+
 def process_image(image: LoadedImage, options: Options | None = None, depth_map: np.ndarray | None = None,
                   load_s: float = 0.0) -> Result:
     """Find the card in a loaded image, straighten it and collect everything in a `Result`.
@@ -610,16 +648,79 @@ def process_image(image: LoadedImage, options: Options | None = None, depth_map:
        parts, layout classification and depth metrics.
     9. Optionally (occlusion=True) the occlusion mask: what covers the card. Diagnostic only.
 
+    Which card: the primary one (rank 1), or with `options.card` / `options.at` another card of the
+    photo (`select_card`); `process_cards` extracts several. The steps are `detect` (1-3, shared by
+    all cards of a photo), `select_card` and `finish` (4-9, per card).
+
     With `options.given` the outline comes from a record (a picked or earlier outline): steps
     2, 3, 5, 6 and the corner anchor are skipped, the given quad, bend and radius are used as
     they are; quarter turns, the corner check, rectification and analysis run as usual.
     """
+    det = detect(image, options, depth_map, load_s)
+    seed, rank = select_card(det)
+    return finish(det, seed, rank)
+
+
+def process_cards(image: LoadedImage, options: Options | None = None, which: str | int = "all",
+                  depth_map: np.ndarray | None = None, load_s: float = 0.0) -> list[Result]:
+    """Several cards of one photo: the first `which` cards of the card list ("all": every card),
+    primary first. Detection runs once; the first result equals `process_image`'s. Flat inputs and
+    given outlines give one result."""
+    det = detect(image, options, depth_map, load_s)
+    if det.options.card != 1 or det.options.at is not None:
+        raise ValueError("process_cards takes no card or at option (use process_image)")
+    if not det.cards:
+        return [finish(det, None, 1)]
+    n = len(det.cards) if which == "all" else max(1, int(which))
+    return [finish(det, k.candidate, k.rank) for k in det.cards[:n]]
+
+
+def extract(det: Detection, card: int = 1, at: tuple[float, float] | None = None) -> Result:
+    """Another card of an earlier detection (the picker switching cards): `select_card` and
+    `finish` with these choices, without detecting again. det.cards is shared, so a card found
+    with `at` stays in the list."""
+    d = dataclasses.replace(det, options=dataclasses.replace(det.options, card=card, at=at))
+    seed, rank = select_card(d)
+    return finish(d, seed, rank)
+
+
+def select_card(det: Detection) -> tuple[int | None, int]:
+    """The candidate to extract (index into det.candidates, None for flat/given) and its rank.
+
+    options.card = N: the N-th card of the list. options.at = (x, y) (photo px): the listed card
+    whose quad contains the point; else the best candidate containing the point that is card-shaped
+    (looser gates than the card list: a hidden side may be completed) and does not span another
+    listed card; it is added to the list. DetectionError if there is no such card.
+    """
+    opts = det.options
+    if det.flat or opts.given is not None:
+        if opts.card != 1 or opts.at is not None:
+            raise DetectionError(f"{'flat input' if det.flat else 'given outline'}: there is one card only")
+        return None, 1
+    if opts.at is None:
+        if not 1 <= opts.card <= len(det.cards):
+            raise DetectionError(f"card {opts.card} asked for, {len(det.cards)} found"
+                                 + (" (single card mode)" if opts.single else ""))
+        k = det.cards[opts.card - 1]
+        return k.candidate, k.rank
+    point = det.image.to_work(np.asarray(opts.at, np.float64))
+    k = card_at(det.cards, det.candidates, point, math.hypot(*det.image.work.shape[:2]))
+    if k is None:
+        raise DetectionError(f"no card at {opts.at[0]:g},{opts.at[1]:g}")
+    if k not in det.cards:
+        det.cards.append(k)
+    return k.candidate, k.rank
+
+
+def detect(image: LoadedImage, options: Options | None = None, depth_map: np.ndarray | None = None,
+           load_s: float = 0.0) -> Detection:
+    """Steps 1-3 of `process_image`: flat or photo, depth, signals, ranked candidates, card list."""
+
     # 1. Loaded by the caller (`process`, or the browser from pixels).
     opts = options or Options()
     timings: dict[str, float] = {"load": load_s}
     t0 = time.perf_counter() - load_s
     path = image.path
-    size = card_size(opts.width)
     w, h = image.size
     given = opts.given
     if given is not None and given.size and tuple(given.size) != (w, h):
@@ -630,6 +731,8 @@ def process_image(image: LoadedImage, options: Options | None = None, depth_map:
     # 2. Flat scan or photo? (A given outline is used as it is.)
     flat = given is None and (opts.flat == "yes" or (opts.flat == "auto" and looks_flat(image)))
     signals, candidates = None, []
+    cards: list[CardHypothesis] = []
+    mask_rounds: list[MaskRound] = []
     if flat or given is not None:
         depth_map = None
     elif depth_map is None and opts.depth:
@@ -650,10 +753,32 @@ def process_image(image: LoadedImage, options: Options | None = None, depth_map:
         t = time.perf_counter()
         candidates = generate_candidates(signals, opts.skip)
         timings["candidates"] = time.perf_counter() - t
+        t = time.perf_counter()
+        h_w, w_w = signals.mag.shape
+        # the masked pass appends its candidates to the list (after all others: the primary is unchanged)
+        cards = (primary_card(candidates) if opts.single
+                 else find_cards(candidates, math.hypot(w_w, h_w), signals, opts.masked_pass, mask_rounds))
+        timings["cards"] = time.perf_counter() - t
         if not candidates:
             if not card_shaped(image):
                 raise DetectionError(f"no card-like quadrilateral found in {path}")
             flat = True  # nothing inside, but the whole image has the card's shape: a tight crop
+    return Detection(image, opts, flat, signals, candidates, cards, depth_map, timings, time.perf_counter() - t0,
+                     mask_rounds)
+
+
+def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
+    """Steps 4-9 of `process_image` for one card: `seed` indexes det.candidates (None: flat or
+    given). The seed goes first in the result's candidates, so the analysis describes that card."""
+    image, opts = det.image, det.options
+    t_start = time.perf_counter()
+    timings = dict(det.timings)
+    path = image.path
+    size = card_size(opts.width)
+    w, h = image.size
+    given = opts.given
+    flat, signals, depth_map, cards = det.flat, det.signals, det.depth_map, det.cards
+    candidates = det.candidates if not seed else [det.candidates[seed]] + [c for i, c in enumerate(det.candidates) if i != seed]
     if given is not None:
         quad = np.asarray(given.quad, dtype=np.float64).reshape(4, 2)
         refinement = Refinement(quad, [], quad, True, f"given: {given.origin}")
@@ -667,7 +792,7 @@ def process_image(image: LoadedImage, options: Options | None = None, depth_map:
     else:
         t = time.perf_counter()
         initial = image.to_original(candidates[0].quad)
-        refinement = refine_quad(GradientField(image.bgr), initial, (w, h))
+        refinement = refine_quad(det.field(), initial, (w, h))
         quad = refinement.quad
         timings["refine"] = time.perf_counter() - t
     # 4. Orientation and pose.
@@ -776,7 +901,10 @@ def process_image(image: LoadedImage, options: Options | None = None, depth_map:
             analysis.warn("corner_hidden", f"no rounded corner visible at {', '.join(hidden)} (finger, stand, glare?)", "info")
         if off:
             analysis.warn("corner_off", f"rounded corner fits better elsewhere at {', '.join(off)} (curled/chipped?)", "info")
-    if candidates and candidates[0].terms.get("split_from") is not None:
+    if len(cards) > 1:
+        analysis.warn("multiple_cards", f"{len(cards)} cards in the photo, extracted card {rank} "
+                                        "(choose with --card / --at, all with --cards all; --single turns this off)")
+    elif candidates and candidates[0].terms.get("split_from") is not None and not opts.single:
         analysis.warn("multiple_cards", "several cards side by side: extracted the best outlined one")
     if not flat:
         missing, parts = missing_parts(coverage, size, opts.margin)
@@ -815,9 +943,10 @@ def process_image(image: LoadedImage, options: Options | None = None, depth_map:
             analysis.warn("edge-model", "edge model not available (uv run card-straightener models edges)", "info")
         timings["occlusion"] = time.perf_counter() - t
     note_model_failures(analysis)
-    timings["total"] = time.perf_counter() - t0
+    timings["total"] = det.detect_s + time.perf_counter() - t_start
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,
-                  output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings, occlusion)
+                  output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings, occlusion, cards, rank,
+                  det.mask_rounds)
 
 
 def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:
@@ -828,4 +957,5 @@ def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:
     return float(best / max(diag, 1e-9))
 
 
-__all__ = ["Options", "Given", "STEPS", "Result", "DetectionError", "process", "process_image", "apply_layout", "corner_error", "side_lengths"]
+__all__ = ["Options", "Given", "STEPS", "Result", "DetectionError", "Detection", "process", "process_image", "process_cards",
+           "detect", "select_card", "finish", "extract", "apply_layout", "corner_error", "side_lengths"]

@@ -4,6 +4,8 @@ Examples:
   uv run card-straightener extract examples/s-l1600.jpg
   uv run card-straightener extract examples --margin 20 --transparent --debug
   uv run card-straightener extract examples/image15.jpg --occlusion --depth --debug
+  uv run card-straightener extract examples/foto11.jpg --cards all    # every card of the photo: foto11.jpg, foto11-2.jpg, ...
+  uv run card-straightener extract examples/foto11.jpg --at 400,1000  # the card at this point (photo px)
   uv run card-straightener extract --picks image10_corners.json          # render a picker download
   uv run card-straightener extract --picks out/manifest.jsonl --width 1500  # re-render an earlier run
   uv run card-straightener extract examples --compare data/annotations.jsonl
@@ -15,13 +17,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 
 from card_straightener.imageio import iter_images, load_image, official_names, save_image, to_jsonable
-from card_straightener.picks import Reference, compare, describe, load_records, match, model_of
-from card_straightener.pipeline import DetectionError, Options, process
+from card_straightener.picks import Reference, best_reference, compare, describe, load_records, match, model_of
+from card_straightener.pipeline import DetectionError, Options, process, process_cards
 from card_straightener.warp import card_size
 
 
@@ -56,6 +59,17 @@ def parse_args() -> argparse.Namespace:
                    help="occlusion (implies --occlusion): filter the edge crossings with a learned edge detector, which "
                         "also keeps small edge shapes such as a clear stand's hooks (needs: card-straightener models edges; ~0.3 s)")
     p.add_argument("--json", action="store_true", help="print one JSON record per image to stdout")
+    cards = p.add_argument_group("several cards in one photo", "cards are numbered by rank: 1 is the primary card (the one "
+                                 "extracted by default), then by score; a card other than 1 is written as NAME-RANK")
+    cards.add_argument("--card", type=int, default=1, metavar="N", help="extract card N of the photo's card list")
+    cards.add_argument("--at", metavar="X,Y", help="extract the card at this point (photo px, EXIF orientation applied); "
+                       "also finds cards the list leaves out (partly hidden, weaker edges)")
+    cards.add_argument("--cards", metavar="all|N", help="extract every card of the list, or the first N")
+    cards.add_argument("--single", action="store_true",
+                       help="forced single card mode: do not look for other cards (no card list, no multiple_cards warning)")
+    cards.add_argument("--masked-pass", choices=("auto", "always", "off"), default="auto",
+                       help="look for more cards again with the found ones masked out (weaker edges allowed): auto = when "
+                            "at least two cards were found (default), always = also after one card (~0.3-1 s)")
     p.add_argument("--picks", type=Path, metavar="FILE",
                    help="render the outlines in FILE instead of detecting them: a picker download (Save: JSON), "
                         "data/annotations.jsonl or a manifest.jsonl (JSON, JSON array or JSON Lines). Images are matched "
@@ -77,14 +91,35 @@ def parse_args() -> argparse.Namespace:
         p.error("--results needs --compare")
     if not args.inputs and not (args.picks or args.compare):
         p.error("give image files or directories (or --picks / --compare FILE)")
+    chosen = [name for name, on in (("--card", args.card != 1), ("--at", args.at is not None), ("--cards", args.cards is not None)) if on]
+    if len(chosen) > 1:
+        p.error(f"{' and '.join(chosen)} exclude each other")
+    if chosen and args.picks:
+        p.error(f"{chosen[0]} does not work with --picks (the recorded cards are rendered)")
+    if args.single and chosen and chosen[0] != "--at":
+        p.error(f"{chosen[0]} needs the card list, which --single switches off")
+    if args.single and args.masked_pass != "auto":
+        p.error("--masked-pass needs the card list, which --single switches off")
+    if args.card < 1:
+        p.error("--card counts from 1")
+    if args.at is not None:
+        try:
+            x, y = (float(v) for v in args.at.split(","))
+        except ValueError:
+            p.error(f"--at X,Y: two numbers, got {args.at!r}")
+        args.at = (x, y)
+    if args.cards is not None and args.cards != "all":
+        if not args.cards.isdigit() or int(args.cards) < 1:
+            p.error(f"--cards: all or a number from 1, got {args.cards!r}")
+        args.cards = int(args.cards)
     args.debug = args.debug or args.stress
     args.occlusion = args.occlusion or args.edge_model
     return args
 
 
-def jobs(args) -> list[tuple[Path, Reference | None]]:
-    """The images to process, each with its record (the outline to use with --picks, the
-    reference with --compare) or None."""
+def jobs(args) -> list[tuple[Path, list[Reference] | None]]:
+    """The images to process, each with its records (the outlines to use with --picks, the
+    references with --compare; one per card, plan 22) or None."""
     images = list(iter_images(args.inputs)) if args.inputs else None
     records = args.picks or args.compare
     if not records:
@@ -109,8 +144,14 @@ class Comparer:
         self.rows: list[dict] = []
         self.file = (args.output / "compare.jsonl").open("w", encoding="utf-8")
 
-    def __call__(self, path: Path, ref: Reference, pipe_model, bgr, pipe_origin: str = "pipeline") -> dict | None:
+    def __call__(self, path: Path, refs: list[Reference], pipe_model, bgr, pipe_origin: str = "pipeline",
+                 card: int = 1) -> dict | None:
+        """Compare one detected card (`card`, its outline `pipe_model`) with the reference card it
+        overlaps most (plan 22). Card 1 writes NAME_diff.png, another card NAME-CARD_diff.png."""
         from card_straightener.debug import compare_image
+
+        ref = best_reference(pipe_model.quad, refs)
+        stem = path.stem if card == 1 else f"{path.stem}-{card}"
 
         h, w = bgr.shape[:2]
         if ref.size and tuple(ref.size) != (w, h):
@@ -118,18 +159,20 @@ class Comparer:
                   f"this one is {w}x{h}: not compared", file=sys.stderr)
             return None
         cmp = compare(pipe_model, model_of(ref, self.size), (w, h))
-        mask_path = save_image(self.args.output / f"{path.stem}_diff.png", cmp.mask)
-        ddir = self.args.debug_dir / path.stem
+        mask_path = save_image(self.args.output / f"{stem}_diff.png", cmp.mask)
+        ddir = self.args.debug_dir / stem
         ddir.mkdir(parents=True, exist_ok=True)
         overlay = save_image(ddir / "compare.jpg", compare_image(bgr, cmp, path.name), 90)
-        row = {"source": str(path), "reference": ref.origin, "detected": pipe_origin, **cmp.metrics,
+        row = {"source": str(path), "card": card, "reference": ref.origin, "reference_card": ref.card,
+               "detected": pipe_origin, **cmp.metrics,
                "diff_mask": str(mask_path), "overlay": str(overlay)}
         if ref.note:
             row["reference_note"] = ref.note
         self.file.write(json.dumps(row) + "\n")
         self.rows.append(row)
-        print(f"compare {path.name}: {describe(cmp.metrics)}", file=sys.stderr)
-        return cmp.metrics
+        label = path.name if card == 1 and len(refs) == 1 else f"{path.name} card {card} (reference card {ref.card})"
+        print(f"compare {label}: {describe(cmp.metrics)}", file=sys.stderr)
+        return cmp.metrics | {"reference_card": ref.card}
 
     def close(self) -> None:
         self.file.close()
@@ -141,7 +184,7 @@ class Comparer:
             bad = worst(self.rows, key=lambda r: r[key])
             print(f"compare {key}: median {float(np.median(vals)):.4g}, worst {bad[key]:.4g} ({Path(bad['source']).name})",
                   file=sys.stderr)
-        print(f"compare {len(self.rows)} images -> {self.args.output / 'compare.jsonl'}", file=sys.stderr)
+        print(f"compare {len(self.rows)} cards -> {self.args.output / 'compare.jsonl'}", file=sys.stderr)
 
 
 def compare_records(args) -> int:
@@ -149,24 +192,25 @@ def compare_records(args) -> int:
     comparer = Comparer(args)
     results = load_records(args.results)
     failures = 0
-    for path, ref in jobs(args):
+    for path, refs in jobs(args):
         found, _ = match(results, [path], args.results)
         if not found:
             print(f"note    {path.name}: no record in {args.results}", file=sys.stderr)
             continue
-        res = found[0][1]
-        if res.note:
-            print(f"warn    {path.name}: {res.note}", file=sys.stderr)
         try:
             image = load_image(path)
         except OSError as exc:
             failures += 1
             print(f"error   {path}: {exc}", file=sys.stderr)
             continue
-        if res.size and tuple(res.size) != image.size:
-            print(f"note    {path.name}: {res.origin} was made on a {res.size[0]}x{res.size[1]} image: not compared", file=sys.stderr)
-            continue
-        comparer(path, ref, model_of(res, comparer.size), image.bgr, res.origin)
+        for res in found[0][1]:  # every card of the results (a manifest of --cards all has several)
+            if res.note:
+                print(f"warn    {path.name}: {res.note}", file=sys.stderr)
+            if res.size and tuple(res.size) != image.size:
+                print(f"note    {path.name}: {res.origin} was made on a {res.size[0]}x{res.size[1]} image: not compared",
+                      file=sys.stderr)
+                continue
+            comparer(path, refs, model_of(res, comparer.size), image.bgr, res.origin, res.card)
     comparer.close()
     return 1 if failures else 0
 
@@ -181,60 +225,39 @@ def main() -> int:
                    ratio_tolerance=args.ratio_tolerance, dewarp=args.dewarp, align=args.align,
                    rotate=args.rotate // 90,
                    flat=args.flat, depth=args.depth, occlusion=args.occlusion,
-                   edge_model=args.edge_model)
+                   edge_model=args.edge_model, single=args.single, card=args.card, at=args.at,
+                   masked_pass=args.masked_pass)
     rows = []
     failures = 0
     manifest = (args.output / "manifest.jsonl").open("a", encoding="utf-8")
     comparer = Comparer(args) if args.compare else None
-    for path, ref in jobs(args):
-        if ref is None and path.name in official and args.skip_official:
+    for path, refs in jobs(args):
+        if refs is None and path.name in official and args.skip_official:
             continue
-        opts = Options(**{**base.__dict__, "flat": "yes" if path.name in official else base.flat,
-                          "given": ref.given() if ref is not None and args.picks else None})
-        if ref is not None and ref.note:
-            print(f"warn    {path.name}: {ref.note}", file=sys.stderr)
+        flat = "yes" if path.name in official else base.flat
+        for ref in refs or []:
+            if ref.note:
+                print(f"warn    {path.name}: {ref.note}", file=sys.stderr)
         try:
-            result = process(path, opts)
+            if args.picks:  # every recorded card, as it is (card 1: NAME.EXT, others NAME-CARD.EXT)
+                results = []
+                for ref in refs:
+                    r = process(path, Options(**{**base.__dict__, "flat": flat, "given": ref.given()}))
+                    r.card = ref.card
+                    results.append(r)
+            elif args.cards is not None:
+                opts = Options(**{**base.__dict__, "flat": flat})
+                t0 = time.perf_counter()
+                image = load_image(path, opts.work_size)
+                results = process_cards(image, opts, args.cards, load_s=time.perf_counter() - t0)
+            else:
+                results = [process(path, Options(**{**base.__dict__, "flat": flat}))]
         except (DetectionError, OSError, ValueError) as exc:
             failures += 1
             print(f"error   {path}: {exc}", file=sys.stderr)
             continue
-        ext = ".png" if (args.format == "png" or (args.format == "auto" and args.transparent)) else ".jpg"
-        out_path = save_image(args.output / f"{path.stem}{ext}", result.output)
-        record = result.to_json() | {"output": str(out_path)}
-        if result.occlusion is not None:
-            mask_file = args.output / f"{path.stem}_occlusion.png"
-            if result.occlusion.regions:
-                record["occlusion_mask"] = str(save_image(mask_file, result.occlusion.card_mask))
-            else:
-                mask_file.unlink(missing_ok=True)  # nothing covers the card: no mask (and none left from an earlier run)
-        if comparer is not None:
-            from card_straightener.outline import OutlineModel
-
-            metrics = comparer(path, ref, OutlineModel.of(result), result.image.bgr)
-            if metrics is not None:
-                record["compare"] = metrics | {"reference": ref.origin}
-        manifest.write(json.dumps(record, default=to_jsonable) + "\n")
-
-        for w in result.analysis.warnings:
-            print(f"{w['severity']:7s} {path.name}: [{w['code']}] {w['message']}", file=sys.stderr)
-        if args.debug:
-            from card_straightener.debug import build_row, edge_grid_image, outline_points_image
-
-            ddir = args.debug_dir / path.stem
-            ddir.mkdir(parents=True, exist_ok=True)
-            row = build_row(result, stress=args.stress)
-            save_image(ddir / "grid.jpg", row, 90)
-            save_image(ddir / "outline_points.jpg", outline_points_image(result), 90)
-            save_image(ddir / "edge_grid.jpg", edge_grid_image(result), 90)
-            if result.occlusion is not None:
-                save_image(ddir / "occlusion.png", result.occlusion.photo_mask)
-            (ddir / "analysis.json").write_text(json.dumps(record, indent=2, default=to_jsonable))
-            rows.append(row)
-        if args.json:
-            print(json.dumps(record, default=to_jsonable))
-        else:
-            print(f"wrote   {out_path}")
+        for result in results:
+            rows += write_result(args, path, refs, result, manifest, comparer)
     manifest.close()
     if comparer is not None:
         comparer.close()
@@ -244,6 +267,54 @@ def main() -> int:
         overview = save_image(args.debug_dir / "overview.jpg", stack_rows(rows), 85)
         print(f"debug   {overview}", file=sys.stderr)
     return 1 if failures else 0
+
+
+def write_result(args, path: Path, refs, result, manifest, comparer) -> list:
+    """Write one card: the image, its manifest row, warnings and debug files. Card 1 is NAME.EXT,
+    another card NAME-RANK.EXT (and NAME-RANK in the debug folder). Returns the debug row (or none)."""
+    rows = []
+    stem = path.stem if result.card == 1 else f"{path.stem}-{result.card}"
+    label = path.name if result.card == 1 else f"{path.name} card {result.card}"
+    ext = ".png" if (args.format == "png" or (args.format == "auto" and args.transparent)) else ".jpg"
+    out_path = save_image(args.output / f"{stem}{ext}", result.output)
+    record = result.to_json() | {"output": str(out_path)}
+    if result.occlusion is not None:
+        mask_file = args.output / f"{stem}_occlusion.png"
+        if result.occlusion.regions:
+            record["occlusion_mask"] = str(save_image(mask_file, result.occlusion.card_mask))
+        else:
+            mask_file.unlink(missing_ok=True)  # nothing covers the card: no mask (and none left from an earlier run)
+    if comparer is not None:
+        from card_straightener.outline import OutlineModel
+
+        metrics = comparer(path, refs, OutlineModel.of(result), result.image.bgr, card=result.card)
+        if metrics is not None:
+            ref = next(r for r in refs if r.card == metrics["reference_card"])
+            record["compare"] = metrics | {"reference": ref.origin}
+    manifest.write(json.dumps(record, default=to_jsonable) + "\n")
+
+    for w in result.analysis.warnings:
+        print(f"{w['severity']:7s} {label}: [{w['code']}] {w['message']}", file=sys.stderr)
+    if args.debug:
+        from card_straightener.debug import build_row, cards_image, edge_grid_image, outline_points_image
+
+        ddir = args.debug_dir / stem
+        ddir.mkdir(parents=True, exist_ok=True)
+        row = build_row(result, stress=args.stress)
+        save_image(ddir / "grid.jpg", row, 90)
+        save_image(ddir / "outline_points.jpg", outline_points_image(result), 90)
+        save_image(ddir / "edge_grid.jpg", edge_grid_image(result), 90)
+        if (cards := cards_image(result)) is not None:  # several cards or the masked pass ran
+            save_image(ddir / "cards.jpg", cards, 90)
+        if result.occlusion is not None:
+            save_image(ddir / "occlusion.png", result.occlusion.photo_mask)
+        (ddir / "analysis.json").write_text(json.dumps(record, indent=2, default=to_jsonable))
+        rows.append(row)
+    if args.json:
+        print(json.dumps(record, default=to_jsonable))
+    else:
+        print(f"wrote   {out_path}")
+    return rows
 
 
 if __name__ == "__main__":

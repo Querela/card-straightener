@@ -10,7 +10,7 @@ import cv2
 import numpy as np
 import pytest
 
-from card_straightener.picks import file_sha256, load_records, match, parse_records, reference
+from card_straightener.picks import best_quad, best_reference, file_sha256, iou, load_records, match, parse_records, reference
 from card_straightener.pipeline import Options, process
 from card_straightener.synth import make_scene
 from card_straightener.warp import Bend
@@ -84,11 +84,34 @@ def test_match_by_content_path_and_name(tmp_path):
     rec.write_text("\n".join(json.dumps(r) for r in rows))
     refs = load_records(rec)
     pairs, msgs = match(refs, [a, b, c, z], rec)
-    assert [(p.name, r.raw is rows[i] or r.raw == rows[i]) for i, (p, r) in enumerate(pairs)] == [("a.jpg", True), ("b.jpg", True), ("c.jpg", True)]
+    assert [(p.name, r[0].raw == rows[i]) for i, (p, r) in enumerate(pairs)] == [("a.jpg", True), ("b.jpg", True), ("c.jpg", True)]
     assert msgs == [f"{z}: no record"]
     # without images: the records' own paths (only b resolves)
     pairs, msgs = match(refs, None, rec)
     assert [p.name for p, _ in pairs] == ["b.jpg"] and len(msgs) == 2
+
+
+def test_several_cards_per_image(tmp_path):
+    """Plan 22: the last record per (image, card) wins, an image takes all its cards, and a quad
+    is compared with the card it overlaps most."""
+    a = tmp_path / "a.jpg"
+    a.write_bytes(b"x" * 10)
+    left = [[0, 0], [63, 0], [63, 88], [0, 88]]
+    right = [[100, 0], [163, 0], [163, 88], [100, 88]]
+    rec = tmp_path / "ann.jsonl"
+    rows = [{"path": "a.jpg", "quad": left}, {"path": "a.jpg", "card": 2, "quad": QUAD},
+            {"path": "a.jpg", "card": 2, "quad": right}]  # card 2 again: the last one wins
+    rec.write_text("\n".join(json.dumps(r) for r in rows))
+    refs = load_records(rec)
+    assert [(r.card, r.quad.tolist()) for r in refs] == [(1, left), (2, right)]
+    for images in ([a], None):
+        (pair,), _ = match(refs, images, rec)
+        assert pair[0].name == "a.jpg" and [r.card for r in pair[1]] == [1, 2]
+    moved = np.array(right, float) + 5
+    assert iou(right, right) == pytest.approx(1.0) and iou(left, right) == 0.0 and 0.7 < iou(moved, right) < 1
+    assert best_reference(moved, refs).card == 2
+    assert best_quad(moved, np.array([left, right], float)).tolist() == right
+    assert best_quad(moved, np.array(left, float)).tolist() == left  # one card: that one
 
 
 # ---------------------------------------------------------------- manifest rows carry the bend
@@ -214,3 +237,29 @@ def test_cli_picks_compare_and_results(scene_dir, tmp_path):
     assert again["corners_max_px"] == pytest.approx(cmp["corners_max_px"], abs=0.05)
     assert not (tmp_path / "out2" / "manifest.jsonl").exists()
     assert run_cli("--picks", picks, "--compare", picks).returncode == 2
+
+
+def test_cli_picks_and_compare_with_several_cards(tmp_path):
+    """Plan 22: --picks renders every recorded card; --compare matches each detected card with the
+    reference card it overlaps most (here the cards are recorded in the opposite order of the ranks)."""
+    from test_cards import layout
+
+    img, quads = layout(2, 1)
+    photo = tmp_path / "pair.png"
+    cv2.imwrite(str(photo), img)
+    ann = tmp_path / "ann.jsonl"
+    ann.write_text(json.dumps({"path": str(photo), "card": 1, "quad": quads[1].tolist()}) + "\n"
+                   + json.dumps({"path": str(photo), "card": 2, "quad": quads[0].tolist()}) + "\n")
+    out = tmp_path / "out"
+    r = run_cli("--picks", ann, "-o", out, "--width", 300)
+    assert r.returncode == 0, r.stderr
+    assert (out / "pair.jpg").exists() and (out / "pair-2.jpg").exists()
+    assert [json.loads(x)["card"] for x in (out / "manifest.jsonl").read_text().splitlines()] == [1, 2]
+    r = run_cli(photo, "--compare", ann, "--cards", "all", "-o", tmp_path / "cmp", "--width", 300,
+                "--debug-dir", tmp_path / "dbg")
+    assert r.returncode == 0, r.stderr
+    rows = [json.loads(x) for x in (tmp_path / "cmp" / "compare.jsonl").read_text().splitlines()]
+    assert len(rows) == 2 and all(row["iou"] > 0.95 for row in rows), rows
+    assert sorted((row["card"], row["reference_card"]) for row in rows) in ([(1, 1), (2, 2)], [(1, 2), (2, 1)])
+    assert len({row["reference_card"] for row in rows}) == 2  # each card found its own reference
+    assert (tmp_path / "cmp" / "pair-2_diff.png").exists()

@@ -5,7 +5,7 @@
  */
 import { clipLine, gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
-  constrainMeasure, CORNER_EDGES, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
+  cardOf, constrainMeasure, CORNER_EDGES, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
   measureLive, offsetToOutline, placesCorner,
 } from './picker.js';
 
@@ -125,16 +125,52 @@ function drawScene(ctx, v, box, env) {
     ctx.restore();
   }
 
-  // auto-detect hint: refined side lines and the detected quad, dashed
-  if (s.showHint && s.hint && s.hint.quad) {
+  // auto-detect hint: refined side lines and the detected quad, dashed; with several cards the Cards
+  // row's Show main card can hide it (its side lines reach out over the other cards)
+  const mainHidden = !!(s.cards && s.cards.main === false && s.hint && s.hint.cards && s.hint.cards.length > 1);
+  if (s.showHint && s.hint && s.hint.quad && !mainHidden) {
     for (const side of s.hint.sides || []) drawLine(side.line, C.hint, 1, [6, 6]);
     ctx.save();
     quadPath(s.hint.quad.map((/** @type {number[]} */ xy) => ({ x: xy[0], y: xy[1] })));
     ctx.strokeStyle = C.hint; ctx.lineWidth = lw(1.5); ctx.setLineDash(ld([3, 5])); ctx.stroke();
     ctx.restore();
   }
+  // the other cards of the photo (plan 20, the info panel's Show other cards): longer dashes, a number at the centre
+  if (s.showHint && s.hint && s.hint.cards && s.cards && s.cards.show) {
+    for (const c of s.hint.cards) {
+      if (c.rank === s.hint.card || !c.quad) continue;
+      /** @type {{x: number, y: number}[]} */
+      const pts = c.quad.map((/** @type {number[]} */ xy) => ({ x: xy[0], y: xy[1] }));
+      ctx.save();
+      quadPath(pts);
+      ctx.strokeStyle = C.hint; ctx.lineWidth = lw(1.5); ctx.setLineDash(ld([12, 6])); ctx.stroke();
+      const m = toScreen(v, { x: pts.reduce((t, p) => t + p.x, 0) / 4, y: pts.reduce((t, p) => t + p.y, 0) / 4 });
+      ctx.setLineDash([]);
+      ctx.font = 'bold 16px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      outlinedText(ctx, `Card ${c.rank}`, m.x, m.y, C.hint);
+      ctx.restore();
+    }
+  }
   if (!s.showPicks) return; // hidden: only the photo, the layers and the hint
-  const show = s.show || { points: true, lines: true, guides: true, curves: true, outline: true }; // the eye's checklist (SHOW_GROUPS of picker.js)
+  const show = s.show || { points: true, lines: true, guides: true, curves: true, outline: true, saved: true }; // the eye's checklist (SHOW_GROUPS of picker.js)
+
+  // the other saved cards of the photo (plan 22): thin dotted outlines with their number, so what is
+  // already annotated is seen; the card being edited is drawn by its points and lines
+  if (show.saved) {
+    for (const rec of s.savedCards || []) {
+      if (cardOf(rec) === s.editing || !Array.isArray(rec.quad) || rec.quad.length !== 4) continue;
+      /** @type {{x: number, y: number}[]} */
+      const pts = rec.quad.map((/** @type {number[]} */ xy) => ({ x: xy[0], y: xy[1] }));
+      ctx.save();
+      quadPath(pts);
+      ctx.strokeStyle = C.text; ctx.lineWidth = lw(1.25); ctx.setLineDash(ld([2, 4])); ctx.globalAlpha = 0.8; ctx.stroke();
+      ctx.globalAlpha = 1; ctx.setLineDash([]);
+      const m = toScreen(v, { x: pts.reduce((t, p) => t + p.x, 0) / 4, y: pts.reduce((t, p) => t + p.y, 0) / 4 });
+      ctx.font = '600 14px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      outlinedText(ctx, `Saved card ${cardOf(rec)}`, m.x, m.y + 20, C.text);
+      ctx.restore();
+    }
+  }
 
   // help lines
   if (show.lines) for (const e of EDGES) {

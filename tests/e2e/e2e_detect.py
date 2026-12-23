@@ -12,7 +12,9 @@ Static build (dist/web on a plain server, as on GitHub Pages or installed):
   depth, when .models/ has it); an incomplete model (a file deleted from the cache) is shown as such,
   the detection runs without it, *Download again* restores it; a corrupt model file gives a toast and a
   detection without it;
-- offline (service worker) the detection still works without asking again.
+- offline (service worker) the detection still works without asking again;
+- several cards (plan 20): the card list comes from the browser too, and Card 2 gives CPython's card 2
+  without detecting again.
 Backend (card-straightener picker): the ▾ switches the source both ways; with the backend stopped,
 Hint offers *Detect in this browser*, which detects.
 """
@@ -40,7 +42,7 @@ sys.path.insert(0, str(ROOT / "tests" / "python"))
 from card_straightener import models  # noqa: E402
 from card_straightener.hints import detect_json  # noqa: E402
 from card_straightener.imageio import from_pixels  # noqa: E402
-from card_straightener.pipeline import Options, process_image  # noqa: E402
+from card_straightener.pipeline import Options, process_cards, process_image  # noqa: E402
 from card_straightener.synth import make_scene  # noqa: E402
 
 DIST = ROOT / "dist" / "web"
@@ -180,7 +182,7 @@ def load_without_image(browser, url: str) -> None:
     ctx.close()
 
 
-def static_build(browser, image: Path, rgba: np.ndarray, site: Path) -> None:
+def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image: Path, cards_rgba: np.ndarray) -> None:
     ref = reference(rgba, set())
     with StaticServer(site) as url:
         load_without_image(browser, url)
@@ -338,19 +340,45 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path) -> None:
         page.wait_for_function("() => CS.app.det.browserAvailable", timeout=20_000)
         page.set_input_files('[data-role="file"]', str(image))
         page.wait_for_function("() => !!CS.app.store.getState().image", timeout=20_000)
+        # record error toasts as they appear: a toast lasts 9 s, a slow detection longer (read after it, it was gone)
+        page.evaluate("""() => { window.__toasts = [];
+            new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes)
+                if (n.classList && n.classList.contains('toast--error')) window.__toasts.push(n.textContent || ''); })
+              .observe(document.body, { childList: true, subtree: true }); }""")
         page.click('[data-action="hint-toggle"]')
         h = wait_hint(page, "browser")
         check("corrupt model: the detection runs without it", bool(h and h.get("quad")) and used(h) == [], str(used(h)))
         try:
-            page.wait_for_selector(".toast--error", timeout=20_000)
-            toast = page.text_content(".toast--error") or ""
+            page.wait_for_function("() => window.__toasts.length > 0", timeout=20_000)
         except Exception:
-            toast = ""
+            pass  # no toast: the check below fails with an empty text
+        toast = page.evaluate("() => window.__toasts.join(' | ')")
         check("corrupt model: a toast says so", "failed" in toast and "Optional models" in toast, toast[:100])
         open_models(page)
         check("corrupt model: offered for a new download", page.locator('dialog[open] [data-panel-action="redownload"][data-model="depth"]').count() == 1,
               model_state(page, "depth"))
         close_dialog(page)
+
+        # several cards (plan 20): the card list in the browser, another card without detecting again
+        page.set_input_files('[data-role="file"]', str(cards_image))
+        page.wait_for_function("() => { const s = CS.app.store.getState(); return s.image && s.image.name === 'cards.png'; }", timeout=20_000)
+        page.click('[data-action="hint-toggle"]')
+        h = wait_hint(page, "browser")
+        ref_cards = process_cards(from_pixels(cards_rgba), Options(classify=False))
+        check("cards: the browser lists both cards", bool(h) and len(h.get("cards") or []) == 2 and h.get("card") == 1,
+              str(h and len(h.get("cards") or [])))
+        page.click('[data-tab-button="info"]')
+        page.wait_for_selector('.info-panel__card[data-value="2"]', timeout=20_000)
+        t0 = time.time()
+        page.click('.info-panel__card[data-value="2"]')
+        page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.source === 'browser' && h.card === 2; }", timeout=LONG)
+        h2 = hint(page)
+        d = corner_diff(h2["quad"], np.round(ref_cards[1].quad, 2).tolist()) if h2 and len(ref_cards) > 1 else 99.0
+        check("cards: Card 2 in the browser matches CPython's card 2", d <= 0.5, f"{d:.3f} px, {time.time() - t0:.1f} s")
+        tm = (h2 or {}).get("timings", {})
+        # the timings carry the detection's time over (total = detection + this card): the browser took less
+        check("cards: choosing a card does not detect again", tm.get("browser_total", 99) < tm.get("total", 0),
+              f"{tm.get('browser_total')} s in the browser, {tm.get('total')} s with the detection")
         ctx.close()
 
 
@@ -480,10 +508,16 @@ def main() -> int:
         shutil.copytree(DIST, site)
         image = tmp / "scene.png"
         rgba = scene(image)
+        from test_cards import layout
+
+        cards_image = tmp / "cards.png"
+        cards_bgr, _ = layout(2, 1)
+        cv2.imwrite(str(cards_image), cards_bgr)
+        cards_rgba = cv2.cvtColor(cards_bgr, cv2.COLOR_BGR2RGBA)
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             print("-- static build")
-            static_build(browser, image, rgba, site)
+            static_build(browser, image, rgba, site, cards_image, cards_rgba)
             print("-- with the backend")
             bridge_mode(browser, image, tmp)
             browser.close()
