@@ -4,7 +4,7 @@ Collected from the plans, which now link here. Each section names the plan the i
 
 ## 01 — Detection pipeline ([01-pipeline.md](01-pipeline.md))
 
-- A learned card segmenter. The pipeline accepts extra candidate sources, so one can be added without touching scoring.
+- A learned card segmenter. The pipeline accepts extra candidate sources, so one can be added without touching scoring. A general model is no substitute: Mirage was tried in [lab/mirage-eval](../../lab/mirage-eval/README.md) and changed no result.
 - Multiple cards per photo: only one card is extracted (two side by side: the best outlined one, with a warning).
 - Using the corner evaluator to move the outline (e.g. outer black border on a dark background, image26). Partly done in 05: the corner anchor moves a side's end onto a clearly visible corner; image26 is fixed with `--depth`.
 - Folded or creased cards: de-bending models one smooth (cubic) profile per side.
