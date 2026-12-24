@@ -55,7 +55,7 @@ Colour Canny also fires on holo sparkle, printed texture and noise, and the keep
 - **TEED** ("Tiny and Efficient Edge Detector", Soria et al. 2023; MIT, 58k parameters, 0.25 MB ONNX) runs on the four strips of the canvas around the outline. A Canny edge counts only within 2 px of where TEED sees an edge (probability above 0.72; TEED's output never drops below about 0.44). TEED answers mostly on object outlines, so texture edges drop out, while Canny keeps the exact position and direction.
 - **Looser keep rule for edge shapes.** A shape from edge crossings alone is kept from 0.02 % of the card area, without the reach and contact test, if at least two of its flanks reach 3.3 % of the width out of the card. A stand or a finger continues past the card. Printed art that seems to cross a slightly wrong outline ends just past it: on the synthetic scenes such art reached 13–17 px out, real hooks 23 px or more. Colour fragments attached to such a shape still need the normal test; if they fail, only the edge shape is kept.
 
-Without the model, nothing changes. If the model is missing, an `edge-model` note says so.
+Without the model, nothing changes. If the model is missing, an `edge_model` note says so.
 
 ## Growth into the card and beyond the outline
 

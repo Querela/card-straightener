@@ -10,7 +10,8 @@ import cv2
 import numpy as np
 import pytest
 
-from card_straightener.picks import best_quad, best_reference, file_sha256, iou, load_records, match, parse_records, reference
+from card_straightener.imageio import file_sha256
+from card_straightener.picks import best_quad, best_reference, iou, load_records, match, parse_records, reference
 from card_straightener.pipeline import Options, process
 from card_straightener.synth import make_scene
 from card_straightener.warp import Bend
@@ -263,6 +264,42 @@ def test_cli_picks_and_compare_with_several_cards(tmp_path):
     assert sorted((row["card"], row["reference_card"]) for row in rows) in ([(1, 1), (2, 2)], [(1, 2), (2, 1)])
     assert len({row["reference_card"] for row in rows}) == 2  # each card found its own reference
     assert (tmp_path / "cmp" / "pair-2_diff.png").exists()
+
+
+def test_output_names_differ_per_input(tmp_path):
+    from card_straightener.imageio import OutputNames
+
+    names = OutputNames()
+    assert [names(Path(p), c) for p, c in (("a.jpg", 1), ("a.jpg", 2), ("a.png", 1), ("a.png", 2), ("x/a.png", 1), ("a-2.jpg", 1))] \
+        == ["a", "a-2", "a_png", "a_png-2", "a_png_2", "a-2_jpg"]
+    assert names(Path("a.png")) == "a_png"  # the same input keeps its name
+
+    for ext, value in (("jpg", 40), ("png", 200)):
+        cv2.imwrite(str(tmp_path / f"same.{ext}"), np.full((440, 315, 3), value, np.uint8))
+    out = tmp_path / "out"
+    r = run_cli(tmp_path, "--flat", "yes", "--width", 300, "-o", out)
+    assert r.returncode == 0, r.stderr
+    assert abs(int(cv2.imread(str(out / "same.jpg")).mean()) - 40) <= 2
+    assert abs(int(cv2.imread(str(out / "same_png.jpg")).mean()) - 200) <= 2
+
+
+def test_opencv_error_does_not_stop_the_batch(tmp_path, monkeypatch, capsys):
+    from card_straightener.cli import extract
+
+    for name in ("a", "b"):
+        cv2.imwrite(str(tmp_path / f"{name}.png"), np.full((440, 315, 3), 90, np.uint8))
+    real = extract.process
+
+    def process_or_fail(path, opts):
+        if path.stem == "a":
+            cv2.cvtColor(np.zeros((0, 0, 3), np.uint8), cv2.COLOR_BGR2GRAY)  # raises cv2.error
+        return real(path, opts)
+
+    monkeypatch.setattr(extract, "process", process_or_fail)
+    monkeypatch.setattr(sys, "argv", ["extract", str(tmp_path), "--flat", "yes", "--width", "300", "-o", str(tmp_path / "out")])
+    assert extract.main() == 1
+    assert "a.png" in capsys.readouterr().err
+    assert (tmp_path / "out" / "b.jpg").exists() and not (tmp_path / "out" / "a.jpg").exists()
 
 
 def test_pair_cards_one_to_one_by_iou():

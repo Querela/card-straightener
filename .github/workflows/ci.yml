@@ -1,7 +1,9 @@
 name: CI
 
 # The tests of the Python package and of the web apps, on every pull request and on main. The example
-# photos are not in git: the tests use synthetic scenes and skip what needs the photos.
+# photos are not in git: the tests use synthetic scenes and skip what needs the photos. The checks of the
+# installable build and of the detection in the browser (e2e_pwa, e2e_detect) need the browser bundle and
+# run in pages.yml.
 on:
   push:
     branches: [main]
@@ -34,6 +36,9 @@ jobs:
       - name: Lint (ruff)
         run: uv run ruff check .
 
+      - name: Unused code (recommendation, never fails)
+        run: uv run scripts/unused.py python
+
   web:
     runs-on: ubuntu-latest
     steps:
@@ -52,3 +57,28 @@ jobs:
 
       - name: Run web tests
         run: npm test
+
+      - name: Unused code (recommendation, never fails)
+        run: python3 scripts/unused.py web
+
+  # the corner picker (with its backend and without) and the print bleed page in a browser
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: true
+
+      - name: Install
+        run: |
+          uv sync --locked --group e2e
+          uv run --group e2e playwright install --with-deps --only-shell chromium
+
+      - name: Print bleed page
+        run: uv run --group e2e tests/e2e/e2e_bleed.py --synthetic
+
+      - name: Corner picker
+        run: uv run --group e2e tests/e2e/e2e_picker.py --synthetic

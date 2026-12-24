@@ -84,7 +84,7 @@ def test_outline_and_layers(scene):
     browser.set_models([])
     browser.prepare(rgba.tobytes(), rgba.shape[1], rgba.shape[0], "k4")
     hint = json.loads(browser.run("k4", json.dumps({"occlusion": True, "edge_model": True})))
-    assert "edge-model" in [w["code"] for w in hint["warnings"]]  # no JSPI in CPython: noted, not fatal
+    assert "edge_model" in [w["code"] for w in hint["warnings"]]  # no JSPI in CPython: noted, not fatal
     out = json.loads(browser.outline("k4"))
     assert len(out["quad"]) == 4 and out["outline"]
     for name in [layer["name"] for layer in hint["layers"]]:

@@ -239,6 +239,16 @@ def print_cards(cards_found: dict, show_recall: bool) -> None:
 
 
 def main() -> int:
+    """Run the benchmark.
+
+    Flow:
+    1. Choose the items: scenes and photos with ground truth, for the occlusion score also others.
+    2. Run the pipeline on each and score it.
+    3. Summaries per group of items and over the annotated cards.
+    4. Print them.
+    5. Compare with an earlier run.
+    6. Save the record.
+    """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--synthetic", type=Path, help="directory with truth.jsonl")
     p.add_argument("--annotations", type=Path, default=ROOT / "data" / "annotations.jsonl")
@@ -256,6 +266,7 @@ def main() -> int:
     p.add_argument("--recall-images", type=Path, help="write <photo>_recall.jpg (found, reference, best candidate) here")
     args = p.parse_args()
 
+    # 1. What to run: the scenes and photos with ground truth, for the occlusion score also other photos.
     occlusion = args.occlusion or args.edge_model
     todo = items(args)
     if occlusion and args.examples:
@@ -270,6 +281,8 @@ def main() -> int:
     if not todo:
         print("nothing to benchmark", file=sys.stderr)
         return 1
+
+    # 2. Run the pipeline on each item and score it: outline, cards of the photo, occlusion mask.
     results = {}
     occ_scores: list[tuple[bool, dict[str, float]]] = []  # synthetic: (scene has an occluder, scores)
     real_occ: dict[str, dict[str, float]] = {}  # real photos: name -> scores
@@ -322,6 +335,7 @@ def main() -> int:
         flag = "" if err < 0.02 else "  <-- off" if err < 0.05 else "  <-- WRONG"
         print(f"{err:7.2%}  {key}{flag}")
 
+    # 3. Summaries: one per group of items, and one over the annotated cards.
     for name, info in cards_found.items():
         for cid, entry in info["cards"].items():
             results[f"real/{name}#{cid}"] = entry
@@ -340,6 +354,7 @@ def main() -> int:
     record = {"date": dt.datetime.now().isoformat(timespec="seconds"), "commit": git_commit(), "label": args.label,
               "summary": groups, "results": results}
 
+    # 4. Print them; the occlusion scores also go into the record.
     if cards_found:
         print_cards(cards_found, args.recall)
     print()
@@ -377,6 +392,7 @@ def main() -> int:
             print(f"occlusion  n={len(without)} without: false area mean {np.mean(without):.2%}, "
                   f"scenes with any {np.mean([x > 0 for x in without]):.0%}")
 
+    # 5. Compare with an earlier run, item by item where the ground truth is the same.
     previous = args.compare or (sorted(BENCH_DIR.glob("*.json"))[-1] if BENCH_DIR.exists() and any(BENCH_DIR.glob("*.json")) else None)
     if previous:
         old = json.loads(previous.read_text())
@@ -400,6 +416,8 @@ def main() -> int:
             if v.get("error") is not None and abs(ov["error"] - v["error"]) > 0.005:
                 tag = "better" if v["error"] < ov["error"] else "WORSE"
                 print(f"  {tag:6s} {k}: {ov['error']:.2%} -> {v['error']:.2%}")
+
+    # 6. Save the record.
     if not args.no_save:
         BENCH_DIR.mkdir(parents=True, exist_ok=True)
         out = BENCH_DIR / f"{dt.datetime.now():%Y%m%d-%H%M%S}.json"

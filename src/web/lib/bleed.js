@@ -60,7 +60,9 @@ const LENGTH = /^([0-9]*\.?[0-9]+)(?:\/([0-9]*\.?[0-9]+))?(px|mm|in|pt|%)?$/;
 function parseLength(token, dpi, cardWidthPx) {
   const m = LENGTH.exec(token.trim().toLowerCase());
   if (!m) throw new Error(`bad length "${token}": use a number with px, mm, in, pt or % (e.g. 3mm, 1/8in)`);
-  const value = parseFloat(m[1]) / (m[2] ? parseFloat(m[2]) : 1);
+  const divisor = m[2] ? parseFloat(m[2]) : 1;
+  if (divisor === 0) throw new Error(`bad length "${token}": division by zero`);
+  const value = parseFloat(m[1]) / divisor;
   const unit = m[3] || 'px';
   if (unit === 'px') return value;
   if (unit === '%') return value / 100 * cardWidthPx;

@@ -1,6 +1,6 @@
 [project]
 name = "card-straightener"
-version = "0.4.0"
+version = "0.4.1"
 description = "Extract a Pokémon card from a photo and turn it into a flat, scan-like image (OpenCV, on-device)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,6 +26,7 @@ card-straightener = "card_straightener.cli:main"
 dev = [
     "pytest>=8",
     "ruff>=0.17.8",
+    "vulture>=2.16",
 ]
 # browser end-to-end checks (tests/e2e/); browsers: uv run playwright install --only-shell chromium
 e2e = ["playwright>=1.45"]
@@ -37,6 +38,14 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]  # the lab's tests only on request: uv run pytest lab/port-eval/tests (docs/porting.md)
 addopts = ["-q", "-p", "no:cacheprovider"]
+
+[tool.vulture]
+# unused code, as a recommendation (scripts/unused.py); tests/ and lab/ count as users
+paths = ["src", "scripts", "tests", "lab"]
+exclude = ["*/node_modules/*"]
+min_confidence = 60
+# called or read by a library: http.server, html.parser, zipfile, onnxruntime
+ignore_names = ["do_POST", "handle_starttag", "handle_endtag", "handle_data", "compress_type", "log_severity_level"]
 
 [tool.uv]
 # rapidocr-onnxruntime depends on the GUI build opencv-python, which installs the same cv2 as

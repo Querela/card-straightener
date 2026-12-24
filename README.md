@@ -161,7 +161,7 @@ npm run preview
 npm run icons
 ```
 
-The workflow builds and publishes `dist/web/` on every push to `main` that changes the web apps, the package, the scripts, the tests or the build files (or manually via *Run workflow*): it builds our OpenCV wheel for Pyodide when its recipe changed (`scripts/pyodide/build_opencv.sh`, about 15 minutes, otherwise from the cache), the browser bundle, the site, and runs the type check, the node tests, pytest and the end-to-end checks of the installable app and the detection in the browser first. [ci.yml](.github/workflows/ci.yml) runs pytest, ruff and the web checks on every pull request. One-time setup: in the repository settings under *Pages*, set *Source* to *GitHub Actions*.
+The workflow builds and publishes `dist/web/` on every push to `main` that changes the web apps, the package, the scripts, the tests or the build files (or manually via *Run workflow*): it builds our OpenCV wheel for Pyodide when its recipe changed (`scripts/pyodide/build_opencv.sh`, about 15 minutes, otherwise from the cache), the browser bundle, the site, and runs the type check, the node tests, pytest and the end-to-end checks of the installable app and the detection in the browser first. [ci.yml](.github/workflows/ci.yml) runs pytest, ruff, the web checks and the end-to-end checks of the corner picker and the bleed page on every pull request and on `main`, separately from this build, and lists unused code as warnings. One-time setup: in the repository settings under *Pages*, set *Source* to *GitHub Actions*.
 
 The OpenCV wheel locally: `scripts/pyodide/build_opencv.sh` (Emscripten and pyodide-build are set up on the first run; `OPENCV_JOBS`, `EMSDK_DIR`), into `dist/pyodide-build/dist/`, where `build_offline.py` finds it. `npm run dev` and the backend serve `dist/offline/` too, so the browser detection works there once it is built; the backend zips the package from the current source on the fly. `uv run scripts/pyodide/smoke.py [--models depth,ocr,edges] [--regression]` compares the browser's engine (in Node) with CPython.
 
@@ -215,7 +215,7 @@ uv run card-straightener bleed examples --grid
 
 `src/web/bleed.html` does the same in the browser, without the backend (static mode, also offline in the installed app): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`C`), and download the PNG with its dpi. Its output is pixel-identical to the CLI (except inpaint, which is close).
 
-Tests: `npm run check` (types) and `npm test` (`node --test` on `tests/web/`: geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e/e2e_picker.py` and `uv run --group e2e tests/e2e/e2e_bleed.py` (needs `uv run --group e2e playwright install --only-shell chromium` once). Their static mode sections serve `src/web/`; with `E2E_WEB_ROOT=dist/web` they test the build. `tests/e2e/e2e_pwa.py` checks the installable build (after `npm run build`): manifest, offline, the update toast, the share target (a shared picture opening in the picker, also offline). `tests/e2e/e2e_detect.py` (after `build_offline.py` and `npm run build`) checks the detection in the browser: the prompt, parity with CPython with and without depth, layers, downloading, removing and broken models, offline, the switch between backend and browser, the fallback when the backend stops, and the status bar and About on both pages.
+Tests: `npm run check` (types) and `npm test` (`node --test` on `tests/web/`: geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e/e2e_picker.py` and `uv run --group e2e tests/e2e/e2e_bleed.py` (needs `uv run --group e2e playwright install --only-shell chromium` once). Both use the example photos, or with `--synthetic` photos made on the spot (as in CI); `e2e_picker.py --sections bridge measuring` runs only some parts, so several can run in parallel. Their static mode sections serve `src/web/`; with `E2E_WEB_ROOT=dist/web` they test the build. `tests/e2e/e2e_pwa.py` checks the installable build (after `npm run build`): manifest, offline, the update toast, the share target (a shared picture opening in the picker, also offline). `tests/e2e/e2e_detect.py` (after `build_offline.py` and `npm run build`) checks the detection in the browser: the prompt, parity with CPython with and without depth, layers, downloading, removing and broken models, offline, the switch between backend and browser, the fallback when the backend stops, and the status bar and About on both pages.
 
 ## Warnings
 
@@ -239,7 +239,7 @@ uv run scripts/regression.py record --depth examples/image26.webp
 Typical loop after a code change:
 
 ```bash
-# ruff, pytest and the web tests (npm test)
+# ruff, pytest and the web tests (npm test); lists unused code at the end
 uv run scripts/run_tests.py
 
 # confirmed results must not move (about 2 min)
@@ -253,6 +253,24 @@ uv run card-straightener synth --links examples/links.jsonl -n 4 -o out/syntheti
 uv run scripts/benchmark.py --synthetic out/synthetic --label "what changed"
 uv run card-straightener feedback check
 ```
+
+## Code conventions
+
+Long or complicated functions stay in one piece when their steps belong together, but say what the steps are. This applies from about 50 lines, and to shorter functions with several stages or non-obvious maths:
+
+- The docstring lists the steps under `Flow:` (numbered, one line each), unless the module docstring already does; then it refers to that list.
+- In the body, a `# N. ...` comment with the same number starts each step. If the code runs in another order than the list, the docstring says why.
+- Flat code without a real sequence (option parsing, request handlers, a series of panels) gets section comments without numbers.
+- An empty line goes above step, section and block comments, except directly after a docstring or the line that opens a block. A short remark on the next line needs none.
+- Comments give the reason or the meaning of a step, not a repetition of the code.
+
+Unused code does not stay without a reason. `uv run scripts/unused.py` lists it (also at the end of `scripts/run_tests.py`, and as warnings in CI); this is a recommendation and never fails. Remove a finding, or keep it with a comment on its line or directly above it that says why, with the date and the context (plan, issue, experiment); it is then no longer listed (`--all` shows it):
+
+```python
+# unused (2026-12-25, plan 27): the limit is recorded for a debug image that is not drawn yet
+```
+
+Examples of documented steps: `snap_to_border` in `pipeline.py`, `edge_chains` in `occlusion.py`.
 
 ## Layout
 
@@ -279,7 +297,7 @@ vite.config.mjs          the build (src/web/ -> dist/web/) with the PWA (manifes
 jsconfig.json            the type check of src/web/; pwa-assets.config.mjs: the app icons
 dist/web/                the built site (not committed; GitHub Pages builds its own)
 dist/offline/            the detection in the browser, from scripts/build_offline.py (not committed)
-.github/workflows/       ci.yml (tests), pages.yml (wheel, bundle, site, e2e, deploy)
+.github/workflows/       ci.yml (tests, e2e), pages.yml (wheel, bundle, site, e2e, deploy)
 data/                    annotations, feedback, benchmark history (tracked)
 examples/                example photos (not committed) and links.jsonl
 .models/                 optional ONNX models (not committed)

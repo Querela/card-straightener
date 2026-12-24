@@ -143,7 +143,7 @@ def test_edge_model_missing_is_noted(tmp_path, monkeypatch):
     path, _ = render(tmp_path, "clean", QUAD)
     r = process(path, Options(classify=False, occlusion=True, edge_model=True))
     assert not r.occlusion.edge_model_used
-    assert "edge-model" in r.analysis.codes
+    assert "edge_model" in r.analysis.codes
 
 
 def test_lines_ending_at_the_card_are_no_crossings(tmp_path):

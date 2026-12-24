@@ -107,9 +107,18 @@ def detect_segments(gray: np.ndarray, min_len: float) -> np.ndarray:
 
 def merge_segments(segments: np.ndarray, diag: float, source: str,
                    max_angle: float = 2.0, max_dist_frac: float = 0.004) -> list[MajorLine]:
-    """Greedy collinear clustering of segments (longest first) into major lines."""
+    """Greedy collinear clustering of segments (longest first) into major lines.
+
+    Flow:
+    1. Each segment joins the first cluster whose line it lies on (the line is then refitted), or
+       starts a new one.
+    2. Each cluster becomes a line with its extent, support (sum of the segment lengths) and
+       coverage (length covered by segments, overlaps counted once).
+    """
     if len(segments) == 0:
         return []
+
+    # 1. Clusters, longest segment first.
     order = np.argsort(-np.hypot(segments[:, 2] - segments[:, 0], segments[:, 3] - segments[:, 1]))
     clusters: list[dict] = []
     max_dist = max(1.5, max_dist_frac * diag)
@@ -135,7 +144,7 @@ def merge_segments(segments: np.ndarray, diag: float, source: str,
                 pts, w = np.array(c["pts"]), np.array(c["w"])
                 mean = (pts * w[:, None]).sum(0) / w.sum()
                 d = pts - mean
-                evals, evecs = np.linalg.eigh((d * w[:, None]).T @ d)
+                _, evecs = np.linalg.eigh((d * w[:, None]).T @ d)
                 n = evecs[:, 0]
                 c["line"] = np.array([n[0], n[1], -n @ mean])  # c chosen so the line passes through the mean
                 c["angle"] = line_angle(c["line"])
@@ -144,6 +153,7 @@ def merge_segments(segments: np.ndarray, diag: float, source: str,
             clusters.append({"line": seg_line, "angle": seg_angle, "pts": [p, q], "w": [seg_len, seg_len],
                              "segs": [(p, q)]})
 
+    # 2. Clusters to lines.
     lines = []
     for c in clusters:
         l = c["line"]
@@ -153,6 +163,7 @@ def merge_segments(segments: np.ndarray, diag: float, source: str,
         intervals = sorted(
             tuple(sorted(((a - origin) @ direction, (b - origin) @ direction))) for a, b in c["segs"]
         )
+
         # Length of the union of the (sorted) intervals: overlapping segments count once.
         coverage, cur_lo, cur_hi = 0.0, *intervals[0]
         for lo, hi in intervals[1:]:

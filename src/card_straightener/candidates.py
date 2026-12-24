@@ -289,9 +289,20 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
     smaller than the frame and the area would favour the frame-sized quads).
 
     Vectorised over all pairs of pairs (plan 23; was a Python loop of ~4 000 quads, ~0.4 s): the
-    same quads, filters (`_valid_quad`), pre-score and order (stable, in generation order)."""
+    same quads, filters (`_valid_quad`), pre-score and order (stable, in generation order).
+
+    Flow:
+    1. Pairs of near-parallel lines that could be opposite sides.
+    2. Pairs of such pairs in clearly different directions.
+    3. Corners: the intersections of their lines.
+    4. Filters: convex, large enough, not far outside the image.
+    5. Pre-score (see `prescore`).
+    6. The best `limit` quads.
+    """
     h, w = shape
     min_dim = min(h, w)
+
+    # 1. Pairs of near-parallel lines, far enough apart to be opposite sides.
     use = [m for m in lines if m.coverage > 0.04 * min_dim][:max_lines]
     pairs = []
     for a, b in itertools.combinations(range(len(use)), 2):
@@ -306,6 +317,8 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
         pairs.append((a, b, (la.angle + lb.angle) / 2 if abs(la.angle - lb.angle) < 90 else la.angle))
     if len(pairs) < 2:
         return []
+
+    # 2. Pairs of such pairs: four different lines, the two directions at least 50 degrees apart.
     pa = np.array([p[0] for p in pairs])
     pb = np.array([p[1] for p in pairs])
     pg = np.array([p[2] for p in pairs], np.float64)
@@ -328,12 +341,14 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
                        (lu[:, 2] * lv[:, 0] - lu[:, 0] * lv[:, 2]) / zs], axis=1)
         return pt, ok
 
-    # quad_from_lines(top=a1, right=a2, bottom=b1, left=b2): TL, TR, BR, BL
+    # 3. Corners: quad_from_lines(top=a1, right=a2, bottom=b1, left=b2): TL, TR, BR, BL
     corners = [meet(a1, b2), meet(a1, a2), meet(b1, a2), meet(b1, b2)]
     q = np.stack([c[0] for c in corners], axis=1)  # (k, 4, 2)
     ok = corners[0][1] & corners[1][1] & corners[2][1] & corners[3][1]
     ok &= np.isfinite(q).all(axis=(1, 2))
     q = np.where(ok[:, None, None], q, 0.0)
+
+    # 4. Filters of `_valid_quad`: convex, large enough, not far outside the image.
     nxt = [1, 2, 3, 0]
     e1 = q[:, nxt] - q
     e2 = e1[:, nxt]
@@ -344,7 +359,8 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
     pad = 0.15 * max(w, h)
     ok &= (area >= 0.03 * w * h) & (x.min(axis=1) > -pad) & (y.min(axis=1) > -pad) \
         & (x.max(axis=1) < w + pad) & (y.max(axis=1) < h + pad)
-    # Cheap pre-score: how much of the perimeter is covered by the line support
+
+    # 5. Cheap pre-score: how much of the perimeter is covered by the line support
     # (the corners are already in cyclic order; sorted to TL TR BR BL only if kept).
     perim = np.linalg.norm(e1, axis=2).sum(axis=1)
     cover = (cov[a1] + cov[b1] + cov[a2] + cov[b2]) / np.where(perim > 0, perim, 1.0)
@@ -355,6 +371,8 @@ def line_quads(lines: list[MajorLine], shape: tuple[int, int], max_lines: int = 
         pre = np.minimum(cover, 1.0) * np.exp(-0.5 * ((aspect / CARD_RATIO - 1) / 0.15) ** 2)
     else:
         pre = np.minimum(cover, 1.0) * np.sqrt(area)
+
+    # 6. The best `limit` valid quads.
     idx = np.flatnonzero(ok)
     order = idx[np.argsort(-pre[idx], kind="stable")][:limit]
     return [(order_corners(q[k]), "lines") for k in order]
@@ -400,7 +418,13 @@ def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> n
     adjacent sides' direction and lies in the plane of the opposite side's line (assumed
     focal length). It slides along the adjacent sides; the position is found by bisection
     on the estimated true ratio.
+
+    Flow:
+    1. The kept sides as lines, and the vanishing point the new side must pass through.
+    2. The quad (and its true ratio) with the side at a given distance.
+    3. Bisection of that distance until the ratio is 63:88; None if the range does not contain it.
     """
+    # 1. Kept sides and the vanishing point of the new one.
     q = np.asarray(quad, np.float64)
     opp = (side + 2) % 4
     a0, a1 = q[opp], q[(opp + 1) % 4]  # opposite side, clockwise
@@ -410,6 +434,7 @@ def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> n
     w_img, h_img = image_size
     f = default_focal(image_size)
     k = np.array([[f, 0, w_img / 2], [0, f, h_img / 2], [0, 0, 1.0]])
+
     # Back-projection with the intrinsics K: an image point v is the 3D ray K^-1 v, and an image line l
     # is the plane through the camera centre with normal K^T l.
     v_adj = np.cross(adj_a, adj_b)  # vanishing point of the adjacent sides (may be at infinity)
@@ -422,6 +447,7 @@ def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> n
     span = cur_mid - opp_mid
     long_side = side in (1, 3)  # moving left/right changes the width, top/bottom the height
 
+    # 2. The quad with the side at distance `f`, and its true ratio.
     def quad_at(f: float) -> np.ndarray | None:
         # f = 1 is the current side, f < 1 moves it towards the opposite side.
         p = opp_mid + f * span
@@ -440,6 +466,7 @@ def complete_side(quad: np.ndarray, side: int, image_size: tuple[int, int]) -> n
             return None
         return estimate_focal_and_ratio(qq, image_size)[1]
 
+    # 3. Bisection.
     lo, hi = 0.4, 2.5
     r_lo, r_hi = ratio_at(lo), ratio_at(hi)
     if r_lo is None or r_hi is None:

@@ -17,10 +17,12 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from . import __version__
+
 EBAY_IMG = re.compile(r"(?:https?:)?(?:\\?/){2}i\.ebayimg\.com(?:\\?/)images(?:\\?/)g(?:\\?/)([A-Za-z0-9~_-]{8,})"
                       r"(?:\\?/)s-l(\d+)(?:-[a-z0-9]+)?\.(jpg|jpeg|png|webp)", re.I)
 EBAY_ITEM = re.compile(r"/itm/(?:[^/]+/)?(\d{9,})")
-USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) card-straightener/0.2"
+USER_AGENT = f"Mozilla/5.0 (X11; Linux x86_64) card-straightener/{__version__}"
 
 
 def ebay_image_url(image_id: str, size: int = 1600) -> str:

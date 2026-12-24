@@ -12,7 +12,6 @@ overlaps most (`best_reference`).
 
 from __future__ import annotations
 
-import hashlib
 import json
 import sys
 from dataclasses import dataclass, field
@@ -23,6 +22,9 @@ import cv2
 import numpy as np
 
 from . import CORNER_RADIUS_RATIO, PROJECT_ROOT
+from .feedback import card_of
+from .imageio import file_sha256
+from .warp import checked_bend
 
 
 @dataclass
@@ -59,20 +61,6 @@ def _quad(value: Any) -> np.ndarray | None:
     return q if q.shape == (4, 2) and np.isfinite(q).all() else None
 
 
-def _bend(value: Any) -> dict | None:
-    """A bend in the to_json form, checked; None if absent or malformed."""
-    try:
-        size = [int(v) for v in value["size"]]
-        profiles = [[float(c) for c in p] for p in value["profiles"]]
-    except (TypeError, KeyError, ValueError):
-        return None
-    if len(size) != 2 or min(size) <= 0 or len(profiles) != 4 or not all(profiles):
-        return None
-    if not np.isfinite(np.concatenate([np.asarray(p) for p in profiles])).all():
-        return None
-    return {"size": size, "profiles": profiles}
-
-
 def reference(rec: dict, origin: str = "") -> Reference | None:
     """Normalise one record (picker JSON, annotation row or manifest row); None without a quad."""
     quad = _quad(rec.get("quad"))
@@ -89,7 +77,7 @@ def reference(rec: dict, origin: str = "") -> Reference | None:
     ratio = rec.get("radius_ratio")
     if ratio is None:
         ratio = (rec.get("metrics") or {}).get("corner_radius")
-    bend = _bend(rec.get("bend")) if rec.get("bend") is not None else None
+    bend = checked_bend(rec.get("bend"))
     note = ""
     if bend is None and rec.get("bend_correction"):
         note = "bent card, but this record has no bend profiles (older manifest): outline used without the bend"
@@ -99,11 +87,7 @@ def reference(rec: dict, origin: str = "") -> Reference | None:
         sha256=rec.get("sha256"), size=tuple(int(v) for v in size[:2]) if size else None,
         orientation=rec.get("orientation"), bend=bend,
         radius_ratio=float(ratio) if isinstance(ratio, (int, float)) else None,
-        kind=kind, origin=origin, note=note, card=_card(rec.get("card")), raw=rec)
-
-
-def _card(value: Any) -> int:
-    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 1 else 1
+        kind=kind, origin=origin, note=note, card=card_of(rec), raw=rec)
 
 
 def parse_records(text: str) -> list[tuple[int, dict]]:
@@ -156,14 +140,6 @@ def load_records(path: str | Path, warn=None) -> list[Reference]:
         by_image.pop(image_key(ref), None)  # keep the order of the last occurrence
         by_image[image_key(ref)] = ref
     return list(by_image.values())
-
-
-def file_sha256(path: str | Path) -> str:
-    h = hashlib.sha256()
-    with Path(path).open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def resolve(ref: Reference, record_file: str | Path | None = None) -> Path | None:
@@ -375,5 +351,5 @@ def describe(m: dict) -> str:
             f"only pipeline {m['only_pipeline_pct']:.2f} %, only reference {m['only_reference_pct']:.2f} %")
 
 
-__all__ = ["pair_cards", "Reference", "reference", "parse_records", "load_records", "file_sha256", "resolve", "match",
+__all__ = ["pair_cards", "Reference", "reference", "parse_records", "load_records", "resolve", "match",
            "Comparison", "model_of", "compare", "describe", "DIFF_PIPELINE", "DIFF_REFERENCE"]

@@ -5,7 +5,7 @@ bleed size per resolution and unit, per-side bleed, the compare view, the downlo
 and that the page's result equals the Python implementation for the same settings.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
-Run:          uv run --group e2e tests/e2e/e2e_bleed.py [--image examples/SM8_EN_149.png] [--shots DIR]
+Run:          uv run --group e2e tests/e2e/e2e_bleed.py [--synthetic | --image examples/SM8_EN_149.png] [--shots DIR]
               E2E_WEB_ROOT=dist/web uv run --group e2e tests/e2e/e2e_bleed.py   # the build (npm run build)
 """
 
@@ -13,11 +13,14 @@ from __future__ import annotations
 
 import argparse
 import base64
+import io
+import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import StaticServer
 
 from card_straightener.bleed import BleedOptions, add_bleed
@@ -54,8 +57,17 @@ def set_field(page, name: str, value: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SM8_EN_149.png")
+    ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
     ap.add_argument("--shots", type=Path, default=None, help="write screenshots to this directory")
     args = ap.parse_args()
+    tmp = tempfile.TemporaryDirectory()  # removed at the end of the run
+    if args.synthetic:
+        sys.path.insert(0, str(ROOT / "tests" / "python"))
+        import cv2
+        from test_card_straightener import fake_card
+
+        args.image = Path(tmp.name) / "card.png"
+        cv2.imwrite(str(args.image), fake_card())
     img = load_image(args.image)
     w = img.bgr.shape[1]
 
@@ -120,8 +132,11 @@ def main() -> int:
 
         # compare view
         page.locator('[data-view="compare"]').click()
-        page.wait_for_function("() => [...document.querySelectorAll('.bleed-compare__label')]"
-                               ".every(e => !e.textContent.endsWith('…'))", timeout=60000)
+        try:  # all tiles there and computed (a miss is reported by the check)
+            page.wait_for_function("() => { const l = [...document.querySelectorAll('.bleed-compare__label')];"
+                                   " return l.length >= 7 && l.every(e => !e.textContent.endsWith('…')); }", timeout=60000)
+        except PlaywrightTimeout:
+            pass
         labels = page.locator(".bleed-compare__label").all_inner_texts()
         check("compare shows 7 methods", len(labels) == 7, " | ".join(labels))
         if args.shots:
@@ -139,6 +154,23 @@ def main() -> int:
         check("download: size and dpi", out.size == (r["w"], r["h"]) and abs(dpi - 300) < 0.1,
               f"{out.size} {dpi}")
         check("download name", dl.value.suggested_filename == f"{args.image.stem}-bleed.png", dl.value.suggested_filename)
+
+        # a new card the bleed does not fit: the card before is neither shown nor downloaded under the new name
+        small = io.BytesIO()
+        Image.new("RGB", (60, 84), (30, 30, 200)).save(small, "PNG")
+        set_field(page, "resolution", "original")
+        set_field(page, "unit", "px")
+        set_field(page, "all", "100")
+        wait_result(page)
+        page.locator('[data-role="file"]').set_input_files({"name": "small.png", "mimeType": "image/png", "buffer": small.getvalue()})
+        page.wait_for_function("() => document.querySelector('[data-role=\"bleed-px\"]').textContent.includes('must be between')"
+                               " && !window.CS.bleedApp.busy")
+        check("bleed too large for a new card: no old result", page.evaluate("() => window.CS.bleedApp.result === null")
+              and page.locator('[data-action="download"]').is_disabled() and page.locator('[data-role="canvas"]').is_hidden())
+        set_field(page, "all", "10")
+        r = wait_result(page)
+        check("a fitting bleed brings the result back", (r["w"], r["h"]) == (80, 104)
+              and page.locator('[data-action="download"]').is_enabled(), str(r))
 
         # phone width: the panel moves below
         page.set_viewport_size({"width": 400, "height": 800})

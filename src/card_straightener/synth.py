@@ -153,6 +153,7 @@ def make_scene(card_bgra: np.ndarray, rng: np.random.Generator, size: tuple[int,
     card = card_bgra
     if card.shape[2] == 3:
         card = np.dstack([card, rounded_alpha((card.shape[1], card.shape[0]), 0, CORNER_RADIUS_RATIO)])
+
     # Upscale small official images so the rendered card is not blocky.
     scale = max(1.0, 900 / card.shape[0])
     card = cv2.resize(card, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)

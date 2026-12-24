@@ -50,7 +50,10 @@ def parse_length(token: str, dpi: float, card_width_px: float) -> float:
     m = _LENGTH.match(token.strip().lower())
     if not m:
         raise ValueError(f"bad length {token!r}: use a number with px, mm, in, pt or % (e.g. 3mm, 1/8in)")
-    value = float(m.group(1)) / (float(m.group(2)) if m.group(2) else 1.0)
+    divisor = float(m.group(2)) if m.group(2) else 1.0
+    if divisor == 0:
+        raise ValueError(f"bad length {token!r}: division by zero")
+    value = float(m.group(1)) / divisor
     unit = m.group(3) or "px"
     if unit == "px":
         return value

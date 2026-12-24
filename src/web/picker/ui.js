@@ -5,7 +5,7 @@
  */
 import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
-  adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, guideCount, mainCount, MIN_POINTS, offsetToOutline,
+  adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, MIN_POINTS, offsetToOutline,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
 } from './picker.js';
 import { CORNER_RADIUS_RATIO, dpiWidth, nativeWidth, outputSize, putImage, rectify, widthDpi } from '../lib/warp.js';

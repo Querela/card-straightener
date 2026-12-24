@@ -244,6 +244,8 @@ def outline_points_image(r: Result, width: int = 520, rep: Representations | Non
     key points, measured + Douglas–Peucker, Bézier, triangle mesh (see docs/outline.md)."""
     rep = rep or representations(r)
     st = rep.stats
+
+    # One drawing function per representation (`big`: larger marks).
     def key(t, big=False):
         t.poly(rep.key_rebuilt, (0, 200, 255), 1)
         draw_key_points(t, rep, 6 if big else 4)
@@ -280,6 +282,7 @@ def outline_points_image(r: Result, width: int = 520, rep: Representations | Non
     def fmt(name):
         return f"{st[name]['points']} pts, max {st[name]['max']:.1f} / mean {st[name]['mean']:.2f} px"
 
+    # The four panels in a row.
     dp = st["Douglas–Peucker"]
     measured_title = ("flat scan (image border) -> " if st["measured"]["flat"] else
                       f"measured ({dp['coverage']:.0%} covered) -> ")
@@ -439,6 +442,7 @@ def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
             put_text(head, s, (8, 24 + 22 * k), WHITE, 0.5)
         return titled(np.vstack([head, img]), title)
 
+    # Candidate decisions, on the photo.
     panels = []
     if r.decisions:
         c = L.Canvas(r.image.size)
@@ -447,11 +451,15 @@ def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
         scale = min(height / photo.shape[0], 1400 / photo.shape[1])
         photo = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         panels.append(framed(photo, "candidate decisions: before yellow (numbered), chosen green", L.decisions_text(r)))
+
+    # Border snap: the moved sides, and the edge strength profiles they were chosen from.
     if st.snap is not None:
         panels.append(panel(st.snap.frame, "border snap: before yellow, after green, edge strength cyan", L.snap_text(st.snap),
                             lambda v: L.draw_snap(v, st.snap)))
         plots = np.vstack([snap_plot(st.snap, i, 640, height // 4) for i in range(4)])
         panels.append(titled(plots, "border snap: edge strength across each side (0 = the side, + = inside)"))
+
+    # Alignment: the inner lines before it, and measured again on the final card.
     if st.level is not None or st.align is not None:
         first = (st.level or st.align).frame
         panels.append(panel(first, "align: inner lines, before yellow, after green", L.align_text(r), lambda v: L.draw_align(v, r)))
@@ -467,12 +475,17 @@ def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
                 L.draw_lines(v, final, *lines)
 
         panels.append(panel(final, "inner lines of the final card", text, after))
+
+    # Corner anchor: the four corners enlarged.
     if st.anchor is not None:
         panels.append(framed(corner_crops(r, height // 2), "corner anchor: corner shape cyan (used) or grey, before yellow, after green",
                              L.anchor_text(st.anchor)))
     final = Frame(r.quad, r.card_size, r.bend)
+
+    # Glare, on the final card.
     share = r.analysis.metrics.get("lighting", {}).get("glare_frac", 0.0)
     panels.append(panel(final, "glare: clipped highlights cyan", [f"{share:.1%} of the card"], lambda v: L.draw_glare(v, r)))
+
     # Rows of panels, top aligned, no wider than max_width.
     rows, row, used = [], [], 0
     for p in panels:
@@ -482,6 +495,8 @@ def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
         row.append(p)
         used += p.shape[1] + 6
     rows.append(row)
+
+    # Pad the panels of a row to the same height and stack the rows.
     out = []
     for row in rows:
         tall = max(p.shape[0] for p in row)
@@ -522,18 +537,27 @@ def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: in
     the (white) numbers count from the crop's centre. Corner crops reach `corner_context` px
     further into the card, at a smaller zoom, to show the arc turning into both sides. Red: the output outline with its
     rounded corners; cyan: the straight sides' lines (offset 0).
+
+    Flow:
+    1. The rounded outline in the pixel coordinates of the padded card.
+    2. The list of crops: point, outward direction, layout cell.
+    3. Each crop: cut out, enlarge, grid lines, outline, numbers.
+    4. The legend.
+    5. The 5 x 5 layout.
     """
     w, h = r.card_size
     m = half + corner_context + 4
     img, _ = rectify(r.image.bgr, r.quad, r.card_size, m, r.bend)
     rad = OutlineModel.of(r).radius
-    # The rounded outline in the padded card's pixel coordinates (clockwise from the TL arc).
+
+    # 1. The rounded outline in the padded card's pixel coordinates (clockwise from the TL arc).
     outline = []
     for (cx, cy), a0 in (((rad, rad), 180), ((w - rad, rad), 270), ((w - rad, h - rad), 0), ((rad, h - rad), 90)):
         for a in np.radians(np.linspace(a0, a0 + 90, 16)):
             outline.append((m + cx + rad * math.cos(a), m + cy + rad * math.sin(a)))
     outline = np.array(outline)
-    # (name, point on the card, outward signs (sx, sy) with 0 = along the side, layout cell)
+
+    # 2. The crops: (name, point on the card, outward signs (sx, sy) with 0 = along the side, layout cell)
     spots = [("TL", (0, 0), (-1, -1), (0, 0)), ("TR", (w, 0), (1, -1), (0, 4)),
              ("BR", (w, h), (1, 1), (4, 4)), ("BL", (0, h), (-1, 1), (4, 0))]
     for k, f in enumerate((0.25, 0.5, 0.75)):
@@ -542,10 +566,13 @@ def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: in
                   (f"bottom {pct} from left", (f * w, h), (0, 1), (4, k + 1)),
                   (f"left {pct} from top", (0, f * h), (-1, 0), (k + 1, 0)),
                   (f"right {pct} from top", (w, f * h), (1, 0), (k + 1, 4))]
+
+    # 3. Draw each crop.
     cells = {}
     size = 2 * half * zoom  # every crop is drawn at this size
     for name, (px_, py_), (sx, sy), cell in spots:
         corner = bool(sx and sy)
+
         # Window per axis as offsets from the point: across a side `outer` px outward and
         # `inner` inward (corners get more of the card, to see the arc turn into the sides);
         # along a side symmetric. Corners are zoomed less so all crops have the same size.
@@ -558,6 +585,7 @@ def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: in
                 return -(inner + outer) // 2, (inner + outer) // 2
             return (-outer, inner) if sign < 0 else (-inner, outer)
 
+        # Cut it out (black where it leaves the padded card) and enlarge it.
         (ax0, ax1), (ay0, ay1) = span(sx), span(sy)
         x0, y0 = int(round(m + px_)) + ax0, int(round(m + py_)) + ay0
         nx, ny = ax1 - ax0, ay1 - ay0
@@ -569,6 +597,7 @@ def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: in
         def pos(k: int, a0: int) -> int:  # screen position of pixel offset k (the middle of its zoomed pixel)
             return int(round((k - a0 + 0.5) * z))
 
+        # Grid lines every 5 px, blended in, brighter every 10 px.
         grid = t.copy()
         for k in range(ax0, ax1 + 1):
             if k % 5 == 0:
@@ -577,12 +606,15 @@ def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: in
             if k % 5 == 0:
                 cv2.line(grid, (0, pos(k, ay0)), (size, pos(k, ay0)), (230, 230, 230) if k % 10 == 0 else (150, 150, 150), 1)
         t = cv2.addWeighted(grid, 0.35, t, 0.65, 0)
+
+        # Offset 0 of the straight sides, then the rounded outline.
         if sx:
             cv2.line(t, (pos(0, ax0), 0), (pos(0, ax0), size), CYAN, 1)
         if sy:
             cv2.line(t, (0, pos(0, ay0)), (size, pos(0, ay0)), CYAN, 1)
         pts = (outline - [x0, y0] + 0.5) * z
         cv2.polylines(t, [pts.astype(np.int32)], True, RED, 2, cv2.LINE_AA)
+
         # Labels every 10 px: across a side the outward distance (yellow), along it from the centre (white).
         for k in range(ax0, ax1 + 1):
             if k % 10 == 0 and 8 < pos(k, ax0) < size - 8:
@@ -591,6 +623,8 @@ def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: in
             if k % 10 == 0 and 20 < pos(k, ay0) < size - 4:
                 put_text(t, f"{k * sy if sy else k:+d}" if k else "0", (3, pos(k, ay0) + 4), YELLOW if sy else WHITE, 0.4)
         cells[cell] = titled(t, name)
+
+    # 4. The legend, as large as the 3 x 3 cells in the middle.
     th, tw = cells[(0, 0)].shape[:2]
     legend = np.full((3 * th, 3 * tw, 3), 40, np.uint8)
     rows_ = [Path(r.path).name,
@@ -607,6 +641,8 @@ def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: in
              "or 'left 25% from top: -6 at +20'"]
     for i, s_ in enumerate(rows_):
         cv2.putText(legend, s_, (24, 60 + 34 * i), FONT, 0.7, WHITE, 1, cv2.LINE_AA)
+
+    # 5. Put the 5 x 5 layout together: full rows at the top and bottom, the legend between the side columns.
     blank = np.zeros_like(cells[(0, 0)])
     rows = []
     for rw in range(5):

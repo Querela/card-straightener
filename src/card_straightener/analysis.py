@@ -214,8 +214,11 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
         gap = (best.score - runner.score) / max(best.score, 1e-9) if runner else 1.0
         a.metrics.update({"candidate_score": best.score, "candidate_source": best.source,
                           "candidate_gap": gap, "candidate_terms": best.terms})
+
+    # Side support: the share of each side with a visible edge (none known without a refinement).
     support = [s.support for s in refinement.sides] if refinement.sides else [0, 0, 0, 0]
     a.metrics["side_support"] = dict(zip(("top", "right", "bottom", "left"), support))
+
     # Weakest side (x1.2, capped at 1) times the winner score relative to 0.5 (a solid score).
     conf = 1.0 if flat else float(np.clip(min(support) * 1.2, 0, 1) * np.clip((best.score if best else 0) / 0.5, 0, 1))
     a.metrics["confidence"] = conf
@@ -226,6 +229,7 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
 
     # 3. Photo checks: framing, sides, pose and boundary contrast.
     if not flat:
+        # Framing: distance of the card to the photo's borders.
         margins = frame_margins(quad, image_size)
         a.metrics["frame_margins"] = margins
         cut = [k for k, v in margins.items() if v < 0.002]
@@ -234,6 +238,7 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
         elif all(v < 0.02 for v in margins.values()):
             a.warn("no_background", "almost no background around the card")
 
+        # Sides: how much of each is visible, and the strongest bend.
         for s in refinement.sides:
             if s.support < 0.6:
                 a.warn("occluded_edge", f"{s.name} edge only {s.support:.0%} visible (stand, finger, glare?)")
@@ -244,11 +249,14 @@ def analyze(*, image_size: tuple[int, int], quad: np.ndarray, pose: Pose, refine
         if abs(worst[1]) > 0.004:
             a.warn("curved_edge", f"{worst[0]} edge bends {worst[1]:+.1%} of its length"
                    + (" (corrected)" if bend_applied else ""), "info" if bend_applied else "warn")
+
+        # Pose: steep views and turned cards.
         if pose.tilt_3d > 35:
             a.warn("heavy_tilt", f"card plane tilted {pose.tilt_3d:.0f} deg towards the camera axis")
         if abs(pose.rotation_2d) > 20:
             a.warn("rotated", f"card rotated {pose.rotation_2d:+.0f} deg in the image", "info")
 
+        # Colour contrast across each side; a side at the photo's border has no surroundings to compare.
         contrast = boundary_contrast(rectified_dbg, card_size, dbg_margin)
         a.metrics["boundary_contrast"] = contrast
         weak = [k for k, v in contrast.items() if np.isfinite(v) and v < 4.0

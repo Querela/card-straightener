@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import itertools
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -101,6 +103,37 @@ def save_image(path: str | Path, image: np.ndarray, jpeg_quality: int = 95, dpi:
     if not cv2.imwrite(str(path), image, params):
         raise OSError(f"could not write {path}")
     return path
+
+
+def file_sha256(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with Path(path).open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class OutputNames:
+    """File names (without extension) for the results of one run, a different one per input card:
+    NAME, or NAME-CARD for a card other than 1. An input whose name is taken by another one (a.jpg
+    and a.png in one folder) gets its extension added: a_png, then a_png_2."""
+
+    def __init__(self) -> None:
+        self._names: dict[tuple[Path, int], str] = {}
+        self._bases: dict[Path, str] = {}  # all cards of a photo share the base where possible
+
+    def __call__(self, path: Path, card: int = 1) -> str:
+        key = (path.resolve(), card)
+        if key not in self._names:
+            suffix = "" if card == 1 else f"-{card}"
+            known = [self._bases[key[0]]] if key[0] in self._bases else []
+            longer = f"{path.stem}_{path.suffix.lstrip('.').lower()}"
+            bases = itertools.chain(known, [path.stem, longer], (f"{longer}_{i}" for i in itertools.count(2)))
+            used = set(self._names.values())
+            base = next(b for b in bases if b + suffix not in used)
+            self._names[key] = base + suffix
+            self._bases.setdefault(key[0], base)
+        return self._names[key]
 
 
 def iter_images(inputs: Iterable[str | Path]) -> Iterator[Path]:

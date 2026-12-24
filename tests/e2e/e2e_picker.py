@@ -1,12 +1,13 @@
 """End-to-end check of the web corner picker (src/web/) in headless Chromium.
 
-Not part of the pytest suite (slow, needs a browser and the example photos). It starts
+Not part of the pytest suite (slow, needs a browser). It uses the example photos, or with
+--synthetic photos made here (CI: the example photos are not in git). It starts
 its own bridge (card-straightener picker) on a free port with a temporary copy of
 data/annotations.jsonl, so data/ is never written, and a static server without the bridge
 (static_server.py: src/web/, or E2E_WEB_ROOT=dist/web for the build) for the static mode sections.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
-Run:          uv run --group e2e tests/e2e/e2e_picker.py [--image examples/image07.jpg] [--skip-reconnect] [--shots DIR]
+Run:          uv run --group e2e tests/e2e/e2e_picker.py [--synthetic | --image examples/image07.jpg] [--sections NAME ...] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
 save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, static mode (no backend), corner kinds, the Edges tab, navigation (drag, touch, trackpad
@@ -36,7 +37,10 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwrig
 from static_server import StaticServer, web_root
 
 ROOT = Path(__file__).resolve().parents[2]
+photos = ROOT / "examples"  # the folder the bridge serves, with its links.jsonl (--synthetic: a temporary one)
 static_url = ""  # the pages without the bridge (static mode), set in main
+# the parts of the check, in order; each works on its own (--sections), so they can run in parallel
+SECTIONS = ("bridge", "measuring", "upload", "static", "corners", "cards", "saved", "edges", "navigation", "laptop", "phone", "reconnect")
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -54,7 +58,7 @@ def free_port() -> int:
 
 def start_server(port: int, annotations: Path) -> subprocess.Popen:
     # same environment as this check (uv run --group e2e): the project with numpy, OpenCV, ...
-    cmd = [sys.executable, "-m", "card_straightener", "picker", "examples", "--port", str(port),
+    cmd = [sys.executable, "-m", "card_straightener", "picker", str(photos), "--port", str(port),
            "--annotations", str(annotations)]
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(300):
@@ -71,8 +75,15 @@ def start_server(port: int, annotations: Path) -> subprocess.Popen:
 
 def watch(page, expect_network_errors: bool = False) -> None:
     def on_console(m):
-        if m.type == "error" and not (expect_network_errors and m.text.startswith("Failed to load resource:")):
-            errors.append(m.text)
+        if m.type != "error":
+            return
+        url = (m.location or {}).get("url", "")
+        if m.text.startswith("Failed to load resource:"):
+            # the bridge answers 404 for offline.json while the browser bundle is not built (as in CI)
+            no_bundle = url.endswith("/offline.json") and not (ROOT / "dist" / "offline" / "offline.json").exists()
+            if expect_network_errors or no_bundle:
+                return
+        errors.append(f"{m.text} {url}".strip())
     page.on("console", on_console)
     page.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -259,7 +270,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     info = page.text_content(".info-panel") or ""
     check("the info panel lists the corner radius (and the bend)", "arc r ≈" in info and (n_samples == 0 or "bend" in info))
     links = page.locator(".info-panel .info-panel__link").evaluate_all("els => els.map(e => [e.href, e.target, e.rel])")
-    rows = {r["name"]: r for r in map(json.loads, (ln for ln in (ROOT / "examples" / "links.jsonl").read_text().splitlines() if ln.strip() and not ln.startswith("#")))}
+    rows = {r["name"]: r for r in map(json.loads, (ln for ln in (photos / "links.jsonl").read_text().splitlines() if ln.strip() and not ln.startswith("#")))}
     want = [rows[Path(image).name][k] for k in ("url", "page") if k in rows.get(Path(image).name, {})]
     check("the info panel links the image's source from links.jsonl (new tab)", [h for h, _, _ in links] == want
           and all(t == "_blank" and "noopener" in r for _, t, r in links), str(links))
@@ -752,6 +763,27 @@ def static_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> N
     n = page.evaluate("() => Object.values(CS.app.store.getState().points).flat().length")
     check("8 points restored", n == 8, str(n))
     import_picks(page, image, tmp)
+    # another picture opened within the autosave delay (400 ms): the last edit is kept, the other picture's autosave too
+    kept = page.evaluate("""async () => {
+        const { store, openFile } = CS.app;
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const picture = async (name, color) => {
+          const c = Object.assign(document.createElement('canvas'), { width: 63, height: 88 });
+          const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 63, 88);
+          return new File([await new Promise((r) => c.toBlob(r, 'image/png'))], name, { type: 'image/png' });
+        };
+        const a = await picture('a.png', 'red'), b = await picture('b.png', 'blue');
+        await openFile(b, { offerRestore: false });
+        store.dispatch({ type: 'addPoint', x: 5, y: 5, edge: 'top' });
+        await wait(600);
+        await openFile(a, { offerRestore: false });
+        store.dispatch({ type: 'addPoint', x: 9, y: 9, edge: 'top' });
+        await openFile(b, { offerRestore: false });
+        await wait(600);
+        const saved = Object.keys(localStorage).filter((k) => k.startsWith('cs-picker:')).map((k) => JSON.parse(localStorage[k]));
+        return ['a.png', 'b.png'].map((n) => saved.filter((x) => x.name === n).map((x) => CS.storage.countPoints(x)));
+    }""")
+    check("switching pictures quickly keeps both autosaves", kept == [[1], [1]], str(kept))
     ctx.close()
 
 
@@ -1006,7 +1038,7 @@ def edge_grid(browser, image: Path, truth, shots: Path | None) -> None:
     ctx.close()
 
 
-def several_cards(browser, base: str, image: str = "examples/image24.webp") -> None:
+def several_cards(browser, base: str, image: str) -> None:
     """Plan 20: a photo with two cards. The info panel's Cards row chooses the card the hint shows,
     draws the other cards on request, and switches to single card mode and back."""
     page = browser.new_page(viewport={"width": 1400, "height": 900})
@@ -1060,7 +1092,7 @@ def several_cards(browser, base: str, image: str = "examples/image24.webp") -> N
     page.close()
 
 
-def saved_cards(browser, base: str, ann: Path, image: str = "examples/image24.webp") -> None:
+def saved_cards(browser, base: str, ann: Path, image: str) -> None:
     """Plan 22: two cards of one photo annotated, the second as a new card; an outline over a saved
     card asks before replacing it; Remove moves a card to the history file; reopening offers both."""
     page = browser.new_page(viewport={"width": 1400, "height": 900})
@@ -1683,58 +1715,94 @@ def reconnect(browser, ann: Path) -> None:
         srv.wait(10)
 
 
+def synthetic_photos(folder: Path) -> tuple[Path, Path]:
+    """Stand-ins for the example photos, with links.jsonl and annotations.jsonl next to them: one card
+    seen at a slight angle and a little bent (annotated), two cards side by side, an official scan.
+    Returns the photos of the one and of the two cards."""
+    import cv2
+    import numpy as np
+
+    sys.path.insert(0, str(ROOT / "tests" / "python"))
+    from test_card_straightener import fake_card
+    from test_cards import layout, paste, table
+
+    from card_straightener.synth import bend_card
+
+    folder.mkdir()
+    one, two, scan = folder / "one.jpg", folder / "two.webp", folder / "scan.png"
+    quad = [[188.2, 82.1], [763.8, 64.3], [776.0, 892.6], [183.8, 890.6]]
+    img = table((959, 960))
+    paste(img, bend_card(fake_card(), -0.012), np.array(quad))
+    cv2.imwrite(str(one), img, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    cv2.imwrite(str(two), layout(2, 1, card_w=500, tilt=2.0)[0], [cv2.IMWRITE_WEBP_QUALITY, 95])
+    cv2.imwrite(str(scan), fake_card())
+    links = [{"name": one.name, "url": "https://example.org/one.jpg", "page": "https://example.org/one", "tags": ["custom"]},
+             {"name": two.name, "url": "https://example.org/two.webp", "tags": ["custom", "multiple"], "number": 2},
+             {"name": scan.name, "url": "https://example.org/scan.png", "official": True}]
+    (folder / "links.jsonl").write_text("".join(json.dumps(x) + "\n" for x in links))
+    (folder / "annotations.jsonl").write_text(json.dumps({"path": str(one), "quad": quad, "note": ""}) + "\n")
+    return one, two
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--image", default="examples/image07.jpg", help="annotated example photo (relative to the project)")
+    p.add_argument("--synthetic", action="store_true", help="use photos made here instead of the examples (CI)")
+    p.add_argument("--sections", nargs="+", choices=SECTIONS, metavar="NAME", help=f"run only these: {', '.join(SECTIONS)}")
     p.add_argument("--skip-reconnect", action="store_true", help="skip the ~40 s reconnect check")
     p.add_argument("--shots", type=Path, help="write screenshots to this folder")
     args = p.parse_args()
 
-    image = ROOT / args.image
-    rows = [json.loads(line) for line in (ROOT / "data" / "annotations.jsonl").read_text().splitlines()
-            if line.strip() and not line.startswith("#")]
-    truth = next((r["quad"] for r in rows if r["path"] == args.image), None)
-    if not image.exists() or truth is None:
-        print(f"needs {args.image} in examples/ and in data/annotations.jsonl", file=sys.stderr)
-        return 2
     if args.shots:
         args.shots.mkdir(parents=True, exist_ok=True)
 
-    global static_url
+    global static_url, photos
     with tempfile.TemporaryDirectory() as td, StaticServer() as static_url:
-        tmp = Path(td)
+        tmp = Path(td).resolve()
         ann = tmp / "annotations.jsonl"
-        shutil.copy(ROOT / "data" / "annotations.jsonl", ann)
+
+        # The photos: `args.image` and `two_cards` as the bridge names them (relative to the project, or absolute).
+        two_cards, reference = "examples/image24.webp", ROOT / "data" / "annotations.jsonl"
+        if args.synthetic:
+            photos = tmp / "photos"
+            args.image, two_cards = map(str, synthetic_photos(photos))
+            reference = photos / "annotations.jsonl"
+        image = ROOT / args.image
+        rows = [json.loads(line) for line in reference.read_text().splitlines() if line.strip() and not line.startswith("#")]
+        truth = next((r["quad"] for r in rows if r["path"] == args.image), None)
+        if not image.exists() or truth is None:
+            print(f"needs {args.image} in examples/ and in data/annotations.jsonl (or --synthetic)", file=sys.stderr)
+            return 2
+        shutil.copy(reference, ann)
+
         port = free_port()
         srv = start_server(port, ann)
         try:
             with sync_playwright() as pw:
                 browser = pw.chromium.launch()
-                print("-- bridge mode")
-                bridge_mode(browser, f"http://127.0.0.1:{port}", args.image, truth, ann, args.shots)
-                print("-- measuring")
-                measuring(browser, f"http://127.0.0.1:{port}", args.image, truth, args.shots)
-                print("-- upload of an opened picture")
-                upload_mode(browser, f"http://127.0.0.1:{port}", image)
-                print("-- static mode (no backend)")
-                static_mode(browser, image, truth, tmp, args.shots)
-                print("-- corner kinds (plan 12)")
-                corner_kinds(browser, image, truth, args.shots)
-                print("-- several cards (plan 20)")
-                several_cards(browser, f"http://127.0.0.1:{port}")
-                print("-- saved cards (plan 22)")
-                saved_cards(browser, f"http://127.0.0.1:{port}", ann)
-                print("-- edges tab (plan 18)")
-                edge_grid(browser, image, truth, args.shots)
-                print("-- navigation")
-                navigation(browser, image)
-                print("-- laptop width (1280 px)")
-                laptop_mode(browser, image, truth, args.shots)
-                print("-- phone layout")
-                phone_mode(browser, image, truth, args.shots)
-                if not args.skip_reconnect:
-                    print("-- reconnect")
-                    reconnect(browser, ann)
+                base = f"http://127.0.0.1:{port}"
+                run = {
+                    "bridge": lambda: bridge_mode(browser, base, args.image, truth, ann, args.shots),
+                    "measuring": lambda: measuring(browser, base, args.image, truth, args.shots),
+                    "upload": lambda: upload_mode(browser, base, image),
+                    "static": lambda: static_mode(browser, image, truth, tmp, args.shots),
+                    "corners": lambda: corner_kinds(browser, image, truth, args.shots),
+                    "cards": lambda: several_cards(browser, base, two_cards),
+                    "saved": lambda: saved_cards(browser, base, ann, two_cards),
+                    "edges": lambda: edge_grid(browser, image, truth, args.shots),
+                    "navigation": lambda: navigation(browser, image),
+                    "laptop": lambda: laptop_mode(browser, image, truth, args.shots),
+                    "phone": lambda: phone_mode(browser, image, truth, args.shots),
+                    "reconnect": lambda: reconnect(browser, ann),
+                }
+                assert tuple(run) == SECTIONS
+                for name in args.sections or SECTIONS:
+                    if name == "reconnect" and args.skip_reconnect:
+                        continue
+                    t0 = time.time()
+                    print(f"-- {name}", flush=True)
+                    run[name]()
+                    print(f"   ({name}: {time.time() - t0:.0f} s)", flush=True)
                 browser.close()
         finally:
             srv.terminate()

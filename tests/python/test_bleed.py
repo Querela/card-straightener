@@ -35,7 +35,7 @@ LENGTH_CASES = [  # spec, dpi, card width px, expected (t, r, b, l)
     ("1, 2, 3, 4", 300, 744, [1, 2, 3, 4]),
     ("3MM", 254, 630, [30, 30, 30, 30]),
 ]
-BAD_LENGTHS = ["", "3cm", "abc", "1 2 3 4 5", "-3mm"]
+BAD_LENGTHS = ["", "3cm", "abc", "1 2 3 4 5", "-3mm", "1/0in"]
 
 FIXTURE_CASES = [  # name, options; the input is synthetic_card()
     ("replicate", {"bleed": "6px", "method": "replicate"}),

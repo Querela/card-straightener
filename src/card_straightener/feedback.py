@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import shutil
 import subprocess
+import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +26,10 @@ from .imageio import append_jsonl, read_jsonl, to_jsonable
 FEEDBACK_FILE = DATA_DIR / "feedback.jsonl"
 ANNOTATIONS_FILE = DATA_DIR / "annotations.jsonl"
 RATINGS = ("good", "ok", "bad")
+
+# Held while an annotations file is read, changed and written (the picker's bridge answers requests in
+# threads). Re-entrant, so a caller can check the file and change it in one step. Threads of one process only.
+ANNOTATIONS_LOCK = threading.RLock()
 
 
 def git_commit() -> str:
@@ -97,8 +105,23 @@ def _read_lines(path: Path) -> list[tuple[str, dict[str, Any] | None]]:
 
 
 def _write_lines(path: Path, lines: list[str]) -> None:
+    """Replace the file in one step (a temporary file next to it, then a rename): a reader, or an
+    interrupted write, never sees half a file."""
+    path = path.resolve()  # a symlink stays one
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".part")
+    tmp = Path(name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+        if path.exists():
+            shutil.copymode(path, tmp)
+        else:
+            tmp.chmod(0o644)  # mkstemp gives 0600
+        tmp.replace(path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _to_history(path: Path, records: list[dict[str, Any]], reason: str) -> None:
@@ -118,40 +141,42 @@ def upsert_annotation(source: str | Path, quad: list[list[float]], note: str = "
     points, pinned corners, the image's sha256 and a timestamp); readers that only need `quad`
     ignore them.
     """
-    key = rel_path(source)
-    lines = _read_lines(path)
-    if card is None:
-        seen = [card_of(r) for _, r in lines if r is not None and r.get("path") == key]
-        seen += [card_of(r) for r in read_jsonl(history_path(path)) if r.get("path") == key]
-        card = max(seen, default=0) + 1
-    record = {"path": key, "card": card, "quad": quad, "checked_by": checked_by, "note": note} | (extra or {})
-    text = json.dumps(record, ensure_ascii=False, default=to_jsonable)
-    out, old, placed = [], [], False
-    for ln, r in lines:
-        if r is not None and r.get("path") == key and card_of(r) == card:
-            old.append(r)
-            if not placed:  # in place of the first one (duplicates of the card are dropped)
-                out.append(text)
-                placed = True
-            continue
-        out.append(ln)
-    if not placed:
-        out.append(text)
-    _to_history(path, old, "replaced")
-    _write_lines(path, out)
-    return record
+    with ANNOTATIONS_LOCK:
+        key = rel_path(source)
+        lines = _read_lines(path)
+        if card is None:
+            seen = [card_of(r) for _, r in lines if r is not None and r.get("path") == key]
+            seen += [card_of(r) for r in read_jsonl(history_path(path)) if r.get("path") == key]
+            card = max(seen, default=0) + 1
+        record = {"path": key, "card": card, "quad": quad, "checked_by": checked_by, "note": note} | (extra or {})
+        text = json.dumps(record, ensure_ascii=False, default=to_jsonable)
+        out, old, placed = [], [], False
+        for ln, r in lines:
+            if r is not None and r.get("path") == key and card_of(r) == card:
+                old.append(r)
+                if not placed:  # in place of the first one (duplicates of the card are dropped)
+                    out.append(text)
+                    placed = True
+                continue
+            out.append(ln)
+        if not placed:
+            out.append(text)
+        _to_history(path, old, "replaced")
+        _write_lines(path, out)
+        return record
 
 
 def remove_annotation(source: str | Path, card: int, path: Path = ANNOTATIONS_FILE) -> dict[str, Any] | None:
     """Remove card `card` of an image; the record goes to the history file. None if there was none."""
-    key = rel_path(source)
-    lines = _read_lines(path)
-    gone = [r for _, r in lines if r is not None and r.get("path") == key and card_of(r) == card]
-    if not gone:
-        return None
-    _to_history(path, gone, "removed")
-    _write_lines(path, [ln for ln, r in lines if not (r is not None and r.get("path") == key and card_of(r) == card)])
-    return gone[0]
+    with ANNOTATIONS_LOCK:
+        key = rel_path(source)
+        lines = _read_lines(path)
+        gone = [r for _, r in lines if r is not None and r.get("path") == key and card_of(r) == card]
+        if not gone:
+            return None
+        _to_history(path, gone, "removed")
+        _write_lines(path, [ln for ln, r in lines if not (r is not None and r.get("path") == key and card_of(r) == card)])
+        return gone[0]
 
 
 def load_feedback(path: Path = FEEDBACK_FILE) -> list[dict[str, Any]]:

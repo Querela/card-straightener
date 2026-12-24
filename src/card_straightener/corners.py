@@ -98,7 +98,15 @@ def _search(field_: GradientField, pts: np.ndarray, normals: np.ndarray, shifts:
 
 def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int, int],
                      margin: int) -> list[CornerCheck]:
-    """Check the four corners of the card rectangle in a rectified canvas with context."""
+    """Check the four corners of the card rectangle in a rectified canvas with context.
+
+    Flow, per corner:
+    1. Fit the rounded template (arc plus the start of both sides) over radius and shift.
+    2. Colour of the pocket between the arc and the sharp corner: like the outside or like the card?
+    3. Visibility: is the corner in the photo?
+    4. Verdict from these measures.
+    """
+    # Shared by the corners: the gradient field, Lab colours, and the grid of shifts to try.
     w, h = size
     field_ = GradientField(rectified)
     lab = cv2.cvtColor(rectified, cv2.COLOR_BGR2Lab).astype(np.float32)
@@ -110,7 +118,7 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
     out = []
     zero = int(np.argmin(np.abs(shifts).sum(1)))  # index of the shift (0, 0)
     for name, c, (sx, sy) in zip(CORNER_NAMES, corners, CORNER_SIGNS):
-        # Custom cards are not always cut with the official radius: search it too.
+        # 1. Template fit. Custom cards are not always cut with the official radius: search it too.
         fits = []
         for ratio in RADII:
             pts, normals = _template(c, sx, sy, ratio * w)
@@ -118,6 +126,7 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
             pen = 0.002 * np.abs(shifts).sum(1) + 0.3 * abs(ratio - CORNER_RADIUS_RATIO)
             sup = _search(field_, pts, normals, shifts, pen)
             fits.append((ratio, pts, sup, pen))
+
         # Radius: the best fit at the expected position (no shift). Best overall: any radius and shift.
         ratio0, pts0, sup0, _ = max(fits, key=lambda f: f[2][zero] - 0.3 * abs(f[0] - CORNER_RADIUS_RATIO))
         k_best, i_best = max(((k, int(np.argmax(f[2] - f[3]))) for k, f in enumerate(fits)),
@@ -131,7 +140,7 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
             v = sample(cov, points[:, 0], points[:, 1])
             return sample(lab, points[:, 0], points[:, 1]).mean(0), float(v.mean())
 
-        # Reference colours 4-9 px inside / outside both straight sides, two radii from the corner,
+        # 2. Reference colours 4-9 px inside / outside both straight sides, two radii from the corner,
         # and the pocket: a grid near the sharp corner, kept where it lies outside the arc.
         k = np.linspace(4, 9, 4)
         inside = np.concatenate([np.stack([c[0] - sx * 2 * r + 0 * k, c[1] - sy * k], 1),
@@ -149,10 +158,11 @@ def evaluate_corners(rectified: np.ndarray, coverage: np.ndarray, size: tuple[in
         d_in, d_out = float(np.linalg.norm(col_pocket - col_in)), float(np.linalg.norm(col_pocket - col_out))
         pocket = d_in / (d_in + d_out + 1e-6)  # 1 = pocket colour equals the outside, 0 = the card
 
-        # Visibility: photo coverage of a 1.5 r square at the corner, inside the card.
+        # 3. Visibility: photo coverage of a 1.5 r square at the corner, inside the card.
         patch = np.stack(np.meshgrid(np.linspace(0, 1.5 * r, 8), np.linspace(0, 1.5 * r, 8)), -1).reshape(-1, 2)
         visible = float(sample(cov, c[0] - sx * patch[:, 0], c[1] - sy * patch[:, 1]).mean())
 
+        # 4. Verdict.
         check = CornerCheck(name, float(sup0[zero]), best_sup, (float(shift[0]), float(shift[1])),
                             pocket, min(visible, vis_pocket), radius=float(ratio0),
                             template={"points": pts, "best": fits[k_best][1] + shifts[i_best]})
@@ -247,7 +257,15 @@ def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int,
       inner line of the print (the inner border's rounded frame looks just like a corner).
 
     `record`, if given, gets one `CornerFit` per corner: the best position and what came of it.
+
+    Flow, per corner:
+    1. Skip it if it is cut off by the photo.
+    2. Search the best radius and shift.
+    3. Reject the corner if its shape is not clearly better there than at the outline's corner.
+    4. Turn the shift along each of its two sides' normals into an anchor, if it passes the tests above.
     """
+    # Shared by the corners: the gradient field, Lab colours, and the grid of shifts to try (px, 1 apart;
+    # `coarse` is every second one, `zero` the outline's own corner).
     w, h = size
     field_ = GradientField(rectified)
     lab = cv2.cvtColor(cv2.GaussianBlur(rectified, (0, 0), 1.0), cv2.COLOR_BGR2Lab).astype(np.float32)
@@ -263,15 +281,20 @@ def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int,
         fit = CornerFit(name)
         if record is not None:
             record.append(fit)
+
+        # 1. In the photo? A patch around the corner, mostly on the card, must be covered.
         r0 = CORNER_RADIUS_RATIO * w
         patch = np.stack(np.meshgrid(np.linspace(0, 1.5 * r0, 8), np.linspace(-0.5 * r0, 1.5 * r0, 8)), -1).reshape(-1, 2)
         if sample(cov, c[0] - sx * patch[:, 0], c[1] - sy * patch[:, 1]).mean() < 0.95:
             fit.reason = "outside the photo"
             continue  # cut off by the photo border
+
+        # 2. Best radius and shift; a small penalty prefers short shifts and the official radius.
         best = None  # (score - penalty, total score, shift index, arc, weaker line, score at zero, template points)
         for ratio in RADII:
             pts, normals = _template(c, sx, sy, ratio * w)
             pen = 0.01 * np.abs(shifts).sum(1) + 3 * abs(ratio - CORNER_RADIUS_RATIO)
+
             # Coarse-to-fine as in `_search`: every second shift, then the neighbours of the best.
             tot = np.full(len(shifts), -np.inf)
             parts = {}
@@ -290,6 +313,8 @@ def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int,
             if best is None or tot[i] - pen[i] > best[0]:
                 best = (tot[i] - pen[i], float(tot[i]), i, *parts[i], float(tot[zero]), pts)
         _, total, i, arc, lines, at_zero, pts = best
+
+        # 3. Clearly better than at the outline's corner?
         gain = total - at_zero
         dx, dy = shifts[i] * np.array([sx, sy])  # outward positive
         fit.points, fit.shift = pts + shifts[i] - margin, (float(dx), float(dy))
@@ -298,6 +323,8 @@ def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int,
             fit.reason = ("the outline's corner fits as well" if gain < 1.0 else
                           "no clear arc" if arc < 1.5 else "the arc does not join two clear lines")
             continue
+
+        # 4. One anchor per side that has to move (the reason stays only if neither does).
         fit.reason = f"shift below {min_shift:g} px"
         for (side, end), m, horizontal in ((CORNER_SIDES[k][0], dy, True), (CORNER_SIDES[k][1], dx, False)):
             if abs(m) < min_shift or abs(m) > reach - 1:

@@ -143,6 +143,12 @@ def fit_side(field: GradientField, p: np.ndarray, q: np.ndarray, corner_zone: fl
     outwards, so a card border lying just outside an inner frame line can still be found.
     Each peak rule (see `peak_selections`) gives one line hypothesis; the most collinear
     one wins.
+
+    Flow:
+    1. Sample points along the side, without the corner zones.
+    2. Edge strength along each sample's normal, and the edge each peak rule picks there.
+    3. One robust line per rule.
+    4. Drop lines turned too far from the side, then choose the winner.
     """
     # 1. Sample points along the side in field coordinates (the field may be downscaled).
     s = field.scale
@@ -153,6 +159,7 @@ def fit_side(field: GradientField, p: np.ndarray, q: np.ndarray, corner_zone: fl
     k = int(np.clip(length / 3, 40, 240))  # about one sample per 3 px, 40..240
     t = np.linspace(corner_zone, 1 - corner_zone, k)
     base = p_s[None] + (t * length)[:, None] * d[None]
+
     # 2. Edge strength along each sample's normal, then the edge chosen by each rule.
     half = max(3.0, search * s)
     out_half = max(3.0, (search if outward is None else outward) * s)
@@ -165,11 +172,13 @@ def fit_side(field: GradientField, p: np.ndarray, q: np.ndarray, corner_zone: fl
         found, valid = peak_points(val, offs, idx, base, n, any_strong, field.shape)
         fits[rule] = _fit_points(name, found / s, valid, t, n, p, q, length / s, 1.0 / s)
         fits[rule].rule = rule
+
     # 4. Discard hypotheses that rotate the side noticeably: candidate sides already follow real
     # edges, so a large angle change means a background line (window sill, table edge) won.
     ref_angle = line_angle(line_through(p, q))
     usable = {k: f for k, f in fits.items() if f.refined and angle_diff(line_angle(f.line), ref_angle) <= max_turn}
     usable = usable or fits
+
     # Most collinear hypothesis wins; the outermost one wins near-ties.
     best = max(usable.values(), key=lambda f: f.support)
     if "outer" in usable and usable["outer"].support >= best.support - 0.08:
@@ -231,12 +240,19 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
     a wrong ratio can also come from sides on the inner border line, which the pipeline's
     border snap fixes later. So when it swaps, the result carries the refinement without the
     swaps as `alternative` (`referee=False` computes that one).
+
+    Flow:
+    1. Per pass: fit a line to each side, with wide search windows first and tight ones after.
+    2. First pass only: the ratio referee swaps sides while that improves the card ratio.
+    3. The corners are the intersections of the side lines; the next pass starts from them.
+    4. Reject a result that moved too far; add the alternative without the referee's swaps.
     """
     initial = np.asarray(quad, dtype=np.float64)
     cur = initial.copy()
     fits: list[SideFit] = []
     note = ""
     for it in range(passes):
+        # 1. Fit the sides.
         lens = side_lengths(cur)
         width = (lens[0] + lens[2]) / 2
         radius = CORNER_RADIUS_RATIO * width
@@ -248,6 +264,8 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
         turn = 1.5 if it == 0 else 0.75  # max side rotation in degrees (see fit_side)
         fits = [fit_side(field, cur[i], cur[(i + 1) % 4], zones[i], search, SIDE_NAMES[i], outward, turn)
                 for i in range(4)]
+
+        # 2. Ratio referee.
         if it == 0 and referee:
             dev = _ratio_dev(fits, image_size)
             if dev > ratio_ok:
@@ -265,11 +283,14 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
                     fits[i], used[i] = alts[i][k], True
                     how = "searched symmetrically" if k == 0 else "kept on the candidate"
                     note += f"{SIDE_NAMES[i]} {how} (ratio); "
+
+        # 3. New corners.
         new = quad_from_lines(*(f.line for f in fits))  # corners = intersections of adjacent side lines
         if new is None or not is_convex(new):
             return Refinement(cur, fits, initial, False, "refined sides do not form a convex quad")
         cur = new
-    # A large jump means the refinement locked onto something else: keep the candidate then.
+
+    # 4. A large jump means the refinement locked onto something else: keep the candidate then.
     moved = float(np.abs(cur - initial).max())
     diag = float(np.linalg.norm(initial[2] - initial[0]))
     if moved > 0.06 * diag:

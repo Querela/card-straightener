@@ -125,6 +125,7 @@ function syncVisibility() {
     /** @type {HTMLElement} */ (el).hidden = !(f === m || (f === 'color' && m === 'auto'));
   }
   for (const el of document.querySelectorAll('[data-needs="image"]')) /** @type {HTMLButtonElement} */ (el).disabled = !source;
+  /** @type {HTMLButtonElement} */ ($('[data-action="download"]')).disabled = !result;
   for (const el of document.querySelectorAll('[data-view]')) {
     el.classList.toggle('toolbar__button--active', /** @type {HTMLElement} */ (el).dataset.view === view);
   }
@@ -143,12 +144,14 @@ async function openFile(file) {
     toast(`Could not read ${file.name} as an image`, 'error');
     return;
   }
+  result = null; // of the card before: must not be shown or downloaded as this one
   source = { name: file.name, bitmap, pixels: toPixels(bitmap, bitmap.width, bitmap.height) };
   card = null;
   $('[data-role="file-name"]').textContent = `${file.name} · ${bitmap.width} × ${bitmap.height} px`;
   /** @type {HTMLElement} */ ($('[data-role="empty"]')).hidden = true;
   const original = /** @type {HTMLOptionElement} */ ($('[data-role="original"]'));
   original.textContent = `Original (${cardDpi(bitmap.width).toFixed(0)} dpi)`;
+  draw();
   syncVisibility();
   schedule(0);
 }
@@ -205,8 +208,13 @@ async function run() {
     render();
     updateInfo(c, performance.now() - t0);
   } catch (e) {
+    result = null; // no output for these settings
+    draw();
+    setHint('size', '');
+    setHint('method-info', '');
     setHint('bleed-px', /** @type {Error} */ (e).message, true);
   } finally {
+    syncVisibility(); // Download needs a result
     if (gen === generation) busyEl.hidden = true;
   }
 }

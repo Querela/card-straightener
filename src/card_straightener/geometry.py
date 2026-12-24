@@ -152,7 +152,7 @@ def fit_line_robust(points: np.ndarray, weights: np.ndarray | None = None, iters
         # Total least squares: the line minimising perpendicular distances passes through the
         # weighted mean, along the direction of largest spread; the normal is the direction of
         # least spread (eigh sorts eigenvalues ascending).
-        evals, evecs = np.linalg.eigh(cov)
+        _, evecs = np.linalg.eigh(cov)
         n = evecs[:, 0]  # normal = smallest eigenvector
         line = np.array([n[0], n[1], -n @ mean])
         r = pts @ line[:2] + line[2]

@@ -191,6 +191,32 @@ def test_annotation_cards_replace_add_remove(tmp_path):
     assert [json.loads(ln)["reason"] for ln in history_path(a).read_text().splitlines()] == ["replaced", "removed"]
 
 
+def test_concurrent_saves_keep_every_record(tmp_path):
+    """The bridge answers requests in threads: simultaneous saves must not lose records or break the file."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from card_straightener.feedback import card_of
+    from card_straightener.imageio import read_jsonl
+
+    n = 16
+    for i in range(n):
+        cv2.imwrite(str(tmp_path / f"p{i}.png"), np.full((20, 20, 3), i, np.uint8))
+    ann = tmp_path / "ann.jsonl"
+    b = load_server_module().Bridge([tmp_path], ann)
+    try:
+        quad = [[1, 1], [9, 1], [9, 15], [1, 15]]
+        with ThreadPoolExecutor(n) as pool:
+            for _ in range(4):  # every round adds a new card to every photo
+                list(pool.map(lambda i: b.save({"path": str(tmp_path / f"p{i}.png"), "quad": quad}), range(n)))
+            list(pool.map(lambda _: b.save({"path": str(tmp_path / "p0.png"), "quad": quad}), range(n)))  # one photo
+    finally:
+        b.cleanup()
+    rows = read_jsonl(ann)
+    assert len(rows) == 5 * n
+    assert len({(r["path"], card_of(r)) for r in rows}) == 5 * n  # no card number given twice
+    assert not list(tmp_path.glob(".*.part"))
+
+
 def test_bridge_saves_several_cards(scene_dir, tmp_path):
     mod = load_server_module()
     d, _ = scene_dir
@@ -353,6 +379,43 @@ def test_bridge_http(scene_dir, tmp_path):
         bridge.cleanup()
 
 
+def test_malformed_requests_are_client_errors(tmp_path):
+    """400 with a message, nothing saved; not a 500."""
+    mod = load_server_module()
+    photo = tmp_path / "p.png"
+    cv2.imwrite(str(photo), np.zeros((20, 20, 3), np.uint8))
+    bridge = mod.Bridge([tmp_path], tmp_path / "ann.jsonl")
+    server = ThreadingHTTPServer(("127.0.0.1", 0), mod.make_handler(bridge, {"127.0.0.1"}))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def post(path: str, body: bytes, **headers) -> int:
+        req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}{path}", data=body, method="POST",
+                                     headers={"Content-Type": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status
+        except urllib.error.HTTPError as exc:
+            assert json.load(exc)["error"]
+            return exc.code
+
+    ok = {"path": str(photo), "quad": [[1, 1], [9, 1], [9, 15], [1, 15]]}
+    try:
+        for body in (b"{nope", b"[]", b"\xff"):
+            assert post("/api/save", body) == 400 and post("/api/remove", body) == 400, body
+        for length in ("x", "-1"):
+            assert post("/api/save", b"{}", **{"Content-Length": length}) == 400, length
+        for bad in ({"path": 5}, {"path": "a\0b"}, {"quad": None}, {"quad": [1, 2, 3, 4]}, {"quad": [[1, float("nan")]] * 4},
+                    {"points": {"top": [1]}}, {"points": [1]}, {"points": {"top": [[float("inf"), 1]]}},
+                    {"pinned": {"TL": [1]}}, {"guides": {"arc": {"TL": "x"}}}, {"guides": 3}):
+            assert post("/api/save", json.dumps(ok | bad).encode()) == 400, bad
+        assert not (tmp_path / "ann.jsonl").exists()
+        assert post("/api/save", json.dumps(ok).encode()) == 200
+    finally:
+        server.shutdown()
+        server.server_close()
+        bridge.cleanup()
+
+
 def test_save_guides_reads_new_and_old_formats():
     mod = load_server_module()
     g = mod.save_guides({"guides": {"bend": {"top": [[1.234, 2]]}, "arc": {"TL": [3, 4.5678], "XX": [0, 0]}}})
@@ -372,6 +435,7 @@ def test_save_bend_checks_the_form():
     assert mod.save_bend({}) == {}
     assert mod.save_bend({"bend": {"size": [630, 880], "profiles": [[1]] * 3}, "radius_ratio": "x"}) == {}
     assert mod.save_bend({"bend": {"size": [630, 880], "profiles": [[float("nan")]] * 4}}) == {}
+    assert mod.save_bend({"bend": {"size": [630, 880], "profiles": [[1] * 5] * 4}}) == {}  # cubic at most
 
 
 def test_bridge_outline_and_guides_saved(scene_dir, tmp_path):

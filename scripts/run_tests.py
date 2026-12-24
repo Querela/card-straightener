@@ -1,5 +1,6 @@
 """Run the test suites from any folder: ruff (lint), pytest (tests/python) and, when
-node is on the PATH, the web tests (tests/web). uv run scripts/run_tests.py [pytest args]
+node is on the PATH, the web tests (tests/web). Ends with the unused code (scripts/unused.py), a
+recommendation that does not change the exit code. uv run scripts/run_tests.py [pytest args]
 
 pytest args (e.g. -k bleed) only filter the Python tests; the web tests always run in full.
 """
@@ -24,6 +25,8 @@ if node:
 else:
     print("\nweb tests skipped: node is not on the PATH", flush=True)
     js = 0
+print("\nunused code (scripts/unused.py)", flush=True)
+subprocess.run([sys.executable, str(root / "scripts" / "unused.py")], cwd=root)
 print(f"\nruff: {'passed' if lint == 0 else 'failed'}; pytest: {'passed' if py == 0 else f'failed ({py})'}; web: "
       f"{'skipped' if not node else 'passed' if js == 0 else f'failed ({js})'}")
 sys.exit(lint or py or js)

@@ -32,7 +32,7 @@ from card_straightener import CARD_W_MM
 from card_straightener.bleed import (
     COLOR_MODES, CORNER_MODES, DEFAULT_BLEED, METHODS, MM_PER_INCH, BleedOptions, add_bleed, draw_guides, resize_card,
 )
-from card_straightener.imageio import iter_images, load_image, save_image
+from card_straightener.imageio import OutputNames, iter_images, load_image, save_image
 
 GRID_VARIANTS = [("replicate", "along"), ("mirror", "along"), ("color", "uniform"), ("color", "along"),
                  ("smear", "along"), ("inpaint", "along"), ("auto", "along")]
@@ -86,6 +86,7 @@ def main() -> int:
     args = parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     rows, failures = [], 0
+    names = OutputNames()  # a.jpg and a.png: a and a_png
     for path in iter_images(args.inputs):
         try:
             img = load_image(path)
@@ -97,13 +98,14 @@ def main() -> int:
                                 band=args.band, corners=args.corners, dpi=args.dpi,
                                 smear_radius=args.smear_radius, inpaint_radius=args.inpaint_radius)
             result = add_bleed(bgr, alpha, opts)
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, cv2.error) as exc:  # the other images still run
             failures += 1
             print(f"error   {path}: {exc}", file=sys.stderr)
             continue
-        out = save_image(args.output / f"{path.stem}.{args.format}", result.image, dpi=result.dpi)
+        stem = names(path)
+        out = save_image(args.output / f"{stem}.{args.format}", result.image, dpi=result.dpi)
         if args.guides:
-            save_image(args.output / f"{path.stem}.guides.png", draw_guides(result.image, result.pad), dpi=result.dpi)
+            save_image(args.output / f"{stem}.guides.png", draw_guides(result.image, result.pad), dpi=result.dpi)
         if args.grid:
             rows.append(grid_row(bgr, alpha, opts))
         record = {"input": str(path), "output": str(out), **result.to_json()}

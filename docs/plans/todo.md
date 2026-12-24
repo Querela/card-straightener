@@ -168,6 +168,17 @@ Seen in the new pictures, not looked into further:
 - foto01, card 4: levelling turns the top side by +0.86° because it is weakly supported, then the alignment rotates the whole card by −0.90°. Whether both together are better than either alone has not been checked.
 - Not worth a picture: the flat check and the pose (a yes/no and a few numbers).
 
+## Unused code (quality check, 2026-12-24)
+
+Kept for now; decide whether to use or remove it. None of it belongs to a test or an experiment: the names below occur only at their definition (also not in `scripts/`, `tests/` or `lab/`), and git history shows no use since the commit that added them.
+
+- Functions: `side_frame` and `card_ratio_ok` (`candidates.py`), `line_from_point_dir` (`geometry.py`).
+- Constants: `SIDE_PARAM` (`warp.py`, a description of the side directions, could be a comment) and `UNITS` (`bleed.py`).
+- Parameters that are passed but never read: `margin` of `snap_to_border` (`pipeline.py`), `size` of `bend_offset` (`warp.py`) and `diag` of `prefer_single_card` (`candidates.py`). Removing them also changes their callers (and `tests/python/test_steps.py`).
+- The `ratio_limit` field of the border snap record (`steps.py`) is set but never read; it may be meant for a debug image.
+
+`uv run scripts/unused.py` lists them (vulture, ruff and tsc; a recommendation, see the README's code conventions). To keep one for good, add a `# unused (date, context): reason` comment.
+
 ## Spontaneous ideas
 
 - using outline points create simple SVG in format of the original photo where the outline is the path; additional features could be adding each of the signals/layers from the pipeline as separate SVG groups (which could be controlled via javascript, -> visibility); image could be embed or relative import; either as python CLI extract card result or in webapp as download

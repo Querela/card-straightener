@@ -212,6 +212,7 @@ store.subscribe((/** @type {any} */ s, /** @type {any} */ prev, /** @type {any} 
 
 /** @param {any} info @param {ImageBitmap | HTMLImageElement} img */
 function setImage(info, img) {
+  flushAutosave(); // the last edit belongs to the image being left
   bitmap = img;
   sourcePx = null;
   layerPanel.clear();

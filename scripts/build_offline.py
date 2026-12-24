@@ -160,7 +160,8 @@ def build_ort() -> dict:
 
 
 def build_models() -> list[dict]:
-    from card_straightener.models import MODELS, download, sha256_of
+    from card_straightener.imageio import file_sha256
+    from card_straightener.models import MODELS, download
 
     out = []
     for name, info in MODELS.items():
@@ -173,7 +174,7 @@ def build_models() -> list[dict]:
             rel = f"models/{f.path}"
             (OUT / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, OUT / rel)
-            files.append({"path": rel, "size": src.stat().st_size, "sha256": sha256_of(src), "index": index})
+            files.append({"path": rel, "size": src.stat().st_size, "sha256": file_sha256(src), "index": index})
         out.append({"name": name, "title": info["title"], **EFFECT[name],
                     **{k: info[k] for k in ("homepage", "project", "license", "license_url", "paper")},
                     "files": files})

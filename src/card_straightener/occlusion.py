@@ -279,21 +279,34 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
     """Colour Canny edges that cross the outline at a slant (canvas with signed distance `sd`
     to the outline, negative inside). Also returns the edge pixels along the outline (dilated
     by a pixel; the card's own edge beside a crossing is checked with them). `learned`: an edge probability map (TEED); a
-    Canny edge then counts only near (2 px) where it sees an edge too."""
+    Canny edge then counts only near (2 px) where it sees an edge too.
+
+    Flow:
+    1. Canny edges, split into those along the outline and those across it.
+    2. Pieces: connected edges across the outline that come close to it and reach far enough in or out.
+    3. Groups: a piece on both sides, or an inside and an outside piece that continue each other.
+    4. Chains: groups at a clear angle to the outline, with the card's own edge in place beside them.
+    5. Drop chains crowded together (a texture).
+    """
+    # 1. Edges across the outline.
     gx, gy, mag = color_gradients(lab)
     edges = (canny_from_gradients(gx, gy) > 0) & valid
     if learned is not None:
         edges &= cv2.dilate((learned > EDGE_MODEL_MIN).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+
     # Outline normal at every pixel: the gradient of the (smoothed) signed distance.
     sdb = cv2.GaussianBlur(sd, (0, 0), 3)
     nx, ny = cv2.Sobel(sdb, cv2.CV_32F, 1, 0), cv2.Sobel(sdb, cv2.CV_32F, 0, 1)
     norm = np.hypot(nx, ny) + 1e-9
     nx, ny = nx / norm, ny / norm
+
     # An edge runs along the outline where its gradient points along the outline's normal.
     along = np.abs(gx * nx + gy * ny) > np.cos(np.radians(PARALLEL)) * (mag + 1e-9)
     band = np.abs(sd) <= EDGE_BAND * w
     across = edges & band & ~along  # also breaks T-junctions apart: the card's edge is removed
     n, lbl, stats, _ = cv2.connectedComponentsWithStats(across.astype(np.uint8), connectivity=8)
+
+    # 2. Pieces: (xs, ys, reach inside, reach outside, point nearest the outline, direction there).
     e_in, e_out, join = EDGE_IN * w, EDGE_OUT * w, JOIN * w
     pieces = []
     for i in range(1, n):
@@ -309,7 +322,8 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
         if v is not None:
             pieces.append((xs, ys, max(0.0, -float(d.min())), max(0.0, float(d.max())),
                            np.array([xs[j], ys[j]], np.float64), v))
-    # A crossing in one piece, or an inside and an outside piece whose ends meet at the outline,
+
+    # 3. A crossing in one piece, or an inside and an outside piece whose ends meet at the outline,
     # in line (the card's edge, removed between them, and its blur interrupt the edge there).
     groups = [[p] for p in pieces if p[2] >= e_in and p[3] >= e_out]
     inside = [p for p in pieces if p[2] >= e_in and p[3] < e_out]
@@ -321,6 +335,8 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
             if (np.linalg.norm(gap) <= 2 * join and off <= 3
                     and abs(float(pi[5] @ po[5])) > np.cos(np.radians(PARALLEL))):
                 groups.append([pi, po])
+
+    # 4. Chains: angle to the outline, then the card's own edge beside the crossing.
     along_d = cv2.dilate((edges & along).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
     n_fine = len(fine_pts)
     offsets = np.arange(-3, 4)
@@ -335,6 +351,7 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
         if v is None or np.degrees(np.arccos(min(1.0, abs(float(v @ tangent))))) < MIN_ANGLE:
             continue
         at = int(np.argmin(np.hypot(fine_pts[:, 0] - xs[j], fine_pts[:, 1] - ys[j])))
+
         # The card's own edge must run along the outline next to the crossing (on one side at
         # least): where the outline is off by a few pixels, printed lines reaching the card's
         # edge seem to cross it.
@@ -346,7 +363,8 @@ def edge_chains(lab: np.ndarray, valid: np.ndarray, sd: np.ndarray, fine_pts: np
         if max(in_place) < EDGE_IN_PLACE:
             continue
         chains.append(Chain(xs, ys, max(0.0, -float(d.min())), at, v, max(0.0, float(d.max()))))
-    # Many crossings close together are a texture (stripes behind the card), not an object.
+
+    # 5. Many crossings close together are a texture (stripes behind the card), not an object.
     ats = np.array([c.at for c in chains])
     near = NEIGHBOURS * w
     crowded = [int((np.minimum(np.abs(ats - c.at), n_fine - np.abs(ats - c.at)) <= near).sum()) >= CROWD for c in chains]
@@ -411,7 +429,11 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     """Mask of whatever covers the card given by `quad` + `bend` (photo coordinates; the bend
     in output card pixels of `out_size`). `depth` with `depth_quad` (the quad in the depth
     map's coordinates) adds depth evidence. `edge_model` filters the edge crossings with the
-    learned edge detector (if installed). `debug` receives intermediate images."""
+    learned edge detector (if installed). `debug` receives intermediate images.
+
+    The step numbers are those of the module docstring. The code runs them in another order, as the
+    data needs it: 1, 4 (the depth also confirms crossings), 2, 3, 7 (needs no colour result), 5 with
+    6a (per group of crossings), 6b (depth), 8, then the output geometry."""
     # 1. Card space with context.
     size = card_size(WORK_WIDTH)
     w, h = size
@@ -453,16 +475,19 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     win = int(round(NEIGHBOURS * w / STEP))
     foreign = ok & (local_difference(c_in, ok, side_idx, win) > FOREIGN)
     edge_gone = ok & (np.linalg.norm(c_in - c_out, axis=1) < CONTINUOUS)
+
     # The same with lightness counting half: an occluder is often lit differently inside and
     # outside (shading, glare on the card behind it), while its hue stays.
     hue_continues = ok & (np.linalg.norm((c_in - c_out) * [0.5, 1, 1], axis=1) < CONTINUOUS)
     outside_changes = ok & (local_difference(c_out, ok, side_idx, win) > OUTSIDE_CHANGE)
+
     # An occluder along a whole side (a stand bar) is not foreign to its neighbours, but the
     # card's edge vanishes under it, and its colour is not the card's usual strip colour.
     usual = np.median(c_in[ok], 0) if ok.any() else np.zeros(3, np.float32)
     # (lightness again half: a silver border under glare varies mostly in lightness)
     unusual = ok & (np.linalg.norm((c_in - usual) * [0.5, 1, 1], axis=1) > FOREIGN)
     crossing = foreign & (edge_gone | outside_changes | near_in | near_out)
+
     # Only long runs count for the second kind: a stand bar covers much of a side, while a dark
     # card on a dark background of a similar hue gives the same signal in short stretches.
     for run in runs(hue_continues & unusual, min_len=int(np.ceil(LONG_RUN * w / STEP)), gap=2):
@@ -479,10 +504,12 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     clean = ok & ~foreign & ~edge_gone & ~near_in
     occ_seed = strokes(p_in, crossing) & card
     card_seed = strokes(p_in, clean) & card
+
     # Just outside: the occluder continues at a crossing; elsewhere it is the background.
     occ_out_seed = strokes(p_out, crossing) & ~card
     bg_seed = strokes(p_out, clean & ~near_out) & ~card
 
+    # Distances to the outline: how far outside (the ring that step 6 may fill) and how deep inside.
     outside_dist = cv2.distanceTransform((~card).astype(np.uint8), cv2.DIST_L2, 5)
     ring = ~card & (outside_dist <= BEYOND * w) & valid
     dist_in = cv2.distanceTransform(card.astype(np.uint8), cv2.DIST_L2, 5)
@@ -528,6 +555,9 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
         x1, y1 = max(boxes[i][2] for i in members), max(boxes[i][3] for i in members)
         roi = (slice(y0, y1), slice(x0, x1))
         far = cv2.distanceTransform((~zone[roi]).astype(np.uint8), cv2.DIST_L2, 5)
+
+        # GrabCut labels, later lines win: unknown card pixels are probably card, the surroundings are
+        # not; card for sure far from the crossing and at clean strip points; not card at the crossing.
         c, v = card[roi], valid[roi]
         gc = np.full(c.shape, cv2.GC_PR_FGD, np.uint8)
         gc[~c & v] = cv2.GC_BGD
@@ -535,6 +565,8 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
         gc[card_seed[roi]] = cv2.GC_FGD
         gc[c & near[roi]] = cv2.GC_PR_BGD
         gc[occ_seed[roi] & zone[roi]] = cv2.GC_BGD
+
+        # Run it at half resolution; it needs both classes among the seeds.
         small = (max(1, (x1 - x0) // 2), max(1, (y1 - y0) // 2))
         gc_s = cv2.resize(gc, small, interpolation=cv2.INTER_NEAREST)
         if not (gc_s == cv2.GC_BGD).any() or not np.isin(gc_s, (cv2.GC_FGD, cv2.GC_PR_FGD)).any():
@@ -545,10 +577,13 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
                         bgd_model, fgd_model, 4, cv2.GC_INIT_WITH_MASK)
         except cv2.error:
             continue
+
+        # Back to full resolution: what is not card, inside the card, is the occluder.
         not_card = cv2.resize(np.isin(gc_s, (cv2.GC_BGD, cv2.GC_PR_BGD)).astype(np.uint8), (x1 - x0, y1 - y0),
                               interpolation=cv2.INTER_LINEAR) > 0
         found = not_card & c & v
         occ[roi] |= found
+
         # 6a. The same occluder just outside the outline: occluder (the part found inside and the
         # outside profile at the crossing) against the background (the outside profile elsewhere).
         if found.sum() < MIN_AREA * w * h:
@@ -584,16 +619,20 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
             if (comp & rim).sum() >= 3 * STEP and (cv2.dilate(comp.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool) & inner).sum() >= 3 * STEP:
                 beyond |= comp
 
-    # 8. Clean-up: smooth, keep components that touch a crossing or (beyond) the outline.
+    # 8. Clean-up. First smooth the colour part, then add the edge shapes and the parts outside.
     occ8 = cv2.morphologyEx(occ.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
     occ8 = cv2.morphologyEx(occ8, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
     occ8 = occ8.astype(bool) & card
     colour_part = occ8.copy()
     occ8 |= edge_mask  # added after the smoothing: a stand's hook may be only a few pixels wide
+
     # Outside parts count only where they hang together with an occluded part inside.
     n_b, lbl_b = cv2.connectedComponents((occ8 | beyond).astype(np.uint8), connectivity=8)
     keep = np.unique(lbl_b[occ8 | (beyond & near)])
     occ8 = (occ8 | beyond) & np.isin(lbl_b, keep[keep > 0])
+
+    # Then decide per component: one that is large enough and touches a crossing, the part outside or an
+    # edge shape is measured, tested (the keep rule below) and drawn into the canvas and the photo mask.
     n, lbl, stats, _ = cv2.connectedComponentsWithStats(occ8.astype(np.uint8), connectivity=8)
     card_area = float(card.sum())
     model = OutlineModel(np.asarray(quad, np.float64), out_size, bend, radius_ratio * out_size[0])
@@ -605,11 +644,14 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
         edge_ok = learned is not None and (comp & edge_mask).sum() >= MIN_EDGE_AREA * card_area
         if (stats[i, cv2.CC_STAT_AREA] < MIN_AREA * card_area and not edge_ok) or not (comp & (zone_all | beyond | edge_mask)).any():
             continue
+
         # How it was found (small colour fragments next to an edge shape do not count).
         cues = tuple(c for c, part, least in (("colour", (colour_part | beyond) & ~edge_mask, MIN_AREA * card_area),
                                                ("edges", edge_mask, 1)) if (comp & part).sum() >= least)
         contours, _ = cv2.findContours(comp.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
         filled = (cv2.drawContours(np.zeros_like(canvas), contours, -1, 255, -1) > 0) & (card | ring)  # holes filled
+
+        # Measures for the keep rule: depth of reach into the card, depth support, contact with the outline.
         inside = filled & card
         reach_in = float(dist_in[inside].max() / w) if inside.any() else 0.0
         confirmed = bool(depth_used and near[filled].mean() > 0.3)
@@ -617,6 +659,7 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
         # (the part found from edge crossings: along the outline it touches, between the crossings)
         grown_edges = cv2.dilate((filled & edge_mask).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
         contact = float((sample(grown, pts) & (crossing | sample(grown_edges, pts))).sum() * STEP / w)
+
         # Art or foil reaching the card's edge can look foreign in the strip; an occluder is
         # nearer than the card, reaches well into it, or runs along the outline for a while.
         if not confirmed and reach_in < MIN_REACH and contact < MIN_CONTACT:
@@ -625,6 +668,7 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
             flanks = [c for c in edge_used if near_shape[c.ys, c.xs].any() and c.out >= EDGE_FAR_OUT * w]
             if not edge_ok or len(flanks) < 2:
                 continue
+
             # The edge shape alone: colour fragments attached to it need the test above.
             comp = shape
             cues = ("edges",)
@@ -633,6 +677,7 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
             inside = filled & card
             reach_in = float(dist_in[inside].max() / w) if inside.any() else 0.0
         canvas[filled] = 255
+
         # Card -> photo through the outline model (with bend, exactly as the output).
         polys = [model.to_photo((cnt.reshape(-1, 2).astype(np.float64) - m) / s) for cnt in contours]
         cv2.fillPoly(photo_mask, [np.round(p * 4).astype(np.int32) for p in polys], 255, cv2.LINE_AA, shift=2)
@@ -640,6 +685,8 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
         regions.append(Region(region_name(filled, size, m), float(inside.sum() / card_area),
                               float((filled & ~card).sum() / card_area), reach_in,
                               (*allp.min(0).tolist(), *allp.max(0).tolist()), confirmed, cues))
+
+    # Binary again after the anti-aliased drawing; the largest region first.
     photo_mask = np.where(photo_mask > 127, 255, 0).astype(np.uint8)
     regions.sort(key=lambda r: -(r.fraction + r.beyond))
 
@@ -652,6 +699,7 @@ def detect_occlusion(bgr: np.ndarray, quad: np.ndarray, bend: Bend, radius_ratio
     aff = np.float32([[1 / s, 0, -x0 / s], [0, 1 / s, -x0 / s]])
     cm = cv2.warpAffine(big, aff, (ow + 2 * out_margin, oh + 2 * out_margin), flags=cv2.INTER_LINEAR)
     card_mask = np.where(cm > 127, 255, 0).astype(np.uint8)
+
     # Crossings of the reported regions only (those of dropped candidates would only confuse).
     kept = cv2.dilate(canvas, np.ones((9, 9), np.uint8)) > 0
     crossings = [model.to_photo((pts[r] - m) / s) for r in crossing_runs if sample(kept, pts[r]).any()]

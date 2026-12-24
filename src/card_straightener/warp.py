@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import cv2
 import numpy as np
@@ -83,6 +84,23 @@ class Bend:
             n = max(len(a), len(b))
             return tuple(np.pad(a, (n - len(a), 0)) + np.pad(b, (n - len(b), 0)))
         return Bend(tuple(add(a, b) for a, b in zip(self.profiles, other.profiles)))
+
+
+def checked_bend(value: Any, max_coefficients: int | None = None) -> dict | None:
+    """A bend from a record or request in the form of `Bend.to_json`, with plain numbers; None if it is
+    absent or malformed (or a profile has more than `max_coefficients`)."""
+    try:
+        size = [int(v) for v in value["size"]]
+        profiles = [[float(c) for c in p] for p in value["profiles"]]
+    except (TypeError, KeyError, ValueError, OverflowError):
+        return None
+    if len(size) != 2 or min(size) <= 0 or len(profiles) != 4 or not all(profiles):
+        return None
+    if max_coefficients is not None and max(map(len, profiles)) > max_coefficients:
+        return None
+    if not np.isfinite(np.concatenate(profiles)).all():
+        return None
+    return {"size": size, "profiles": profiles}
 
 
 def bend_offset(size: tuple[int, int], bend: Bend, u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

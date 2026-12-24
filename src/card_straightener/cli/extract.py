@@ -20,18 +20,23 @@ import sys
 import time
 from pathlib import Path
 
+import cv2
 import numpy as np
 
-from card_straightener.imageio import iter_images, load_image, official_names, save_image, to_jsonable
+from card_straightener.imageio import OutputNames, iter_images, load_image, official_names, save_image, to_jsonable
 from card_straightener.picks import Reference, best_reference, compare, describe, load_records, match, model_of
 from card_straightener.pipeline import DetectionError, Options, process, process_cards
 from card_straightener.warp import card_size
 
 
 def parse_args() -> argparse.Namespace:
+    """The command line: the options, then the checks argparse cannot do (options that exclude or need
+    each other, `--at` and `--cards` values) and the options that imply others."""
+    # Input, output and how the card is straightened.
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("inputs", nargs="*", help="image files or directories (with --picks optional: then the records' own paths)")
-    p.add_argument("-o", "--output", type=Path, default=Path("out/cards"), help="output directory")
+    p.add_argument("-o", "--output", type=Path, default=Path("out/cards"),
+                   help="output directory; inputs with the same name (a.jpg, a.png) are written as a and a_png")
     p.add_argument("--width", type=int, default=750, help="card width in px; height follows 63:88 (default 750)")
     p.add_argument("--margin", type=int, default=0, help="extra px around the card (photo surroundings)")
     p.add_argument("--transparent", action="store_true", help="PNG with transparent background/margin/corners")
@@ -46,6 +51,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--links", type=Path, help="links JSONL; entries with \"official\": true are treated as flat scans")
     p.add_argument("--skip-official", action="store_true", help="skip official entries from --links entirely")
     p.add_argument("--format", choices=["auto", "png", "jpg"], default="auto", help="auto: png if transparent")
+
+    # Debug images and optional models.
     p.add_argument("--debug", action="store_true", help="write a debug grid + analysis.json per image")
     p.add_argument("--debug-dir", type=Path, default=Path("out/debug"))
     p.add_argument("--stress", action="store_true",
@@ -59,6 +66,8 @@ def parse_args() -> argparse.Namespace:
                    help="occlusion (implies --occlusion): filter the edge crossings with a learned edge detector, which "
                         "also keeps small edge shapes such as a clear stand's hooks (needs: card-straightener models edges; ~0.3 s)")
     p.add_argument("--json", action="store_true", help="print one JSON record per image to stdout")
+
+    # Which card(s) of a photo.
     cards = p.add_argument_group("several cards in one photo", "cards are numbered by rank: 1 is the primary card (the one "
                                  "extracted by default), then by score; a card other than 1 is written as NAME-RANK")
     cards.add_argument("--card", type=int, default=1, metavar="N", help="extract card N of the photo's card list")
@@ -70,6 +79,8 @@ def parse_args() -> argparse.Namespace:
     cards.add_argument("--masked-pass", choices=("auto", "always", "off"), default="auto",
                        help="look for more cards again with the found ones masked out (weaker edges allowed): auto = when "
                             "at least two cards were found (default), always = also after one card (~0.3-1 s)")
+
+    # Recorded outlines: render them, or compare with them.
     p.add_argument("--picks", type=Path, metavar="FILE",
                    help="render the outlines in FILE instead of detecting them: a picker download (Save: JSON), "
                         "data/annotations.jsonl or a manifest.jsonl (JSON, JSON array or JSON Lines). Images are matched "
@@ -85,6 +96,8 @@ def parse_args() -> argparse.Namespace:
                    help="with --compare: take the detected outlines from FILE (e.g. an earlier manifest.jsonl) instead "
                         "of running the pipeline; writes only the comparison")
     args = p.parse_args()
+
+    # Options that exclude or need each other.
     if args.picks and args.compare:
         p.error("--picks and --compare exclude each other")
     if args.results and not args.compare:
@@ -100,6 +113,8 @@ def parse_args() -> argparse.Namespace:
         p.error(f"{chosen[0]} needs the card list, which --single switches off")
     if args.single and args.masked_pass != "auto":
         p.error("--masked-pass needs the card list, which --single switches off")
+
+    # Values: --at becomes (x, y), --cards "all" or a number.
     if args.card < 1:
         p.error("--card counts from 1")
     if args.at is not None:
@@ -112,6 +127,8 @@ def parse_args() -> argparse.Namespace:
         if not args.cards.isdigit() or int(args.cards) < 1:
             p.error(f"--cards: all or a number from 1, got {args.cards!r}")
         args.cards = int(args.cards)
+
+    # Options that imply others.
     args.debug = args.debug or args.stress
     args.occlusion = args.occlusion or args.edge_model
     return args
@@ -138,8 +155,9 @@ def jobs(args) -> list[tuple[Path, list[Reference] | None]]:
 class Comparer:
     """Writes the comparison of detected outlines with references (--compare)."""
 
-    def __init__(self, args):
+    def __init__(self, args, names: OutputNames):
         self.args = args
+        self.names = names
         self.size = card_size(args.width)
         self.rows: list[dict] = []
         self.file = (args.output / "compare.jsonl").open("w", encoding="utf-8")
@@ -151,7 +169,7 @@ class Comparer:
         from card_straightener.debug import compare_image
 
         ref = best_reference(pipe_model.quad, refs)
-        stem = path.stem if card == 1 else f"{path.stem}-{card}"
+        stem = self.names(path, card)
 
         h, w = bgr.shape[:2]
         if ref.size and tuple(ref.size) != (w, h):
@@ -189,7 +207,7 @@ class Comparer:
 
 def compare_records(args) -> int:
     """--compare with --results: compare two record files, nothing is run."""
-    comparer = Comparer(args)
+    comparer = Comparer(args, OutputNames())
     results = load_records(args.results)
     failures = 0
     for path, refs in jobs(args):
@@ -216,6 +234,8 @@ def compare_records(args) -> int:
 
 
 def main() -> int:
+    """Run the command: options, then per image extract its card(s) and write them, then the overview."""
+    # Options shared by all images, and the outputs that collect them.
     args = parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     if args.results:
@@ -230,7 +250,10 @@ def main() -> int:
     rows = []
     failures = 0
     manifest = (args.output / "manifest.jsonl").open("a", encoding="utf-8")
-    comparer = Comparer(args) if args.compare else None
+    names = OutputNames()
+    comparer = Comparer(args, names) if args.compare else None
+
+    # Per image: recorded outlines, several cards, or one card. A failed image does not stop the others.
     for path, refs in jobs(args):
         if refs is None and path.name in official and args.skip_official:
             continue
@@ -252,12 +275,14 @@ def main() -> int:
                 results = process_cards(image, opts, args.cards, load_s=time.perf_counter() - t0)
             else:
                 results = [process(path, Options(**{**base.__dict__, "flat": flat}))]
-        except (DetectionError, OSError, ValueError) as exc:
+        except (DetectionError, OSError, ValueError, cv2.error) as exc:  # the other images still run
             failures += 1
             print(f"error   {path}: {exc}", file=sys.stderr)
             continue
         for result in results:
-            rows += write_result(args, path, refs, result, manifest, comparer)
+            rows += write_result(args, path, refs, result, manifest, comparer, names)
+
+    # Finish the collected outputs.
     manifest.close()
     if comparer is not None:
         comparer.close()
@@ -269,11 +294,12 @@ def main() -> int:
     return 1 if failures else 0
 
 
-def write_result(args, path: Path, refs, result, manifest, comparer) -> list:
+def write_result(args, path: Path, refs, result, manifest, comparer, names: OutputNames) -> list:
     """Write one card: the image, its manifest row, warnings and debug files. Card 1 is NAME.EXT,
-    another card NAME-RANK.EXT (and NAME-RANK in the debug folder). Returns the debug row (or none)."""
+    another card NAME-RANK.EXT (and NAME-RANK in the debug folder); see `OutputNames` for inputs with
+    the same name. Returns the debug row (or none)."""
     rows = []
-    stem = path.stem if result.card == 1 else f"{path.stem}-{result.card}"
+    stem = names(path, result.card)
     label = path.name if result.card == 1 else f"{path.name} card {result.card}"
     ext = ".png" if (args.format == "png" or (args.format == "auto" and args.transparent)) else ".jpg"
     out_path = save_image(args.output / f"{stem}{ext}", result.output)

@@ -46,12 +46,13 @@ from card_straightener import MODELS_DIR
 from card_straightener import PROJECT_ROOT as ROOT
 from card_straightener.about import about
 from card_straightener.bundle import package_entry, package_zip
-from card_straightener.feedback import (ANNOTATIONS_FILE, annotations_of, card_of, rel_path, remove_annotation,
+from card_straightener.feedback import (ANNOTATIONS_FILE, ANNOTATIONS_LOCK, annotations_of, card_of, rel_path, remove_annotation,
                                         upsert_annotation)
-from card_straightener.imageio import IMAGE_SUFFIXES, iter_images, load_image, read_jsonl, to_jsonable
+from card_straightener.imageio import IMAGE_SUFFIXES, file_sha256, iter_images, load_image, read_jsonl, to_jsonable
 from card_straightener.hints import EDGES, detect_json, outline_json
 from card_straightener.layers import render_layer
 from card_straightener.pipeline import Detection, DetectionError, Options, Result, detect, extract
+from card_straightener.warp import checked_bend
 
 WEB_DIR = ROOT / "src" / "web"
 OFFLINE_DIR = ROOT / "dist" / "offline"  # scripts/build_offline.py: detection in the browser (plan 17)
@@ -59,20 +60,13 @@ OFFLINE_DIR = ROOT / "dist" / "offline"  # scripts/build_offline.py: detection i
 MAX_UPLOAD = 64 * 1024 * 1024
 UPLOAD_SUFFIX = {"JPEG": ".jpg", "MPO": ".jpg", "PNG": ".png", "WEBP": ".webp", "AVIF": ".avif", "BMP": ".bmp", "TIFF": ".tif"}
 CORNERS = ("TL", "TR", "BR", "BL")
+MALFORMED = (TypeError, ValueError, KeyError, IndexError, AttributeError)  # what reading a wrongly shaped request raises
 
 
 class BridgeError(Exception):
     def __init__(self, status: HTTPStatus, message: str):
         super().__init__(message)
         self.status = status
-
-
-def file_sha256(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def oriented_size(path: Path) -> tuple[int, int]:
@@ -84,19 +78,25 @@ def oriented_size(path: Path) -> tuple[int, int]:
     return w, h
 
 
+def point(p: Any) -> list[float]:
+    """A point [x, y] of a request, rounded; ValueError if it is not finite."""
+    xy = [round(float(p[0]), 2), round(float(p[1]), 2)]
+    if not np.isfinite(xy).all():
+        raise ValueError("not a finite point")
+    return xy
+
+
 def save_guides(payload: dict[str, Any]) -> dict[str, Any]:
     """Outline guides of a save request, rounded: {bend: {edge: [[x, y]]}, arc: {corner: [x, y]}}.
 
     Guides are hints only: the quad comes from the edge points and pins. The older `samples`
     key (edge samples per side) is read as bend guides."""
-    def pt(p):
-        return [round(float(p[0]), 2), round(float(p[1]), 2)]
     g = payload.get("guides") or {}
     bend_in = dict(g.get("bend") or {})
     for e, pts in (payload.get("samples") or {}).items():
         bend_in[e] = list(bend_in.get(e, [])) + list(pts)
-    bend = {e: [pt(p) for p in bend_in.get(e, [])] for e in EDGES if bend_in.get(e)}
-    arc = {c: pt(g["arc"][c]) for c in CORNERS if (g.get("arc") or {}).get(c)}
+    bend = {e: [point(p) for p in bend_in.get(e, [])] for e in EDGES if bend_in.get(e)}
+    arc = {c: point(g["arc"][c]) for c in CORNERS if (g.get("arc") or {}).get(c)}
     return {k: v for k, v in (("bend", bend), ("arc", arc)) if v}
 
 
@@ -106,15 +106,9 @@ def save_bend(payload: dict[str, Any]) -> dict[str, Any]:
     `radius_ratio` (corner radius over the card width, from the arc guides). Malformed values
     are dropped: they describe the output, not the annotation's quad."""
     out: dict[str, Any] = {}
-    b = payload.get("bend")
-    try:
-        size = [int(v) for v in b["size"]]
-        profiles = [[float(c) for c in p] for p in b["profiles"]]
-        if len(size) == 2 and min(size) > 0 and len(profiles) == 4 and all(1 <= len(p) <= 4 for p in profiles) \
-                and np.isfinite(sum(profiles, [])).all():
-            out["bend"] = {"size": size, "profiles": profiles}
-    except (TypeError, KeyError, ValueError):
-        pass
+    bend = checked_bend(payload.get("bend"), max_coefficients=4)
+    if bend is not None:
+        out["bend"] = bend
     try:
         r = float(payload.get("radius_ratio"))
         if 0 <= r < 0.5:
@@ -162,8 +156,10 @@ class Bridge:
 
     def resolve(self, path: str | None) -> Path:
         """An image path from a request, restricted to the served directories."""
-        if not path:
+        if not path or not isinstance(path, str):
             raise BridgeError(HTTPStatus.BAD_REQUEST, "missing path")
+        if "\0" in path:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "bad path")
         p = Path(path)
         p = (p if p.is_absolute() else ROOT / p).resolve()
         if not any(p == d or d in p.parents for d in [*self.dirs, self.uploads]):
@@ -370,10 +366,12 @@ class Bridge:
         """Remove one saved card of an image (it goes to the history file)."""
         p = self._annotatable(payload.get("path"))
         card = self.card_id(payload.get("card"), allow_new=False)
-        removed = remove_annotation(p, card, path=self.annotations_for(p))
-        if removed is None:
-            raise BridgeError(HTTPStatus.NOT_FOUND, f"card {card} is not saved for this image")
-        return {"ok": True, "removed": removed, "annotations": self.saved_cards(p), "file": rel_path(self.annotations_for(p))}
+        with ANNOTATIONS_LOCK:
+            removed = remove_annotation(p, card, path=self.annotations_for(p))
+            if removed is None:
+                raise BridgeError(HTTPStatus.NOT_FOUND, f"card {card} is not saved for this image")
+            saved = self.saved_cards(p)
+        return {"ok": True, "removed": removed, "annotations": saved, "file": rel_path(self.annotations_for(p))}
 
     def image_png(self, path: str | None) -> bytes:
         return encode_png(load_image(self.resolve(path)).bgr)
@@ -411,27 +409,32 @@ class Bridge:
         """Save one card of an image: `card` replaces that saved card, null (or missing) adds a new one."""
         p = self._annotatable(payload.get("path"))
         card = self.card_id(payload.get("card"), allow_new=True)
-        if card is not None and card not in {card_of(r) for r in self.saved_cards(p)}:
-            raise BridgeError(HTTPStatus.CONFLICT, f"card {card} is not saved for this image (removed meanwhile?)")
         quad = payload.get("quad")
         try:
-            quad = [[round(float(x), 2), round(float(y), 2)] for x, y in quad]
-        except (TypeError, ValueError):
-            raise BridgeError(HTTPStatus.BAD_REQUEST, "quad must be 4 points [x, y]") from None
-        if len(quad) != 4 or not all(np.isfinite(quad).ravel()):
+            quad = [point(p) for p in quad]
+        except MALFORMED:
+            quad = []
+        if len(quad) != 4:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "quad must be 4 finite points [x, y]")
-        points = payload.get("points") or {}
-        points = {e: [[round(float(x), 2), round(float(y), 2)] for x, y in points.get(e, [])] for e in EDGES}
-        guides = save_guides(payload)
-        pinned = payload.get("pinned") or {}
-        pinned = {c: [round(float(pinned[c][0]), 2), round(float(pinned[c][1]), 2)] for c in CORNERS if pinned.get(c)}
+        try:
+            points = payload.get("points") or {}
+            points = {e: [point(p) for p in points.get(e, [])] for e in EDGES}
+            guides = save_guides(payload)
+            pinned = payload.get("pinned") or {}
+            pinned = {c: point(pinned[c]) for c in CORNERS if pinned.get(c)}
+        except MALFORMED:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "points, pinned and guides must hold finite points [x, y]") from None
         extra = {"sha256": self.sha256(p), "points": points, "pinned": pinned,
                  **({"guides": guides} if guides else {}),
                  **save_bend(payload),
                  "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
-        record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations_for(p),
-                                   checked_by="manual (web picker)", extra=extra, card=card)
-        return {"ok": True, "annotation": record, "annotations": self.saved_cards(p),
+        with ANNOTATIONS_LOCK:  # the check and the change in one step
+            if card is not None and card not in {card_of(r) for r in self.saved_cards(p)}:
+                raise BridgeError(HTTPStatus.CONFLICT, f"card {card} is not saved for this image (removed meanwhile?)")
+            record = upsert_annotation(p, quad, str(payload.get("note") or ""), path=self.annotations_for(p),
+                                       checked_by="manual (web picker)", extra=extra, card=card)
+            saved = self.saved_cards(p)
+        return {"ok": True, "annotation": record, "annotations": saved,
                 "file": rel_path(self.annotations_for(p))}
 
 
@@ -463,6 +466,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(WEB_DIR), **kwargs)
 
+        # Static files: the source folder first, then public/ (see above).
         def translate_path(self, path):
             found = super().translate_path(path)
             if not os.path.exists(found):
@@ -479,6 +483,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
             self.send_header("Cache-Control", "no-store")
             super().end_headers()
 
+        # Helpers of the API: host check, answers, request bodies.
         def _host_ok(self) -> bool:
             if allowed_hosts is None:
                 return True
@@ -496,13 +501,40 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
             body = json.dumps(data, ensure_ascii=False, default=to_jsonable).encode("utf-8")
             self._send(status, body, "application/json; charset=utf-8")
 
+        def _length(self, limit: int, message: str) -> int:
+            """The request body's size, checked."""
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0:
+                raise BridgeError(HTTPStatus.BAD_REQUEST, "bad Content-Length")
+            if length > limit:
+                raise BridgeError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, message)
+            return length
+
+        def _json_body(self, limit: int) -> dict[str, Any]:
+            """The JSON object of a request. Only with its content type: no simple cross-site form posts."""
+            if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
+            length = self._length(limit, "payload too large")
+            try:
+                payload = json.loads(self.rfile.read(length) or b"{}")
+            except ValueError:  # not JSON, or not UTF-8
+                raise BridgeError(HTTPStatus.BAD_REQUEST, "malformed JSON") from None
+            if not isinstance(payload, dict):
+                raise BridgeError(HTTPStatus.BAD_REQUEST, "expected a JSON object")
+            return payload
+
         def _api(self, method: str):
+            """Answer an API request: check the host, call the route's `bridge` method, turn errors into JSON."""
             url = urlsplit(self.path)
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             try:
                 if not self._host_ok():
                     raise BridgeError(HTTPStatus.FORBIDDEN, "unexpected Host header")
                 route = (method, url.path)
+                # Reading: status, images, annotations, detection results.
                 if route == ("GET", "/api/ping"):
                     return self._json(bridge.ping())
                 if route == ("GET", "/api/images"):
@@ -517,30 +549,19 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._json(bridge.outline(q.get("path"), bridge.choice(q)))
                 if route == ("GET", "/api/layer"):
                     return self._send(HTTPStatus.OK, bridge.layer_png(q.get("path"), q.get("name"), bridge.choice(q)), "image/png")
+
+                # Writing: uploads and annotations (the body is checked before it is read).
                 if route == ("POST", "/api/upload"):
                     ctype = self.headers.get("Content-Type") or ""
                     if not (ctype.startswith("application/octet-stream") or ctype.startswith("image/")):
                         raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected the image bytes")
-                    length = int(self.headers.get("Content-Length") or 0)
-                    if length > MAX_UPLOAD:
-                        raise BridgeError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "image too large")
+                    length = self._length(MAX_UPLOAD, "image too large")
                     name = unquote(self.headers.get("X-Filename") or "")
                     return self._json(bridge.upload(self.rfile.read(length), name))
                 if route == ("POST", "/api/save"):
-                    if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-                        raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
-                    length = int(self.headers.get("Content-Length") or 0)
-                    if length > 2_000_000:
-                        raise BridgeError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "payload too large")
-                    payload = json.loads(self.rfile.read(length) or b"{}")
-                    return self._json(bridge.save(payload))
+                    return self._json(bridge.save(self._json_body(2_000_000)))
                 if route == ("POST", "/api/remove"):
-                    if not (self.headers.get("Content-Type") or "").startswith("application/json"):
-                        raise BridgeError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "expected application/json")
-                    length = int(self.headers.get("Content-Length") or 0)
-                    if length > 100_000:
-                        raise BridgeError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "payload too large")
-                    return self._json(bridge.remove(json.loads(self.rfile.read(length) or b"{}")))
+                    return self._json(bridge.remove(self._json_body(100_000)))
                 raise BridgeError(HTTPStatus.NOT_FOUND, "unknown endpoint")
             except BridgeError as exc:
                 self._json({"error": str(exc)}, exc.status)
@@ -552,6 +573,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
             if self.path.startswith("/api/"):
                 return self._api("GET")
             url = urlsplit(self.path)
+
+            # Files that a build has and the source folder does not: made or looked up by the bridge.
             if url.path == "/about.json":
                 return self._json(about(ROOT))
             if url.path == "/offline.json":
@@ -567,6 +590,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._send(HTTPStatus.OK, found, "application/zip")
                 ctype = self.guess_type(str(found)) or "application/octet-stream"
                 return self._send(HTTPStatus.OK, found.read_bytes(), ctype)
+
+            # Everything else is a static file (`translate_path`).
             return super().do_GET()
 
         def do_POST(self):

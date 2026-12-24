@@ -11,7 +11,6 @@ Every model is optional on its own: a step whose model is missing or fails runs 
 
 from __future__ import annotations
 
-import hashlib
 import shutil
 import urllib.request
 from dataclasses import dataclass
@@ -21,6 +20,7 @@ from typing import Callable
 import numpy as np
 
 from . import MODELS_DIR
+from .imageio import file_sha256
 
 HF = "https://huggingface.co"
 
@@ -161,14 +161,6 @@ def run(name: str, index: int, x: np.ndarray) -> np.ndarray:
         raise ModelFailed(f"model {name} failed: {_failed[name]}") from exc
 
 
-def sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
 def download(name: str, force: bool = False, log=print, browser_only: bool = False) -> list[Path]:
     """Download the files of a registered model into `.models/` and verify checksums
     (`browser_only`: only those the browser uses, see `ModelFile.browser`)."""
@@ -187,7 +179,7 @@ def download(name: str, force: bool = False, log=print, browser_only: bool = Fal
         req = urllib.request.Request(f.url, headers={"User-Agent": "card-straightener"})
         with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
             shutil.copyfileobj(resp, out)
-        digest = sha256_of(tmp)
+        digest = file_sha256(tmp)
         if f.sha256 and digest != f.sha256:
             tmp.unlink()
             raise ValueError(f"checksum mismatch for {f.path}: {digest}")

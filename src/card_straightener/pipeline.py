@@ -433,6 +433,7 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
     `record`, if given, is filled with the profiles, peaks, proposals and the outcome.
     """
     rec = record if record is not None else SnapRecord(Frame(quad, size, bend))
+
     # 1. Edge profiles across the sides.
     wide = round(0.2 * size[0])  # room to look past the corners
     rectified, _ = rectify(bgr, quad, size, wide, bend)
@@ -520,6 +521,7 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
     rec.ratio_before, rec.ratio_limit = ratio_dev(rect), limit
     keys = sorted(proposals)
     combos = [tuple(k for b, k in enumerate(keys) if mask >> b & 1) for mask in range(1, 2 ** len(keys))]  # all subsets
+
     # max() prefers more moved sides, then the smaller ratio deviation.
     ok = [(len(c), -ratio_dev(apply(c)), c) for c in combos if ratio_dev(apply(c)) <= limit]
     if not ok:
@@ -541,7 +543,13 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
     other. If one of top/bottom is weak and the other well supported, the weak side is
     turned about its midpoint (in the rectified card) until its half of the print is as
     level as the other half. Returns the adjusted quad and a note ("" if unchanged).
+
+    Flow (each step may end it, with the reason in `record`):
+    1. Exactly one of top/bottom must be weakly supported.
+    2. The skew of the print in both halves must differ, but not by too much.
+    3. Turn the weak side by that difference, both ways; keep the better one if it levels the print.
     """
+    # 1. One weak side, one strong side.
     sup = {s.name: s.support for s in refinement.sides}
     rec = record if record is not None else LevelRecord(Frame(quad, size, bend))
     if not refinement.sides:
@@ -554,6 +562,7 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
         rec.reason = "top and bottom are well supported" if sup.get(weak, 1.0) >= 0.9 else "top and bottom are both weak"
         return quad, ""
 
+    # 2. Skew of the print in the top and bottom half.
     def skews(q: np.ndarray) -> tuple[float, float] | None:
         lines = content_lines(rectify(bgr, q, size, 0, bend)[0])
         if rec.lines is None and lines:  # the first call: the outline as it came in
@@ -572,6 +581,8 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
     if not 0.3 <= abs(diff) <= 3.0:
         rec.reason = f"top and bottom skew differ by {abs(diff):.2f} deg (0.3 to 3 is levelled)"
         return quad, ""
+
+    # 3. Turn the weak side about its midpoint in the rectified card, then map it back to the photo.
     rect = card_rect(size, 0)
     idx = (2, 3) if weak == "bottom" else (0, 1)
     inv = np.linalg.inv(homography(quad, size, 0))
@@ -796,7 +807,7 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
            load_s: float = 0.0) -> Detection:
     """Steps 1-3 of `process_image`: flat or photo, depth, signals, ranked candidates, card list."""
 
-    # 1. Loaded by the caller (`process`, or the browser from pixels).
+    # 1. Loaded by the caller (`process`, or the browser from pixels). A given outline must fit the image.
     opts = options or Options()
     timings: dict[str, float] = {"load": load_s}
     t0 = time.perf_counter() - load_s
@@ -825,6 +836,7 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
             except depth_mod.models.ModelFailed:
                 depth_map = None  # noted below (model_failed)
             timings["depth"] = time.perf_counter() - t
+
     # 3. Detection: signals -> candidates -> refined outline (in original image coordinates).
     if not flat and given is None:
         t = time.perf_counter()
@@ -849,7 +861,11 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
 
 def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     """Steps 4-9 of `process_image` for one card: `seed` indexes det.candidates (None: flat or
-    given). The seed goes first in the result's candidates, so the analysis describes that card."""
+    given). The seed goes first in the result's candidates, so the analysis describes that card.
+
+    The refinement of the seed (the end of step 3) runs here too, since it is per card. Steps 5-7
+    change the outline (`quad`, `bend`) in turn and record what they did in `steps`; from step 8
+    on the outline is fixed."""
     image, opts = det.image, det.options
     t_start = time.perf_counter()
     timings = dict(det.timings)
@@ -859,6 +875,9 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     given = opts.given
     flat, signals, depth_map, cards = det.flat, det.signals, det.depth_map, det.cards
     candidates = det.candidates if not seed else [det.candidates[seed]] + [c for i, c in enumerate(det.candidates) if i != seed]
+
+    # 3 (end). Starting outline: the given one, the whole image (flat), or the seed refined to straight
+    # edges at full resolution.
     if given is not None:
         quad = np.asarray(given.quad, dtype=np.float64).reshape(4, 2)
         refinement = Refinement(quad, [], quad, True, f"given: {given.origin}")
@@ -875,6 +894,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
         refinement = refine_quad(det.field(), initial, (w, h))
         quad = refinement.quad
         timings["refine"] = time.perf_counter() - t
+
     # 4. Orientation and pose.
     quad = rotate_quad(quad, opts.rotate)
     pose = estimate_pose(quad, (w, h))
@@ -892,6 +912,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     elif not flat:
         snap = "border_snap" not in opts.skip
         quad, bend, bend_sides, border_notes, steps.snap = bend_and_snap(image.bgr, quad, size, dbg_margin, dewarp, snap, timings)
+
         # The ratio referee of the refinement swapped sides to fix the card ratio. If the border
         # snap explains the wrong ratio instead (sides on the inner border line), the unswapped
         # fit, snapped, is the better outline: use it when its ratio is fine.
@@ -909,9 +930,11 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
                 a_record.note = f"replaces the refinement's ratio fix ({referee_undone})"
                 steps.snap = a_record
         pose = estimate_pose(quad, (w, h))
+
         # Report the bend of the rectified sides (more meaningful than the photo-space fit).
         for src, measured in zip(refinement.sides, bend_sides):
             src.bend = measured.bend
+
     # 6. Alignment by the printed layout.
     content_rotation = 0.0
     keystone_note = ""
@@ -926,6 +949,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
                                                       record=steps.align)
         pose = estimate_pose(quad, (w, h))
         timings["align"] = time.perf_counter() - t
+
     # 7. Side ends onto clearly visible rounded corners, then rectification, corner check and
     # final output (alpha cut-out if transparent).
     anchors: list[Anchor] = []
@@ -934,6 +958,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
         steps.anchor = AnchorRecord(Frame(quad, size, bend))
         bend, anchors = anchor_to_corners(image.bgr, quad, size, dbg_margin, bend, record=steps.anchor)
         timings["corner_anchor"] = time.perf_counter() - t
+
+    # Rectify twice: with context margin (corner check, analysis, debug images) and the output card.
     t = time.perf_counter()
     rectified_dbg, dbg_coverage = rectify(image.bgr, quad, size, dbg_margin, bend)
     card_img, coverage = rectify(image.bgr, quad, size, opts.margin, bend)
@@ -960,7 +986,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
                        ratio_tolerance=opts.ratio_tolerance, bend_applied=bend.active, flat=flat)
     timings["analyze"] = time.perf_counter() - t
     if given is not None:
-        # No detection: confidence and side support do not apply.
+        # Given outline, no detection: confidence and side support do not apply.
         analysis.warnings = [x for x in analysis.warnings if x["code"] != "low_confidence"]
         analysis.metrics.pop("side_support", None)
         analysis.metrics["confidence"] = None
@@ -968,6 +994,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
         if given.radius_ratio is not None:
             analysis.metrics["corner_radius"] = radius
 
+    # Notes of the steps above: what moved the outline (5-7) ...
     if border_notes:
         undone = f"; this explains the card ratio, so the refinement's ratio fix ({referee_undone}) was undone" if referee_undone else ""
         analysis.warn("border_snap", "moved onto the card edge outside the inner border line: " + ", ".join(border_notes) + undone, "info")
@@ -979,6 +1006,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     if content_rotation:
         analysis.metrics["content_rotation_deg"] = content_rotation
         analysis.warn("content_aligned", f"rotated {content_rotation:+.2f} deg to level the printed layout", "info")
+
+    # ... the corner check ...
     if corner_checks:
         analysis.metrics["corners"] = {c.name: c.to_json() for c in corner_checks}
         analysis.metrics["corner_radius"] = radius  # None: official radius assumed
@@ -988,6 +1017,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
             analysis.warn("corner_hidden", f"no rounded corner visible at {', '.join(hidden)} (finger, stand, glare?)", "info")
         if off:
             analysis.warn("corner_off", f"rounded corner fits better elsewhere at {', '.join(off)} (curled/chipped?)", "info")
+
+    # ... and the choice of the card (several cards, a card inside a frame).
     if len(cards) > 1:
         analysis.warn("multiple_cards", f"{len(cards)} cards in the photo, extracted card {rank} "
                                         "(choose with --card / --at, all with --cards all; --single turns this off)")
@@ -996,6 +1027,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     if candidates and candidates[0].terms.get("demoted") is not None:
         analysis.warn("card_in_frame", "the card sits in a larger card-shaped frame (image box, window): "
                                        "took the card inside it", "info")
+
+    # Parts of the card outside the photo.
     if not flat:
         missing, parts = missing_parts(coverage, size, opts.margin)
         analysis.metrics["missing_fraction"] = missing
@@ -1003,6 +1036,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
             analysis.warnings = [x for x in analysis.warnings if x["code"] != "cutoff"]
             analysis.warn("cutoff", f"card not fully in the photo: {', '.join(parts)} missing "
                                     f"({missing:.1%} of the card, filled {'transparent' if opts.transparent else 'black'})")
+
+    # Layout classification (optional): reads the output card, may adjust the warnings.
     layout = None
     if opts.classify:
         t = time.perf_counter()
@@ -1013,6 +1048,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
         apply_layout(analysis, layout)
         timings["layout"] = time.perf_counter() - t
 
+    # Depth metrics (only with a depth map).
     depth_info: dict[str, float] = {}
     if depth_map is not None:
         from . import depth as depth_mod
@@ -1030,7 +1066,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
         if occlusion.regions:
             analysis.warn("occluded", occlusion.describe(), "info")
         if opts.edge_model and not occlusion.edge_model_used and not models.failures().get("edges"):
-            analysis.warn("edge-model", "edge model not available (uv run card-straightener models edges)", "info")
+            analysis.warn("edge_model", "edge model not available (uv run card-straightener models edges)", "info")
         timings["occlusion"] = time.perf_counter() - t
     note_model_failures(analysis)
     timings["total"] = det.detect_s + time.perf_counter() - t_start

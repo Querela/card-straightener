@@ -60,6 +60,7 @@ def cmd_list(args) -> int:
     return 0
 
 
+# unused (2026-12-25, args): main calls every subcommand's function with the parsed arguments
 def cmd_check(args) -> int:
     """Re-run every rated image: a changed 'bad' result needs a new look, a changed 'good' one may be a regression."""
     for source, e in sorted(latest_by_source(load_feedback()).items()):
