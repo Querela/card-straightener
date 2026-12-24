@@ -1,6 +1,6 @@
 [project]
 name = "card-straightener"
-version = "0.2.0"
+version = "0.3.0"
 description = "Extract a Pokémon card from a photo and turn it into a flat, scan-like image (OpenCV, on-device)"
 readme = "README.md"
 requires-python = ">=3.10"
