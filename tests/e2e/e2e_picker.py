@@ -333,6 +333,16 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.evaluate("() => CS.app.store.dispatch({ type: 'setLineMode', mode: 'fitted' })")
     page.set_viewport_size({"width": 1400, "height": 900})
 
+    before = page.evaluate("() => CS.picker.picks(CS.app.store.getState())")
+    page.click('[data-action="image-edges"]')
+    border = page.evaluate("() => { const i = CS.app.store.getState().image, x = i.width - 0.5, y = i.height - 0.5; return [[-0.5, -0.5], [x, -0.5], [x, y], [-0.5, y]]; }")
+    q = quad(page)
+    check("Image edges puts 2 points per edge on the image border", counts(page) == [2, 2, 2, 2] and q is not None and maxdist(q, border) < 1e-6
+          and guides() == 0, str(q))
+    shot("02b_image_edges.png")
+    page.keyboard.press("Control+z")
+    check("Undo takes Image edges back in one step", page.evaluate("() => CS.picker.picks(CS.app.store.getState())") == before)
+
     page.click('[data-action="clear"]')
     place(page, truth)
     q = quad(page)

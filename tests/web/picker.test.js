@@ -229,6 +229,27 @@ test('adoptQuad places 2 points per side; picks round-trip', () => {
   assert.deepEqual(picksOf(store2.getState()), picks);
 });
 
+test('imageEdges puts all edges on the image border, replacing pins and guides; one undo step', () => {
+  const store = storeWithImage();
+  const quad = [pt(100, 100), pt(700, 120), pt(690, 900), pt(110, 880)];
+  store.dispatch({ type: 'adoptQuad', quad, card: 1 });
+  store.dispatch({ type: 'setGuides', bend: { top: [pt(400, 105)] }, arc: { TL: pt(110, 110) }, outline: quad, card: 1 });
+  store.dispatch({ type: 'pinCorner', name: 'TR', x: 705, y: 125 });
+  const before = store.getState();
+  store.dispatch({ type: 'imageEdges' });
+  const s = store.getState();
+  const x1 = s.image.width - 0.5, y1 = s.image.height - 0.5;
+  const border = [pt(-0.5, -0.5), pt(x1, -0.5), pt(x1, y1), pt(-0.5, y1)];
+  derive(s).quad.forEach((q, i) => { close(q.x, border[i].x, 1e-9); close(q.y, border[i].y, 1e-9); });
+  for (const e of EDGES) assert.equal(s.points[e].length, 2);
+  assert.ok(CORNERS.every((c) => !s.pinned[c] && !s.arcs[c]) && s.outline === null);
+  assert.deepEqual(adoptedState(s), { corners: false, outline: false });
+  store.dispatch({ type: 'undo' });
+  for (const k of ['points', 'pinned', 'arcs', 'outline']) assert.deepEqual(store.getState()[k], before[k]);
+  assert.equal(initialState().image, null);
+  assert.deepEqual(reduce(initialState(), { type: 'imageEdges' }).points, initialState().points);
+});
+
 test('derive is memoised by state identity', () => {
   const store = storeWithImage();
   pickRectangle(store);

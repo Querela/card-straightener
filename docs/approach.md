@@ -45,7 +45,7 @@ Each side is searched along its normal at full resolution, skipping the rounded-
 
   ![Corner anchor: template at the real corner, the m·t³ correction, the colour test](img/pipeline-anchor.svg)
 - **Output**: optional margin filled with the real surroundings, or transparency with rounded corners (radius 4.7 % of the width, measured on official scans).
-- Already-cropped inputs (transparent corners, or a digital render with uniformly filled corner pockets) are passed through flat.
+- Already-cropped inputs (transparent corners, or a digital render with uniformly filled corner pockets) are passed through flat: the whole image is the card. For an opaque image (`pipeline.filled_corners`), the fill has to differ clearly from the border at the middle of all four edges. A light border (silver on white) differs only a little, so there the pockets must also have the right shape (`rounded_pockets`): a very even fill that ends, on the 45° diagonal of every corner, where a rounded card corner starts (about 1.4 % of the width). A white border on a white fill cannot be told apart this way; use `--flat yes`, or *Image edges* in the picker.
 - **Given outlines** (`card-straightener extract --picks`, `pipeline.Given`): a picked or earlier outline (quad, bend, corner radius) replaces steps 1–3 up to the bend: no signals, candidates, refinement, border snap, alignment or corner anchor. Only the output, the corner check and the analysis run, so a hand-made outline is rendered exactly as given.
 
 ## 4. Check the corners (`corners.py`)

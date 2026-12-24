@@ -180,7 +180,10 @@ def looks_flat(image: LoadedImage) -> bool:
 
 def filled_corners(bgr: np.ndarray) -> bool:
     """Opaque digital card render: the four corner pockets outside the rounded corners share
-    one flat fill colour, and that colour differs from the card border at the edge midpoints."""
+    one flat fill colour, and that colour differs from the card border at the edge midpoints.
+
+    A light border (silver on a white fill) differs only a little. It counts when the fill is
+    very even and the pockets have the shape a rounded card corner leaves (`rounded_pockets`)."""
     h, w = bgr.shape[:2]
     p = max(2, round(0.006 * w))  # well inside the pocket left by the corner radius (0.047 w)
     lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2Lab).astype(np.float32)
@@ -191,10 +194,27 @@ def filled_corners(bgr: np.ndarray) -> bool:
             lab[-p - q:-p, c[0] - q:c[0] + q], lab[c[1] - q:c[1] + q, p:p + q]]
     cm = np.array([x.reshape(-1, 3).mean(0) for x in corners])
     mm = np.array([x.reshape(-1, 3).mean(0) for x in mids])
-    flat = max(float(x.reshape(-1, 3).std(0).max()) for x in corners) < 6
-    same = float(np.linalg.norm(cm - cm.mean(0), axis=1).max()) < 10
-    differs = float(np.linalg.norm(mm - cm.mean(0), axis=1).min()) > 20
-    return bool(flat and same and differs)
+    fill = cm.mean(0)
+    noise = max(float(x.reshape(-1, 3).std(0).max()) for x in corners)
+    spread = float(np.linalg.norm(cm - fill, axis=1).max())
+    contrast = float(np.linalg.norm(mm - fill, axis=1).min())
+    if noise < 6 and spread < 10 and contrast > 20:
+        return True
+    return bool(noise < 2 and spread < 3 and contrast > 8 and rounded_pockets(lab, fill))
+
+
+def rounded_pockets(lab: np.ndarray, fill: np.ndarray) -> bool:
+    """Whether the fill colour ends where a rounded card corner starts, in all four corners.
+
+    On the 45 degree diagonal an arc of radius r begins r * (1 - 1/sqrt(2)) from the corner (per
+    axis), 0.0138 * width for the official radius; about 0.6 to 1.6 times that is accepted."""
+    w = lab.shape[1]
+    k = np.arange(round(0.03 * w))
+    for corner in (lab, lab[:, ::-1], lab[::-1, ::-1], lab[::-1]):
+        border = np.flatnonzero(np.linalg.norm(corner[k, k] - fill, axis=1) > 6)
+        if not len(border) or not 0.008 <= border[0] / w <= 0.022:
+            return False
+    return True
 
 
 def missing_parts(coverage: np.ndarray, size: tuple[int, int], margin: int,

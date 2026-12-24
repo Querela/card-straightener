@@ -629,7 +629,7 @@ kbd {
 }
 
 /* ==========================================================================
-   Block: edge-panel — Add, the active edge or corner (with counts) and Clear
+   Block: edge-panel — Add, the active edge or corner (with counts), Image edges and Clear
    ========================================================================== */
 
 .edge-panel {
@@ -694,7 +694,7 @@ kbd {
 .edge-panel__button--BR { border-left-width: 1px; border-left-color: var(--color-border); padding-right: 11px; box-shadow: inset -4px 0 0 var(--edge-right), inset 0 -3px 0 var(--edge-bottom); }
 .edge-panel__button--BL { border-left-color: var(--edge-left); box-shadow: inset 0 -3px 0 var(--edge-bottom); }
 
-.edge-panel__button--clear {
+.edge-panel__button--plain { /* Image edges, Clear: no edge colour */
   border-left-width: 1px;
 }
 

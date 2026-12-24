@@ -189,6 +189,13 @@ Found on 2026-12-23 (after plan 21's `cards.jpg` and *cards* layer). The photo-s
     - card condition: creases, bends, rips
     - image quality: glares, blurs, ...
 
+* card style guide per series, set, category and rarity: layout regions and colours, for synthetic card images and for detecting and locating cards (also with less than half visible). Noted on 2026-12-24; the full note lives in `~/privat/pkmn/cards-database-grouper/docs/ideas.md`, section "Card style guide", where the card images and metadata are.
+
 ## 25 — Every skip reaches every card; per-card scores in the ablation ([25-ablation-cards.md](25-ablation-cards.md))
 
 - The depth map (`full+depth`) hurts the real photos now (3.05 → 5.96 %): foto01 loses cards 1 and 2 (card 1 4.3 → 100 %, card 2 9.7 → 65 %) and foto07 jumps 0.6 → 76 %; but it fixes foto03 (25.1 → 0.5 %), the card in a Reddit image box. Worth a look: why depth helps there (the image box's edges?) and whether that signal can be used without the model, or depth only as a tie-breaker.
+
+## 26 — Full-image scans ([26-full-image-scans.md](26-full-image-scans.md))
+
+- The pipeline's outline of a flat scan is 0 … width, but in the picker, where whole numbers are pixel centres, the image border is −0.5 … width − 0.5 (used by *Image edges*). An adopted flat scan is therefore half a pixel off the border. Not visible in practice; changing it would touch the flat output of every scan.
+- Scans with a white border on white corners are not recognised as flat (`--flat yes` or *Image edges* help).

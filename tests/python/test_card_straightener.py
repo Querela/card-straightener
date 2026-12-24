@@ -12,7 +12,7 @@ import pytest
 from card_straightener import CARD_RATIO
 from card_straightener.candidates import complete_side
 from card_straightener.geometry import estimate_focal_and_ratio, estimate_pose, order_corners
-from card_straightener.pipeline import Options, corner_error, process
+from card_straightener.pipeline import Options, corner_error, filled_corners, process
 from card_straightener.synth import make_scene, project_card
 from card_straightener.warp import card_size, compose_output, rectify, rounded_alpha
 
@@ -151,6 +151,45 @@ def test_flat_png_is_kept(tmp_path):
     cv2.imwrite(str(p), fake_card(245))
     r = process(p, Options(classify=False))
     assert r.flat and not r.analysis.warnings or all(w["code"] != "ratio" for w in r.analysis.warnings)
+
+
+def silver_scan(radius: float | tuple[float, ...] = 0.047, border: int = 235, width: int = 600) -> np.ndarray:
+    """An opaque scan that fills the image: light border, white corner pockets (radius / width,
+    one or per corner TL TR BR BL)."""
+    w, h = card_size(width)
+    img = fake_card(width)[..., :3]
+    b = 24
+    img[:b], img[-b:], img[:, :b], img[:, -b:] = border, border, border, border
+    radii = radius if isinstance(radius, tuple) else (radius,) * 4
+    yy, xx = np.mgrid[:h, :w]
+    for r, x, y in zip(radii, (xx, w - 1 - xx, w - 1 - xx, xx), (yy, yy, h - 1 - yy, h - 1 - yy)):
+        r *= w
+        img[(x < r) & (y < r) & (np.hypot(r - x, r - y) > r)] = 255
+    return img
+
+
+def test_light_bordered_scan_is_flat(tmp_path):
+    """A silver border on white pockets: the whole image is the card, not the inner print edge."""
+    p = tmp_path / "silver.png"
+    cv2.imwrite(str(p), silver_scan())
+    r = process(p, Options(classify=False))
+    h, w = silver_scan().shape[:2]
+    assert r.flat and np.allclose(r.quad, [[0, 0], [w, 0], [w, h], [0, h]])
+
+
+def test_light_border_needs_rounded_pockets():
+    assert filled_corners(silver_scan())
+    assert not filled_corners(silver_scan(radius=0.0))  # no pockets
+    assert not filled_corners(silver_scan(radius=0.12))  # much rounder than a card
+    assert not filled_corners(silver_scan(radius=(0.047, 0.047, 0.047, 0.12)))  # one corner differs
+    assert not filled_corners(silver_scan(border=253))  # no visible border
+    square = silver_scan(radius=0.0)  # white squares in the corners reach further along the diagonal
+    s = 20
+    square[:s, :s] = square[:s, -s:] = square[-s:, :s] = square[-s:, -s:] = 255
+    assert not filled_corners(square)
+    inset = np.full_like(square, 255)  # a card in the middle of a white image
+    inset[60:-60, 45:-45] = cv2.resize(silver_scan(), (inset.shape[1] - 90, inset.shape[0] - 120))
+    assert not filled_corners(inset)
 
 
 def test_debug_row(scenes):

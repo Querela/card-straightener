@@ -1125,12 +1125,12 @@ function createMiniPreview(root, store, getSource, getBend = () => null) {
 }
 
 // ==========================================================================
-// Section: edge-panel — active edge and Clear, floating over the image (block: edge-panel)
+// Section: edge-panel — active edge, Image edges and Clear, floating over the image (block: edge-panel)
 // ==========================================================================
 
 /**
  * Add (what a click places), the four slots (edges for edge points and bend guides, corners for
- * corner pins and arc guides, each with its count) and Clear. Shown with the points and lines (the
+ * corner pins and arc guides, each with its count), Image edges and Clear. Shown with the points and lines (the
  * eye), hidden in measure mode, where clicks measure and nothing is edited.
  * @param {HTMLElement} root the .edge-panel element (inside the viewer)
  * @param {any} store
@@ -1579,7 +1579,7 @@ function helpHTML() {
     <h3 class="help__heading">Mouse and touch</h3>
     <ul class="help__list help__list--plain">
       <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
-      <li>The edges panel at the top left (drag it by ⠿) starts with <b>Add</b> (<kbd>B</kbd>): what a click adds. <i>Edge point</i> (the default) and <i>Bend guide</i> go to the active edge; <i>Corner</i> pins the active corner where you click, and <i>Arc guide</i> places the active corner's arc guide (a point on its rounded edge). The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. After a corner gets its pin or arc guide, the next open corner becomes active; a corner that has one takes no second (drag it, or delete it first). Clear removes all points. The panel shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
+      <li>The edges panel at the top left (drag it by ⠿) starts with <b>Add</b> (<kbd>B</kbd>): what a click adds. <i>Edge point</i> (the default) and <i>Bend guide</i> go to the active edge; <i>Corner</i> pins the active corner where you click, and <i>Arc guide</i> places the active corner's arc guide (a point on its rounded edge). The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. After a corner gets its pin or arc guide, the next open corner becomes active; a corner that has one takes no second (drag it, or delete it first). <b>Image edges</b> puts all four edges on the image border, for a scan that fills the image (it replaces points, pins and guides). Clear removes all points. The panel shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
       <li>The eye (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides <i>Edge points</i> (with the corners), <i>Edge lines</i>, <i>Bend guides</i> (with the arc guides) and <i>Bend curves</i> (the fitted bent edges with the corner arcs: the outline the output uses) and the dashed <i>Detected outline</i> on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's <b>Add</b> to <i>Bend guide</i> (from <i>Corner</i>: to <i>Arc guide</i>), ticking them switches it back. With both off, ticking one of them switches <b>Add</b> to that kind. While <b>Add</b> is <i>Arc guide</i>, the corner markers do not catch clicks, so an arc guide can be placed right next to a corner. A click that adds a hidden kind shows it again.</li>
       <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers come with the detection, on the backend or in this browser.</li>
       <li><b>Edges</b> tab: one side of the straightened card (<i>Top</i>, <i>Right</i>, <i>Bottom</i>, <i>Left</i>) as 5 zoomed tiles, its two corners and its ¼, ½ and ¾ points, like <code>edge_grid.jpg</code> from <code>--debug</code>. The numbers are output pixels at the Output tab's card width: yellow the distance from the output outline (red; + = outward), white the position along the side from the tile's centre. Point at a tile to read both (e.g. <i>top 25% from left: -6 at +20</i>: the card's edge is 6 px inside the outline there); <kbd>C</kbd> copies it. A click keeps the value in the field (to select or <b>Copy</b> it) and zooms the photo to that spot. <i>Window</i> sets how much a tile shows. The tiles follow the points.</li>

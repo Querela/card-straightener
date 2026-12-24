@@ -924,6 +924,11 @@ async function onAction(action, el, value) {
       store.dispatch({ type: action, steps: value === 'all' ? Infinity : Number(value) || 1 });
       break;
     case 'clear': store.dispatch({ type: 'clearPoints' }); break;
+    case 'image-edges':
+      if (!s.image) break;
+      store.dispatch({ type: 'imageEdges' });
+      toasts.show('All four edges are on the image border. Undo with Ctrl+Z.', 'ok');
+      break;
     case 'hint-toggle':
       if (!s.image) break;
       await onceAtATime('hint', async () => {

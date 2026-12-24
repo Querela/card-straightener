@@ -361,7 +361,7 @@ function findRecord(records, image) {
 
 /** Actions that change the picks; they are recorded in the undo history. */
 const UNDOABLE = new Set(['addPoint', 'movePoint', 'deletePoint', 'setPointEdge', 'pinCorner', 'unpinCorner',
-  'clearPoints', 'adoptQuad', 'restorePicks', 'promoteSample', 'demotePoint', 'removeGuides', 'setGuides', 'removeAdopted', 'addCorner', 'setArc', 'removeArc']);
+  'clearPoints', 'imageEdges', 'adoptQuad', 'restorePicks', 'promoteSample', 'demotePoint', 'removeGuides', 'setGuides', 'removeAdopted', 'addCorner', 'setArc', 'removeArc']);
 
 /** @param {State} s @param {Edge} edge @param {(pts: EdgePoint[]) => EdgePoint[]} fn @returns {State} */
 function withEdge(s, edge, fn) {
@@ -455,6 +455,16 @@ function reduce(s, a) {
     case 'clearPoints':
       return { ...s, points: emptyPoints(), pinned: emptyPinned(), arcs: emptyPinned(), outline: null, selected: null, activeEdge: 'top', activeCorner: 'TL',
         adoptedFrom: { corners: null, outline: null }, dirty: true };
+    case 'imageEdges': { // 2 points per side on the image border (a scan that fills the image); pins and guides go
+      if (!s.image) return s;
+      const x1 = s.image.width - 0.5, y1 = s.image.height - 0.5; // pixel centres at whole numbers: the border is half a pixel out
+      const sides = sidePoints([{ x: -0.5, y: -0.5 }, { x: x1, y: -0.5 }, { x: x1, y: y1 }, { x: -0.5, y: y1 }]);
+      const points = emptyPoints();
+      let id = s.nextId;
+      EDGES.forEach((e, i) => { points[e] = sides[i].map((p) => ({ id: id++, x: p.x, y: p.y })); });
+      return { ...s, points, pinned: emptyPinned(), arcs: emptyPinned(), outline: null, nextId: id, selected: null, activeEdge: 'top',
+        activeCorner: 'TL', adoptedFrom: { corners: null, outline: null }, dirty: true };
+    }
     case 'adoptQuad': { // 2 points per side of a quad (TL TR BR BL) replace the points; guides stay
       const sides = sidePoints(a.quad, a.ts);
       const points = emptyPoints();
@@ -799,6 +809,7 @@ function describe(a) {
     case 'setArc': return `move arc guide ${a.name}`;
     case 'removeArc': return `delete arc guide ${a.name}`;
     case 'clearPoints': return 'clear all points';
+    case 'imageEdges': return 'put the edges on the image border';
     case 'adoptQuad': return a.detected === false ? 'restore the reference corners' : 'adopt the detected corners';
     case 'setGuides': return 'adopt the outline guides';
     case 'removeAdopted': return 'remove the adopted points';
