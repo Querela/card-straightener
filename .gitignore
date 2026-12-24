@@ -1,0 +1,40 @@
+# chat session
+.ai/*.json
+.ai/sessions/*.jsonl
+.ai/sessions/*/subagents/model-calls/calls.jsonl.record
+.ai/sessions/*/subagents/*.jsonl
+.ai/sessions/*/subagents/*.meta.json
+
+# local config
+.vscode/settings.json
+
+# cache
+.models/
+
+# output
+out/
+dist/
+
+# examples (not included due to copyright)
+examples/*.png
+examples/*.jpg
+examples/*.jpeg
+examples/*.webp
+examples/*.avif
+
+# Windows download markers
+*Zone.Identifier
+
+# python
+__pycache__/
+*.py[cod]
+
+# python environment (uv)
+.venv/
+
+# python cache stuff
+.pytest_cache/
+.ruff_cache/
+
+# js environment
+node_modules/
