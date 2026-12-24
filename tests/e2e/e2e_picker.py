@@ -553,7 +553,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.wait_for_selector('[data-layer="edges"]', timeout=10000)
     check("the photo is the first layer, on and opaque", page.locator("[data-layer]").first.get_attribute("data-layer") == "photo"
           and page.is_checked('[data-layer="photo"]') and page.input_value('[data-layer-opacity="photo"]') == "1")
-    check("layers are grouped", page.locator(".layer-panel__group").all_text_contents() == ["Signals", "Outline", "Masks"],
+    check("layers are grouped", page.locator(".layer-panel__group").all_text_contents() == ["Signals", "Outline", "Adjustments", "Masks"],
           str(page.locator(".layer-panel__group").all_text_contents()))
     page.check('[data-layer="edges"]')
     page.wait_for_function("() => document.querySelector('.layer-panel__row--on:has([data-layer=\"edges\"]):not(.layer-panel__row--loading)')", timeout=30000)
@@ -567,6 +567,11 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     check("the candidate legend has a heading and explains each row", page.locator(".layer-panel__heading").inner_text() == "Candidate outlines"
           and "score" in title and "from " in title, title.replace("\n", " | "))
     shot("07_layers.png")
+    # a layer of a step on the rectified card (plan 27), drawn back onto the photo
+    page.check('[data-layer="border snap"]')
+    page.wait_for_function("() => document.querySelector('.layer-panel__row--on:has([data-layer=\"border snap\"]):not(.layer-panel__row--loading)')", timeout=30000)
+    check("the border snap layer loads", page.is_checked('[data-layer="border snap"]') and page.locator(".toast--error").count() == 0)
+    page.uncheck('[data-layer="border snap"]')
     page.uncheck('[data-layer="edges"]')
     page.uncheck('[data-layer="candidates"]')
     page.fill('[data-layer-opacity="photo"]', "1")

@@ -1,7 +1,7 @@
 // @ts-check
 /* The Layers tab: the photo (the base layer, on and opaque by default, so it can be dimmed to
  * see the lines or the layers on their own), the width of the drawn lines, and the debug layers
- * from the pipeline under group headings (signals, outline, masks), as overlay images the viewer
+ * from the pipeline under group headings (signals, outline, adjustments, masks), as overlay images the viewer
  * draws over the photo. They come with the detection, from the backend or from the browser's
  * (picker/detection.js), keyed like the hint; fetched lazily on first enable. Rows are drawn bottom
  * to top in list order. Without a detection only the photo and the lines.
@@ -11,7 +11,7 @@ import { candidateNote, candidateTitle, esc } from './ui.js';
 
 const PHOTO = { name: 'photo', info: 'the photo itself; lower its opacity to see the lines, guides and layers better' };
 /** @type {Record<string, string>} */
-const GROUP_TITLES = { signals: 'Signals', outline: 'Outline', masks: 'Masks' };
+const GROUP_TITLES = { signals: 'Signals', outline: 'Outline', adjustments: 'Adjustments', masks: 'Masks' };
 
 // ==========================================================================
 // Section: layer-panel — checkboxes and opacity per layer (block: layer-panel)
@@ -95,8 +95,8 @@ function createLayerPanel(root, store, env) {
     let html = photo, group = null;
     if (s.hint.flat) { // a scan: the pipeline skips the signals and the outline search
       html += '<p class="layer-panel__hint layer-panel__hint--info">Flat picture (a scan or a digital card image): the card fills it, so the pipeline skips the signals '
-        + '(edges, lines, foreground, contours) and the outline search. <i>refined</i> only traces the picture\'s border, '
-        + '<i>fit</i> shows the card area.</p>';
+        + '(edges, lines, foreground, contours), the outline search and its adjustments. <i>refined</i> only traces the picture\'s border, '
+        + '<i>fit</i> shows the card area, <i>glare</i> the clipped highlights.</p>';
     }
     /** @type {string[]} switched on but not loaded for this result (e.g. detected again) */
     const missing = [];

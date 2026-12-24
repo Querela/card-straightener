@@ -56,20 +56,22 @@ def test_layers_render_as_bgra(scene_dir):
 
 def test_layer_order_follows_groups(scene_dir):
     """The picker draws layers bottom to top in list order, under group headings: signals (depth
-    with them), then outlines, then masks: the fit check and, when computed, the occlusion mask on top."""
+    with them), then outlines, their adjustments, then masks: the fit check, glare and, when computed, the
+    occlusion mask on top."""
     d, _ = scene_dir
     r = process(d / "scene.jpg", Options(classify=False, occlusion=True))
     names = available_layers(r)
-    assert names[-2:] == ["fit", "occlusion"]
+    assert names[-3:] == ["fit", "glare", "occlusion"]
     groups = [LAYER_GROUPS[n] for n in names]
-    assert groups == sorted(groups, key=["signals", "outline", "masks"].index)  # each group in one block
+    assert groups == sorted(groups, key=["signals", "outline", "adjustments", "masks"].index)  # each group in one block
+    assert [n for n in names if LAYER_GROUPS[n] == "adjustments"] == ["border snap", "align", "corner anchor"]
     img = render_layer(r, "occlusion")
     assert img.ndim == 3 and img.shape[2] == 4
     r.signals.depth = np.zeros(r.signals.lab.shape[:2], np.float32)  # pretend --depth
     names = available_layers(r)
-    assert names[:5] == ["edges", "lines", "foreground", "contours", "depth"] and names[-2:] == ["fit", "occlusion"]
+    assert names[:5] == ["edges", "lines", "foreground", "contours", "depth"] and names[-3:] == ["fit", "glare", "occlusion"]
     plain = available_layers(process(d / "scene.jpg", Options(classify=False)))
-    assert plain[-1] == "fit" and "occlusion" not in plain
+    assert plain[-2:] == ["fit", "glare"] and "occlusion" not in plain
 
 
 def test_candidates_legend_is_json_with_per_side_terms(scene_dir):

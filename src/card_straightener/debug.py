@@ -7,6 +7,7 @@ back), so every tile can be compared directly with the input photo.
 from __future__ import annotations
 
 import math
+import textwrap
 from pathlib import Path
 
 import cv2
@@ -343,6 +344,19 @@ def compare_image(bgr: np.ndarray, cmp, title: str = "", width: int = 900) -> np
     return titled(np.vstack([t.img, strip[:, :width]]), head)
 
 
+def blend(base: np.ndarray, layer: np.ndarray) -> np.ndarray:
+    """A BGRA layer over a picture of the same size."""
+    a = layer[..., 3:4].astype(np.float32) / 255
+    return (base.astype(np.float32) * (1 - a) + layer[..., :3].astype(np.float32) * a).astype(np.uint8)
+
+
+def over_photo(r: Result, layer: np.ndarray, width: int) -> np.ndarray:
+    """A picker layer over the dimmed photo, at most `width` wide."""
+    h, w = layer.shape[:2]
+    out = blend(cv2.resize(dim(r.image.bgr), (w, h), interpolation=cv2.INTER_AREA), layer)
+    return cv2.resize(out, (width, round(h * width / w)), interpolation=cv2.INTER_AREA) if w > width else out
+
+
 def cards_image(r: Result, width: int = 1400) -> np.ndarray | None:
     """The "cards" layer (the cards and the masked pass, plan 21) over the dimmed photo; None when
     the photo has one card and the masked pass did not run."""
@@ -350,14 +364,150 @@ def cards_image(r: Result, width: int = 1400) -> np.ndarray | None:
 
     if "cards" not in available_layers(r):
         return None
-    layer = layer_cards(r)
-    h, w = layer.shape[:2]
-    base = cv2.resize(dim(r.image.bgr), (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
-    a = layer[..., 3:4].astype(np.float32) / 255
-    out = (base * (1 - a) + layer[..., :3].astype(np.float32) * a).astype(np.uint8)
-    if w > width:
-        out = cv2.resize(out, (width, round(h * width / w)), interpolation=cv2.INTER_AREA)
-    return titled(out, f"cards and masked pass: {r.path.name}")
+    return titled(over_photo(r, layer_cards(r), width), f"cards and masked pass: {r.path.name}")
+
+
+def snap_plot(rec, i: int, w: int, h: int) -> np.ndarray:
+    """Edge strength across side i of the border snap: outside the card left of 0, inside right."""
+    img = np.full((h, w, 3), 25, np.uint8)
+    lo, hi = float(rec.offsets[0]), float(rec.offsets[-1])
+    top, bottom = 34, h - 24
+
+    def at(off: float, s: float) -> tuple[int, int]:
+        return round((off - lo) / (hi - lo) * (w - 1)), round(bottom - s * (bottom - top))
+
+    # search windows: the inner border line, and (once the width is known) the edge outside it
+    windows = [(0.02, 0.07, 0.8)] + ([(-rec.border - 0.016, -rec.border + 0.012, 0.5)] if rec.border is not None else [])
+    for a, b, strength in windows:
+        cv2.rectangle(img, at(max(a, lo), 1), at(min(b, hi), 0), (60, 60, 60), -1)
+        cv2.line(img, at(max(a, lo), strength), at(min(b, hi), strength), GRAY, 1)
+    cv2.line(img, at(0, 0), at(0, 1), YELLOW, 1)
+    if rec.border is not None:
+        for y in range(top, bottom, 10):  # dashed, as in the card picture
+            x = at(rec.border, 0)[0]
+            cv2.line(img, (x, y), (x, y + 4), WHITE, 1)
+    cv2.polylines(img, [np.array([at(o, s) for o, s in zip(rec.offsets, rec.profiles[i])], np.int32)], False, CYAN, 2, cv2.LINE_AA)
+
+    def strength_at(off: float) -> float:
+        return float(rec.profiles[i][np.argmin(np.abs(rec.offsets - off))])
+
+    for off in rec.inner[i]:
+        cv2.circle(img, at(off, strength_at(off)), 5, WHITE, 1, cv2.LINE_AA)
+    notes = []
+    for off, longer, used in rec.outer_edges(i):
+        color = GREEN if used else RED if longer else ORANGE
+        cv2.circle(img, at(off, strength_at(off)), 6, color, -1, cv2.LINE_AA)
+        notes.append((f"{-off * rec.frame.size[0]:+.0f} px " + ("moved here" if used else "runs on" if longer else "not used"), color))
+    put_text(img, ("top", "right", "bottom", "left")[i], (8, 20), WHITE, 0.6)
+    for k, (s, color) in enumerate(notes):
+        put_text(img, s, (90 + 190 * k, 20), color, 0.5)
+    for off in np.arange(math.ceil(lo * 50) / 50, hi, 0.02):
+        x = at(off, 0)[0]
+        cv2.line(img, (x, bottom), (x, bottom + 4), GRAY, 1)
+        put_text(img, f"{off:+.0%}" if abs(off) > 1e-9 else "0", (min(max(x - 12, 2), w - 34), h - 6), GRAY, 0.4)
+    return img
+
+
+def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
+    """`steps.jpg`: a large panel per step that adjusted the outline on the rectified card (or
+    decided not to), the glare mask and the candidate decisions (plan 27). The drawings are those
+    of the picker layers, here over the rectified card as the step saw it. None for a flat or given
+    outline, where no step ran."""
+    from . import layers as L  # layers imports this module
+    from .analysis import content_lines, lines_skew
+    from .steps import Frame
+
+    st = r.steps
+    if not any((st.snap, st.level, st.align, st.anchor)):
+        return None
+    w, h = r.card_size
+    height = round(1.33 * h)  # of every panel
+
+    def panel(frame: Frame, title: str, text: list[str], draw) -> np.ndarray:
+        """The rectified card with `draw(view)` on it; the report lines are above the picture."""
+        m = round(0.15 * w)
+        img = frame.picture(r.image.bgr, m)
+        c = L.Canvas((img.shape[1], img.shape[0]), max(img.shape))
+        draw(L.View(c, frame, m))
+        return framed(blend(dim(img, 0.7), c.img), title, text)
+
+    def framed(img: np.ndarray, title: str, text: list[str]) -> np.ndarray:
+        chars = max(20, int(img.shape[1] / 9.6))
+        lines = [part for s in text for part in textwrap.wrap(s, chars, subsequent_indent="   ")]
+        head = np.full((30 + 22 * len(lines), img.shape[1], 3), 25, np.uint8)
+        for k, s in enumerate(lines):
+            put_text(head, s, (8, 24 + 22 * k), WHITE, 0.5)
+        return titled(np.vstack([head, img]), title)
+
+    panels = []
+    if r.decisions:
+        c = L.Canvas(r.image.size)
+        L.draw_decisions(c, r)
+        photo = over_photo(r, c.img, 10**6)
+        scale = min(height / photo.shape[0], 1400 / photo.shape[1])
+        photo = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        panels.append(framed(photo, "candidate decisions: before yellow (numbered), chosen green", L.decisions_text(r)))
+    if st.snap is not None:
+        panels.append(panel(st.snap.frame, "border snap: before yellow, after green, edge strength cyan", L.snap_text(st.snap),
+                            lambda v: L.draw_snap(v, st.snap)))
+        plots = np.vstack([snap_plot(st.snap, i, 640, height // 4) for i in range(4)])
+        panels.append(titled(plots, "border snap: edge strength across each side (0 = the side, + = inside)"))
+    if st.level is not None or st.align is not None:
+        first = (st.level or st.align).frame
+        panels.append(panel(first, "align: inner lines, before yellow, after green", L.align_text(r), lambda v: L.draw_align(v, r)))
+        final = Frame(r.quad, r.card_size, r.bend)
+        lines = content_lines(final.picture(r.image.bgr, 0))
+        skew = lines_skew(lines, h)
+        text = ([f"{skew['content_lines']} inner lines, mean {skew['content_skew_deg']:+.2f} deg"] if "content_skew_deg" in skew
+                else ["too few inner lines"])
+
+        def after(v):
+            v.outline(final, GREEN, 2)
+            if lines:
+                L.draw_lines(v, final, *lines)
+
+        panels.append(panel(final, "inner lines of the final card", text, after))
+    if st.anchor is not None:
+        panels.append(framed(corner_crops(r, height // 2), "corner anchor: corner shape cyan (used) or grey, before yellow, after green",
+                             L.anchor_text(st.anchor)))
+    final = Frame(r.quad, r.card_size, r.bend)
+    share = r.analysis.metrics.get("lighting", {}).get("glare_frac", 0.0)
+    panels.append(panel(final, "glare: clipped highlights cyan", [f"{share:.1%} of the card"], lambda v: L.draw_glare(v, r)))
+    # Rows of panels, top aligned, no wider than max_width.
+    rows, row, used = [], [], 0
+    for p in panels:
+        if row and used + p.shape[1] > max_width:
+            rows.append(row)
+            row, used = [], 0
+        row.append(p)
+        used += p.shape[1] + 6
+    rows.append(row)
+    out = []
+    for row in rows:
+        tall = max(p.shape[0] for p in row)
+        out.append(np.hstack([cv2.copyMakeBorder(p, 0, tall - p.shape[0], 0, 6, cv2.BORDER_CONSTANT) for p in row]))
+    return stack_rows(out, max_width + 2000)
+
+
+def corner_crops(r: Result, cell: int) -> np.ndarray:
+    """2 x 2 enlarged corners of the card the corner anchor saw, each with its best corner shape."""
+    from . import layers as L
+
+    rec, (w, h) = r.steps.anchor, r.card_size
+    m, half = round(0.15 * w), round(0.13 * w)
+    img = rec.frame.picture(r.image.bgr, m)
+    zoom = cell / (2 * half)
+    cells = []
+    for fit, (x, y), (sx, sy) in zip(rec.corners, ((0, 0), (w, 0), (w, h), (0, h)), ((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        x0, y0 = round(m + x + 0.03 * w * sx) - half, round(m + y + 0.03 * w * sy) - half
+        crop = cv2.resize(img[y0:y0 + 2 * half, x0:x0 + 2 * half], (cell, cell), interpolation=cv2.INTER_CUBIC)
+        c = L.Canvas((cell, cell), cell)
+        L.draw_anchor(L.View(c, rec.frame, m, (x0, y0), zoom), rec, fit.name)
+        cells.append(blend(dim(crop, 0.8), c.img))
+        for k, s in enumerate(L.corner_label(rec, fit)):
+            put_text(cells[-1], s, (8, 20 + 20 * k), CYAN if fit.moved else WHITE, 0.5)
+    tl, tr, br, bl = cells
+    return np.vstack([np.hstack([tl, tr]), np.hstack([bl, br])])
 
 
 def edge_grid_image(r: Result, half: int = 40, zoom: int = 5, corner_context: int = 20) -> np.ndarray:

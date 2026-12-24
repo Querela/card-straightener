@@ -1,4 +1,4 @@
-"""Run the test suites from any folder: ruff (lint), pytest (tests/python, the lab tests) and, when
+"""Run the test suites from any folder: ruff (lint), pytest (tests/python) and, when
 node is on the PATH, the web tests (tests/web). uv run scripts/run_tests.py [pytest args]
 
 pytest args (e.g. -k bleed) only filter the Python tests; the web tests always run in full.
@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 root = Path(__file__).resolve().parents[1]
-# the pyproject's testpaths, given explicitly: pytest uses testpaths only when started in the project
-testpaths = [str(root / "tests" / "python"), str(root / "lab" / "port-eval" / "tests")]
+# the pyproject's testpaths (without the lab's tests: uv run pytest lab/port-eval/tests), given explicitly: pytest uses testpaths only when started in the project
+testpaths = [str(root / "tests" / "python")]
 print("lint (ruff check)", flush=True)
 lint = subprocess.run([sys.executable, "-m", "ruff", "check", str(root)], cwd=root).returncode
 py = pytest.main(["--rootdir", str(root), "-c", str(root / "pyproject.toml"), *testpaths, *sys.argv[1:]])

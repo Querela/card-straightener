@@ -4,7 +4,7 @@
   {
    "py": "card_straightener:<constants>",
    "js": "opencvjs/src/geometry.mjs#CARD_RATIO",
-   "hash": "b0eed5144bb4a741"
+   "hash": "088876842ed730ab"
   },
   {
    "py": "card_straightener.geometry:order_corners",
@@ -219,17 +219,17 @@
   {
    "py": "card_straightener.candidates:prefer_single_card",
    "js": "opencvjs/src/candidates.mjs#preferSingleCard",
-   "hash": "964bc63aad5852ba"
+   "hash": "6cf88521d11150cf"
   },
   {
    "py": "card_straightener.candidates:promote_outer",
    "js": "opencvjs/src/candidates.mjs#promoteOuter",
-   "hash": "8b311ee928f73d6f"
+   "hash": "9211995e853b1b8b"
   },
   {
    "py": "card_straightener.candidates:generate_candidates",
    "js": "opencvjs/src/candidates.mjs#generateCandidates",
-   "hash": "fff0c745b93ff01a"
+   "hash": "6d9989eb0369a8f1"
   },
   {
    "py": "card_straightener.imageio:_loaded",

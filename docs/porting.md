@@ -111,12 +111,12 @@ Sizes (raw / gzip -9):
 
 ## Keeping a port in sync
 
-Python stays canonical. Two guards, both in this repo's lab:
+Python stays canonical. Two guards, both in this repo's lab. Since December 2026 they are not part of the standard test run or CI, because the site ships the Python pipeline in Pyodide and not the JS port; run them with `uv run pytest lab/port-eval/tests` when working on the port:
 
 1. **Golden fixtures per stage**: Python writes the intermediate results of a synthetic scene (`lab/port-eval/fixtures/slice-synthetic.json`: probe values of every signal, segments, lines, contours, top candidates); a pytest fails when they are stale (`UPDATE_PORT_FIXTURES=1` rewrites them), and `node --test` checks the port against them with documented tolerances. On real photos the same comparison runs via `bench/report.py`. This is the pattern `tests/fixtures/{bend,bleed}-fixtures.json` already uses.
 2. **Port map**: `lab/port-eval/opencvjs/portmap.json` maps each ported Python function (and module constants) to its JS function, with a hash of the Python function's normalised AST (comments, docstrings and formatting do not count). `lab/port-eval/tests/test_portmap.py` fails and names the JS function to review when a ported function changed; `python3 lab/port-eval/py/portmap.py --update` acknowledges the review. Tried once: changing `EDGE_UNIT` in `signals.py` fails the test naming the JS side; a docstring change passes.
 
-Fixtures catch behaviour drift that the port map cannot see (e.g. a changed OpenCV); the port map catches changes the fixtures do not exercise. Together they make CI flag drift on both sides. LLM-assisted porting fits this loop well: the oracle is the Python on real inputs, never a ported test suite.
+Fixtures catch behaviour drift that the port map cannot see (e.g. a changed OpenCV); the port map catches changes the fixtures do not exercise. Together they flag drift on both sides (for a port that ships, run them in CI). LLM-assisted porting fits this loop well: the oracle is the Python on real inputs, never a ported test suite.
 
 ## WebAssembly as a performance target
 

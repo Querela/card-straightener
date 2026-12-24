@@ -1,6 +1,6 @@
 [project]
 name = "card-straightener"
-version = "0.3.0"
+version = "0.4.0"
 description = "Extract a Pokémon card from a photo and turn it into a flat, scan-like image (OpenCV, on-device)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -35,7 +35,7 @@ requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
-testpaths = ["tests/python", "lab/port-eval/tests"]  # lab: plan 13 fixture and port map (docs/plans/13-port-eval.md)
+testpaths = ["tests/python"]  # the lab's tests only on request: uv run pytest lab/port-eval/tests (docs/porting.md)
 addopts = ["-q", "-p", "no:cacheprovider"]
 
 [tool.uv]

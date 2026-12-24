@@ -59,40 +59,45 @@ class Analysis:
         return [w["code"] for w in self.warnings]
 
 
-def lighting_metrics(card_bgr: np.ndarray) -> dict[str, float]:
-    """Exposure, contrast, glare, sharpness and illumination evenness of the rectified card."""
+def analysis_size(card_bgr: np.ndarray) -> np.ndarray:
+    """The card at the width the lighting is measured at (750 px)."""
     h, w = card_bgr.shape[:2]
     scale = 750.0 / w
-    img = cv2.resize(card_bgr, (750, round(h * scale)), interpolation=cv2.INTER_AREA) if abs(scale - 1) > 0.01 else card_bgr
+    return cv2.resize(card_bgr, (750, round(h * scale)), interpolation=cv2.INTER_AREA) if abs(scale - 1) > 0.01 else card_bgr
+
+
+def glare_mask(img: np.ndarray) -> np.ndarray:
+    """Glare: near-white, low saturation pixels (specular reflections on foil/sleeves), as bool."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    return (hsv[..., 2] >= 245) & (hsv[..., 1] < 40)
+
+
+def lighting_metrics(card_bgr: np.ndarray) -> dict[str, float]:
+    """Exposure, contrast, glare, sharpness and illumination evenness of the rectified card."""
+    img = analysis_size(card_bgr)
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2Lab)
     l = lab[..., 0].astype(np.float32) * (100.0 / 255.0)
-    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    # Glare: near-white, low saturation pixels (specular reflections on foil/sleeves).
-    glare = (hsv[..., 2] >= 245) & (hsv[..., 1] < 40)
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())  # variance of the Laplacian: high = much fine detail
     low = cv2.GaussianBlur(l, (0, 0), img.shape[1] / 8)  # only the low-frequency illumination remains
     return {
         "brightness": float(l.mean()),
         "contrast": float(l.std()),
-        "glare_frac": float(glare.mean()),
+        "glare_frac": float(glare_mask(img).mean()),
         "shadow_frac": float((l < 5).mean()),
         "sharpness": sharp,
         "illumination_range": float((np.percentile(low, 95) - np.percentile(low, 5)) / max(l.mean(), 1.0)),
     }
 
 
-def content_skew(card_bgr: np.ndarray) -> dict[str, float]:
-    """Angle of long horizontal structures inside the rectified card (text bars, boxes).
-
-    On a correctly rectified card these are exactly horizontal. A consistent angle means
-    rotation/perspective error; a top/bottom difference means a keystone (tilt) error.
-    """
+def content_lines(card_bgr: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:
+    """The long, roughly horizontal line segments inside the rectified card (text bars, boxes):
+    ((N, 4) x0 y0 x1 y1, (N,) angles in degrees, 0 = horizontal). None without any segment."""
     h, w = card_bgr.shape[:2]
     gray = cv2.GaussianBlur(cv2.cvtColor(card_bgr, cv2.COLOR_BGR2GRAY), (0, 0), 1.0)
     found = cv2.createLineSegmentDetector(cv2.LSD_REFINE_STD).detect(gray)[0]
     if found is None:
-        return {}
+        return None
     seg = found.reshape(-1, 4).astype(np.float64)
     dx, dy = seg[:, 2] - seg[:, 0], seg[:, 3] - seg[:, 1]
     length = np.hypot(dx, dy)
@@ -102,10 +107,28 @@ def content_skew(card_bgr: np.ndarray) -> dict[str, float]:
     xmid = (seg[:, 0] + seg[:, 2]) / 2
     keep = ((length > 0.2 * w) & (np.abs(ang) < 8) & (ymid > 0.04 * h) & (ymid < 0.96 * h)
             & (xmid > 0.1 * w) & (xmid < 0.9 * w))
-    if keep.sum() < 2:
-        return {"content_lines": int(keep.sum())}
-    a, l, y = ang[keep], length[keep], ymid[keep]
-    out = {"content_lines": int(keep.sum()), "content_skew_deg": float(np.average(a, weights=l))}
+    return seg[keep], ang[keep]
+
+
+def content_skew(card_bgr: np.ndarray) -> dict[str, float]:
+    """Angle of long horizontal structures inside the rectified card (`content_lines`).
+
+    On a correctly rectified card these are exactly horizontal. A consistent angle means
+    rotation/perspective error; a top/bottom difference means a keystone (tilt) error.
+    """
+    return lines_skew(content_lines(card_bgr), card_bgr.shape[0])
+
+
+def lines_skew(lines: tuple[np.ndarray, np.ndarray] | None, h: int) -> dict[str, float]:
+    """The skew of `content_lines` on a card of height h: their number, the mean angle (weighted by
+    length) and that of the lines in the top and the bottom half."""
+    if lines is None:
+        return {}
+    seg, a = lines
+    if len(a) < 2:
+        return {"content_lines": len(a)}
+    l, y = np.hypot(seg[:, 2] - seg[:, 0], seg[:, 3] - seg[:, 1]), (seg[:, 1] + seg[:, 3]) / 2
+    out = {"content_lines": len(a), "content_skew_deg": float(np.average(a, weights=l))}
     top, bottom = y < h / 2, y >= h / 2
     if top.any() and bottom.any():
         out["content_skew_top_deg"] = float(np.average(a[top], weights=l[top]))

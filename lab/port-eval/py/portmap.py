@@ -3,13 +3,13 @@
 
 lab/port-eval/opencvjs/portmap.json lists entries {"py": "<module>:<name>", "js": "<file>#<name>",
 "hash": "<sha256 of the normalised AST>"}. `<module>:<constants>` stands for the module-level
-constants. The hash ignores comments, docstrings and formatting, so only a change of code counts.
+constants (without `__version__` and other dunder names). The hash ignores comments, docstrings and formatting, so only a change of code counts.
 
   python3 lab/port-eval/py/portmap.py            # report stale entries (exit 1 if any)
   python3 lab/port-eval/py/portmap.py --update   # accept the current Python (after updating the JS)
 
-lab/port-eval/tests/test_portmap.py runs the check, so a change to a ported function fails the suite until
-its JS port has been reviewed and the map updated.
+lab/port-eval/tests/test_portmap.py runs the check (not part of the standard test run or
+CI, since the JS port is an experiment that is not shipped): uv run pytest lab/port-eval/tests
 """
 
 from __future__ import annotations
@@ -34,6 +34,15 @@ def _strip_docstrings(node: ast.AST) -> ast.AST:
     return node
 
 
+def _is_constant(node: ast.AST) -> bool:
+    """A module-level assignment that the port could depend on: not `__version__` and the like,
+    which would make every version bump look like a change of the ported code."""
+    if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+        return False
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    return not all(isinstance(t, ast.Name) and t.id.startswith("__") and t.id.endswith("__") for t in targets)
+
+
 def source_hash(ref: str) -> str:
     """sha256 of the normalised AST of `module:name` (a function, class or `<constants>`)."""
     module, name = ref.split(":")
@@ -41,7 +50,7 @@ def source_hash(ref: str) -> str:
     path = path / "__init__.py" if path.is_dir() else path.with_suffix(".py")
     tree = ast.parse(path.read_text(encoding="utf-8"))
     if name == "<constants>":
-        nodes = [n for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign))]
+        nodes = [n for n in tree.body if _is_constant(n)]
     else:
         nodes = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == name]
         if not nodes:

@@ -25,6 +25,7 @@ from . import CORNER_RADIUS_RATIO
 from .candidates import sample
 from .refine import GradientField
 from .signals import EDGE_UNIT
+from .steps import CornerFit
 
 CORNER_NAMES = ("TL", "TR", "BR", "BL")
 RADII = (0.03, 0.04, CORNER_RADIUS_RATIO, 0.055, 0.065, 0.08)  # corner radius / card width
@@ -225,7 +226,8 @@ def _sharp_support(field_: GradientField, pts: np.ndarray, normals: np.ndarray, 
 
 
 def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int, int], margin: int,
-                   reach_ratio: float = 0.03, min_shift: float = 4.0) -> list[Anchor]:
+                   reach_ratio: float = 0.03, min_shift: float = 4.0,
+                   record: list[CornerFit] | None = None) -> list[Anchor]:
     """Side ends to move so the outline meets clearly visible rounded corners.
 
     A card corner is a quarter circle joining two straight edges. Where the outline's side
@@ -243,6 +245,8 @@ def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int,
     - for an inward move: the strip given up looks like the outside beyond the current
       side, not like the card inside the new one. Otherwise the shifted template is an
       inner line of the print (the inner border's rounded frame looks just like a corner).
+
+    `record`, if given, gets one `CornerFit` per corner: the best position and what came of it.
     """
     w, h = size
     field_ = GradientField(rectified)
@@ -256,11 +260,15 @@ def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int,
     corners = np.array([[margin, margin], [margin + w, margin], [margin + w, margin + h], [margin, margin + h]], float)
     anchors = []
     for k, (name, c, (sx, sy)) in enumerate(zip(CORNER_NAMES, corners, CORNER_SIGNS)):
+        fit = CornerFit(name)
+        if record is not None:
+            record.append(fit)
         r0 = CORNER_RADIUS_RATIO * w
         patch = np.stack(np.meshgrid(np.linspace(0, 1.5 * r0, 8), np.linspace(-0.5 * r0, 1.5 * r0, 8)), -1).reshape(-1, 2)
         if sample(cov, c[0] - sx * patch[:, 0], c[1] - sy * patch[:, 1]).mean() < 0.95:
+            fit.reason = "outside the photo"
             continue  # cut off by the photo border
-        best = None  # (score - penalty, total score, shift index, arc, weaker line, score at zero)
+        best = None  # (score - penalty, total score, shift index, arc, weaker line, score at zero, template points)
         for ratio in RADII:
             pts, normals = _template(c, sx, sy, ratio * w)
             pen = 0.01 * np.abs(shifts).sum(1) + 3 * abs(ratio - CORNER_RADIUS_RATIO)
@@ -280,18 +288,29 @@ def corner_anchors(rectified: np.ndarray, coverage: np.ndarray, size: tuple[int,
                     parts[int(i)] = (float(a_), float(l_))
             i = int(np.argmax(tot - pen))
             if best is None or tot[i] - pen[i] > best[0]:
-                best = (tot[i] - pen[i], float(tot[i]), i, *parts[i], float(tot[zero]))
-        _, total, i, arc, lines, at_zero = best
+                best = (tot[i] - pen[i], float(tot[i]), i, *parts[i], float(tot[zero]), pts)
+        _, total, i, arc, lines, at_zero, pts = best
         gain = total - at_zero
-        if gain < 1.0 or arc < 1.5 or lines < 1.2:
-            continue
         dx, dy = shifts[i] * np.array([sx, sy])  # outward positive
+        fit.points, fit.shift = pts + shifts[i] - margin, (float(dx), float(dy))
+        fit.arc, fit.lines, fit.gain = arc, lines, gain
+        if gain < 1.0 or arc < 1.5 or lines < 1.2:
+            fit.reason = ("the outline's corner fits as well" if gain < 1.0 else
+                          "no clear arc" if arc < 1.5 else "the arc does not join two clear lines")
+            continue
+        fit.reason = f"shift below {min_shift:g} px"
         for (side, end), m, horizontal in ((CORNER_SIDES[k][0], dy, True), (CORNER_SIDES[k][1], dx, False)):
             if abs(m) < min_shift or abs(m) > reach - 1:
+                if abs(m) > reach - 1:
+                    fit.reason = "best shift at the edge of the search window"
                 continue
             if m < 0 and not _strip_like_outside(lab, c, sx, sy, float(m), horizontal, r0):
+                fit.reason = "inner line of the print (card on both sides of it)"
                 continue
+            fit.moved.append(SIDE_NAMES[side])
             anchors.append(Anchor(name, side, end, float(m), float(gain)))
+        if fit.moved:
+            fit.reason = ""
     return anchors
 
 

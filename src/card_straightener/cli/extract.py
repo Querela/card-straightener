@@ -296,7 +296,7 @@ def write_result(args, path: Path, refs, result, manifest, comparer) -> list:
     for w in result.analysis.warnings:
         print(f"{w['severity']:7s} {label}: [{w['code']}] {w['message']}", file=sys.stderr)
     if args.debug:
-        from card_straightener.debug import build_row, cards_image, edge_grid_image, outline_points_image
+        from card_straightener.debug import build_row, cards_image, edge_grid_image, outline_points_image, steps_image
 
         ddir = args.debug_dir / stem
         ddir.mkdir(parents=True, exist_ok=True)
@@ -304,6 +304,8 @@ def write_result(args, path: Path, refs, result, manifest, comparer) -> list:
         save_image(ddir / "grid.jpg", row, 90)
         save_image(ddir / "outline_points.jpg", outline_points_image(result), 90)
         save_image(ddir / "edge_grid.jpg", edge_grid_image(result), 90)
+        if (steps := steps_image(result)) is not None:  # not for flat scans and given outlines
+            save_image(ddir / "steps.jpg", steps, 90)
         if (cards := cards_image(result)) is not None:  # several cards or the masked pass ran
             save_image(ddir / "cards.jpg", cards, 90)
         if result.occlusion is not None:

@@ -25,12 +25,12 @@ are appended to the candidate list, so the primary card and the existing candida
 from __future__ import annotations
 
 import dataclasses
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
 
-from .candidates import (Candidate, _valid_quad, contour_quads, dedupe, inner_quads, line_quads, prefer_inner_card,
+from .candidates import (Candidate, Decision, _valid_quad, contour_quads, dedupe, inner_quads, line_quads, prefer_inner_card,
                          promote_outer, score_quad, snap_to_lines)
 from .signals import Signals, large_contours
 
@@ -68,6 +68,7 @@ class CardHypothesis:
     source: str  # candidate source (with "+outer" when promote_outer replaced it)
     candidate: int  # index into the candidate list: the seed for extracting this card
     found_in: int = 0  # 0: the strict pass (or chosen by a point), else the masked round that found it
+    decisions: list[Decision] = field(default_factory=list, repr=False)  # made for this card, before its candidate's own
 
     def to_json(self, to_original=None) -> dict:
         q = to_original(self.quad) if to_original is not None else self.quad
@@ -219,7 +220,7 @@ def _add_cards(cards: list[CardHypothesis], cands: list[Candidate], indices, dia
             j, o = i, c
         source = c.source + ("+outer" if j != i else "")
         cards.append(CardHypothesis(len(cards) + 1, o.quad, c.score, c.score / max(primary.score, 1e-9), source, j,
-                                    found_in))
+                                    found_in, [Decision("promote_outer", c, o.quad)] if j != i else []))
         added += 1
     return added
 
@@ -315,7 +316,8 @@ def card_at(cards: list[CardHypothesis], cands: list[Candidate], point, diag: fl
         if j != i and spans_other(cands[j].quad):
             j = i
         source = c.source + ("+outer" if j != i else "") + " (at)"
-        return CardHypothesis(len(cards) + 1, cands[j].quad, c.score, c.score / max(primary.score, 1e-9), source, j)
+        return CardHypothesis(len(cards) + 1, cands[j].quad, c.score, c.score / max(primary.score, 1e-9), source, j,
+                              decisions=[Decision("promote_outer", c, cands[j].quad)] if j != i else [])
     return None
 
 

@@ -17,8 +17,8 @@ import cv2
 import numpy as np
 
 from . import CARD_RATIO, CORNER_RADIUS_RATIO, __version__
-from .analysis import Analysis, analyze, content_skew
-from .candidates import Candidate, generate_candidates, sample
+from .analysis import Analysis, analyze, content_lines, lines_skew
+from .candidates import Candidate, Decision, generate_candidates, sample
 from .cards import CardHypothesis, MaskRound, card_at, find_cards, primary_card
 from .corners import Anchor, CornerCheck, card_radius, corner_anchors, evaluate_corners
 from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
@@ -30,6 +30,7 @@ from .occlusion import Occlusion, detect_occlusion
 from .signals import EDGE_UNIT
 from .refine import GradientField, Refinement, SideFit, fit_side, refine_quad
 from .signals import Signals, compute_signals
+from .steps import AlignRecord, AnchorRecord, Frame, InnerLines, LevelRecord, SnapRecord, Steps
 from .warp import Bend, card_rect, card_size, compose_output, homography, rectify, rotate_quad, rounded_alpha
 
 
@@ -119,6 +120,19 @@ class Result:
     cards: list[CardHypothesis] = field(default_factory=list)  # the cards in the photo, primary first (cards.py; empty: flat or given)
     card: int = 1  # rank of this result's card in `cards`
     mask_rounds: list[MaskRound] = field(default_factory=list)  # the masked pass's rounds (cards.py), if it ran
+    steps: Steps = field(default_factory=Steps)  # what the outline adjustments measured and did (steps.py)
+
+    @property
+    def decisions(self) -> list[Decision]:
+        """The rules that led to this card's candidate, oldest first, each with the candidate it
+        replaced (which may itself come from a rule: a completed quad, then promoted)."""
+        def chain(own: list[Decision]) -> list[Decision]:
+            return [d for x in own for d in (*chain(x.before.decisions), x)]
+
+        if not self.candidates:
+            return []
+        card = next((k for k in self.cards if k.rank == self.card), None)
+        return chain([*(card.decisions if card else []), *self.candidates[0].decisions])
 
     @property
     def card_size(self) -> tuple[int, int]:
@@ -155,6 +169,8 @@ class Result:
                       [{"rank": 1, "quad": np.round(self.quad, 2).tolist(), "score": None, "rel_score": 1.0,
                         "source": "given" if self.options.given is not None else "flat"}]),
             "mask_rounds": [m.to_json() for m in self.mask_rounds],  # the masked pass (plan 21), if it ran
+            # what the outline adjustments did, or why not, and the rules that chose the candidate (plan 27)
+            "steps": self.steps.to_json() | {"decisions": [d.rule for d in self.decisions]},
             "warnings": self.analysis.warnings,
             "metrics": self.analysis.metrics | ({"depth": self.depth_metrics} if self.depth_metrics else {}),
             "timings": {k: round(v, 3) for k, v in self.timings.items()},
@@ -328,7 +344,7 @@ def settle_bend(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin
 
 
 def align_to_content(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], bend: Bend,
-                     max_angle: float = 3.0, strict: bool = False) -> tuple[np.ndarray, float]:
+                     max_angle: float = 3.0, strict: bool = False, record: AlignRecord | None = None) -> tuple[np.ndarray, float]:
     """Rotate the rectification so long inner horizontal lines (text bars, boxes) are level.
 
     Useful when the print is not square to the card cut (common on metal/proxy cards).
@@ -337,9 +353,14 @@ def align_to_content(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], b
     the same direction in the top and the bottom half of the card.
     """
     card, _ = rectify(bgr, quad, size, 0, bend)
-    skew = content_skew(card)
+    rec = record if record is not None else AlignRecord(Frame(quad, size, bend))
+    lines = content_lines(card)
+    rec.strict, rec.lines = strict, InnerLines(*lines) if lines else None
+    rec.skew = skew = lines_skew(lines, card.shape[0])
     angle = skew.get("content_skew_deg", 0.0)
     if skew.get("content_lines", 0) < 3 or not 0.1 < abs(angle) < max_angle:
+        rec.reason = (f"too few inner lines: {skew.get('content_lines', 0)} (3 needed)" if skew.get("content_lines", 0) < 3 else
+                      "already level" if abs(angle) <= 0.1 else f"skew {angle:+.1f} deg is too large to be the print")
         return quad, 0.0
     if strict:
         top, bottom = skew.get("content_skew_top_deg"), skew.get("content_skew_bottom_deg")
@@ -348,6 +369,9 @@ def align_to_content(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], b
         consistent = (top is not None and bottom is not None and top * angle > 0 and bottom * angle > 0
                       and min(abs(top), abs(bottom)) >= 0.15 and abs(top - bottom) <= 0.4)
         if skew["content_lines"] < 4 or not 0.3 <= abs(angle) <= 1.5 or not consistent:
+            rec.reason = (f"too few inner lines: {skew['content_lines']} (auto: 4 needed)" if skew["content_lines"] < 4 else
+                          f"skew {angle:+.2f} deg, outside 0.3 to 1.5 (auto)" if not 0.3 <= abs(angle) <= 1.5 else
+                          "top and bottom half disagree (auto)")
             return quad, 0.0
     # Output pixel p samples the old rectified point R(angle) p (rotation about the centre).
     rect = card_rect(size, 0)
@@ -357,7 +381,8 @@ def align_to_content(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], b
     rotated = (rect - c) @ rot.T + c
     inv = np.linalg.inv(homography(quad, size, 0))
     pts = np.column_stack([rotated, np.ones(4)]) @ inv.T
-    return pts[:, :2] / pts[:, 2:3], angle
+    rec.angle, rec.quad = angle, pts[:, :2] / pts[:, 2:3]
+    return rec.quad, angle
 
 
 def edge_profiles(rectified: np.ndarray, size: tuple[int, int], margin: int,
@@ -382,8 +407,8 @@ def edge_profiles(rectified: np.ndarray, size: tuple[int, int], margin: int,
     return offs / w, out
 
 
-def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, bend: Bend
-                   ) -> tuple[np.ndarray, list[str]]:
+def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, bend: Bend,
+                   record: SnapRecord | None = None) -> tuple[np.ndarray, list[str]]:
     """Use the card's printed border as a ruler: move sides that sit on the inner border line.
 
     Most cards have a border of about the same width on every side, so a correctly placed
@@ -404,11 +429,15 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
     4. Try every combination of proposed moves and keep the largest one whose perspective-
        corrected ratio deviation stays within the limit (current + 0.2 %, at least 1.5 %);
        map the moved rectangle back to photo coordinates.
+
+    `record`, if given, is filled with the profiles, peaks, proposals and the outcome.
     """
+    rec = record if record is not None else SnapRecord(Frame(quad, size, bend))
     # 1. Edge profiles across the sides.
     wide = round(0.2 * size[0])  # room to look past the corners
     rectified, _ = rectify(bgr, quad, size, wide, bend)
     offs, profs = edge_profiles(rectified, size, wide)
+    rec.offsets, rec.profiles = offs, profs
 
     def peaks(prof: np.ndarray, lo: float, hi: float, strength: float) -> list[float]:
         """Offsets in [lo, hi] where the profile has a local maximum of at least `strength`."""
@@ -419,10 +448,13 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
 
     # 2. Border width from the sides that show the inner border line.
     inner = [peaks(pr, 0.02, 0.07, 0.8) for pr in profs]
+    rec.inner = inner
     widths = [min(p) for p in inner if p]
     if len(widths) < 2 or (len(widths) < 3 and max(widths) - min(widths) > 0.012):
+        rec.reason = (f"border width unclear: {len(widths)} side{'' if len(widths) == 1 else 's'} with an inner line (2 needed)"
+                      if len(widths) < 2 else "border width unclear: the two sides with an inner line disagree")
         return quad, []
-    border = float(np.median(widths))
+    rec.border = border = float(np.median(widths))
     w = size[0]
     field_ = GradientField(rectified)
     rect = card_rect(size, wide)
@@ -459,10 +491,16 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
     for i in range(4):
         if any(abs(x - border) <= 0.01 for x in inner[i]):
             continue  # this side shows the border line where expected
-        out = [x for x in peaks(profs[i], -border - 0.016, -border + 0.012, 0.5) if not runs_on(i, x)]
+        rec.outer[i] = [(x, runs_on(i, x)) for x in peaks(profs[i], -border - 0.016, -border + 0.012, 0.5)]
+        out = [x for x, longer in rec.outer[i] if not longer]
         if out:
             proposals[i] = max(out, key=lambda x: profs[i][np.argmin(np.abs(offs - x))])  # strongest peak
+    rec.proposals = proposals
     if not proposals:
+        off = [i for i in range(4) if not any(abs(x - border) <= 0.01 for x in inner[i])]
+        rec.reason = ("every side shows the border line where expected" if not off else
+                      "the edge outside runs on past the corners" if any(rec.outer[i] for i in off) else
+                      "no edge one border width outside the other sides")
         return quad, []
 
     def apply(sides: tuple[int, ...]) -> np.ndarray:
@@ -479,20 +517,23 @@ def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], mar
     # 4. Moves interact through the ratio (top alone makes the card taller, top + right keeps
     # it): take the largest combination that keeps the ratio at least as good.
     limit = max(0.015, ratio_dev(rect) + 0.002)
+    rec.ratio_before, rec.ratio_limit = ratio_dev(rect), limit
     keys = sorted(proposals)
     combos = [tuple(k for b, k in enumerate(keys) if mask >> b & 1) for mask in range(1, 2 ** len(keys))]  # all subsets
     # max() prefers more moved sides, then the smaller ratio deviation.
     ok = [(len(c), -ratio_dev(apply(c)), c) for c in combos if ratio_dev(apply(c)) <= limit]
     if not ok:
+        rec.reason = f"no move keeps the card ratio within {limit:.1%} of 63:88"
         return quad, []
     chosen = max(ok)[2]
     moved = apply(chosen)
+    rec.chosen, rec.moved, rec.ratio_after = chosen, moved - wide, ratio_dev(moved)
     notes = [f"{('top', 'right', 'bottom', 'left')[i]} +{-proposals[i] * w:.0f}px" for i in chosen]
     return (to_photo(moved), notes) if notes else (quad, [])
 
 
 def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], bend: Bend,
-                    refinement: Refinement) -> tuple[np.ndarray, str]:
+                    refinement: Refinement, record: LevelRecord | None = None) -> tuple[np.ndarray, str]:
     """Re-tilt a poorly supported top or bottom side using the printed layout.
 
     A side partly hidden by a stand or finger can be fitted slightly tilted. That is a
@@ -502,24 +543,34 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
     level as the other half. Returns the adjusted quad and a note ("" if unchanged).
     """
     sup = {s.name: s.support for s in refinement.sides}
+    rec = record if record is not None else LevelRecord(Frame(quad, size, bend))
     if not refinement.sides:
+        rec.reason = "no side support measured"
         return quad, ""
     weak = min(("top", "bottom"), key=lambda n: sup.get(n, 1.0))
     strong = "bottom" if weak == "top" else "top"
+    rec.weak, rec.strong, rec.support = weak, strong, (sup.get(weak, 1.0), sup.get(strong, 0.0))
     if sup.get(weak, 1.0) >= 0.9 or sup.get(strong, 0.0) < 0.9:
+        rec.reason = "top and bottom are well supported" if sup.get(weak, 1.0) >= 0.9 else "top and bottom are both weak"
         return quad, ""
 
     def skews(q: np.ndarray) -> tuple[float, float] | None:
-        sk = content_skew(rectify(bgr, q, size, 0, bend)[0])
+        lines = content_lines(rectify(bgr, q, size, 0, bend)[0])
+        if rec.lines is None and lines:  # the first call: the outline as it came in
+            rec.lines = InnerLines(*lines)
+        sk = lines_skew(lines, size[1])
         if sk.get("content_lines", 0) < 4 or "content_skew_top_deg" not in sk:
             return None
         return sk["content_skew_top_deg"], sk["content_skew_bottom_deg"]
 
     base = skews(quad)
     if base is None:
+        rec.reason = "too few inner lines (4 needed, in both halves)"
         return quad, ""
+    rec.before = base
     diff = (base[1] - base[0]) if weak == "bottom" else (base[0] - base[1])
     if not 0.3 <= abs(diff) <= 3.0:
+        rec.reason = f"top and bottom skew differ by {abs(diff):.2f} deg (0.3 to 3 is levelled)"
         return quad, ""
     rect = card_rect(size, 0)
     idx = (2, 3) if weak == "bottom" else (0, 1)
@@ -535,14 +586,17 @@ def level_weak_side(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], be
         cand = pts[:, :2] / pts[:, 2:3]
         sk = skews(cand)
         if sk is not None and abs(sk[1] - sk[0]) < best[0] - 0.2:
+            rec.after = sk
             best = (abs(sk[1] - sk[0]), cand, angle)
     if best[2] == 0.0:
+        rec.reason = "turning the side does not level the print"
         return quad, ""
+    rec.angle, rec.quad = best[2], best[1]
     return best[1], f"{weak} side turned {best[2]:+.2f} deg to level the print (side weakly supported)"
 
 
 def anchor_to_corners(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, bend: Bend,
-                      iterations: int = 3) -> tuple[Bend, list[Anchor]]:
+                      iterations: int = 3, record: AnchorRecord | None = None) -> tuple[Bend, list[Anchor]]:
     """Bend side ends onto the rounded corners where those are clearly visible elsewhere.
 
     `corners.corner_anchors` finds side ends that miss a clear rounded corner by a few px
@@ -554,9 +608,10 @@ def anchor_to_corners(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], 
     Returns the bend and the anchors applied (summed per side end).
     """
     applied: dict[tuple[int, int], Anchor] = {}
-    for _ in range(iterations):
+    for k in range(iterations):
         rectified, coverage = rectify(bgr, quad, size, margin, bend)
-        anchors = corner_anchors(rectified, coverage, size, margin)
+        anchors = corner_anchors(rectified, coverage, size, margin,
+                                 record=record.corners if record is not None and k == 0 else None)
         if not anchors:
             break
         profiles = [(0.0,)] * 4
@@ -570,14 +625,16 @@ def anchor_to_corners(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], 
             applied[key] = Anchor(a.corner, a.side, a.end, a.shift + (prev.shift if prev else 0.0),
                                   max(a.gain, prev.gain if prev else 0.0))
         bend = bend.plus(Bend(tuple(profiles)))
+    if record is not None:
+        record.bend, record.anchors = bend, list(applied.values())
     return bend, list(applied.values())
 
 
 def bend_and_snap(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, dewarp: str, snap: bool,
-                  timings: dict[str, float]) -> tuple[np.ndarray, Bend, list[SideFit], list[str]]:
+                  timings: dict[str, float]) -> tuple[np.ndarray, Bend, list[SideFit], list[str], SnapRecord | None]:
     """Measure and settle the bend of a quad's sides, then move sides that sit on the inner
     border line out to the card edge (`snap_to_border`) and measure the bend again if any
-    moved. Returns (quad, bend, measured sides, notes of the moved sides)."""
+    moved. Returns (quad, bend, measured sides, notes of the moved sides, the snap's record)."""
     t = time.perf_counter()
     straight, _ = rectify(bgr, quad, size, margin)
     bend_sides = measure_bend(straight, size, margin)
@@ -585,14 +642,15 @@ def bend_and_snap(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], marg
     timings["bend"] = timings.get("bend", 0.0) + time.perf_counter() - t
     t = time.perf_counter()
     notes: list[str] = []
+    record = SnapRecord(Frame(quad, size, bend)) if snap else None
     if snap:
-        quad, notes = snap_to_border(bgr, quad, size, margin, bend)
+        quad, notes = snap_to_border(bgr, quad, size, margin, bend, record)
     if notes:  # sides moved: measure the bend again for the new outline
         straight, _ = rectify(bgr, quad, size, margin)
         bend_sides = measure_bend(straight, size, margin)
         bend = settle_bend(bgr, quad, size, margin, choose_bend(bend_sides, size, margin, dewarp))
     timings["border_snap"] = timings.get("border_snap", 0.0) + time.perf_counter() - t
-    return quad, bend, bend_sides, notes
+    return quad, bend, bend_sides, notes, record
 
 
 def process(path: str | Path, options: Options | None = None) -> Result:
@@ -827,19 +885,20 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     dewarp = "off" if "bend" in opts.skip else opts.dewarp
     bend, bend_sides, border_notes = Bend(), [], []
     referee_undone = ""
+    steps = Steps()
     if given is not None:
         if given.bend is not None and dewarp != "off":
             bend = Bend.from_json(given.bend, size)  # rescaled to this output width
     elif not flat:
         snap = "border_snap" not in opts.skip
-        quad, bend, bend_sides, border_notes = bend_and_snap(image.bgr, quad, size, dbg_margin, dewarp, snap, timings)
+        quad, bend, bend_sides, border_notes, steps.snap = bend_and_snap(image.bgr, quad, size, dbg_margin, dewarp, snap, timings)
         # The ratio referee of the refinement swapped sides to fix the card ratio. If the border
         # snap explains the wrong ratio instead (sides on the inner border line), the unswapped
         # fit, snapped, is the better outline: use it when its ratio is fine.
         alt = refinement.alternative
         if alt is not None and snap:
-            a_quad, a_bend, a_sides, a_notes = bend_and_snap(image.bgr, rotate_quad(alt.quad, opts.rotate), size,
-                                                             dbg_margin, dewarp, snap, timings)
+            a_quad, a_bend, a_sides, a_notes, a_record = bend_and_snap(image.bgr, rotate_quad(alt.quad, opts.rotate), size,
+                                                                       dbg_margin, dewarp, snap, timings)
             dev = ratio_deviation(estimate_focal_and_ratio(quad, (w, h))[1])
             a_dev = ratio_deviation(estimate_focal_and_ratio(a_quad, (w, h))[1])
             if a_notes and a_dev <= 0.015 and a_dev <= dev + 0.002:
@@ -847,6 +906,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
                 alt.note = f"ratio referee undone, the border snap explains the ratio (it had: {referee_undone})"
                 refinement = alt
                 quad, bend, bend_sides, border_notes = a_quad, a_bend, a_sides, a_notes
+                a_record.note = f"replaces the refinement's ratio fix ({referee_undone})"
+                steps.snap = a_record
         pose = estimate_pose(quad, (w, h))
         # Report the bend of the rectified sides (more meaningful than the photo-space fit).
         for src, measured in zip(refinement.sides, bend_sides):
@@ -857,9 +918,12 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     if opts.align in ("content", "auto") and not flat and given is None:
         t = time.perf_counter()
         if "level" not in opts.skip:
-            quad, keystone_note = level_weak_side(image.bgr, quad, size, bend, refinement)
+            steps.level = LevelRecord(Frame(quad, size, bend))
+            quad, keystone_note = level_weak_side(image.bgr, quad, size, bend, refinement, steps.level)
         if "content_align" not in opts.skip:
-            quad, content_rotation = align_to_content(image.bgr, quad, size, bend, strict=opts.align == "auto")
+            steps.align = AlignRecord(Frame(quad, size, bend))
+            quad, content_rotation = align_to_content(image.bgr, quad, size, bend, strict=opts.align == "auto",
+                                                      record=steps.align)
         pose = estimate_pose(quad, (w, h))
         timings["align"] = time.perf_counter() - t
     # 7. Side ends onto clearly visible rounded corners, then rectification, corner check and
@@ -867,7 +931,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     anchors: list[Anchor] = []
     if not flat and given is None and "corner_anchor" not in opts.skip:
         t = time.perf_counter()
-        bend, anchors = anchor_to_corners(image.bgr, quad, size, dbg_margin, bend)
+        steps.anchor = AnchorRecord(Frame(quad, size, bend))
+        bend, anchors = anchor_to_corners(image.bgr, quad, size, dbg_margin, bend, record=steps.anchor)
         timings["corner_anchor"] = time.perf_counter() - t
     t = time.perf_counter()
     rectified_dbg, dbg_coverage = rectify(image.bgr, quad, size, dbg_margin, bend)
@@ -971,7 +1036,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     timings["total"] = det.detect_s + time.perf_counter() - t_start
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,
                   output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings, occlusion, cards, rank,
-                  det.mask_rounds)
+                  det.mask_rounds, steps)
 
 
 def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:

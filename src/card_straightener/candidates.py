@@ -49,12 +49,24 @@ DEPTH_FLOOR = 0.4  # score factor of a quad without any depth step (1.0 with a f
 
 
 @dataclass
+class Decision:
+    """A rule that put this candidate in the place of another one (for the debug pictures)."""
+
+    rule: str  # complete | promote_outer | single_card | inner_card
+    before: Candidate  # the candidate it came from or replaced
+    quad: np.ndarray  # the outline chosen instead
+    side: int | None = None  # complete: the side placed by the card ratio (top, right, bottom, left)
+
+
+@dataclass
 class Candidate:
     quad: np.ndarray  # working coordinates, TL TR BR BL
     source: str
     score: float = 0.0
     terms: dict[str, float] = field(default_factory=dict)
     side_support: list[float] = field(default_factory=list)  # top, right, bottom, left
+    # Oldest first. Replaced, never appended to: copies made with dataclasses.replace share the list.
+    decisions: list[Decision] = field(default_factory=list, repr=False)
 
 
 # --------------------------------------------------------------------------- sampling
@@ -496,6 +508,7 @@ def prefer_single_card(cands: list[Candidate], diag: float) -> list[Candidate]:
         return cands
     single = max(pool, key=lambda c: c.score)
     single.terms["split_from"] = best.score
+    single.decisions = [*single.decisions, Decision("single_card", best, single.quad)]
     return [single] + [c for c in cands if c is not single]
 
 
@@ -533,6 +546,7 @@ def promote_outer(cands: list[Candidate], diag: float, rel_score: float = 0.75) 
         return cands
     outer = max(pool, key=lambda c: c.terms["area"])
     outer.terms["promoted_over"] = best.score
+    outer.decisions = [*outer.decisions, Decision("promote_outer", best, outer.quad)]
     return [outer] + [c for c in cands if c is not outer]
 
 
@@ -578,6 +592,7 @@ def prefer_inner_card(cands: list[Candidate], diag: float, rel_score: float = 0.
         return cands
     inner = max(pool, key=lambda c: c.score)
     inner.terms["demoted"] = best.score
+    inner.decisions = [*inner.decisions, Decision("inner_card", best, inner.quad)]
     return [inner] + [c for c in cands if c is not inner]
 
 
@@ -613,7 +628,9 @@ def generate_candidates(sig: Signals, skip: frozenset[str] | set[str] = frozense
         for side in range(4):
             q = complete_side(c.quad, side, (w, h))
             if q is not None and _valid_quad(q, (h, w), 0.02):
-                completed.append(score_quad(q, sig, f"{c.source}+complete:{('top', 'right', 'bottom', 'left')[side]}", side))
+                done = score_quad(q, sig, f"{c.source}+complete:{('top', 'right', 'bottom', 'left')[side]}", side)
+                done.decisions = [Decision("complete", c, q, side)]
+                completed.append(done)
     cands += completed
     cands.sort(key=lambda c: -c.score)
     if "promote_outer" not in skip:
