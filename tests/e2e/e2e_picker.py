@@ -28,12 +28,14 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+from page_clock import follow_page
 from static_server import StaticServer, web_root
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,6 +88,7 @@ def watch(page, expect_network_errors: bool = False) -> None:
         errors.append(f"{m.text} {url}".strip())
     page.on("console", on_console)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    follow_page(page)
 
 
 def png_dpi(path: Path) -> float | None:
@@ -180,6 +183,8 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.wait_for_selector("dialog[open]", timeout=15000)
     page.click("dialog .dialog__button--primary")  # the saved annotation
     page.wait_for_timeout(300)
+    # a photo that loaded while the window was small (above) keeps that size: fit it to the window now
+    page.evaluate("() => CS.app.viewer.fit()")
     q = quad(page)
     check("restoring the annotation reproduces its quad", q is not None and maxdist(q, truth) < 0.01,
           f"max {maxdist(q, truth):.4f} px" if q else "no quad")
@@ -1038,6 +1043,19 @@ def edge_grid(browser, image: Path, truth, shots: Path | None) -> None:
     ctx.close()
 
 
+def click_during_update(page, selector: str, action: str) -> None:
+    """Press on the element, let the page handle a state change and draw, then release: the click has to arrive."""
+    page.wait_for_timeout(100)  # the update after an earlier click
+    page.locator(selector).scroll_into_view_if_needed()
+    b = page.locator(selector).bounding_box()
+    page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    page.mouse.down()
+    page.evaluate(f"() => CS.app.store.dispatch({action})")
+    page.wait_for_timeout(50)
+    page.mouse.up()
+    page.wait_for_timeout(100)
+
+
 def several_cards(browser, base: str, image: str) -> None:
     """Plan 20: a photo with two cards. The info panel's Cards row chooses the card the hint shows,
     draws the other cards on request, and switches to single card mode and back."""
@@ -1077,6 +1095,28 @@ def several_cards(browser, base: str, image: str) -> None:
     check("cards: Show main card off leaves only the other cards", state()["cards"]["main"] is False
           and not page.locator('.info-panel [data-action="cards-main"]').is_checked())
     page.click('.info-panel [data-action="cards-main"]')
+
+    # an update of the panel between press and release (a ping, a finished detection) does not lose the click
+    ping = "{ type: 'setBridge', bridge: { lastCheck: Date.now() } }"
+    click_during_update(page, '.info-panel [data-action="cards-show"]', ping)
+    check("cards: a click arrives although the backend is pinged during it", state()["cards"]["show"] is False)
+    click_during_update(page, '.info-panel [data-action="cards-show"]', "{ type: 'setCards', main: false }")
+    check("cards: a click arrives although the panel changes during it, and the change is shown after it",
+          state()["cards"] == {**second["cards"], "show": True, "main": False}
+          and not page.locator('.info-panel [data-action="cards-main"]').is_checked(), str(state()["cards"]))
+    page.click('.info-panel [data-action="cards-main"]')
+    grid = "() => JSON.stringify([CS.app.store.getState().grid, CS.app.store.getState().measure])"
+    page.click('[data-action="measure-panel-toggle"]')
+    before = page.evaluate(grid)
+    click_during_update(page, '.measure-panel .combo-button__main >> nth=0', ping)
+    check("measure panel: a click arrives although the backend is pinged during it", page.evaluate(grid) != before, before)
+    page.click('[data-action="measure-panel-toggle"]')
+    page.locator(".info-panel__help summary").click()
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setCards', show: false })")
+    page.wait_for_timeout(100)
+    check("info panel: the open Shortcuts list stays open when the panel changes", page.evaluate("() => document.querySelector('.info-panel__help').open"))
+    page.locator(".info-panel__help summary").click()
+
     page.click('.info-panel [data-action="cards-look"]')
     page.wait_for_selector(".info-panel:has-text('Single card mode')", timeout=30000)
     page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.cards; }", timeout=30000)
@@ -1801,7 +1841,11 @@ def main() -> int:
                         continue
                     t0 = time.time()
                     print(f"-- {name}", flush=True)
-                    run[name]()
+                    try:
+                        run[name]()
+                    except Exception:  # the other sections still run
+                        traceback.print_exc()
+                        check(f"{name}: the section ran to its end", False)
                     print(f"   ({name}: {time.time() - t0:.0f} s)", flush=True)
                 browser.close()
         finally:

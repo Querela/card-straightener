@@ -13,4 +13,4 @@ CARD_RATIO = CARD_W_MM / CARD_H_MM  # width / height, ~0.716
 # Corner radius relative to card width (measured on official PNG alpha: ~11/245 px).
 CORNER_RADIUS_RATIO = 0.047
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"

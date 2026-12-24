@@ -35,6 +35,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
+from page_clock import follow_page
 from static_server import ROOT, StaticServer
 
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -94,6 +95,7 @@ def corner_diff(a, b) -> float:
 def watch(page) -> None:
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource:") else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    follow_page(page)
 
 
 def hint(page) -> dict | None:

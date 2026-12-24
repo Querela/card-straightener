@@ -299,11 +299,14 @@ function createComboButton(root, opts) {
     opts.onSelect(opts.options[(i + 1) % opts.options.length].value);
   });
 
+  let shownLabel = '';
   /** @param {string} v */
   function set(v) {
     value = v;
     const o = opts.options.find((x) => x.value === v) || opts.options[0];
-    main.innerHTML = `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(opts.label)}:</span> ${esc(o.label)}`;
+    // only when it changes: replacing the label while the button is pressed loses the click
+    const html = `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(opts.label)}:</span> ${esc(o.label)}`;
+    if (html !== shownLabel) { shownLabel = html; main.innerHTML = html; }
     main.title = opts.split ? `${opts.label} ${o.label}: ${o.title || ''}. ▾ for ${opts.more || 'other options'}.`
       : `${opts.label}: ${o.title || o.label}. Click for the next option${keyHint}.`;
     for (const el of $$(menu, '[data-value]')) {
@@ -686,10 +689,55 @@ function createRadialMenu(viewerRoot, store) {
 // ==========================================================================
 
 /**
+ * Sets the HTML of a panel with controls in it that is rebuilt on every state change (a backend ping, a
+ * finished detection). A click needs the same element at press and release, so nothing is replaced when
+ * the HTML is the same, nor while a pointer is down in the panel (then after the click). Open <details>
+ * stay open, and the keyboard focus stays on its control.
+ * @param {HTMLElement} root @returns {(html: string) => void}
+ */
+function htmlUpdater(root) {
+  let shown = '';
+  /** @type {string | null} the newest HTML that waits for the release */
+  let waiting = null;
+  let pressed = false;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let releasing;
+
+  /** @param {string} html */
+  function set(html) {
+    if (pressed) { waiting = html; return; }
+    if (html === shown) return;
+    shown = html;
+    const open = $$(root, 'details').map((d) => /** @type {any} */ (d).open);
+    const active = /** @type {HTMLElement | null} */ (root.contains(document.activeElement) ? document.activeElement : null);
+    root.innerHTML = html;
+    $$(root, 'details').forEach((d, i) => { /** @type {any} */ (d).open = !!open[i]; });
+    if (active && active.dataset.action) {
+      const same = $$(root, '[data-action]').find((el) => el.dataset.action === active.dataset.action && el.dataset.value === active.dataset.value);
+      if (same) same.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {any} e */
+  function release(e) {
+    if (!pressed) return;
+    clearTimeout(releasing);
+    releasing = setTimeout(() => { // after the click, which on touch screens does not follow the release at once
+      pressed = false;
+      if (waiting !== null) { const html = waiting; waiting = null; set(html); }
+    }, e.pointerType === 'mouse' ? 0 : 50);
+  }
+  root.addEventListener('pointerdown', () => { clearTimeout(releasing); pressed = true; });
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, true);
+  return set;
+}
+
+/**
  * @param {HTMLElement} root the .info-panel element
  * @param {(image: any) => any} [getEntry] the backend's list entry of the open image (source links), or null
  */
 function createInfoPanel(root, getEntry = () => null) {
+  const setHTML = htmlUpdater(root);
   /** Where the picture came from (links.jsonl of its folder): only http(s) links. @param {any} entry */
   function source(entry) {
     const link = entry && entry.link;
@@ -715,7 +763,7 @@ function createInfoPanel(root, getEntry = () => null) {
 
   /** @param {any} s */
   function update(s) {
-    if (!s.image) { root.innerHTML = '<p class="info-panel__empty">No image loaded.</p>' + shortcuts(); return; }
+    if (!s.image) { setHTML('<p class="info-panel__empty">No image loaded.</p>' + shortcuts()); return; }
     const d = derive(s);
     const bent = deriveBend(s);
     const im = s.image;
@@ -750,7 +798,7 @@ function createInfoPanel(root, getEntry = () => null) {
     }).join('');
     const quadState = !d.quad ? 'incomplete: every edge needs 2 points (or pin the corners)'
       : d.convex ? 'complete' : '<strong class="info-panel__warn">not convex: check the point order of the edges</strong>';
-    root.innerHTML = `
+    setHTML(`
       <h3 class="info-panel__title">${esc(im.name)}</h3>
       <p class="info-panel__meta">${im.width} × ${im.height} px · sha256 ${esc(im.sha256.slice(0, 12))}… · ${im.source === 'bridge' ? 'from backend (EXIF applied by the pipeline)' : 'local file (EXIF applied by the browser)'}</p>
       ${source(getEntry(im))}${tags(getEntry(im))}
@@ -759,7 +807,7 @@ function createInfoPanel(root, getEntry = () => null) {
       <p class="info-panel__status">Quad: ${quadState}</p>
       ${savedInfo(s)}
       ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true }, s.savedCards || [])}
-      ${shortcuts()}`;
+      ${shortcuts()}`);
   }
 
   /**
