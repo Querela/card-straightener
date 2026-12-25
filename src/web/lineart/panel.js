@@ -3,7 +3,8 @@
  * Built once from `FIELDS`, then only updated, so a slider keeps its focus while it moves.
  */
 import { esc } from '../picker/ui.js';
-import { DEFAULTS, FIELDS, PRESETS, presetOf, STEPS } from './settings.js';
+import { legendNotes } from './palettes.js';
+import { defaultOf, FIELDS, optionOf, PRESETS, presetOf, STEPS, usesPens } from './settings.js';
 import { MARK_NAMES } from './stage.js';
 
 /** @typedef {import('./settings.js').Field} Field @typedef {import('./settings.js').Settings} Settings */
@@ -42,10 +43,17 @@ function row(f) {
  * @param {HTMLElement} settingsRoot @param {HTMLElement} layersRoot
  * @param {{onSetting: (name: string, value: any, label: string, step: number, done: boolean) => void, onPreset: (name: string) => void,
  *   onBelow: (opacity: number) => void, onWindow: (how: string) => void, onMarkSize: (i: number, size: string) => void, onRemoveMark: (i: number) => void,
- *   onLayer: (name: string, opacity: number) => void, onModel: (name: string) => void}} on
+ *   onLayer: (name: string, opacity: number) => void, onModel: (name: string) => void, onPalette: (id: string) => void, onShowPalette: () => void, onStep: (n: number) => void}} on
+ *   onPalette: '', 'names', the id of a palette, or 'load' for a file;
  *   done: false while a slider moves
  */
 export function createPanel(settingsRoot, layersRoot, on) {
+  const rows = (/** @type {number} */ step) => FIELDS.filter((f) => f.step === step).map(row);
+  const [numbersOn, ...penRows] = rows(7);
+  // The legend is chosen from a list that changes; what is about pens hides without them.
+  const numbersGroup = `${numbersOn}<div class="setting setting--select" title="What stands beside the numbers"><label class="setting__label" for="field-palette">Legend</label>
+      <select id="field-palette" class="bleed-panel__select setting__select" data-role="palette"></select><span></span></div>
+    <div data-role="pens"><div class="setting setting--select"><span></span><button type="button" class="setting__button" data-show-palette title="What the palette is and its pens; take the tick off those that you do not have">Show the palette…</button></div>${penRows.join('')}</div>`;
   const quick = FIELDS.filter((f) => f.step === 0);
   settingsRoot.innerHTML = `<div class="quick-settings">
       <div class="quick-settings__presets" role="group" aria-label="Preset">${Object.keys(PRESETS).map((p) =>
@@ -58,7 +66,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
     ${STEPS.map((s) => `<details class="step-group" data-step="${s.n}"><summary class="step-group__title" title="${esc(s.title)}">${s.n}. ${s.name}</summary>
       ${s.n === 1 ? `<div class="setting setting--select" title="Which part of the card is drawn. The art window is recognised by the layout of the card; a frame can be dragged in the picture."><label class="setting__label" for="field-window">Part of the card</label>
         <select id="field-window" class="bleed-panel__select setting__select" data-role="window"><option value="full">the full card</option><option value="art">the art window</option><option value="hand">set by hand</option></select><span></span></div>` : ''}
-      ${FIELDS.filter((f) => f.step === s.n).map(row).join('')}
+      ${s.n === 7 ? numbersGroup : rows(s.n).join('')}
       <div data-role="note-${s.n}"></div></details>`).join('')}`;
 
   layersRoot.innerHTML = `<p class="layer-panel__hint">Drawn in this order, bottom to top. Choosing a step or a view sets them again.</p>${LAYERS.map((l) =>
@@ -76,11 +84,11 @@ export function createPanel(settingsRoot, layersRoot, on) {
     const el = /** @type {HTMLInputElement} */ (e.target), done = e.type === 'change';
     if (el.dataset.role === 'below') { on.onBelow(Number(el.value) / 100); return; }
     if (el.dataset.role === 'window') { if (done) on.onWindow(el.value); return; }
+    if (el.dataset.role === 'palette') { if (done) on.onPalette(el.value); return; }
     if (el.dataset.markSize) { if (done) on.onMarkSize(Number(el.dataset.markSize), el.value); return; }
     const f = FIELDS.find((x) => x.name === el.name);
     if (!f || (f.kind !== 'range' && !done)) return;
-    const value = f.kind === 'range' ? Number(el.value) : f.kind === 'check' ? el.checked
-      : f.name === 'upscale' ? /** @type {Record<string, any>} */ ({ auto: null, on: true, off: false })[el.value] : el.value;
+    const value = f.kind === 'range' ? Number(el.value) : f.kind === 'check' ? el.checked : f.values ? f.values[el.value] : el.value;
     on.onSetting(f.name, value, f.label, f.step, done);
   }
   settingsRoot.addEventListener('input', changed);
@@ -91,10 +99,12 @@ export function createPanel(settingsRoot, layersRoot, on) {
     if (el.dataset.preset) on.onPreset(el.dataset.preset);
     if (el.dataset.removeMark) on.onRemoveMark(Number(el.dataset.removeMark));
     if (el.dataset.getModel) on.onModel(el.dataset.getModel);
+    if ('showPalette' in el.dataset) on.onShowPalette();
+    if (el.dataset.goStep) on.onStep(Number(el.dataset.goStep));
     if (el.dataset.reset === 'below') on.onBelow(0);
     else if (el.dataset.reset) {
       const f = /** @type {Field} */ (FIELDS.find((x) => x.name === el.dataset.reset));
-      on.onSetting(f.name, DEFAULTS[f.name], f.label, f.step, true);
+      on.onSetting(f.name, defaultOf(f.name), f.label, f.step, true);
     }
   });
   /** @param {Event} e */
@@ -113,22 +123,24 @@ export function createPanel(settingsRoot, layersRoot, on) {
   /** @param {string} model @param {string} text */
   const wants = (model, text) => `<p class="bleed-panel__hint">${text} <button type="button" class="setting__link" data-get-model="${model}">Get the model…</button></p>`;
 
-  /** @param {{settings: Settings, below: number, info: any, layers: Record<string, number>, canModels: boolean}} s info: of the last drawing, null before */
-  function update({ settings, below, info, layers, canModels }) {
+  /** @param {{settings: Settings, below: number, info: any, layers: Record<string, number>, canModels: boolean,
+   *   palettes: {id: string, name: string}[], pens: number, legend: import('./palettes.js').Legend | null}} s
+   *   info, legend: of the last drawing, null before; pens: how many the chosen palette has */
+  function update({ settings, below, info, layers, canModels, palettes, pens, legend }) {
     const has = (/** @type {string | undefined} */ m) => !m || !info || info.models[m];
     for (const f of FIELDS) {
       const el = $(`[name="${f.name}"]`), line = el.closest('.setting'), v = settings[f.name];
       if (f.kind === 'check') el.checked = v;
-      else if (f.kind === 'select') el.value = f.name === 'upscale' ? (v === null ? 'auto' : v ? 'on' : 'off') : v;
+      else if (f.kind === 'select') el.value = optionOf(f, v);
       else {
         const auto = v === null;
         el.value = String(auto ? (info && info.sources.includes(f.name) ? 100 : 0) : v);
         line.querySelector('output').textContent = auto ? 'auto' : `${v}${f.unit ? ` ${f.unit}` : ''}`;
       }
       // Without its model a control has no effect; the note below the group says so and offers it.
-      el.disabled = f.name === 'find_subject' || f.name === 'upscale' ? !has(f.model) && !has('figure') : !has(f.model) || (f.name === 'overflow' && !settings.window);
+      el.disabled = f.name === 'find_subject' || f.name === 'upscale' ? !has(f.model) && !has('figure') : !has(f.model) || (f.name === 'overflow' && !settings.window) || (f.step === 7 && f.name !== 'numbers' && !settings.numbers);
       line.classList.toggle('setting--off', el.disabled);
-      line.querySelector('[data-reset]').hidden = v === DEFAULTS[f.name];
+      line.querySelector('[data-reset]').hidden = v === defaultOf(f.name);
     }
     const box = $('[data-role="below"]');
     box.value = String(Math.round(below * 100));
@@ -141,10 +153,21 @@ export function createPanel(settingsRoot, layersRoot, on) {
       b.setAttribute('aria-pressed', String(chosen));
     }
 
+    // Colour by numbers: the palettes, and the settings about pens only with one.
+    const known = ['', 'names'].includes(settings.palette) || palettes.some((p) => p.id === settings.palette);
+    const select = $('[data-role="palette"]');
+    put(select, `<option value="">numbers only</option><option value="names">colour names</option>
+      ${palettes.length || !known ? `<optgroup label="Pens">${palettes.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}${known ? '' : `<option value="${esc(settings.palette)}">${esc(settings.palette.replace(/^file:/, ''))} (not here)</option>`}</optgroup>` : ''}
+      <option value="load">load a palette…</option>`);
+    select.value = settings.palette;
+    select.disabled = !settings.numbers;
+    select.closest('.setting').classList.toggle('setting--off', !settings.numbers);
+    $('[data-role="pens"]').hidden = !usesPens(settings) || !known;
+
     // What the last drawing found, and what is missing.
     const w = settings.window;
     $('[data-role="window"]').value = !w ? 'full' : w === 'art' ? 'art' : 'hand';
-    /** @type {string[]} */ const notes = ['', '', '', '', '', '', ''];
+    /** @type {string[]} */ const notes = ['', '', '', '', '', '', '', ''];
     const hint = (/** @type {string} */ text) => `<p class="bleed-panel__hint">${text}</p>`;
     if (info) {
       if (w === 'art') notes[1] += hint(LAYOUTS[info.layout] || `Recognised layout: ${esc(info.layout)}.`);
@@ -156,10 +179,15 @@ export function createPanel(settingsRoot, layersRoot, on) {
       if (!has('drawing') && canModels) notes[5] += wants('drawing', 'The drawn style needs its own model.');
       if (info.sources.length) notes[5] += hint(`Used: ${info.sources.map((/** @type {string} */ n) => (LAYERS.find((l) => l.name === n)?.label || n).toLowerCase()).join(', ')}.`);
     }
+    if (settings.numbers) {
+      if (!known) notes[7] += hint('This palette is not here: it belongs to a backend that is not connected, or to another browser. The page has numbers only.');
+      else if (usesPens(settings) && !pens) notes[7] += hint('No pen of this palette is ticked, so the page has numbers only.');
+      if (legend) notes[7] += hint(`${legendNotes(legend).map(esc).join('<br>')}<br>More or fewer colours: <button type="button" class="setting__link" data-go-step="4">Colours in step 4</button>`);
+    } else notes[7] += hint('Switch it on for a page with a number in every area, to paint with pens or pencils.');
     notes[3] += settings.marks.map((/** @type {any} */ m, /** @type {number} */ i) => `<div class="mark-row"><span class="mark-row__name">${i + 1}. ${MARK_NAMES[m.kind]}</span>
       <label class="mark-row__size" title="A point can mean the eye, the head or the whole figure">object <select class="bleed-panel__select" data-mark-size="${i}">${MARK_SIZES.map(([v, l]) => `<option value="${v}"${v === (m.size || 'auto') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <button type="button" class="setting__reset" data-remove-mark="${i}" title="Remove this mark" aria-label="Remove mark ${i + 1}">×</button></div>`).join('');
-    for (let i = 1; i <= 6; i++) put($(`[data-role="note-${i}"]`), notes[i]);
+    for (const { n: i } of STEPS) put($(`[data-role="note-${i}"]`), notes[i]);
 
     for (const line of layersRoot.querySelectorAll('[data-layer]')) {
       const name = /** @type {string} */ (/** @type {HTMLElement} */ (line).dataset.layer), o = layers[name] || 0;

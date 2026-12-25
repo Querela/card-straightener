@@ -172,6 +172,8 @@ export function createLocalDetector(opts = {}) {
       const px = await call('lineartPicture', { key: sha, name });
       return new ImageData(new Uint8ClampedArray(px.data.buffer), px.width, px.height);
     },
+    /** The colours of colour by numbers and their pens. @param {string} sha @returns {Promise<any>} */
+    async lineartLegend(sha) { return call('lineartLegend', { key: sha }); },
     /** @param {string} sha @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
     async lineartSVG(sha, name, dpi) { return call('lineartSVG', { key: sha, name, dpi }); },
     /** @param {string} sha */

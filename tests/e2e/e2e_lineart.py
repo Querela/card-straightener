@@ -5,6 +5,8 @@ Not part of the pytest suite. Sections (all by default, the ones that can run):
 - backend: the page with `card-straightener picker`: opening a card, a moving slider, presets, undo, the
   steps, the frame of the art window, views, layers, saving (the PNG equals Python's drawing), a click on
   an object (only with the model SlimSAM in .models/), the phone width, the restored settings.
+- numbers: colour by numbers, also with the backend: palettes of pens from the backend and from a file, the window
+  with a palette, pens that somebody does not own, poor matches, the saved page.
 - static: the build on a plain server, computing in the browser. The question before the download, the
   drawing (compared with Python and the same models), SVG, the models dialog. Needs
   `uv run scripts/build_offline.py && npm run build`.
@@ -24,7 +26,9 @@ import sys
 import tempfile
 import time
 import urllib.request
+from dataclasses import asdict
 from pathlib import Path
+from typing import Callable
 from xml.etree import ElementTree
 
 import cv2
@@ -35,7 +39,7 @@ from static_server import ROOT, StaticServer
 
 from card_straightener import models
 from card_straightener.imageio import load_image
-from card_straightener.lineart import Lineart
+from card_straightener.lineart import Lineart, LineartOptions
 from card_straightener.lineart.options import from_json
 
 sys.path.insert(0, str(ROOT / "tests" / "python"))
@@ -54,6 +58,11 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def state(page: Page, what: str):
     return page.evaluate(f"() => CS.lineart.{what}")
+
+
+PALETTE = {"name": "Test pens", "brand": "Nobody", "url": "https://example.org/pens", "colors": [  # invented
+    {"code": "K1", "hex": "141414"}, {"code": "W1", "hex": "f4f4f4"}, {"code": "G5", "hex": "808080", "name": "grey"}, {"code": "Y2", "hex": "f8dc28"},
+    {"code": "B7", "hex": "2468c8"}, {"code": "R3", "hex": "d01c24"}]}
 
 
 def wait_drawn(page: Page, that: str = "true") -> bool:
@@ -107,12 +116,14 @@ def watch(page: Page) -> None:
     page.on("pageerror", lambda e: errors.append(str(e)))
 
 
-def with_backend(browser, image: Path, shots: Path | None) -> None:
+def with_backend(browser, section: Callable[[Page, str, Path, Path | None], None], image: Path, shots: Path | None) -> None:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     with tempfile.TemporaryDirectory() as tmp:
-        server = subprocess.Popen([sys.executable, "-m", "card_straightener", "picker", tmp, "--port", str(port), "--annotations", f"{tmp}/a.jsonl"],
+        (Path(tmp) / "pens").mkdir()
+        (Path(tmp) / "pens" / "test.json").write_text(json.dumps(PALETTE), encoding="utf-8")
+        server = subprocess.Popen([sys.executable, "-m", "card_straightener", "picker", tmp, "--port", str(port), "--annotations", f"{tmp}/a.jsonl", "--pens", f"{tmp}/pens"],
                                   cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(100):
@@ -123,7 +134,7 @@ def with_backend(browser, image: Path, shots: Path | None) -> None:
                     time.sleep(0.2)
             page = browser.new_context(viewport={"width": 1280, "height": 760}, accept_downloads=True, device_scale_factor=1.25).new_page()  # as Windows scales laptops
             watch(page)
-            backend(page, f"http://127.0.0.1:{port}/lineart.html", image, shots)
+            section(page, f"http://127.0.0.1:{port}/lineart.html", image, shots)
         finally:
             server.terminate()
             server.wait(timeout=20)
@@ -193,13 +204,103 @@ def position(page: Page) -> None:
     check("backend: its button fits the picture", abs(zoomed() - size) < 1 and page.is_disabled(".minimap__fit"))
 
 
+def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> None:
+    """Colour by numbers (step 7) with the palettes of the backend and of a file."""
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    page.click('[data-preset="simple"]')
+    wait_drawn(page, "CS.lineart.settings.colors === 8")
+    reference = Lineart(load_image(image).bgr)
+    choose(page, "save", "numbers.png")
+    check("numbers: cannot be saved while it is off, its settings open", state(page, "shown") == 7 and page.locator('details[data-step="7"]').evaluate("(e) => e.open"))
+    check("numbers: they are disabled until it is switched on", page.is_disabled('[data-role="palette"]') and not page.is_disabled('[name="numbers"]'))
+    page.check('[name="numbers"]')
+    page.click('.step-strip [data-step="1"]')
+    check("numbers: another step while they are drawn ends the busy sign", wait_drawn(page, "CS.lineart.shown === 1"))
+    page.keyboard.press("7")
+    check("numbers: colour by numbers, with a picture in the strip", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.pictures.includes('numbers')")
+          and page.evaluate("() => { const c = document.querySelector('.step-strip [data-thumb=\"7\"]'); return c.width === 200 && c.height !== 200; }"))
+    name, data = saved(page, "numbers.png")
+    page_size = grey(data)[0].shape
+    size = state(page, "info.size")
+    check("numbers: the saved page has a legend below", page_size[0] > size[1] and page_size[1] == size[0] and name == f"{image.stem}-numbers.png", f"{page_size} {size} {name}")
+
+    page.select_option('[data-role="palette"]', "test")
+    check("numbers: a palette of the backend", wait_drawn(page, "CS.lineart.legend && CS.lineart.legend.colors.every((c) => c.pen)"))
+    got = state(page, "legend")
+    expected = reference.run(from_json({**sent(page), "pens": PALETTE["colors"]}), colors=True).legend_json()
+    check("numbers: the pens are Python's", got == expected, f"{got} {expected}")
+    slide(page, "poor_match", 2)
+    wait_drawn(page, "CS.lineart.settings.poor_match === 2 && CS.lineart.legend.poor_share > 0")
+    check("numbers: poor matches are marked and named", "poor" in state(page, "pictures") and "No good match" in page.inner_text('[data-role="note-7"]'))
+    if shots:
+        page.screenshot(path=str(shots / "lineart-pens.png"))
+    page.uncheck('[name="mark_poor"]')
+    page.wait_for_timeout(200)
+    check("numbers: the marks can be switched off without drawing again", state(page, "settings.mark_poor") is False and not state(page, "working"))
+    texts = list(ElementTree.fromstring(saved(page, "numbers.svg")[1]).itertext())
+    check("numbers: the codes are in the saved legend", any(t.startswith(("K1", "W1")) for t in texts), str(texts[-6:]))
+    page.select_option('[name="pens_only"]', "paint")
+    check("numbers: painting only with the pens", wait_drawn(page, "CS.lineart.settings.pens_only && new Set(CS.lineart.legend.colors.map((c) => c.pen)).size === CS.lineart.legend.colors.length"))
+
+    # the window: what the palette is, and the pens that are there
+    page.click("[data-show-palette]")
+    window = page.locator("dialog[open]")
+    check("numbers: the window shows the pens and where they come from", window.locator("[data-pen]").count() == len(PALETTE["colors"]) and "Nobody" in window.inner_text())
+    check("numbers: with their numbers in the drawing", window.locator(".pen--used").count() == len(state(page, "legend.colors")))
+    if shots:
+        page.screenshot(path=str(shots / "lineart-palette.png"))
+    code = state(page, "legend.colors[0].pen")
+    window.locator(f'[data-pen="{code}"]').uncheck()
+    check("numbers: the number of ticked pens follows", f"{len(PALETTE['colors']) - 1} of {len(PALETTE['colors'])}" in window.inner_text())
+    page.keyboard.press("Escape")
+    check("numbers: a pen without a tick is not used", wait_drawn(page, f"CS.lineart.legend.colors.every((c) => c.pen !== '{code}')"))
+    page.click("[data-show-palette]")
+    page.click('dialog[open] [data-pens="all"]')
+    page.click("dialog[open] .dialog__close")
+    check("numbers: all pens again", wait_drawn(page, f"CS.lineart.legend.colors.some((c) => c.pen === '{code}')"))
+
+    load_palette(page, "numbers")
+    page.click("[data-show-palette]")
+    page.click('dialog[open] [data-pens="remove"]')
+    check("numbers: a loaded palette can be removed", wait_drawn(page, "CS.lineart.settings.palette === ''") and page.locator('[data-role="palette"] option[value="file:Two pens"]').count() == 0)
+    page.click('[data-action="undo"]')
+    check("numbers: undo brings back the choice, a note says that the palette is not here", wait_drawn(page, "CS.lineart.settings.palette === 'file:Two pens'")
+          and "not here" in page.inner_text('[data-role="note-7"]'))
+
+    page.select_option('[data-role="palette"]', "names")
+    check("numbers: colour names", wait_drawn(page, "CS.lineart.settings.palette === 'names'") and page.locator("[data-show-palette]").is_hidden())
+    names = [t for t in ElementTree.fromstring(saved(page, "numbers.svg")[1]).itertext() if any(c.isalpha() for c in t)]
+    check("numbers: and the names are in the saved legend", len(names) >= 2, str(names))
+    page.uncheck('[name="numbers"]')
+    check("numbers: switched off, the result shows", wait_drawn(page, "!CS.lineart.settings.numbers") and state(page, "shown") == 6)
+
+
+def sent(page: Page) -> dict:
+    """The settings without those that only the page knows."""
+    return {k: v for k, v in state(page, "settings").items() if k in asdict(LineartOptions())}
+
+
+def load_palette(page: Page, kind: str) -> None:
+    """From a file, first one that is none."""
+    page.set_input_files('[data-role="palette-file"]', files=[{"name": "bad.json", "mimeType": "application/json", "buffer": b"{}"}])
+    page.wait_for_selector(".toast--error", timeout=5000)
+    before = state(page, "settings.palette")
+    two = {"name": "Two pens", "colors": [{"code": "K1", "hex": "101010"}, {"code": "Z<9>", "hex": "f0f0f0"}]}
+    page.set_input_files('[data-role="palette-file"]', files=[{"name": "two.json", "mimeType": "application/json", "buffer": json.dumps(two).encode()}])
+    check(f"{kind}: a palette from a file, a broken one is refused", before != "file:Two pens"
+          and wait_drawn(page, "CS.lineart.settings.palette === 'file:Two pens' && CS.lineart.legend.colors.every((c) => ['K1', 'Z<9>'].includes(c.pen))"))
+
+
 def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.goto(url)
     page.wait_for_selector(".backend-group--connected", timeout=20_000)
     check("backend: nothing can be saved before a card is open", page.locator('[data-combo="save"] [data-role="main"]').is_disabled())
     page.set_input_files('[data-role="file"]', str(image))
     check("backend: opening a card draws it without a question", wait_drawn(page), str(errors))
-    check("backend: every step has its picture", page.evaluate("() => [...document.querySelectorAll('.step-strip [data-thumb]')].filter((c) => c.width === 200).length") == 6)
+    check("backend: every step has its picture", page.evaluate("() => [...document.querySelectorAll('.step-strip [data-thumb]')].filter((c) => c.width === 200 && c.height !== 200).length") == 6)  # the seventh, colour by numbers, is off
     reference = Lineart(load_image(image).bgr)
 
     # saving
@@ -207,12 +308,10 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     ink, dpi = grey(data)
     share = agree(ink, reference.run(from_json({})).image)
     check("backend: the saved PNG is Python's drawing", share > 0.999 and dpi == 300 and name == f"{image.stem}-lineart.png", f"{share:.3f}, {dpi} dpi, {name}")
-    for value in ("result.svg", "colors.svg", "numbers.svg"):
+    for value in ("result.svg", "colors.svg"):
         name, data = saved(page, value)
         root = ElementTree.fromstring(data)
         check(f"backend: {value} is an SVG", root.tag.endswith("svg") and name.endswith(".svg"), name)
-    name, data = saved(page, "numbers.png")
-    check("backend: colour by numbers has a legend below", grey(data)[0].shape[0] > ink.shape[0] and grey(data)[0].shape[1] == ink.shape[1])
 
     # settings
     slide(page, "detail_subject", 90)
@@ -250,7 +349,7 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.click('[data-preset="simple"]')
     check("backend: a preset", wait_drawn(page, "CS.lineart.settings.colors === 8") and page.get_attribute('[data-preset="simple"]', "aria-pressed") == "true")
     _, data = saved(page, "result.png")
-    share = agree(grey(data)[0], reference.run(from_json(state(page, "settings"))).image)
+    share = agree(grey(data)[0], reference.run(from_json(sent(page))).image)
     check("backend: the preset's drawing equals Python's", share > 0.999, f"{share:.3f}")
 
     # steps: a click shows the step and opens its group; opening a group does not change the picture
@@ -298,22 +397,13 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
         print("     (skipped: marks need the model `click`)")
 
     # views and layers
-    choose(page, "view", "numbers")
-    page.click('.step-strip [data-step="1"]')
-    check("backend: another step while the numbers are drawn ends the busy sign", wait_drawn(page, "CS.lineart.shown === 1"))
     page.click('.step-strip [data-step="6"]')
-    for view in ("colors", "numbers", "side", "result"):
+    for view in ("colors", "side", "result"):
         choose(page, "view", view)
         check(f"backend: view {view}", wait_drawn(page, f"CS.lineart.view === '{view}'") and (view == "side" or view in state(page, "pictures")))
         if shots:
             page.wait_for_timeout(200)
             page.screenshot(path=str(shots / f"lineart-{view}.png"))
-    page.check('[name="color_names"]')
-    check("backend: colour names show colour by numbers", wait_drawn(page, "CS.lineart.settings.color_names") and state(page, "view") == "numbers")
-    names = [t for t in ElementTree.fromstring(saved(page, "numbers.svg")[1]).itertext() if any(c.isalpha() for c in t)]
-    check("backend: and the names are in the saved legend", len(names) >= 2, str(names))
-    choose(page, "view", "result")
-    wait_drawn(page)
     page.click('[data-tab-button="layers"]')
     page.check('[data-layer="flat"] [data-role="on"]')
     check("backend: a layer of one's own is no step any more", wait_drawn(page) and page.locator(".step-strip__step--on").count() == 0)
@@ -373,6 +463,12 @@ def static(browser, image: Path, shots: Path | None) -> None:
             check("static: the drawing equals Python's", share > 0.99, f"{share:.3f}")
         slide(page, "width", 200)
         check("static: a slider changes the drawing", wait_drawn(page, "CS.lineart.settings.width === 200"))
+        page.keyboard.press("7")
+        page.check('[name="numbers"]')
+        wait_drawn(page, "CS.lineart.legend")
+        page.select_option('[data-role="palette"]', "ohuhu-kahuku-120")
+        check("static: the palette that the project ships", wait_drawn(page, "CS.lineart.legend.colors.every((c) => c.pen)") and state(page, "palettes.pens('ohuhu-kahuku-120').length") == 120)
+        load_palette(page, "static")
         _, data = saved(page, "numbers.svg")
         check("static: colour by numbers as SVG", ElementTree.fromstring(data).tag.endswith("svg"))
 
@@ -395,7 +491,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SM9_EN_53.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "static"), default=["backend", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "numbers", "static"), default=["backend", "numbers", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -408,7 +504,9 @@ def main() -> int:
             cv2.imwrite(str(args.image), make_card())
         browser = pw.chromium.launch()
         if "backend" in args.sections:
-            with_backend(browser, args.image, args.shots)
+            with_backend(browser, backend, args.image, args.shots)
+        if "numbers" in args.sections:
+            with_backend(browser, numbers_and_pens, args.image, args.shots)
         if "static" in args.sections:
             if (ROOT / "dist" / "web" / "offline.json").exists() and (ROOT / "dist" / "web" / "lineart.html").exists():
                 static(browser, args.image, args.shots)

@@ -176,7 +176,6 @@ Seen in the new pictures, not looked into further:
 ## 30 — Line art from cards ([30-lineart.md](30-lineart.md))
 
 - A print page (A4 / Letter, orientation, margins), printed directly or saved as PDF.
-- Pens of a brand in the legend of colour by numbers: no brand data in the package (no table with known origin and licence, see 6b); instead load a list of the pens somebody owns (code, name, colour), to name the legend or to limit the palette to them.
 - Generative models (ControlNet and similar) that redraw the art or complete hidden parts, as Gemini did in the user's example.
 - Filling the gaps under printed text, unless simple inpainting turns out good enough (phase 1).
 - Naming the Pokémon. Photos as input: straighten them first.
@@ -188,6 +187,35 @@ Seen in the new pictures, not looked into further:
   - Download large images only of the most typical cards (`frame.py --best 30`), with the fetcher of the grouping project and its rate limits.
   - A card minus its empty frame shows its printed text exactly: test it for whole cards with an art window. Icons as templates could remove stamps in the line art.
 - Use the layout templates or a classifier trained on the local card collection in the picker as well (era, kind of card, right way up, is it a card at all); see [lab/layouts](../../lab/layouts/README.md).
+
+* copy the `~/privat/pkmn/cards-database-grouper` downloader and relevant documentation here. Adjust the code style to fit the code conventions and structure here.
+
+## Webapp cleanup
+
+- change command from `picker` to `webapp`
+- maybe a generic home screen with cards for each of the tools
+- adding some UI icons in "bleed" and `lineart` for dropdown menu entries
+- "bleed" also needs the Alt-key handling
+- check that all UI/apps use the same design principles and apply same styling, behaviour
+- "bleed" with same minimap as "picker"
+- menu to switch apps
+- put "picker"'s `index.html` to `picker.html`, maybe add a redirect to the picker by default. Or for PWA open `picker.html` by default. (For now until we have a landing page.)
+- see also plan 19
+- tooltips for "lineart" app is likely not really usable for mobile? Maybe add description like the layers sliders in the "picker" webapp?
+
+* refactoring of the codebase with shared functionality
+* maybe also splitting of styles and shared UI components; include a storybook style documentation to play around with the components. Similar to the mockups you created in the Claude artifacts...
+* those can then be conventions for future apps in this project
+
+- bug: text for checkbox in models dialog (python bridge) completely flows to next line instead of wrapping in mobile layout
+
+## 31 — Pen palettes ([31-pen-palettes.md](31-pen-palettes.md))
+
+- Palettes as CSV; editing colours in the page.
+- Ticks of the pens somebody owns, shared between devices.
+- Mixing or layering pens to reach colours that no pen has.
+- Measure real pens from a photographed swatch sheet (the pipeline can straighten it).
+- More brands: needs a table or a picture of the colours.
 
 ## Spontaneous ideas
 

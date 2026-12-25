@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createWheelReader } from '../../src/web/lib/wheel.js';
-import { createHistory, DEFAULTS, FIELDS, fromStored, keptWindow, presetOf, PRESETS, stepAfterChange, STEPS, toOptions, valueText, withPreset } from '../../src/web/lineart/settings.js';
+import { legendNotes, paletteHTML, parsePalette } from '../../src/web/lineart/palettes.js';
+import { createHistory, DEFAULTS, defaultOf, FIELDS, fromStored, keptWindow, presetOf, PAGE_DEFAULTS, PRESETS, stepAfterChange, STEPS, toOptions, toStored, valueText, withPreset } from '../../src/web/lineart/settings.js';
 
 test('only changed settings are sent', () => {
   assert.deepEqual(toOptions({ ...DEFAULTS, marks: [] }), {});
@@ -12,7 +13,7 @@ test('only changed settings are sent', () => {
 });
 
 test('stored settings: unknown names and impossible values are dropped', () => {
-  assert.deepEqual(fromStored(null), { ...DEFAULTS });
+  assert.deepEqual(fromStored(null), { ...DEFAULTS, ...PAGE_DEFAULTS });
   const s = fromStored({ colors: 9, gap: 'x', width: 1e9, nonsense: 1, upscale: 'on', overflow: true, content: 'all', edges: NaN });
   assert.deepEqual(toOptions(s), { colors: 9, overflow: true });
   assert.equal(fromStored({ upscale: false }).upscale, false);
@@ -30,9 +31,9 @@ test('every setting has one control inside the limits of its slider', () => {
   const names = FIELDS.map((f) => f.name);
   assert.equal(new Set(names).size, names.length);
   for (const f of FIELDS) {
-    assert.ok(f.name in DEFAULTS && (f.step === 0 || STEPS.some((s) => s.n === f.step)), f.name);
+    assert.ok(defaultOf(f.name) !== undefined && (f.step === 0 || STEPS.some((s) => s.n === f.step)), f.name);
     if (f.kind !== 'range') continue;
-    for (const v of [DEFAULTS[f.name], ...Object.values(PRESETS).map((p) => p[f.name])]) {
+    for (const v of [defaultOf(f.name), ...Object.values(PRESETS).map((p) => p[f.name])]) {
       if (v != null) assert.ok(v >= f.min && v <= f.max && Number.isInteger((v - f.min) / f.by), `${f.name} = ${v}`);
     }
   }
@@ -47,6 +48,7 @@ test('the picture shows a step that depends on the changed setting', () => {
   assert.equal(stepAfterChange(4, 6, true), 6);
   assert.equal(stepAfterChange(0, 2, false), 6); // quick sliders: the result
   assert.equal(stepAfterChange(0, 5, false), 5);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => stepAfterChange(s, 7, false)), [6, 7, 7, 3, 7, 5, 6, 7]); // colour by numbers: from the flat colours only
 });
 
 test('history: a moving slider is one step', () => {
@@ -104,4 +106,43 @@ test('wheel: a swipe on a trackpad moves, a pinch and a mouse wheel zoom', () =>
   assert.ok('dx' in read(e({ deltaY: 61, wheelDeltaY: -73, timeStamp: 5700 }), 600));
   delete (/** @type {any} */ (globalThis).devicePixelRatio);
   assert.ok('zoom' in read(e({ deltaY: 3, deltaMode: 1, timeStamp: 6000 }), 600));
+});
+
+const PEN = { code: 'B1', hex: '2878c8' };
+
+test('pens are sent only for colour by numbers with a palette', () => {
+  const s = { ...DEFAULTS, ...PAGE_DEFAULTS, palette: 'x', pens_only: true, poor_match: 12 };
+  assert.deepEqual(toOptions(s, [PEN]), {}); // switched off
+  assert.deepEqual(toOptions({ ...s, numbers: true }, [PEN]), { pens: [PEN], pens_only: true, poor_match: 12 });
+  assert.deepEqual(toOptions({ ...s, numbers: true }, []), {}); // the palette is not here
+  assert.deepEqual(toOptions({ ...s, numbers: true, palette: 'names' }, []), { color_names: true });
+});
+
+test('the choice of the legend is kept, also that of older versions', () => {
+  const s = { ...DEFAULTS, ...PAGE_DEFAULTS, numbers: true, palette: 'ohuhu', pens_only: true, mark_poor: false };
+  assert.deepEqual(toStored(s), { numbers: true, palette: 'ohuhu', pens_only: true, mark_poor: false });
+  assert.deepEqual(fromStored(toStored(s)), s);
+  assert.equal(fromStored({ color_names: true }).palette, 'names');
+  assert.equal(fromStored({ pens_only: 'x', palette: 3 }).palette, '');
+});
+
+test('palette files are checked', () => {
+  const ok = { name: ' My pens ', brand: 'X', colors: [{ code: 'B1', hex: '#2878C8', name: 'sea' }] };
+  assert.deepEqual(parsePalette(JSON.stringify(ok)), { name: 'My pens', brand: 'X', colors: [{ code: 'B1', hex: '2878c8', name: 'sea' }] });
+  for (const bad of ['', '[]', 'null', '{"name":"x"}', '{"name":"x","colors":[]}', '{"name":"x","colors":[{"code":"a","hex":"red"}]}', '{"name":"x","colors":[null]}',
+    '{"name":"x","colors":[{"code":"a","hex":"000000"},{"code":"a","hex":"000001"}]}']) assert.throws(() => parsePalette(bad), Error, bad);
+});
+
+test('texts of a palette file cannot add markup or script links', () => {
+  const p = { id: 'x"', name: 'n', brand: '<img src=x>', url: 'javascript:alert(1)', colors: [{ code: '"><b>', hex: '000000', name: '<i>' }] };
+  const html = paletteHTML(p, new Set(), null);
+  assert.ok(!html.includes('<img') && !html.includes('<b>') && !html.includes('<i>') && !html.includes('href'));
+  assert.ok(paletteHTML({ ...p, url: 'https://example.org/?a="b' }, new Set(), null).includes('href="https://example.org/?a=&quot;b"'));
+});
+
+test('the notes name poor matches and shared pens', () => {
+  const c = (number, pen, poor) => ({ number, color: '000000', share: 0.1, pen, pen_color: '000000', difference: 1, poor });
+  assert.deepEqual(legendNotes({ colors: [c(1, 'A', false), c(2, 'B', true), c(3, 'A', false)], poor_share: 0.123 }),
+    ['3 colours on the page.', 'No good match (12 % of the picture): 2 (B).', 'The same pen for: 1 and 3 (A).']);
+  assert.deepEqual(legendNotes({ colors: [{ number: 1, color: '000000', share: 1 }], poor_share: 0 }), ['1 colour on the page.']);
 });

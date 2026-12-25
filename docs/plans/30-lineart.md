@@ -1,6 +1,6 @@
 # Plan 30: line art and colouring pages from cards (`lineart`)
 
-Prompt: [30-prompt.md](30-prompt.md). Status: **done** (2026-12-25), not merged yet. Branch `plan/30-lineart` from `main`, in the main working directory.
+Prompt: [30-prompt.md](30-prompt.md). Status: **done** (2026-12-25), merged. Branch `plan/30-lineart` from `main`, in the main working directory.
 
 ## Progress
 

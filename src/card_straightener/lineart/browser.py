@@ -112,5 +112,10 @@ def picture(key: str, name: str) -> tuple[bytes, list[int]]:
     return _out(pictures.picture(_results[key], name))
 
 
+def legend(key: str) -> str:
+    """JSON: the colours of colour by numbers and their pens (`LineartResult.legend_json`)."""
+    return json.dumps(_results[key].legend_json())
+
+
 def svg(key: str, name: str, dpi: float) -> str:
     return pictures.svg(_results[key], name, dpi)

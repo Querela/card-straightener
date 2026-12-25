@@ -161,6 +161,20 @@ export function createEngine(env) {
       if (source() === 'browser') return createImageBitmap(await local.lineartPicture(card.sha, name));
       return createImageBitmap(await bridge.lineartFile({ path: await path(card), options, picture: name }));
     },
+    /** Its colours by number, with their pens: {colors: [{number, color, share, pen, pen_color, difference, poor}], poor_share}.
+     * @param {Card} card @param {Record<string, any>} options @returns {Promise<any>} */
+    async legend(card, options) {
+      if (source() === 'browser') return local.lineartLegend(card.sha);
+      return bridge.lineart({ path: await path(card), options, legend: true });
+    },
+    /** The palettes of pens: of the backend, on a static page those of the build. @returns {Promise<{palettes: any[], errors: {file: string, error: string}[]}>} */
+    async palettes() {
+      if (status === 'static') {
+        const res = await fetch('palettes.json');
+        return res.ok ? res.json() : { palettes: [], errors: [] };
+      }
+      return bridge.connected ? bridge.palettes() : { palettes: [], errors: [] };
+    },
     /** @param {Card} card @param {Record<string, any>} options @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<Blob>} */
     async svg(card, options, name, dpi) {
       if (source() === 'browser') return new Blob([await local.lineartSVG(card.sha, name, dpi)], { type: 'image/svg+xml' });

@@ -286,6 +286,7 @@ function createBridge(opts) {
     upload,
     lineart: (/** @type {any} */ payload) => postJSON('/api/lineart', payload),
     lineartFile,
+    palettes: () => getJSON('/api/palettes'),
   };
 }
 

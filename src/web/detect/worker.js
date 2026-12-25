@@ -32,6 +32,7 @@ async function handle(msg) {
     case 'lineart': return need().lineart(msg.key, { ...msg.options, ...(msg.pixels ? { pixels: new Uint8Array(msg.pixels) } : {}) },
       (model) => post({ type: 'modelRuns', name: model }));
     case 'lineartPicture': return need().lineartPicture(msg.key, msg.name);
+    case 'lineartLegend': return need().lineartLegend(msg.key);
     case 'lineartSVG': return need().lineartSVG(msg.key, msg.name, msg.dpi);
     case 'layer': return need().layer(msg.key, msg.name);
     default: throw new Error(`unknown message ${msg.type}`);

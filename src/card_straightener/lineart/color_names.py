@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import cv2
 import numpy as np
+
+from .pens import lab
 
 NAMES: dict[str, str] = {
     "white": "ffffff", "light grey": "d0d0d0", "grey": "9a9a9a", "dark grey": "5c5c5c", "black": "141414",
@@ -21,19 +22,14 @@ NAMES: dict[str, str] = {
 }
 
 
-def _lab(bgr: np.ndarray) -> np.ndarray:
-    """L* 0..100, a*, b* of n x 3 colours."""
-    return cv2.cvtColor(bgr.reshape(1, -1, 3).astype(np.float32) / 255, cv2.COLOR_BGR2LAB)[0]
-
-
 _KNOWN = list(NAMES)
-_COLORS = _lab(np.array([[int(h[i:i + 2], 16) for i in (4, 2, 0)] for h in NAMES.values()]))
+_COLORS = lab(np.array([[int(h[i:i + 2], 16) for i in (4, 2, 0)] for h in NAMES.values()]))
 NEARLY = 7.0  # Lab difference that a name may be worse than the best one if that is taken
 
 
 def names(palette: np.ndarray) -> list[str]:
     """The name of each colour (n x 3, BGR). Two colours get the same name only if no other fits."""
-    distance = np.linalg.norm(_lab(palette)[:, None] - _COLORS[None], axis=2)
+    distance = np.linalg.norm(lab(palette)[:, None] - _COLORS[None], axis=2)
     out = [""] * len(palette)
     taken: set[int] = set()
     for i in np.argsort(distance.min(1), kind="stable").tolist():

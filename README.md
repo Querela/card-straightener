@@ -238,6 +238,9 @@ uv run card-straightener lineart examples --grid
 
 # few lines, colour by numbers with names in the legend, everything also as SVG
 uv run card-straightener lineart card.png --preset simple --numbers --color-names --svg
+
+# colour by numbers that names your pens (file format: docs/lineart.md)
+uv run card-straightener lineart card.png --numbers --pens data/pens/my-pens.json
 ```
 
 The page does the same with sliders: the steps are shown beside the picture, a click on a step shows it, a click in the picture adds an object to the subject or removes it, and instead of the full card only the art window or a frame of one's own can be drawn. It draws on the backend, or in the browser with Pyodide after a question (about 19 MB, shared with the picker).
@@ -253,6 +256,7 @@ Each result carries warnings (printed, and stored in `manifest.jsonl` and `analy
 ## Tracking quality over time
 
 - `data/annotations.jsonl`: checked reference corners for real photos, one record per card (`card`: 1, 2, … within a photo). Replaced and removed records go to `data/annotations.history.jsonl` (with `replaced_at` and `reason`); a removed card's number is not used again. `card-straightener feedback add <image> <rating> --corners … --card N` corrects card N (default 1).
+- `data/pens/*.json`: palettes of pens for colour by numbers; the project ships Ohuhu Kahuku 120, your own files here stay out of git (see [docs/lineart.md](docs/lineart.md#pens)).
 - `data/feedback.jsonl`: your verdicts (`good`/`ok`/`bad` with notes), with a snapshot of the result and the git commit.
 - `data/benchmarks/*.json`: one file per benchmark run with a label; each run is compared image by image with the previous one.
 - `data/cards/*.json`: one file per `scripts/cards.py` run (card counts per photo).

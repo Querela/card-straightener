@@ -9,6 +9,8 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, fields, replace
 from typing import Any
 
+from .pens import Pen, pens_from_json
+
 REFERENCE = 1024
 WHOLE = (0.0, 0.0, 1.0, 1.0)  # window: the full card
 
@@ -65,7 +67,12 @@ class LineartOptions:
     min_area: int = 800  # px; smaller areas join a neighbour
     small_details: float = 50  # 0: only the size counts; more: small areas stay if they stand out (eyes, mouths)
 
-    color_names: bool = False  # colour by numbers: names beside the numbers in the legend
+    # Colour by numbers.
+    color_names: bool = False  # names beside the numbers in the legend; with `pens` their codes
+    pens: tuple[Pen, ...] = ()  # the legend names the closest of these
+    pens_only: bool = False  # paint only with the colours of `pens`
+    compare_pens: bool = True  # the legend shows the card's colour beside the pen's
+    poor_match: float = 9  # CIEDE2000 difference from which a pen is no good match
 
     # Line widths.
     width: float = 100  # percent, for all three
@@ -94,6 +101,7 @@ LIMITS: dict[str, tuple[float, float]] = {
     "size": (256, 2048), "text_fill": (0, 100), "detail_subject": (0, 100), "detail_background": (0, 100),
     "edges": (0, 200), "drawing": (0, 200), "ink": (0, 200), "borders": (0, 200), "shortest": (0, 400), "gap": (0, 40),
     "colors": (2, 40), "smoothing": (0, 10), "min_area": (0, 20000), "small_details": (0, 100),
+    "poor_match": (1, 50),
     "width": (20, 400), "width_outline": (1, 30), "width_inner": (1, 30), "width_background": (1, 30),
 }
 
@@ -126,6 +134,8 @@ def from_json(data: dict[str, Any]) -> LineartOptions:
         try:
             if name == "marks":
                 value = tuple(Mark(str(m["kind"]), float(m["x"]), float(m["y"]), str(m.get("size", "auto"))) for m in value)
+            elif name == "pens":
+                value = pens_from_json(value)
             elif name == "window":
                 if value is not None and value != "art":
                     x0, y0, x1, y1 = value

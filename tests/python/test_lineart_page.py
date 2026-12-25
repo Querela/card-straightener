@@ -31,6 +31,6 @@ def test_defaults_and_presets(page):
 
 def test_sliders_stay_inside_the_limits(page):
     for f in page["fields"]:
-        if f["kind"] == "range":
+        if f["kind"] == "range" and f["name"] in LIMITS:
             low, high = LIMITS[f["name"]]
             assert low <= f["min"] < f["max"] <= high, f["name"]

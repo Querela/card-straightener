@@ -11,9 +11,16 @@ export const DEFAULTS = Object.freeze(/** @type {Settings} */ ({
   size: 1024, window: null, subject_only: false, upscale: null, overflow: false, text_fill: 100, artwork_text: false,
   find_subject: true, remove_stamps: false, marks: [], detail_subject: 50, detail_background: 50,
   edges: 100, drawing: 0, ink: null, borders: null, shortest: 100, gap: 6,
-  colors: 14, smoothing: 4, min_area: 800, small_details: 50, color_names: false,
+  colors: 14, smoothing: 4, min_area: 800, small_details: 50, color_names: false, pens: [], pens_only: false, compare_pens: true, poor_match: 9,
   width: 100, width_outline: 5, width_inner: 3, width_background: 2,
 }));
+
+/** Settings that only the page knows. `palette`: '' for numbers only, 'names' for colour names, or the id of a palette of pens. */
+export const PAGE_DEFAULTS = Object.freeze(/** @type {Settings} */ ({ numbers: false, palette: '', mark_poor: true }));
+const ALL = Object.freeze(/** @type {Settings} */ ({ ...DEFAULTS, ...PAGE_DEFAULTS }));
+/** @param {string} name */
+export const defaultOf = (name) => ALL[name];
+const PEN_SETTINGS = ['pens', 'pens_only', 'compare_pens', 'poor_match'];
 
 export const PRESETS = /** @type {Record<string, Settings>} */ ({
   simple: { detail_subject: 0, detail_background: 0, colors: 8, min_area: 2400 },
@@ -36,12 +43,13 @@ export const STEPS = [
   { n: 4, name: 'Colours', title: 'The picture in a few flat colours', thumb: 'flat' },
   { n: 5, name: 'Lines', title: 'The lines, all with the same width', thumb: 'lines' },
   { n: 6, name: 'Result', title: 'The finished drawing', thumb: 'result' },
+  { n: 7, name: 'Colour by numbers', title: 'Areas with the number of their colour, and a legend; switched on in its settings', thumb: 'numbers' },
 ];
 
 /**
  * @typedef {object} Field
  * @property {string} name
- * @property {number} step its group: 1 to 6, 0 for the quick sliders
+ * @property {number} step its group: 1 to 7, 0 for the quick sliders
  * @property {'range' | 'check' | 'select'} kind
  * @property {string} label
  * @property {string} title
@@ -50,7 +58,9 @@ export const STEPS = [
  * @property {number} [by] step of the slider
  * @property {string} [unit]
  * @property {string} [model] without this model it has no effect
- * @property {[string, string][]} [options] value and label of a select
+ * @property {[string, string][]} [options] key and label of a select
+ * @property {Record<string, any>} [values] of a select: the setting's value by key, if it is not the key itself
+ * @property {boolean} [pens] only with a palette of pens
  */
 
 /** @type {Field[]} */
@@ -61,7 +71,7 @@ export const FIELDS = [
 
   { name: 'overflow', step: 1, kind: 'check', label: 'Subject may leave the frame', title: 'For cards whose subject reaches over the art window. The background still ends at the frame. Without effect on the full card.', model: 'subject' },
   { name: 'upscale', step: 1, kind: 'select', label: 'Enlarge smoothly', title: 'Enlarge the picture with a model, so its lines do not follow the pixels. It adds no detail.', model: 'upscale',
-    options: [['auto', 'small pictures'], ['on', 'always'], ['off', 'never']] },
+    options: [['auto', 'small pictures'], ['on', 'always'], ['off', 'never']], values: { auto: null, on: true, off: false } },
 
   { name: 'text_fill', step: 2, kind: 'range', label: 'Remove printed text', min: 0, max: 100, by: 10, unit: '%', title: '100: the text gives way to the colours around it, 0: it is drawn like the rest', model: 'ocr' },
   { name: 'artwork_text', step: 2, kind: 'check', label: 'Also lettering in the art', title: 'Large lettering that belongs to the art, e.g. attack names of Mega Attack Rares', model: 'ocr' },
@@ -74,7 +84,6 @@ export const FIELDS = [
   { name: 'min_area', step: 4, kind: 'range', label: 'Smallest area', min: 0, max: 4000, by: 100, unit: 'px', title: 'Smaller areas join a neighbour' },
   { name: 'small_details', step: 4, kind: 'range', label: 'Keep small details', min: 0, max: 100, by: 5, unit: '%', title: 'Small areas that stand out from everything around them stay: eyes, mouths' },
 
-  { name: 'color_names', step: 6, kind: 'check', label: 'Colour names', title: 'Colour by numbers: write the names of the colours beside the numbers in the legend' },
   { name: 'edges', step: 5, kind: 'range', label: 'Edges', min: 0, max: 200, by: 10, unit: '%', title: 'Lines where a learned detector sees an edge', model: 'edges' },
   { name: 'drawing', step: 5, kind: 'range', label: 'Drawn style', min: 0, max: 200, by: 10, unit: '%', title: 'Lines as an illustrator would draw them, joined with the others', model: 'drawing' },
   { name: 'ink', step: 5, kind: 'range', label: 'Dark strokes', min: 0, max: 200, by: 10, unit: '%', title: 'Dark lines that the artist drew. Automatic: only without the edge and the drawn style models' },
@@ -86,24 +95,43 @@ export const FIELDS = [
   { name: 'width_outline', step: 6, kind: 'range', label: 'Outline', min: 1, max: 12, by: 0.5, unit: 'px', title: 'Width of the line around the subject' },
   { name: 'width_inner', step: 6, kind: 'range', label: 'Inner lines', min: 1, max: 12, by: 0.5, unit: 'px', title: 'Width of the lines inside the subject' },
   { name: 'width_background', step: 6, kind: 'range', label: 'Background', min: 1, max: 12, by: 0.5, unit: 'px', title: 'Width of the lines in the background' },
+
+  { name: 'numbers', step: 7, kind: 'check', label: 'Colour by numbers', title: 'Also make a page with a number in every area and a legend. Takes a few seconds more per change.' },
+  { name: 'pens_only', step: 7, kind: 'select', label: 'Use the pens', title: 'To name them: the areas and colours of the card stay, the legend names the closest pen. To paint: only their colours are used, and neighbouring areas with the same pen become one.', pens: true,
+    options: [['name', 'to name the colours'], ['paint', 'to paint only with them']], values: { name: false, paint: true } },
+  { name: 'compare_pens', step: 7, kind: 'check', label: 'Card’s colour beside the pen’s', title: 'Two colours per entry of the legend: left what the card shows, right the pen', pens: true },
+  { name: 'poor_match', step: 7, kind: 'range', label: 'Poor match from', min: 2, max: 30, by: 1, title: 'Colour difference from which a pen is no good match: 1 is just visible, from about 10 on two colours no longer look alike. The legend marks it with a ?', pens: true },
+  { name: 'mark_poor', step: 7, kind: 'check', label: 'Mark poor matches in the picture', title: 'Stripes over the areas without a good match. Only here, not in the saved page.', pens: true },
 ];
+
+/** The key of a select's option with this value. @param {Field} f @param {any} v */
+export const optionOf = (f, v) => (f.values ? Object.keys(f.values).find((k) => f.values?.[k] === v) || '' : v);
+/** @param {Settings} s */
+export const usesPens = (s) => s.numbers && !['', 'names'].includes(s.palette);
 
 /** @param {any} a @param {any} b */
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
-/** What to send: only what differs from the defaults. @param {Settings} s @returns {Settings} */
-export function toOptions(s) {
-  return Object.fromEntries(Object.entries(s).filter(([k, v]) => k in DEFAULTS && !same(v, DEFAULTS[k])));
+/** What to send: only what differs from the defaults, and nothing about pens if there are none.
+ * @param {Settings} s @param {{code: string, hex: string, name?: string}[]} [pens] of the chosen palette @returns {Settings} */
+export function toOptions(s, pens = []) {
+  /** @type {Settings} */ const all = { ...s, color_names: !!s.numbers && s.palette === 'names', pens: usesPens(s) ? pens : [] };
+  return Object.fromEntries(Object.entries(all).filter(([k, v]) => k in DEFAULTS && !same(v, DEFAULTS[k]) && (all.pens.length || !PEN_SETTINGS.includes(k))));
 }
+
+/** What to keep for the next visit. @param {Settings} s @returns {Settings} */
+export const toStored = (s) => Object.fromEntries(Object.entries(s).filter(([k, v]) => k in ALL && !same(v, ALL[k])));
 
 /** Settings from storage: known names only, wrong types and values outside the slider are dropped. @param {any} data @returns {Settings} */
 export function fromStored(data) {
-  /** @type {Settings} */ const out = { ...DEFAULTS, window: data && typeof data === 'object' ? keptWindow(data) : null };
+  /** @type {Settings} */ const out = { ...ALL, window: data && typeof data === 'object' ? keptWindow(data) : null };
+  if (data && typeof data.palette === 'string') out.palette = data.palette;
+  else if (data && data.color_names === true) out.palette = 'names'; // before 0.8
   for (const f of FIELDS) {
     const v = data && typeof data === 'object' ? data[f.name] : undefined;
     if (v === undefined) continue;
     if (f.kind === 'range' ? typeof v === 'number' && v >= Number(f.min) && v <= Number(f.max)
-      : f.kind === 'check' ? typeof v === 'boolean' : f.name === 'upscale' ? typeof v === 'boolean' : (f.options || []).some(([o]) => o === v)) out[f.name] = v;
+      : f.kind === 'check' ? typeof v === 'boolean' : (f.options || []).some(([o]) => o === optionOf(f, v))) out[f.name] = v;
   }
   return out;
 }
@@ -116,10 +144,12 @@ export const presetOf = (s) => Object.keys(PRESETS).find((p) => PRESET_KEYS.ever
 
 /**
  * The step to show after a change of a setting of step `step`: the shown one if it depends on the
- * setting, else the setting's own. Opening a group never changes the picture.
+ * setting, else the setting's own. Opening a group never changes the picture. Colour by numbers (7)
+ * is made from the flat colours, so nothing of the subject, the lines or their widths shows there.
  * @param {number} step 0: a quick slider @param {number} shown @param {boolean} colorsShow the lines or the shown result use the flat colours
  */
 export function stepAfterChange(step, shown, colorsShow) {
+  if (shown === 7) return [0, 3, 5, 6].includes(step) ? step || 6 : 7;
   if (step === 0) return shown < 5 ? 6 : shown;
   if (shown < step) return step;
   return step === 4 && shown > 4 && !colorsShow ? 4 : shown;
@@ -128,8 +158,7 @@ export function stepAfterChange(step, shown, colorsShow) {
 /** A value as the undo list shows it. @param {Field} f @param {any} v */
 export function valueText(f, v) {
   if (f.kind === 'check') return v ? 'on' : 'off';
-  if (f.name === 'upscale') v = v === null ? 'auto' : v ? 'on' : 'off';
-  if (f.kind === 'select') return (f.options || []).find(([o]) => o === v)?.[1] || String(v);
+  if (f.kind === 'select') return (f.options || []).find(([o]) => o === optionOf(f, v))?.[1] || String(v);
   return v === null ? 'automatic' : `${v}${f.unit ? ` ${f.unit}` : ''}`;
 }
 

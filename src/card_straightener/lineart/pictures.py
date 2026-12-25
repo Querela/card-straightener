@@ -17,8 +17,8 @@ from .lines import ellipse
 from .steps import Lineart, LineartResult
 
 SOURCES = ("edges", "drawing", "ink", "borders")
-PICTURES = ("art", "filled", "subject", "flat", "lines", "result", "colors", "numbers", *SOURCES)
-COLORED = ("flat", "numbers", "colors")  # need a run with `colors`
+PICTURES = ("art", "filled", "subject", "flat", "lines", "result", "colors", "numbers", "poor", *SOURCES)
+COLORED = ("flat", "numbers", "poor", "colors")  # need a run with `colors`
 SHADE = (90, 0, 30)  # RGB laid over what is not the subject
 
 
@@ -52,7 +52,9 @@ def picture(r: LineartResult, name: str) -> np.ndarray:
     if name == "colors" and r.colors is not None:
         return _solid(r.colors)
     if name == "numbers" and r.flat is not None:
-        return _solid(numbers.picture(r.numbers(), r.options.px(1), r.options.color_names))
+        return _solid(numbers.picture(r.numbers(), r.options.px(1), r.legend()))
+    if name == "poor" and r.flat is not None and r.options.pens:
+        return numbers.poor(r.numbers(), r.poor_areas(), r.options.px(1), r.legend())
     if name in r.strengths:
         return _ink(np.clip(r.strengths[name] * 255, 0, 255).astype(np.uint8))
     raise KeyError(name)
@@ -65,6 +67,8 @@ def names(r: LineartResult) -> list[str]:
         missing.add("subject")
     if r.flat is None:
         missing |= {"flat", "numbers"}
+    if r.flat is None or not r.options.pens:
+        missing.add("poor")
     if r.colors is None:
         missing.add("colors")
     return [n for n in PICTURES if n not in missing]
@@ -75,7 +79,7 @@ def svg(r: LineartResult, name: str, dpi: float = 300) -> str:
     if name in ("colors", "numbers") and r.flat is None:
         raise KeyError(name)
     if name == "numbers":
-        return numbers.svg(r.numbers(), r.options.px(1), dpi, r.options.color_names)
+        return numbers.svg(r.numbers(), r.options.px(1), dpi, r.legend())
     if name in ("result", "colors"):
         return r.svg(dpi, colors=name == "colors")
     raise KeyError(name)

@@ -17,7 +17,7 @@ In the SVG of colour by numbers the solution is included as the hidden group `co
 
 ## Steps
 
-The page shows the same six steps. Every step is cached, so a changed setting recomputes only what depends on it.
+The page shows the same six steps, and colour by numbers as a seventh that is off until you switch it on. Every step is cached, so a changed setting recomputes only what depends on it.
 
 1. **Card.** The full card is drawn. A part of it is a choice: the art window, which comes from the recognised card layout ([lab/layouts](../lab/layouts/README.md); an unknown layout counts as full art), or a frame set by hand (`--window art`, `--window x0,y0,x1,y1`). Small scans are enlarged with a model. *Subject may leave the frame* (`--overflow`) is for cards whose subject reaches over the art window.
 2. **Text.** Printed text is filled with the colours around it, only where the layout prints text, so lettering in the artwork stays. Known stamps ([lab/stamps](../lab/stamps/README.md)) and objects marked *Remove* are filled as well.
@@ -32,7 +32,32 @@ The page shows the same six steps. Every step is cached, so a changed setting re
 
 The areas come from the flat colours, so they are always closed, and neighbours share one border. The number sits in the middle of the largest circle that fits. Nothing is filled in: an area too narrow for a number joins a neighbour, or gets its number beside it, with a line, if it stands out and is at least about 1 mm wide in print (pupils, mouths). A small striking colour (red eyes in a dark picture) keeps a number of its own.
 
-*Colour names* (`--color-names`) writes a name beside each number, the nearest one of [a list of our own](../src/card_straightener/lineart/color_names.py). Codes of pen brands are not included: no table with known origin and a licence was found (see [the plan](plans/30-lineart.md)).
+In the page it is a section of its own (*7. Colour by numbers*), off by default, as it takes a few seconds per change. It is made from the flat colours only, so the number of numbers is set by *Colours* in step 4; subject, lines and widths have no influence.
+
+*Colour names* (`--color-names`) writes a name beside each number, the nearest one of [a list of our own](../src/card_straightener/lineart/color_names.py).
+
+### Pens
+
+With a palette of pens (`--pens FILE`, in the page under *Legend*) the legend says which pen to take. There are two ways:
+
+| | Page: *Use the pens* | Command |
+| --- | --- | --- |
+| The areas and colours of the card stay, the legend names the closest pen; two numbers can share one | *to name the colours* (default) | `--pens FILE` |
+| Only the colours of the pens are used; neighbouring areas with the same pen become one | *to paint only with them* | `--pens FILE --pens-only` |
+
+- **Closest** means the smallest CIEDE2000 difference ([pens.py](../src/card_straightener/lineart/pens.py)). Plain distances in Lab gave worse pens for yellows, purples and dark blues.
+- **Poor matches:** from a difference of 9 on (*Poor match from*, `--poor-match`) the legend shows a `?` behind the code, the page lays stripes over these areas (never saved) and lists them. 1 is just visible; from about 10 on two colours no longer look alike.
+- **Two colours per entry:** left the card's, right the pen's; can be switched off (`--no-compare-pens`). The boxes are open to the white paper, because a dark line all around changes how a colour looks.
+- **Pens you do not have:** *Show the palette…* lists all pens with where the colours come from. A pen without its tick is not used. The ticks are kept in the browser.
+
+**Palette files** are JSON; only `name` and `colors` with `code` and `hex` are required:
+
+```json
+{"name": "My pens", "brand": "…", "series": "…", "kind": "acrylic", "source": "where the colours come from", "url": "https://…",
+ "colors": [{"code": "B1", "hex": "2878c8", "name": "sea blue"}]}
+```
+
+The backend offers every file in `data/pens/` (another folder: `card-straightener picker --pens DIR`), the page loads one with *Legend: load a palette…* and keeps it in the browser. The project ships one palette, **Ohuhu Kahuku 120**, also in the static page; other files in `data/pens/` stay out of git. Ohuhu is not involved: the codes and colours were read from the product picture of the set, not from an official table, so they are approximate, and paper, light and layers change them further: try a pen first.
 
 ## Models
 

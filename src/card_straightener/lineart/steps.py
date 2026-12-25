@@ -17,8 +17,9 @@ import numpy as np
 from .. import layout, models, stamps
 from ..art import FULL_ART, LARGEST_TEXT, CardLayout, cut, recognise
 from ..models import ModelFailed
-from . import click, numbers, vector
+from . import click, color_names, numbers, vector
 from . import lines as ln
+from . import pens as pn
 from . import subject as sj
 from . import upscale as up
 from .flatten import flatten
@@ -56,6 +57,7 @@ class LineartResult:
     parts: list[np.ndarray] = field(default_factory=list)  # the lines as outline, inside, background
     widths: list[float] = field(default_factory=list)  # of the three parts, in px of the working picture
     options: LineartOptions = field(default_factory=LineartOptions)
+    numbers_step: Callable[[Callable[[], numbers.Numbers]], numbers.Numbers] | None = None  # the card's cache
     _numbers: numbers.Numbers | None = None
 
     def svg(self, dpi: float = 300, colors: bool = False) -> str:
@@ -67,8 +69,36 @@ class LineartResult:
         if self.areas is None or self.flat is None:
             raise ValueError("colour by numbers needs the flat colours")
         if self._numbers is None:
-            self._numbers = numbers.make(self.areas, self.flat, self.options.colors, self.options.px(1))
+            o = self.options
+            make = partial(numbers.make, self.areas, self.flat, o.colors, o.px(1), o.pens if o.pens_only else ())
+            self._numbers = self.numbers_step(make) if self.numbers_step else make()
         return self._numbers
+
+    def legend(self) -> numbers.Legend | None:
+        """What the legend of `numbers` says beside the numbers: codes of the pens, colour names or nothing.
+        A `?` marks a pen that is no good match."""
+        n, o = self.numbers(), self.options
+        if not o.pens:
+            return numbers.Legend(color_names.names(n.palette)) if o.color_names else None
+        pen, apart, _ = numbers.matches(n, o.pens)
+        texts = [f"{o.pens[k].code} {o.pens[k].name}".strip() + (" ?" if d >= o.poor_match else "") for k, d in zip(pen, apart)]
+        paint = pn.colors([o.pens[k] for k in pen])[:, None]
+        return numbers.Legend(texts, np.concatenate([n.card[:, None], paint], 1) if o.compare_pens else paint)
+
+    def poor_areas(self) -> np.ndarray:
+        """Per area of `numbers`: no pen is a good match."""
+        n, o = self.numbers(), self.options
+        return numbers.matches(n, o.pens)[2] >= o.poor_match if o.pens else np.zeros(len(n.color), bool)
+
+    def legend_json(self) -> dict[str, Any]:
+        """The legend as data: `colors` by number; `poor_share`: how much of the picture has no good match."""
+        n, o = self.numbers(), self.options
+        rows: list[dict[str, Any]] = [{"number": k + 1, "color": vector.hex_color(n.card[k])[1:], "share": round(float(n.share[k]), 4)} for k in range(len(n.palette))]
+        if o.pens:
+            pen, apart, _ = numbers.matches(n, o.pens)
+            for r, k, d in zip(rows, pen, apart):
+                r |= {"pen": o.pens[k].code, "pen_color": o.pens[k].hex, "difference": round(float(d), 1), "poor": bool(d >= o.poor_match)}
+        return {"colors": rows, "poor_share": round(float(self.poor_areas()[n.areas].mean()), 4)}
 
     def to_json(self) -> dict[str, Any]:
         h, w = self.image.shape[:2]
@@ -364,4 +394,5 @@ class Lineart:
         if colors:
             colored = self._step("colors", (key, tuple(widths), flat_key), lambda: over_colors(flat, image))
         return LineartResult(image, art, whole, lines, list(strengths), flat, colored, strengths, window, self.layout(), subject, [s.name for s in found_stamps],
-                             areas, parts, widths, o)
+                             areas, parts, widths, o,
+                             partial(self._step, "numbers", (flat_key, subject_key, o.window, o.overflow, o.pens_only and o.pens)))

@@ -290,6 +290,8 @@ export function createEngine(opts) {
       const x = /** @type {{data: Uint8Array, shape: number[]}} */ (pair(lineart.picture, key, name));
       return { data: x.data, width: x.shape[1], height: x.shape[0] };
     },
+    /** The colours of colour by numbers and their pens. @param {string} key */
+    async lineartLegend(key) { return JSON.parse(lineart.legend(key)); },
     /** @param {string} key @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
     async lineartSVG(key, name, dpi) { return lineart.svg(key, name, dpi); },
     /** @param {string} key */

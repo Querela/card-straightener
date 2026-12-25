@@ -10,8 +10,9 @@ import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
 import { downloadBlob, stem, withDpi } from '../lib/warp.js';
 import { createEngine } from './engine.js';
+import { countText, createPalettes, paletteHTML } from './palettes.js';
 import { createPanel } from './panel.js';
-import { createHistory, DEFAULTS, FIELDS, fromStored, keptWindow, PER_CARD, stepAfterChange, STEPS, toOptions, valueText, withPreset } from './settings.js';
+import { createHistory, DEFAULTS, FIELDS, fromStored, keptWindow, PER_CARD, stepAfterChange, STEPS, toOptions, toStored, usesPens, valueText, withPreset } from './settings.js';
 import { createStage } from './stage.js';
 
 /** @typedef {import('./settings.js').Settings} Settings @typedef {import('./engine.js').Card} Card */
@@ -25,7 +26,6 @@ const VIEWS = [
   { value: 'result', label: 'Result', title: 'The drawing' },
   { value: 'side', label: 'Side by side', title: 'The art beside the drawing' },
   { value: 'colors', label: 'Colours and lines', title: 'The drawing on the flat colours' },
-  { value: 'numbers', label: 'Colour by numbers', title: 'Areas with the number of their colour, and a legend' },
 ];
 const CLICKS = [
   { value: 'subject', label: 'Subject', title: 'A click adds the object there to the subject, e.g. a second Pokémon' },
@@ -71,6 +71,7 @@ const $ = (sel) => document.querySelector(sel);
 /** @type {any} what the last drawing found (pictures.info), null before the first */ let info = null;
 /** @type {Record<string, any>} the options of that drawing */ let drawn = {};
 /** @type {Map<string, ImageBitmap>} its pictures, fetched when needed */ let pictures = new Map();
+/** @type {import('./palettes.js').Legend | null} its colours by number, once colour by numbers is made */ let legend = null;
 let shown = 6; // step
 let view = 'result'; // of step 6
 /** @type {Record<string, number> | null} own choice in the Layers tab; null: the shown step's */ let ownLayers = null;
@@ -90,7 +91,7 @@ if (VIEWS.some((v) => v.value === stored.view)) view = stored.view;
 if (typeof stored.strip === 'boolean') strip = stored.strip;
 
 function remember() {
-  const settings = toOptions(history.state);
+  const settings = toStored(history.state);
   for (const k of PER_CARD) delete settings[k];
   if (keptWindow(history.state)) settings.window = 'art';
   try { localStorage.setItem(KEY, JSON.stringify({ settings, view, strip, groups: panel.groups })); } catch { /* private mode */ }
@@ -111,13 +112,16 @@ const stage = createStage($('[data-role="stage"]'), {
 });
 const panel = createPanel($('[data-role="settings"]'), $('[data-role="layers"]'), {
   onSetting: change,
-  onPreset: (name) => { history.set(withPreset(history.state, name), `preset ${name}`); showFor(0); draw(); },
+  onPreset: (name) => { history.set(withPreset(history.state, name), `preset ${name}`); if (!byNumbers()) showFor(0); draw(); },
   onBelow: (v) => { below = v; if (shown !== 6 || ownLayers) { ownLayers = null; shown = 6; } if (view !== 'result') view = 'result'; compose(); refresh(); },
   onWindow: setWindow,
   onMarkSize: (i, size) => { setMarks(history.state.marks.map((/** @type {any} */ m, /** @type {number} */ k) => (k === i ? { ...m, size } : m)), 'size of a mark'); },
   onRemoveMark: removeMark,
   onLayer: (name, opacity) => { ownLayers = { ...currentLayers(), [name]: opacity }; compose(); refresh(); },
   onModel: getModel,
+  onPalette: setPalette,
+  onShowPalette: showPalette,
+  onStep: (n) => panel.openGroup(n),
 });
 panel.groups = Array.isArray(stored.groups) ? stored.groups : [];
 const side = createSidePanel($('[data-role="side"]'), () => {});
@@ -129,10 +133,21 @@ const undoButton = createHistoryButton($('[data-history="undo"]'), () => history
 const redoButton = createHistoryButton($('[data-history="redo"]'), () => history.futureLabels.map((label) => ({ label })), (v) => step('redo', v));
 const engine = createEngine({
   dialog, toasts,
-  onState: (s) => { engineState = s; refresh(); },
+  onState: (s) => {
+    engineState = s;
+    if (s.status !== connection) { connection = s.status; paletteList = null; if (['connected', 'static'].includes(s.status)) askPalettes(); }
+    refresh();
+  },
   onChanged: () => { if (card) draw(); },
   onModelRuns: (name) => { phase = RUNS[name] || ''; refresh(); },
 });
+const palettes = createPalettes({ fetch: () => engine.palettes(), onError: (text) => toasts.show(text, 'error', 9000) });
+/** @type {Promise<void> | null} */ let paletteList = null; // asked for once per connection
+let connection = ''; // the engine's last status
+function askPalettes() {
+  if (!paletteList) paletteList = palettes.refresh().then(refresh);
+  return paletteList;
+}
 const engineMenu = createPopupMenu($('.backend-group'), $('[data-role="engine-menu"]'), 'Where it is computed', onEngineMenu, engineItems);
 
 for (const el of document.querySelectorAll('[data-role="steps"]')) {
@@ -145,12 +160,16 @@ for (const el of document.querySelectorAll('[data-role="steps"]')) {
 // ==========================================================================
 
 /** The flat colours show in the drawing or in the view. */
-const colorsShow = () => ['colors', 'numbers'].includes(view) || !!(info && info.sources.includes('borders'));
+const colorsShow = () => view === 'colors' || !!(info && info.sources.includes('borders'));
+
+/** Colour by numbers is what the picture shows. */
+const byNumbers = () => shown === 7 && history.state.numbers;
 
 /** Show the step that a change of a setting of step `step` can be seen in. @param {number} step */
 function showFor(step) {
   if (ownLayers) return; // chosen by hand
-  const next = stepAfterChange(step, shown, colorsShow());
+  const now = shown === 7 && step !== 7 && !byNumbers() ? 6 : shown; // switched off, step 7 shows the result
+  const next = stepAfterChange(step, now, colorsShow());
   if (next !== shown) { shown = next; compose(); }
 }
 
@@ -159,9 +178,60 @@ function change(name, value, label, step, done) {
   const field = FIELDS.find((f) => f.name === name);
   history.set({ ...history.state, [name]: value }, `${label.toLowerCase()}: ${field ? valueText(field, value) : value}`, name);
   if (done) history.close();
-  showFor(step);
-  if (name === 'color_names' && shown === 6) { ownLayers = null; view = 'numbers'; } // seen nowhere else
+  if (step === 7) { shown = name === 'numbers' && !value ? 6 : 7; ownLayers = null; } // seen nowhere else
+  else showFor(step);
+  if (name === 'mark_poor') { remember(); compose(); refresh(); return; } // only on the screen
   draw(done ? 0 : 80);
+}
+
+/** @param {string} id see `palette` in settings.js, or "load" for a file */
+function setPalette(id) {
+  if (id === 'load') { refresh(); $('[data-role="palette-file"]').click(); return; } // refresh: the list shows the old choice again
+  const label = id === '' ? 'numbers only' : id === 'names' ? 'colour names' : palettes.get(id)?.name || id;
+  history.set({ ...history.state, numbers: true, palette: id }, `legend: ${label}`);
+  shown = 7;
+  ownLayers = null;
+  draw();
+}
+
+/** @param {File} file */
+async function loadPalette(file) {
+  try {
+    const p = palettes.load(await file.text());
+    toasts.show(`Loaded ${p.name}: ${p.colors.length} pens, kept in this browser`, 'ok');
+    setPalette(p.id);
+  } catch (err) {
+    toasts.show(`Could not use ${file.name} as a palette: ${/** @type {Error} */ (err).message}`, 'error', 9000);
+  }
+}
+
+/** The window with the chosen palette. The ticks count when it closes. */
+async function showPalette() {
+  const p = palettes.get(history.state.palette), el = $('[data-role="dialog"]');
+  if (!p) return;
+  const before = palettes.pens(p.id).map((c) => c.code);
+  const boxes = () => /** @type {HTMLInputElement[]} */ ([...el.querySelectorAll('[data-pen]')]);
+  let removed = false;
+  const count = () => { el.querySelector('[data-role="pen-count"]').textContent = countText(boxes().filter((b) => b.checked).length, p.colors.length); };
+  /** @param {Event} e */
+  const onClick = (e) => {
+    const what = /** @type {HTMLElement} */ (e.target).dataset.pens;
+    if (what === 'remove') { removed = true; el.close(); } else if (what) { for (const b of boxes()) b.checked = what === 'all'; count(); }
+  };
+  el.addEventListener('click', onClick);
+  el.addEventListener('change', count);
+  await dialog.info(p.name, paletteHTML(p, new Set(before), working ? null : legend));
+  el.removeEventListener('click', onClick);
+  el.removeEventListener('change', count);
+  if (removed) {
+    palettes.remove(p.id);
+    setPalette('');
+    return;
+  }
+  const missing = boxes().filter((b) => !b.checked).map((b) => b.dataset.pen || '');
+  if (p.colors.length - missing.length === before.length && !missing.some((c) => before.includes(c))) return;
+  palettes.setMissing(p.id, missing);
+  draw();
 }
 
 /** @param {string} how */
@@ -201,6 +271,7 @@ async function getModel(name) {
 /** @param {'undo' | 'redo'} which @param {string} [steps] a number, or "all" */
 function step(which, steps = '1') {
   history[which](steps === 'all' ? Infinity : Number(steps));
+  if (shown === 7 && !history.state.numbers) shown = 6;
   draw();
 }
 
@@ -240,11 +311,12 @@ async function openFile(file) {
   card = { name: file.name, file, bitmap, sha };
   info = null; // of the card before: must not be shown or saved as this one
   pictures = new Map();
+  legend = null;
   serial++;
   working = false;
   history.reset({ ...history.state, window: keptWindow(history.state), marks: DEFAULTS.marks });
   stage.reset();
-  if (shown !== 6) { shown = 6; ownLayers = null; }
+  if (!byNumbers() && shown !== 6) { shown = 6; ownLayers = null; }
   clearThumbs();
   compose();
   refresh();
@@ -258,7 +330,7 @@ async function openFile(file) {
 let timer = 0;
 /** @type {Promise<any> | null} */ let ensuring = null;
 
-const needsColors = () => shown === 4 || (shown === 6 && ['colors', 'numbers'].includes(view)) || !!(ownLayers && ownLayers.flat);
+const needsColors = () => shown === 4 || (shown === 6 && view === 'colors') || byNumbers() || !!(ownLayers && ownLayers.flat);
 
 /** Compute the drawing with the current settings. @param {number} [delay] ms, while a slider moves @returns {Promise<void>} */
 function draw(delay = 0) {
@@ -274,6 +346,7 @@ function draw(delay = 0) {
  *   2. Compute, and stop if a newer call replaced this one.
  *   3. Show the result.
  *   4. The pictures of all steps for the strip, with the flat colours if they were not needed before.
+ *      Colour by numbers comes last, with its legend, and only if it is switched on: it takes a few seconds.
  */
 async function compute() {
   const mine = ++serial, c = /** @type {Card} */ (card);
@@ -287,7 +360,9 @@ async function compute() {
     if (!(await ensuring) || outdated()) return;
 
     // 2. The drawing.
-    const options = toOptions(history.state);
+    if (usesPens(history.state)) await askPalettes();
+    if (outdated()) return;
+    const options = toOptions(history.state, palettes.pens(history.state.palette));
     let next = await engine.run(c, options, needsColors());
     if (outdated() || next.superseded) return;
     if (next.error) throw new Error(next.error);
@@ -309,10 +384,14 @@ async function compute() {
       if (!next.error) info = next;
     }
     for (const s of STEPS) {
-      const image = info.pictures.includes(s.thumb) ? await picture(s.thumb) : null;
+      if (s.n === 7 && history.state.numbers) { phase = 'Numbers…'; refresh(); }
+      const image = info.pictures.includes(s.thumb) && (s.n !== 7 || history.state.numbers) ? await picture(s.thumb) : null;
       if (outdated()) return;
       thumb(s.n, image);
     }
+    const found = history.state.numbers ? await engine.legend(c, options) : null;
+    if (outdated()) return;
+    legend = found;
   } catch (err) {
     if (outdated()) return;
     info = null; // no result for these settings
@@ -336,7 +415,7 @@ async function picture(name) {
 /** The layers of the shown step, with their opacity. @returns {Record<string, number>} */
 function currentLayers() {
   if (ownLayers) return ownLayers;
-  if (shown === 6) return view === 'colors' ? { flat: 1, result: 1 } : { ...(below ? { art: below } : {}), result: 1 };
+  if (shown >= 6) return view === 'colors' ? { flat: 1, result: 1 } : { ...(below ? { art: below } : {}), result: 1 };
   return /** @type {Record<string, number>[]} */ ([{ art: 1 }, { filled: 1 }, { filled: 1, subject: 1 }, { flat: 1 }, { lines: 1 }])[shown - 1];
 }
 
@@ -350,11 +429,11 @@ async function compose() {
   const marks = history.state.marks;
   const whole = { layers: [{ image: card.bitmap, opacity: 1 }], box: WHOLE };
   if (!info) { stage.show({ panes: [whole], frame: null, marks }); return; }
-  const by = !ownLayers && shown === 6 ? view : '';
+  const by = ownLayers ? '' : byNumbers() ? 'numbers' : shown >= 6 ? view : '';
   if (!ownLayers && shown === 1) { stage.show({ panes: [whole], frame: history.state.window ? info.art_window : null, marks }); return; }
 
-  const ORDER = ['art', 'filled', 'flat', 'subject', 'edges', 'drawing', 'ink', 'borders', 'lines', 'result', 'colors', 'numbers'];
-  const wanted = by === 'colors' ? { colors: 1 } : by === 'numbers' ? { numbers: 1 } : currentLayers();
+  const ORDER = ['art', 'filled', 'flat', 'subject', 'edges', 'drawing', 'ink', 'borders', 'lines', 'result', 'colors', 'numbers', 'poor'];
+  const wanted = by === 'colors' ? { colors: 1 } : by === 'numbers' ? { numbers: 1, ...(history.state.mark_poor ? { poor: 1 } : {}) } : currentLayers();
   const names = ORDER.filter((n) => /** @type {Record<string, number>} */ (wanted)[n] > 0 && info.pictures.includes(n));
   try {
     fetching = names.some((n) => !pictures.has(n));
@@ -399,6 +478,7 @@ const clearThumbs = () => STEPS.forEach((s) => thumb(s.n, null));
 async function save(what) {
   if (!card || !info || working) { toasts.show(card ? 'Wait until the drawing is finished.' : 'Open a card first.'); return; }
   const [name, kind] = what.split('.');
+  if (name === 'numbers' && !history.state.numbers) { showStep(7); toasts.show('Switch on Colour by numbers first (step 7).'); return; }
   const file = `${stem(card.name)}-${FILE_PART[name]}.${kind}`;
   try {
     const blob = kind === 'svg' ? await engine.svg(card, drawn, name, DPI) : await png(await picture(name));
@@ -491,29 +571,32 @@ function render() {
   for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.step-strip__step'))) {
     b.disabled = !info;
     const on = !ownLayers && Number(b.dataset.step) === shown;
+    b.classList.toggle('step-strip__step--off', b.dataset.step === '7' && !history.state.numbers);
     b.classList.toggle('step-strip__step--on', on);
     b.setAttribute('aria-pressed', String(on));
   }
 
-  panel.update({ settings: history.state, below, info, layers: currentLayers(), canModels: true });
+  panel.update({ settings: history.state, below, info, layers: currentLayers(), canModels: true,
+    palettes: palettes.all, pens: palettes.pens(history.state.palette).length, legend });
   statusBar.update(!card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
     : [[{ text: !ownLayers && shown === 1 && history.state.window ? 'Drag the frame to change the part that is drawn'
       : `Click: ${clicks === 'subject' ? 'add an object to the subject' : clicks === 'background' ? 'put an object into the background' : 'remove an object'}` }],
-    [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: '1' }, { text: ' to ' }, { kbd: '6' }, { text: ' steps' }], [{ kbd: 'V' }, { text: ' view' }]]);
+    [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: '1' }, { text: ' to ' }, { kbd: '7' }, { text: ' steps' }], [{ kbd: 'V' }, { text: ' view' }]]);
   hints.update();
 }
 
 const HELP = `<div class="help"><div class="help__column">
   <p class="help__intro">Turns a flat card into a drawing to print and colour in. It draws what the card shows; it does not complete what the text or the frame covers.</p>
   <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
-  <li>Start with a preset and the sliders at the top. The six steps below them are for more control.</li>
+  <li>Start with a preset and the sliders at the top. The steps below them are for more control.</li>
   <li>A click on a step's picture shows that step and opens its settings. Changing a setting shows its own step if the shown one does not depend on it.</li>
   <li><i>Click: Subject</i> adds an object to the subject, <i>Background</i> takes it out, <i>Remove</i> deletes it from the picture. A click on a mark removes the mark.</li>
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
-  <li><i>View: Colour by numbers</i> shows areas with numbers. The number of a very small area is beside it, with a line to it.</li></ul></div>
+  <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
+    With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.</li></ul></div>
   <div class="help__column"><h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click marks an object · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
-  <li><kbd>1</kbd> to <kbd>6</kbd> steps · <kbd>V</kbd> view · <kbd>C</kbd> what a click does · <kbd>P</kbd> side panel</li>
+  <li><kbd>1</kbd> to <kbd>7</kbd> steps · <kbd>V</kbd> view · <kbd>C</kbd> what a click does · <kbd>P</kbd> side panel</li>
   <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
   <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 
@@ -540,6 +623,11 @@ $('[data-role="settings"]').addEventListener('toggle', remember, true);
 $('[data-role="file"]').addEventListener('change', (/** @type {Event} */ e) => {
   const input = /** @type {HTMLInputElement} */ (e.target);
   if (input.files?.[0]) openFile(input.files[0]);
+  input.value = '';
+});
+$('[data-role="palette-file"]').addEventListener('change', (/** @type {Event} */ e) => {
+  const input = /** @type {HTMLInputElement} */ (e.target);
+  if (input.files?.[0]) loadPalette(input.files[0]);
   input.value = '';
 });
 const drop = $('[data-role="stage"]');
@@ -577,4 +665,4 @@ refresh();
 
 /** For the end-to-end test and the console. */
 /** @type {any} */ (globalThis).CS = { lineart: { openFile, engine, stage, engineMenu, get info() { return info; }, get working() { return working || fetching; }, get settings() { return history.state; },
-  get shown() { return shown; }, get view() { return view; }, get pictures() { return [...pictures.keys()]; } } };
+  get shown() { return shown; }, get view() { return view; }, get legend() { return legend; }, palettes, get pictures() { return [...pictures.keys()]; } } };

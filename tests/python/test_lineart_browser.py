@@ -88,6 +88,7 @@ def test_same_drawing_as_a_plain_run(card):  # noqa: F811
     assert (got[..., 3] == 255 - ref.image).all()
     assert info["pictures"] == pictures.names(ref)
     assert browser.svg("a", "numbers", 300) == pictures.svg(ref, "numbers", 300)
+    assert json.loads(browser.legend("a")) == ref.legend_json()
 
 
 def test_a_changed_setting_runs_no_model_again(card):  # noqa: F811
@@ -151,7 +152,39 @@ def test_route_of_the_backend(card, tmp_path):  # noqa: F811
     assert kind == "image/png" and cv2.imdecode(np.frombuffer(body, np.uint8), -1).shape[1::-1] == tuple(info["size"])
     body, kind = bridge.lineart(ask | {"svg": "numbers", "dpi": 150})
     assert kind == "image/svg+xml" and ElementTree.fromstring(body) is not None
-    for bad in ({"options": {"colors": 1}}, {"options": [1]}, {"dpi": 0}, {"dpi": "x"}, {"picture": "nonsense"}, {"path": "/etc/passwd"}):
+    body, _ = bridge.lineart({**ask, "options": {"pens": [{"code": "A", "hex": "ff0000"}]}, "legend": True})
+    assert {c["pen"] for c in json.loads(body)["colors"]} == {"A"}
+    for bad in ({"options": {"colors": 1}}, {"options": {"pens": [{"code": "A"}]}}, {"options": [1]}, {"dpi": 0}, {"dpi": "x"}, {"picture": "nonsense"}, {"path": "/etc/passwd"}):
         with pytest.raises(picker.BridgeError):
             bridge.lineart(ask | bad)
     bridge.cleanup()
+
+
+def test_palettes_of_the_backend(tmp_path):
+    from card_straightener.cli import picker
+
+    (tmp_path / "good.json").write_text(json.dumps({"name": "Good", "colors": [{"code": "A", "hex": "#FF0000"}]}), encoding="utf-8")
+    (tmp_path / "bad.json").write_text("{", encoding="utf-8")
+    (tmp_path / "empty.json").write_text(json.dumps({"name": "Empty", "colors": []}), encoding="utf-8")
+    bridge = picker.Bridge([tmp_path], tmp_path / "a.jsonl", palettes=tmp_path)
+    answer = bridge.palettes()
+    assert answer["palettes"] == [{"id": "good", "name": "Good", "colors": [{"code": "A", "hex": "ff0000"}]}]
+    assert [e["file"] for e in answer["errors"]] == ["bad.json", "empty.json"]
+    bridge.palettes_dir = tmp_path / "missing"
+    assert bridge.palettes() == {"palettes": [], "errors": []}
+    bridge.cleanup()
+
+
+def test_the_shipped_palettes_are_sound():
+    """The build puts them into the static page unchecked, by the names in vite.config.mjs."""
+    import re
+
+    from card_straightener import PROJECT_ROOT
+    from card_straightener.lineart import pens
+
+    names = re.findall(r"'([^']+)'", re.search(r"const PALETTES = \[(.*?)\]", (PROJECT_ROOT / "vite.config.mjs").read_text(encoding="utf-8"))[1])
+    assert "ohuhu-kahuku-120" in names
+    for name in names:
+        path = PROJECT_ROOT / "data" / "pens" / f"{name}.json"
+        assert pens.load(path).to_json() == {"id": name, **json.loads(path.read_text(encoding="utf-8"))}
+        assert f"!data/pens/{name}.json" in (PROJECT_ROOT / ".gitignore").read_text(encoding="utf-8")

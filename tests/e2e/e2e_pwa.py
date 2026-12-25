@@ -156,7 +156,7 @@ def main() -> int:
             check("offline: the bleed page loads", page.locator('[data-role="file"]').count() == 1)
             page.goto(url + "lineart.html")
             page.wait_for_function("() => !!(window.CS && CS.lineart)", timeout=10000)
-            check("offline: the line art page loads", page.locator("details[data-step]").count() == 6, str(page.locator("details[data-step]").count()))
+            check("offline: the line art page loads", page.locator("details[data-step]").count() == 7, str(page.locator("details[data-step]").count()))
             ctx.set_offline(False)
 
             # a new release: any change to sw.js makes the browser install it next to the running one

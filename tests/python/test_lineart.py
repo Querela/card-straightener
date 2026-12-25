@@ -14,10 +14,11 @@ import pytest
 from card_straightener import art, edge_model, layout, models, stamps
 from card_straightener.art import CardLayout
 from card_straightener.layout import TextBox
-from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, numbers, preset, upscale, vector
+from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, numbers, pens, pictures, preset, upscale, vector
 from card_straightener.lineart import lines as ln
 from card_straightener.lineart import subject as subject_mask
 from card_straightener.lineart.flatten import flatten
+from card_straightener.lineart.options import from_json
 from card_straightener.lineart.render import roles
 from card_straightener.lineart.text import fill, letters
 
@@ -562,12 +563,13 @@ def test_numbers_as_svg_and_png(card):
 
 
 def test_names_in_the_legend(card):
-    n = Lineart(card).run(LineartOptions(), colors=True).numbers()
+    r = Lineart(card).run(LineartOptions(color_names=True), colors=True)
+    n = r.numbers()
     used = {int(n.color[a]) for a, *_ in n.places}
-    group = {e.get("id"): e for e in ElementTree.fromstring(numbers.svg(n, named=True)).iter() if e.get("id")}
+    group = {e.get("id"): e for e in ElementTree.fromstring(numbers.svg(n, legend=r.legend())).iter() if e.get("id")}
     texts = [e.text for e in group["legend"] if e.tag.endswith("text")]
-    assert len(texts) == len(used) and all(t.split()[1:] for t in texts)
-    assert numbers.picture(n, named=True).shape[1] == numbers.picture(n).shape[1]
+    assert len(texts) == 2 * len(used) and texts[::2] == [str(k + 1) for k in sorted(used)] and set(texts[1::2]) <= set(color_names.NAMES)
+    assert numbers.picture(n, legend=r.legend()).shape[1] == numbers.picture(n).shape[1]
 
 
 def test_colour_names():
@@ -615,3 +617,95 @@ def test_numbers_need_the_flat_colours(card):
     r = Lineart(card).run(LineartOptions(edges=100, ink=100, borders=0))
     with pytest.raises(ValueError):
         r.numbers()
+
+
+# ---- pens (plan 31) ----
+
+PENS = pens.pens_from_json([  # invented
+    {"code": "B1", "hex": "2878c8", "name": "blue & sea"}, {"code": "B2", "hex": "3080d0"}, {"code": "Y1", "hex": "#FADC5A"},
+    {"code": "G9", "hex": "808080"}, {"code": "R5", "hex": "c01818"}])
+
+
+def test_colour_difference_against_the_published_pairs():
+    """From the supplement of Sharma, Wu, Dalal 2005: greys, blues, hues around 0 and 180 degrees."""
+    pairs = np.array([
+        [50, 2.6772, -79.7751, 50, 0, -82.7485, 2.0425], [50, -1.3802, -84.2814, 50, 0, -82.7485, 1.0], [50, 0, 0, 50, -1, 2, 2.3669],
+        [50, 2.49, -0.001, 50, -2.49, 0.0009, 7.1792], [50, 2.49, -0.001, 50, -2.49, 0.0011, 7.2195], [50, -0.001, 2.49, 50, 0.0009, -2.49, 4.8045],
+        [50, 2.5, 0, 50, 0, -2.5, 4.3065], [50, 2.5, 0, 73, 25, -18, 27.1492], [50, 2.5, 0, 56, -27, -3, 31.9030],
+        [60.2574, -34.0099, 36.2677, 60.4626, -34.1751, 39.4387, 1.2644], [63.0109, -31.0961, -5.8663, 62.8187, -29.7946, -4.0864, 1.2630],
+        [22.7233, 20.0904, -46.694, 23.0331, 14.973, -42.5619, 2.0373], [90.8027, -2.0831, 1.441, 91.1528, -1.6435, 0.0447, 1.4441], [2.0776, 0.0795, -1.135, 0.9033, -0.0636, -0.5514, 0.9082]])
+    assert np.allclose(pens.difference(pairs[:, :3], pairs[:, 3:6]), pairs[:, 6], atol=1e-4)
+    assert np.allclose(pens.difference(pairs[:, 3:6], pairs[:, :3]), pairs[:, 6], atol=1e-4)
+
+
+def test_naming_the_pens_keeps_the_drawing(card):
+    plain, r = (Lineart(card).run(LineartOptions(pens=p, poor_match=8), colors=True) for p in ((), PENS))
+    assert np.array_equal(plain.numbers().areas, r.numbers().areas) and np.array_equal(plain.numbers().palette, r.numbers().palette)
+    assert plain.legend() is None and r.legend().boxes.shape == (len(r.legend().texts), 2, 3)
+    assert np.array_equal(r.legend().boxes[:, 0], r.numbers().palette)  # the card beside the pen
+    alone = Lineart(card).run(LineartOptions(pens=PENS, compare_pens=False), colors=True).legend()
+    assert np.array_equal(alone.boxes[:, 0], r.legend().boxes[:, 1])
+    rows = {c["pen"]: c for c in r.legend_json()["colors"]}
+    assert not rows["B1"]["poor"] and not rows["Y1"]["poor"]
+    dark = [c for c in rows.values() if c["poor"]]
+    assert dark and all(int(c["color"][:2], 16) < 0x60 for c in dark)  # the black outline: no pen is dark
+    assert "blue &amp; sea" in numbers.svg(r.numbers(), legend=r.legend())
+
+
+def test_painting_with_the_pens_only(card):
+    r = Lineart(card).run(LineartOptions(pens=PENS, pens_only=True, poor_match=8), colors=True)
+    n = r.numbers()
+    assert {tuple(c) for c in n.palette.tolist()} <= {tuple(c) for c in pens.colors(PENS).tolist()}
+    assert [a for a, *_ in sorted(n.places)] == list(range(n.areas.max() + 1))
+    for a, b in ((n.areas[1:], n.areas[:-1]), (n.areas[:, 1:], n.areas[:, :-1])):
+        assert (n.color[a[a != b]] != n.color[b[a != b]]).all()
+    assert np.array_equal(r.legend().boxes[:, 1], n.palette) and n.share.sum() == pytest.approx(1)
+
+
+def test_joined_scraps_do_not_spoil_a_match():
+    """A thin silver rim joins the black beside it; the black pen is still a good match."""
+    flat = np.full((300, 300, 3), (90, 220, 250), np.uint8)
+    flat[:, :60] = 20
+    flat[:, :8] = 230
+    areas = np.zeros((300, 300), np.int32)
+    areas[:, :60], areas[:, :8] = 1, 2
+    black = pens.Pen("K", "141414")
+    n = numbers.make(areas, flat, 6, pens=(*PENS, black, pens.Pen("W", "e6e6e6")))
+    assert len(n.color) == 2 and numbers.matches(n, ())[2].max() < 6
+
+
+def test_poor_matches_are_marked_on_the_page(card):
+    r = Lineart(card).run(LineartOptions(pens=PENS[2:3]), colors=True)  # only a yellow
+    page, marks = pictures.picture(r, "numbers"), pictures.picture(r, "poor")
+    assert page.shape == marks.shape and "poor" in pictures.names(r)
+    h = 2 * r.numbers().areas.shape[0]
+    assert not marks[h:].any() and marks[20, 20, 3] > 0  # the blue around it
+    assert marks[h // 2 - 40, page.shape[1] // 2, 3] == 0  # the yellow head
+    assert r.legend_json()["poor_share"] > 0.4 and any(t.endswith("?") for t in r.legend().texts)
+    assert "poor" not in pictures.names(Lineart(card).run(LineartOptions(), colors=True))
+
+
+def test_the_areas_are_computed_once_for_all_pictures(card):
+    art = Lineart(card)
+    first = art.run(LineartOptions(pens=PENS), colors=True).numbers()
+    assert art.run(LineartOptions(pens=PENS[1:], poor_match=20), colors=True).numbers() is first
+    assert art.run(LineartOptions(pens=PENS, pens_only=True), colors=True).numbers() is not first
+
+
+@pytest.mark.parametrize("data", [
+    [], {"name": "x"}, {"colors": [{"code": "a", "hex": "000000"}]}, {"name": "x", "colors": []}, {"name": "x", "colors": [{"code": "a", "hex": "12345"}]},
+    {"name": "x", "colors": [{"code": "a", "hex": "000000"}, {"code": "a", "hex": "ffffff"}]}, {"name": "x", "colors": [{"code": 1, "hex": "000000"}]},
+    {"name": "x", "colors": [{"code": "a" * 40, "hex": "000000"}]}])
+def test_broken_palettes(data):
+    with pytest.raises(ValueError):
+        pens.palette_from_json(data, "x")
+
+
+def test_palette_file(tmp_path):
+    data = {"name": "Test", "brand": "None", "url": "https://example.org", "colors": [{"code": "A1", "hex": "#AABBCC", "name": "sky"}]}
+    (tmp_path / "test.json").write_text(json.dumps(data), encoding="utf-8")
+    p = pens.load(tmp_path / "test.json")
+    assert p.to_json() == {**data, "id": "test", "colors": [{"code": "A1", "hex": "aabbcc", "name": "sky"}]}
+    assert from_json({"pens": p.to_json()["colors"], "pens_only": True}).pens == p.pens
+    with pytest.raises(ValueError):
+        from_json({"pens": "red"})

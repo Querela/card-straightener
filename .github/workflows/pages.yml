@@ -9,6 +9,7 @@ on:
     paths:
       - 'src/web/**'
       - 'src/card_straightener/**'
+      - 'data/pens/**'
       - 'scripts/**'
       - 'tests/**'
       - 'package.json'

@@ -1,0 +1,490 @@
+{
+ "name": "Ohuhu Kahuku 120",
+ "brand": "Ohuhu",
+ "series": "Kahuku Series Direct-ink Acrylic Paint Markers",
+ "kind": "acrylic",
+ "source": "product picture of the 120 set, colours as in the picture; approximate",
+ "url": "https://eu.ohuhu.com/products/ohuhu-kahuku-series-direct-ink-acrylic-paint-markers",
+ "colors": [
+  {
+   "code": "Y30",
+   "hex": "f8efde"
+  },
+  {
+   "code": "YR10",
+   "hex": "f9f0ec"
+  },
+  {
+   "code": "Y02",
+   "hex": "fdecd8"
+  },
+  {
+   "code": "Y46",
+   "hex": "ffe69d"
+  },
+  {
+   "code": "Y70",
+   "hex": "f7f2dd"
+  },
+  {
+   "code": "Y75",
+   "hex": "f3e566"
+  },
+  {
+   "code": "Y72",
+   "hex": "feed9c"
+  },
+  {
+   "code": "Y22",
+   "hex": "fdda34"
+  },
+  {
+   "code": "Y42",
+   "hex": "fbecbd"
+  },
+  {
+   "code": "Y29",
+   "hex": "f9c536"
+  },
+  {
+   "code": "YG33",
+   "hex": "e3e9db"
+  },
+  {
+   "code": "YG02",
+   "hex": "f5f5c0"
+  },
+  {
+   "code": "YG17",
+   "hex": "d5e17b"
+  },
+  {
+   "code": "YG114",
+   "hex": "c1bc97"
+  },
+  {
+   "code": "YR11",
+   "hex": "fbeee9"
+  },
+  {
+   "code": "YR05",
+   "hex": "f6e3e3"
+  },
+  {
+   "code": "YR07",
+   "hex": "feddd6"
+  },
+  {
+   "code": "YR09",
+   "hex": "ffb1a9"
+  },
+  {
+   "code": "YR013",
+   "hex": "f88774"
+  },
+  {
+   "code": "YR111",
+   "hex": "fe774e"
+  },
+  {
+   "code": "R12",
+   "hex": "f6e6e7"
+  },
+  {
+   "code": "R27",
+   "hex": "fed9db"
+  },
+  {
+   "code": "BR09",
+   "hex": "febbb4"
+  },
+  {
+   "code": "RV03",
+   "hex": "f9e7f2"
+  },
+  {
+   "code": "RV15",
+   "hex": "fadfef"
+  },
+  {
+   "code": "RV48",
+   "hex": "fcb1cd"
+  },
+  {
+   "code": "RV412",
+   "hex": "f998c0"
+  },
+  {
+   "code": "YR14",
+   "hex": "fee0d4"
+  },
+  {
+   "code": "Y11",
+   "hex": "fceadb"
+  },
+  {
+   "code": "Y04",
+   "hex": "fedeb5"
+  },
+  {
+   "code": "Y111",
+   "hex": "fbc17a"
+  },
+  {
+   "code": "Y09",
+   "hex": "fec563"
+  },
+  {
+   "code": "YR48",
+   "hex": "ffb35d"
+  },
+  {
+   "code": "R417",
+   "hex": "fa6c67"
+  },
+  {
+   "code": "R314",
+   "hex": "fe6d66"
+  },
+  {
+   "code": "R518",
+   "hex": "f23c38"
+  },
+  {
+   "code": "R422",
+   "hex": "e64f52"
+  },
+  {
+   "code": "R315",
+   "hex": "ed3131"
+  },
+  {
+   "code": "R018",
+   "hex": "c25269"
+  },
+  {
+   "code": "R021",
+   "hex": "964760"
+  },
+  {
+   "code": "YG63",
+   "hex": "d9e6db"
+  },
+  {
+   "code": "YG55",
+   "hex": "d2eab7"
+  },
+  {
+   "code": "YG46",
+   "hex": "cef097"
+  },
+  {
+   "code": "YG412",
+   "hex": "97d54f"
+  },
+  {
+   "code": "G43",
+   "hex": "cff1e5"
+  },
+  {
+   "code": "G39",
+   "hex": "8addad"
+  },
+  {
+   "code": "G112",
+   "hex": "60d896"
+  },
+  {
+   "code": "G57",
+   "hex": "aeeae2"
+  },
+  {
+   "code": "YG612",
+   "hex": "8cada1"
+  },
+  {
+   "code": "YG713",
+   "hex": "67aa6d"
+  },
+  {
+   "code": "BG02",
+   "hex": "d2efef"
+  },
+  {
+   "code": "BG55",
+   "hex": "bbebeb"
+  },
+  {
+   "code": "BG211",
+   "hex": "60dfdd"
+  },
+  {
+   "code": "BG213",
+   "hex": "33abbb"
+  },
+  {
+   "code": "BG516",
+   "hex": "3eb5ca"
+  },
+  {
+   "code": "BG815",
+   "hex": "02b3db"
+  },
+  {
+   "code": "BG613",
+   "hex": "38b3c7"
+  },
+  {
+   "code": "BG618",
+   "hex": "428ea5"
+  },
+  {
+   "code": "YG617",
+   "hex": "57734f"
+  },
+  {
+   "code": "G420",
+   "hex": "317d75"
+  },
+  {
+   "code": "B37",
+   "hex": "abd9f0"
+  },
+  {
+   "code": "B46",
+   "hex": "abdbf2"
+  },
+  {
+   "code": "B210",
+   "hex": "54c8f1"
+  },
+  {
+   "code": "BG93",
+   "hex": "c0e9f5"
+  },
+  {
+   "code": "B911",
+   "hex": "61a9e0"
+  },
+  {
+   "code": "B714",
+   "hex": "2aa7e6"
+  },
+  {
+   "code": "BV018",
+   "hex": "006ac6"
+  },
+  {
+   "code": "B823",
+   "hex": "317bb9"
+  },
+  {
+   "code": "B922",
+   "hex": "0155b7"
+  },
+  {
+   "code": "B822",
+   "hex": "285d96"
+  },
+  {
+   "code": "RG64",
+   "hex": "f1e1f0"
+  },
+  {
+   "code": "RG67",
+   "hex": "edbfdd"
+  },
+  {
+   "code": "V06",
+   "hex": "dad9f2"
+  },
+  {
+   "code": "RV013",
+   "hex": "ec7dce"
+  },
+  {
+   "code": "BV25",
+   "hex": "c4cfeb"
+  },
+  {
+   "code": "V112",
+   "hex": "b199d9"
+  },
+  {
+   "code": "BV518",
+   "hex": "6d5fb6"
+  },
+  {
+   "code": "V122",
+   "hex": "7c5ba8"
+  },
+  {
+   "code": "B820",
+   "hex": "1b558f"
+  },
+  {
+   "code": "BGY221",
+   "hex": "094a6e"
+  },
+  {
+   "code": "BR71",
+   "hex": "ebe7e4"
+  },
+  {
+   "code": "BR03",
+   "hex": "f1e0e1"
+  },
+  {
+   "code": "BR27",
+   "hex": "f0d6d1"
+  },
+  {
+   "code": "BR64",
+   "hex": "ebdad2"
+  },
+  {
+   "code": "BR75",
+   "hex": "e2d6ce"
+  },
+  {
+   "code": "BR510",
+   "hex": "bda39c"
+  },
+  {
+   "code": "BR119",
+   "hex": "96777d"
+  },
+  {
+   "code": "BR314",
+   "hex": "c89989"
+  },
+  {
+   "code": "BR313",
+   "hex": "b4816e"
+  },
+  {
+   "code": "BR617",
+   "hex": "a65458"
+  },
+  {
+   "code": "BGY00",
+   "hex": "e7eaf0"
+  },
+  {
+   "code": "CG06",
+   "hex": "d3d9df"
+  },
+  {
+   "code": "YGY61",
+   "hex": "f2efec"
+  },
+  {
+   "code": "YGY33",
+   "hex": "f3e4d2"
+  },
+  {
+   "code": "YGY46",
+   "hex": "ebd5b1"
+  },
+  {
+   "code": "BR813",
+   "hex": "e5af82"
+  },
+  {
+   "code": "BR512",
+   "hex": "997b6c"
+  },
+  {
+   "code": "BR215",
+   "hex": "b8776d"
+  },
+  {
+   "code": "BR011",
+   "hex": "e38d8c"
+  },
+  {
+   "code": "BR322",
+   "hex": "533e3d"
+  },
+  {
+   "code": "GG16",
+   "hex": "cfd2d0"
+  },
+  {
+   "code": "GG30",
+   "hex": "edf0f3"
+  },
+  {
+   "code": "GG36",
+   "hex": "bacece"
+  },
+  {
+   "code": "GG46",
+   "hex": "98c0c7"
+  },
+  {
+   "code": "BV03",
+   "hex": "b7cce5"
+  },
+  {
+   "code": "GG58",
+   "hex": "b1dee1"
+  },
+  {
+   "code": "BGY87",
+   "hex": "a8d5e0"
+  },
+  {
+   "code": "BGY85",
+   "hex": "c7e1e8"
+  },
+  {
+   "code": "BGY28",
+   "hex": "95bbcd"
+  },
+  {
+   "code": "GG418",
+   "hex": "51a5ab"
+  },
+  {
+   "code": "101",
+   "hex": "eff1f5"
+  },
+  {
+   "code": "CG310",
+   "hex": "b1c3d1"
+  },
+  {
+   "code": "CG116",
+   "hex": "b6c3d0"
+  },
+  {
+   "code": "CG417",
+   "hex": "5a7895"
+  },
+  {
+   "code": "CG211",
+   "hex": "b4c2cf"
+  },
+  {
+   "code": "BGY020",
+   "hex": "42586e"
+  },
+  {
+   "code": "120",
+   "hex": "232127"
+  },
+  {
+   "code": "N01",
+   "hex": "fe9bb7"
+  },
+  {
+   "code": "N03",
+   "hex": "feb470"
+  },
+  {
+   "code": "N04",
+   "hex": "bbf0bf"
+  }
+ ]
+}

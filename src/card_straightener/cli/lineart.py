@@ -17,6 +17,7 @@ Examples:
   uv run card-straightener lineart card.png --mark subject:0.57,0.2 --mark remove:0.88,0.55
   uv run card-straightener lineart examples/2M6P_Classic_EN_12-2x.png --remove-stamps
   uv run card-straightener lineart card.png --svg --numbers --colors 10       # paths, colour by numbers
+  uv run card-straightener lineart card.png --numbers --pens data/pens/ohuhu-kahuku-120.json --pens-only   # paint with these pens
   uv run card-straightener lineart examples --grid                     # compare the presets in out/lineart/grid.jpg
 """
 
@@ -32,7 +33,7 @@ import numpy as np
 
 from card_straightener.debug import titled
 from card_straightener.imageio import OutputNames, iter_images, load_image, save_image
-from card_straightener.lineart import PRESETS, Lineart, LineartResult, Mark, numbers, preset
+from card_straightener.lineart import PRESETS, Lineart, LineartResult, Mark, numbers, pens, preset
 
 # option -> help; all are numbers and default to the preset's value
 SETTINGS = {
@@ -100,6 +101,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--svg", action="store_true", help="also write <name>.svg: the lines as paths; together with --colors-image and --numbers these as SVG, too")
     p.add_argument("--numbers", action="store_true", help="also write <name>.numbers.png: colour by numbers, with a legend; --colors sets how many colours")
     p.add_argument("--color-names", action="store_true", default=None, help="with --numbers: names of the colours in the legend")
+    p.add_argument("--pens", type=Path, metavar="FILE", help="with --numbers: a palette of pens (JSON, see docs/lineart.md); the legend names the closest pen, `?` marks a poor match")
+    p.add_argument("--pens-only", action="store_true", default=None, help="with --pens: paint only with their colours")
+    p.add_argument("--compare-pens", action=argparse.BooleanOptionalAction, default=None, help="with --pens: show the card's colour beside the pen's in the legend (default: yes)")
+    p.add_argument("--poor-match", type=float, default=None, help="with --pens: colour difference (CIEDE2000) from which a match is poor (default 9)")
     p.add_argument("--grid", action="store_true", help="write grid.jpg: one row per image, one column per preset")
     p.add_argument("--debug", action="store_true", help="also write <name>.steps.jpg: one picture per step")
     p.add_argument("--json", action="store_true", help="print one JSON record per image")
@@ -128,11 +133,12 @@ def steps_row(card: Lineart, options, r: LineartResult) -> np.ndarray:
 
 def main() -> int:
     args = parse_args()
-    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "overflow", "upscale", "color_names", *SETTINGS)}
+    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "overflow", "upscale", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
     changes["marks"] = tuple(args.marks) if args.marks else None
     try:
+        changes["pens"] = pens.load(args.pens).pens if args.pens else None
         options = preset(args.preset, **changes)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         print(f"error   {exc}", file=sys.stderr)
         return 2
     args.output.mkdir(parents=True, exist_ok=True)
@@ -151,6 +157,7 @@ def main() -> int:
             continue
         stem = names(path)
         out = save_image(args.output / f"{stem}.png", result.image, dpi=args.dpi)
+        record = {"input": str(path), "output": str(out), **result.to_json()}
         if args.colors_image:
             save_image(args.output / f"{stem}.colors.png", result.colors, dpi=args.dpi)
         if args.svg:
@@ -159,17 +166,22 @@ def main() -> int:
                 (args.output / f"{stem}.colors.svg").write_text(result.svg(args.dpi, colors=True), encoding="utf-8")
         if args.numbers:
             page, px = result.numbers(), options.px(1)
-            save_image(args.output / f"{stem}.numbers.png", numbers.picture(page, px, options.color_names), dpi=args.dpi)
+            save_image(args.output / f"{stem}.numbers.png", numbers.picture(page, px, result.legend()), dpi=args.dpi)
             if args.svg:
-                (args.output / f"{stem}.numbers.svg").write_text(numbers.svg(page, px, args.dpi, options.color_names), encoding="utf-8")
+                (args.output / f"{stem}.numbers.svg").write_text(numbers.svg(page, px, args.dpi, result.legend()), encoding="utf-8")
+            if options.pens:
+                record["legend"] = result.legend_json()
         if args.debug:
             save_image(args.output / f"{stem}.steps.jpg", steps_row(card, options, result), 90)
-        record = {"input": str(path), "output": str(out), **result.to_json()}
         if args.json:
             print(json.dumps(record))
         else:
             w, h = record["size"]
             print(f"wrote   {out}  {w}x{h} px, {record['layout']}, lines from {', '.join(result.sources) or 'nothing'}")
+            if legend := record.get("legend"):
+                bad = [f"{c['number']} ({c['pen']}, {c['difference']:.0f})" for c in legend["colors"] if c["poor"]]
+                print(f"        {len({c['pen'] for c in legend['colors']})} pens for {len(legend['colors'])} colours; "
+                      f"{'poor matches: ' + ', '.join(bad) if bad else 'all match well'}; {legend['poor_share']:.0%} of the picture without a good match")
     if rows:
         width = max(r.shape[1] for r in rows)
         rows = [np.hstack([r, np.full((r.shape[0], width - r.shape[1], 3), 40, np.uint8)]) for r in rows]

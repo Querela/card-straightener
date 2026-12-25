@@ -77,6 +77,17 @@ const about = {
   },
 };
 
+/** palettes.json: the pens for colour by numbers that the project ships, in the form of the backend's /api/palettes.
+ * By name, so a palette that somebody only has locally in data/pens/ never gets into a build. */
+const PALETTES = ['ohuhu-kahuku-120'];
+const palettesInfo = () => JSON.stringify({
+  palettes: PALETTES.map((id) => ({ id, ...JSON.parse(readFileSync(fileURLToPath(new URL(`data/pens/${id}.json`, import.meta.url)), 'utf8')) })), errors: [],
+});
+const palettes = {
+  name: 'card-straightener-palettes',
+  generateBundle() { this.emitFile({ type: 'asset', fileName: 'palettes.json', source: palettesInfo() }); },
+};
+
 const background = '#16171b'; // --color-bg in style.css
 
 /** The installable app (PWA): manifest, service worker, offline. Only the build gets them: the plugin adds
@@ -118,7 +129,7 @@ const pwa = VitePWA({
   },
   workbox: {
     // everything the pages need, precached on install (not the source maps, not the browser detection)
-    globPatterns: ['**/*.{html,js,css,svg,png,webmanifest,json,txt}'], // json, txt: about, offline.json, third-party list, license texts
+    globPatterns: ['**/*.{html,js,css,svg,png,webmanifest,json,txt}'], // json, txt: about, offline.json, palettes.json, third-party list, license texts
     globIgnores: ['pyodide/**', 'ort/**', 'models/**'],
     navigateFallback: null, // real pages, no single-page routing
     cleanupOutdatedCaches: true,
@@ -149,7 +160,7 @@ export default defineConfig({
       output: { manualChunks: (id) => (id.includes('/src/web/lib/') || id.endsWith('.css') ? 'shared' : undefined) },
     },
   },
-  plugins: [about, offlineBundle, pwa],
+  plugins: [about, palettes, offlineBundle, pwa],
   // the detection worker: new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}) in detect/client.js
   worker: { format: 'es' },
   // npm run dev: the API of a running `card-straightener picker` (default port 8765).

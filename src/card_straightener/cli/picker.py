@@ -51,7 +51,7 @@ from card_straightener.feedback import (ANNOTATIONS_FILE, ANNOTATIONS_LOCK, anno
 from card_straightener.imageio import IMAGE_SUFFIXES, file_sha256, iter_images, load_image, read_jsonl, to_jsonable
 from card_straightener.hints import EDGES, detect_json, outline_json
 from card_straightener.layers import render_layer
-from card_straightener.lineart import Lineart, pictures
+from card_straightener.lineart import Lineart, pens, pictures
 from card_straightener.lineart.options import from_json
 from card_straightener.pipeline import Detection, DetectionError, Options, Result, detect, extract
 from card_straightener.warp import checked_bend
@@ -127,12 +127,15 @@ def encode_png(img: np.ndarray) -> bytes:
     return buf.tobytes()
 
 
+PALETTES_DIR = ROOT / "data" / "pens"  # in git only those that the project ships
+
+
 class Bridge:
     """The API behind the HTTP handler (kept separate so it can be tested without a server)."""
 
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
                  cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False, edge_model: bool = False,
-                 masked_pass: str = "auto"):
+                 masked_pass: str = "auto", palettes: Path = PALETTES_DIR):
         self.dirs = [d.resolve() for d in dirs]
         # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
         self.keep_uploads = uploads is not None
@@ -153,6 +156,7 @@ class Bridge:
         self._lock = threading.Lock()
         self._lineart: OrderedDict[tuple[str, float], Lineart] = OrderedDict()  # per picture, with the results of its steps
         self._lineart_lock = threading.Lock()
+        self.palettes_dir = palettes
         self.offline_dir = OFFLINE_DIR
         self._package: tuple[str, bytes] | None = None  # the live package zip of the last offline.json
 
@@ -412,10 +416,11 @@ class Bridge:
     def lineart(self, payload: dict[str, Any]) -> tuple[bytes, str]:
         """The line art of a flat card (plan 30): body and content type. `options`: the settings that
         differ from the defaults; `colors`: flat colours, too. Without `picture` the answer is
-        `pictures.info`, with it that picture as PNG, with `svg` that drawing as SVG. The steps are
+        `pictures.info`, with it that picture as PNG, with `svg` that drawing as SVG, with
+        `legend` the colours of colour by numbers and their pens. The steps are
         cached, so asking for the pictures of a result one by one computes nothing twice."""
         p = self.resolve(payload.get("path"))
-        name, vector, dpi = payload.get("picture"), payload.get("svg"), payload.get("dpi", 300)
+        name, vector, dpi, legend = payload.get("picture"), payload.get("svg"), payload.get("dpi", 300), payload.get("legend") is True
         if isinstance(dpi, bool) or not isinstance(dpi, (int, float)) or not 10 <= dpi <= 2400:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "dpi must be between 10 and 2400")
         try:
@@ -429,7 +434,9 @@ class Bridge:
             while len(self._lineart) > 2:
                 self._lineart.popitem(last=False)
             try:
-                result = card.run(options, colors=payload.get("colors") is True or (name or vector) in pictures.COLORED)
+                result = card.run(options, colors=legend or payload.get("colors") is True or (name or vector) in pictures.COLORED)
+                if legend:
+                    return json.dumps(result.legend_json()).encode("utf-8"), "application/json; charset=utf-8"
                 if vector:
                     return pictures.svg(result, str(vector), float(dpi)).encode("utf-8"), "image/svg+xml"
                 if name:
@@ -439,6 +446,16 @@ class Bridge:
             except KeyError:
                 raise BridgeError(HTTPStatus.NOT_FOUND, f"not available: {name or vector}") from None
             return json.dumps(pictures.info(card, result)).encode("utf-8"), "application/json; charset=utf-8"
+
+    def palettes(self) -> dict[str, Any]:
+        """The pens for colour by numbers (plan 31): the palettes in the folder, and the files that are none."""
+        found, errors = [], []
+        for path in sorted(self.palettes_dir.glob("*.json")):
+            try:
+                found.append(pens.load(path).to_json())
+            except (OSError, ValueError) as exc:
+                errors.append({"file": path.name, "error": str(exc)})
+        return {"palettes": found, "errors": errors}
 
     def save(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Save one card of an image: `card` replaces that saved card, null (or missing) adds a new one."""
@@ -577,6 +594,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._json(bridge.images())
                 if route == ("GET", "/api/picks"):
                     return self._json(bridge.picks(q.get("sha256", "")))
+                if route == ("GET", "/api/palettes"):
+                    return self._json(bridge.palettes())
                 if route == ("GET", "/api/image"):
                     return self._send(HTTPStatus.OK, bridge.image_png(q.get("path")), "image/png")
                 if route == ("GET", "/api/detect"):
@@ -595,7 +614,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     name = unquote(self.headers.get("X-Filename") or "")
                     return self._json(bridge.upload(self.rfile.read(length), name))
                 if route == ("POST", "/api/lineart"):
-                    return self._send(HTTPStatus.OK, *bridge.lineart(self._json_body(100_000)))
+                    return self._send(HTTPStatus.OK, *bridge.lineart(self._json_body(200_000)))
                 if route == ("POST", "/api/save"):
                     return self._json(bridge.save(self._json_body(2_000_000)))
                 if route == ("POST", "/api/remove"):
@@ -656,13 +675,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--annotations", type=Path, default=ANNOTATIONS_FILE, help="where saved corners go")
     p.add_argument("--uploads", type=Path, help="keep pictures uploaded from the browser in this folder "
                    "(default: a temporary folder, removed on exit; uploads cannot be annotated then)")
+    p.add_argument("--pens", type=Path, default=PALETTES_DIR, help="folder with palettes of pens for colour by numbers (default data/pens)")
     args = p.parse_args(argv)
 
     dirs = [d for d in args.dirs if d.is_dir()]
     if not dirs:
         p.error("no existing image folder given")
     bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion,
-                    edge_model=args.edge_model, masked_pass=args.masked_pass)
+                    edge_model=args.edge_model, masked_pass=args.masked_pass, palettes=args.pens)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))

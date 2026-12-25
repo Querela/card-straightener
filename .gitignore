@@ -15,6 +15,10 @@
 out/
 dist/
 
+# pen palettes: only those that the project ships (also listed in vite.config.mjs)
+data/pens/*
+!data/pens/ohuhu-kahuku-120.json
+
 # examples (not included due to copyright)
 examples/*.png
 examples/*.jpg

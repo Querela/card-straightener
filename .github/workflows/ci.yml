@@ -82,7 +82,7 @@ jobs:
 
       # without the models in .models/: the drawing comes from OpenCV alone
       - name: Line art page
-        run: uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections backend
+        run: uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections backend numbers
 
       - name: Corner picker
         run: uv run --group e2e tests/e2e/e2e_picker.py --synthetic

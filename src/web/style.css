@@ -2631,6 +2631,9 @@ kbd {
   cursor: default;
 }
 
+.step-strip__step--off { color: var(--color-muted); }
+.step-strip__step--off .step-strip__picture { opacity: 0.4; }
+
 .step-strip__step--on,
 .step-strip__step--on:hover:not(:disabled) {
   border-color: var(--color-accent);
@@ -2755,12 +2758,78 @@ kbd {
 
 .step-group .bleed-panel__hint { margin: var(--space-1) 0; }
 
+.setting__button {
+  grid-column: 2 / span 2;
+  min-height: 28px;
+  margin: var(--space-1) 0;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+
+.setting__button:hover { border-color: var(--color-muted); }
+
+/* the window with a palette of pens; its colours lie on white, like on paper */
+.palette__about {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.palette__about dt { color: var(--color-muted); }
+.palette__about dd { margin: 0; }
+.palette__about a { color: var(--color-accent); }
+.palette__hint { margin: 0 0 var(--space-2); color: var(--color-muted); font-size: 13px; }
+
+.palette__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.palette__pens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--space-3) var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: #fff;
+  color: #222;
+  color-scheme: light;
+}
+
+.pen { display: block; cursor: pointer; font-size: 12px; }
+
+.pen__color {
+  display: flex;
+  align-items: end;
+  height: 40px;
+  margin-bottom: 2px;
+}
+
+.pen__number {
+  padding: 0 5px;
+  border-radius: 0 4px 0 0;
+  background: #fff;
+  font-size: 12px;
+}
+
+.pen__code { display: flex; gap: 4px; align-items: center; }
+.pen__code input { margin: 0; }
+.pen__name { display: block; color: #555; font-size: 11px; }
+.pen:has(input:not(:checked)) .pen__color { opacity: 0.25; }
+
 @media (max-width: 800px) {
   .step-strip { display: none; }
   .lineart-app__phone { display: revert; }
   .setting { grid-template-columns: minmax(0, 1fr) 42% 48px 34px; min-height: 40px; font-size: 14px; }
   .setting--check { grid-template-columns: minmax(0, 1fr) 34px 0 34px; }
   .setting__reset { min-height: 34px; }
+  .setting__button { min-height: 40px; }
   .quick-settings__preset { min-height: 40px; }
   .step-group__title { padding: var(--space-2) 0; }
 }
