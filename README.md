@@ -9,6 +9,7 @@ Documentation:
 - how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md)
 - what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md)
 - running the detection in the browser or in Java (Pyodide, a JS port, WebAssembly): [docs/porting.md](docs/porting.md).
+- conventions, the feedback behind them and how to reuse them in other web apps: [docs/ui-style-guide.md](docs/ui-style-guide.md) (interface), [docs/code-style-guide.md](docs/code-style-guide.md) (code).
 - Claude implementation plans, in order: [docs/plans/](docs/plans/README.md).
 
 ## Quick start
@@ -271,6 +272,8 @@ Unused code does not stay without a reason. `uv run scripts/unused.py` lists it 
 ```
 
 Examples of documented steps: `snap_to_border` in `pipeline.py`, `edge_chains` in `occlusion.py`.
+
+These are the agreed rules. The wider defaults, with the reasons behind them, are in the [code style guide](docs/code-style-guide.md) and the [UI style guide](docs/ui-style-guide.md).
 
 ## Layout
 
