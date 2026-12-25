@@ -42,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
 photos = ROOT / "examples"  # the folder the bridge serves, with its links.jsonl (--synthetic: a temporary one)
 static_url = ""  # the pages without the bridge (static mode), set in main
 # the parts of the check, in order; each works on its own (--sections), so they can run in parallel
-SECTIONS = ("bridge", "measuring", "upload", "static", "corners", "cards", "saved", "edges", "navigation", "laptop", "phone", "reconnect")
+SECTIONS = ("bridge", "measuring", "upload", "static", "corners", "cards", "saved", "edges", "navigation", "laptop", "keys", "phone", "reconnect")
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -1706,6 +1706,129 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx.close()
 
 
+def button_keys(pw, browser, image: Path, truth, shots: Path | None) -> None:
+    """The keys of the buttons and the key hints (a tap on Alt), in Chromium and, if it is installed, in Firefox."""
+    firefox = None
+    if Path(pw.firefox.executable_path).exists():
+        firefox = pw.firefox.launch()
+    else:
+        print("   (Firefox is not installed: skipped; uv run --group e2e playwright install firefox)")
+    for name, b in (("Chromium", browser), ("Firefox", firefox)):
+        if b is not None:
+            button_keys_in(name, b, image, truth, shots)
+    if firefox:
+        firefox.close()
+
+
+def button_keys_in(name: str, browser, image: Path, truth, shots: Path | None) -> None:
+    ctx = browser.new_context(viewport={"width": 1280, "height": 760})
+    page = ctx.new_page()
+    watch(page, expect_network_errors=True)
+    page.goto(static_url + "index.html")
+    page.evaluate("() => localStorage.clear()")
+    key = page.keyboard
+    hints = lambda: page.evaluate("() => [...document.querySelectorAll('.key-hints__key')].map(e => e.textContent)")  # noqa: E731
+    state = lambda expr: page.evaluate("() => { const s = CS.app.store.getState(); return " + expr + "; }")  # noqa: E731
+    points = "Object.values(s.points).flat().length"
+
+    def ok(text: str, good: bool, detail: str = "") -> None:
+        check(f"{text} ({name})", good, detail)
+
+    key.press("Alt")
+    ok("without an image, only the buttons that work show a key", {"Ctrl+O", "?", "L"} <= set(hints()) and not {"Ctrl+S", "H", "T", "1"} & set(hints()), str(hints()))
+    key.press("Alt")
+    key.press("Control+s")
+    ok("Ctrl+S without an outline only says so", "Nothing to save" in (page.locator(".toast").last.text_content() or ""))
+    with page.expect_file_chooser() as chooser:
+        key.press("Control+o")
+    chooser.value.set_files(str(image))
+    page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
+    ok("Ctrl+O opens an image", True)
+    place(page, truth)
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setShowMeasure', show: true })")
+    page.wait_for_function("() => !document.querySelector('.measure-panel').hidden && !document.querySelector('[data-combo=export] button').disabled")
+
+    # the hints (zoomed in: only then there is a button to fit the image)
+    key.press("+")
+    page.wait_for_selector('.minimap [data-action="fit"]')
+    key.press("Alt")
+    shown = hints()
+    ok("a tap on Alt shows the keys on the buttons", {"Ctrl+O", "Ctrl+Z", "Ctrl+S", "H", "L", "A", "?", "B", "1", "4", "E", "G", "M", "Z", "X", "C", "F", "P"} <= set(shown), str(shown))
+    ok("a disabled button shows none", "Ctrl+Y" not in shown and "Ctrl+Z / Y" not in shown)
+    apart = page.evaluate("""() => { const r = [...document.querySelectorAll('.key-hints__key')].map(e => [e.textContent, e.getBoundingClientRect()]);
+        return r.filter(([, a]) => a.left < 0 || a.right > innerWidth || a.bottom > innerHeight).map(x => x[0]).concat(
+          r.flatMap(([n, a], i) => r.slice(i + 1).filter(([, b]) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom).map(([m]) => n + '/' + m))); }""")
+    ok("the key caps do not overlap and stay in the window", apart == [], str(apart))
+    if shots:
+        page.screenshot(path=str(shots / f"14_key_hints_{name.lower()}.png"))
+    lines = state("s.lineMode")
+    key.press("l")
+    ok("the next key does its job and hides the hints", hints() == [] and state("s.lineMode") != lines)
+    key.press("Alt")
+    key.press("Alt")
+    ok("a second tap hides them", hints() == [])
+    page.evaluate("() => CS.app.store.dispatch({ type: 'select', selection: { kind: 'corner', name: 'TL' } })")
+    key.press("Alt")
+    key.press("Escape")
+    ok("Esc first only hides them", hints() == [] and state("!!s.selected"))
+    key.press("Escape")
+    ok("the next Esc deselects", not state("!!s.selected"))
+    key.press("Alt")
+    n = state(points)
+    key.press("Control+z")
+    page.wait_for_function("() => !document.querySelector('[data-history=redo] button').disabled")
+    ok("Ctrl+Z works while they are shown", state(points) < n and hints() == [])
+    key.press("Alt")
+    ok("undo and redo share a key cap", "Ctrl+Z / Y" in hints() and "Ctrl+Y" not in hints(), str(hints()))
+    page.mouse.click(1000, 745)  # the side panel's empty end
+    ok("a click hides them", hints() == [])
+    key.press("Control+y")
+    lines = state("s.lineMode")
+    key.press("Alt+l")
+    ok("Alt with another key is no tap, and not that key alone", hints() == [] and state("s.lineMode") == lines)
+    key.down("Alt")
+    page.mouse.click(1000, 745)
+    key.up("Alt")
+    ok("Alt with a click is no tap", hints() == [])
+    key.down("Alt")
+    page.evaluate("() => window.dispatchEvent(new Event('blur'))")
+    key.up("Alt")
+    ok("Alt+Tab is no tap", hints() == [])
+
+    # the new keys
+    n = state(points)
+    key.press("e")
+    ok("E puts the edges on the image border", state(points) == 8 and state("s.points.top[0].y") < 1, f"{n} -> {state(points)}")
+    key.press("Control+z")
+    page.evaluate("""() => { window.clicked = []; for (const [k, q] of [['n', '[data-action="hint-toggle"]'], ['t', '[data-combo="adopt"] [data-role="main"]'], ['d', '[data-action="detect"]']]) {
+        const el = document.querySelector(q); el.hidden = false; el.disabled = false;
+        el.addEventListener('click', e => { window.clicked.push(k); e.stopImmediatePropagation(); }, true); } }""")
+    page.evaluate("() => { document.querySelector('[data-combo=\"adopt\"]').hidden = false; }")
+    for k in "ntd":
+        key.press(k)
+    ok("N, T and D click Hint, Adopt and Detect", page.evaluate("() => window.clicked") == ["n", "t", "d"], str(page.evaluate("() => window.clicked")))
+    page.focus('[name="width"]')
+    key.press("n")
+    ok("in a field a single key is not a shortcut", page.evaluate("() => window.clicked.length") == 3)
+    key.press("Alt")
+    ok("in a field Alt shows no hints", hints() == [])
+    page.locator('[name="width"]').select_text()  # also removes the n, which Firefox accepts in number fields
+    key.type("300")
+    with page.expect_download() as dl:
+        key.press("Control+s")
+    path = Path(dl.value.path())
+    size = [int.from_bytes(path.read_bytes()[i:i + 4], "big") for i in (16, 20)]  # the PNG header
+    ok("Ctrl+S saves from a field, with the typed width", size[0] == 300, str(size))
+    ok("the field keeps the focus", page.evaluate("() => document.activeElement.name") == "width")
+    page.evaluate("() => document.activeElement.blur()")
+    key.press("?")
+    key.press("Alt")
+    ok("in a dialog Alt shows no hints", hints() == [])
+    listed = page.evaluate("() => [...document.querySelectorAll('.help__column--keys kbd')].map(e => e.textContent)")
+    ok("the help lists the keys on the buttons", {k for h in shown for k in h.replace("−", "-").replace(" ", "+").split("+") if k} - {"2", "3"} <= set(listed), str(listed))
+    ctx.close()
+
+
 def navigation(browser, image: Path) -> None:
     """Pan and zoom: drags (mouse, touch) and trackpad swipes pan; wheel notches and pinches zoom."""
     for touch in (False, True):
@@ -1886,6 +2009,7 @@ def main() -> int:
                     "edges": lambda: edge_grid(browser, image, truth, args.shots),
                     "navigation": lambda: navigation(browser, image),
                     "laptop": lambda: laptop_mode(browser, image, truth, args.shots),
+                    "keys": lambda: button_keys(pw, browser, image, truth, args.shots),
                     "phone": lambda: phone_mode(browser, image, truth, args.shots),
                     "reconnect": lambda: reconnect(browser, ann),
                 }

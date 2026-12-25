@@ -19,6 +19,7 @@ import { createMinimap, createViewer } from './viewer.js';
 import { createLayerPanel } from './layers.js';
 import { createEdgeGridPanel } from './edgegrid.js';
 import { createDetection } from './detection.js';
+import { buttonForKey, createKeyHints, keysTaken } from './keyhints.js';
 import { openShared } from './share.js';
 import { offerUpdates } from '../lib/update.js';
 import { mountAbout, openAbout } from '../lib/about.js';
@@ -195,6 +196,7 @@ function updateUI() {
   if (side.current === 'layers') layerPanel.update(s);
   $('[data-role="empty"]').hidden = !!s.image;
   $('[data-role="hidden-badge"]').hidden = !s.image || s.showPicks;
+  keyHints.update();
 }
 
 store.subscribe((/** @type {any} */ s, /** @type {any} */ prev, /** @type {any} */ action) => {
@@ -1081,11 +1083,37 @@ function nudge(dx, dy) {
   return true;
 }
 
+/**
+ * Click the button that a key belongs to, like the mouse would.
+ * @param {KeyboardEvent} e @param {HTMLButtonElement} button @returns {boolean} false: it cannot be clicked now
+ */
+function clickByKey(e, button) {
+  const save = !!button.closest('[data-combo="export"]');
+  if (button.disabled || !button.offsetParent) {
+    if (save && !e.repeat) toasts.show('Nothing to save yet: the card needs all four corners.', 'info');
+    return save; // Ctrl+S never opens the browser's dialog to save the page
+  }
+  if (e.repeat) return true; // a held key is one click
+  const field = document.activeElement;
+  if (keysTaken(field) && field instanceof HTMLElement) { // apply what was typed (its change event), then go on there
+    field.blur();
+    button.click();
+    field.focus();
+  } else button.click();
+  return true;
+}
+
 document.addEventListener('keydown', (e) => {
-  const t = /** @type {HTMLElement} */ (e.target);
-  if (t.closest('input, select, textarea') || document.querySelector('dialog[open]')) return; // the shared dialog, About
-  const s = store.getState();
+  if (e.altKey && !e.ctrlKey) return; // the browser's and the system's keys
   const mod = e.ctrlKey || e.metaKey;
+  const button = buttonForKey(e);
+  // Ctrl+O and Ctrl+S also work from a field, e.g. right after typing the card width; single keys do not
+  if (keysTaken(e.target) && !(mod && button && !document.querySelector('dialog[open]'))) return;
+  if (button) {
+    if (clickByKey(e, button)) e.preventDefault();
+    return;
+  }
+  const s = store.getState();
   const k = e.key;
   let handled = true;
   if (mod && (k === 'z' || k === 'Z')) store.dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
@@ -1133,6 +1161,7 @@ document.addEventListener('keydown', (e) => {
 // Section: start
 // ==========================================================================
 
+const keyHints = createKeyHints();
 if (window.innerWidth < 800) side.toggle(false); // after scheduleUI's state exists
 scheduleUI();
 bridge.start();

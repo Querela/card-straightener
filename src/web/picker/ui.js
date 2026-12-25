@@ -311,7 +311,7 @@ function createComboButton(root, opts) {
     // only when it changes: replacing the label while the button is pressed loses the click
     const html = `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(opts.label)}:</span> ${esc(o.label)}`;
     if (html !== shownLabel) { shownLabel = html; main.innerHTML = html; }
-    main.title = opts.split ? `${opts.label} ${o.label}: ${o.title || ''}. ▾ for ${opts.more || 'other options'}.`
+    main.title = opts.split ? `${opts.label} ${o.label}: ${o.title || ''}${keyHint}. ▾ for ${opts.more || 'other options'}.`
       : `${opts.label}: ${o.title || o.label}. Click for the next option${keyHint}.`;
     for (const el of $$(menu, '[data-value]')) {
       const on = el.dataset.value === v;
@@ -448,11 +448,11 @@ function createToolbar(root, store, onAction) {
   const lineCombo = createComboButton(lineEl, { label: 'Lines', key: 'L', options: LINE_MODES, onSelect: (v) => onAction('line-mode', lineEl, v) });
   const aidCombo = createComboButton(aidEl, { label: 'Aid', key: 'A', options: AIDS, onSelect: (v) => onAction('aid', aidEl, v) });
   const exportEl = $(root, '[data-combo="export"]');
-  const exportCombo = createComboButton(exportEl, { label: 'Save', split: true, more: 'other formats', options: EXPORTS, onSelect: (v) => onAction('export', exportEl, v) });
+  const exportCombo = createComboButton(exportEl, { label: 'Save', key: 'Ctrl+S', split: true, more: 'other formats', options: EXPORTS, onSelect: (v) => onAction('export', exportEl, v) });
   const adoptEl = $(root, '[data-combo="adopt"]');
   const adoptCombo = createCheckButton(adoptEl, {
     label: 'Adopt', options: ADOPTS,
-    title: 'Take over the detected outline as 2 points per edge (▾: also the measured edge as guides)',
+    title: 'Take over the detected outline as 2 points per edge (▾: also the measured edge as guides) (T)',
     isChecked: (v) => adoptedState(store.getState())[/** @type {'corners' | 'outline'} */ (v)],
     onMain: () => onAction('hint-adopt', adoptEl, 'corners-on'),
     onToggle: (v) => onAction('hint-adopt', adoptEl, v),
@@ -912,6 +912,8 @@ function createInfoPanel(root, getEntry = () => null) {
       <li><kbd>1</kbd>–<kbd>4</kbd> active edge (top, right, bottom, left), or corner (TL, TR, BR, BL) when <b>Add</b> places corners or arc guides</li>
       <li><kbd>L</kbd> help lines: fitted / neighbours · <kbd>A</kbd> next aid</li>
       <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+      <li>Tap <kbd>Alt</kbd>: show the keys on the buttons</li>
+      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
       <li><kbd>←↑→↓</kbd> nudge selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
       <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
@@ -1662,7 +1664,9 @@ function helpHTML() {
     </ul></div>
     <div class="help__column help__column--keys"><h3 class="help__heading">Keys</h3>
     <ul class="help__list help__list--plain">
+      <li>Tap <kbd>Alt</kbd> to show the keys on the buttons; the next key or click hides them</li>
       <li><kbd>1</kbd>–<kbd>4</kbd> active edge or corner · <kbd>B</kbd> what a click adds · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
       <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
       <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>

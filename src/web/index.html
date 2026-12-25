@@ -15,7 +15,7 @@
        ====================================================================== -->
   <header class="toolbar" data-role="toolbar">
     <div class="toolbar__group">
-      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open-file" title="Open an image, or a corner JSON to restore its points (or drop / paste)">Open…</button>
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open-file" title="Open an image, or a corner JSON to restore its points (or drop / paste) (Ctrl+O)">Open…</button>
       <div class="image-picker" data-role="images" data-combo="images" role="group" aria-label="Images from the backend" hidden></div>
       <div class="combo-button" data-history="undo" role="group" aria-label="Undo"></div>
       <div class="combo-button" data-history="redo" role="group" aria-label="Redo"></div>
@@ -39,8 +39,8 @@
       <!-- the running detection: a ring around the dot (outside the button: a status inside one is not announced) -->
       <span class="detect-busy" data-role="detect-busy" role="status" hidden></span>
       <button type="button" class="backend-group__menu" data-role="detect-menu" aria-haspopup="menu" aria-expanded="false" title="Where the detection runs, loading it, optional models">▾</button>
-      <button type="button" class="toolbar__button" data-action="detect" data-detect data-needs="image" data-title="Detect the card (again) in this browser, with the current optional models and settings" hidden>Detect</button>
-      <button type="button" class="toolbar__button" data-action="hint-toggle" data-detect data-needs="image" data-title="Show the detected outline as a hint">Hint</button>
+      <button type="button" class="toolbar__button" data-action="detect" data-detect data-needs="image" data-title="Detect the card (again) in this browser, with the current optional models and settings (D)" hidden>Detect</button>
+      <button type="button" class="toolbar__button" data-action="hint-toggle" data-detect data-needs="image" data-title="Show the detected outline as a hint (N)">Hint</button>
       <div class="combo-button" data-combo="adopt" data-detect role="group" aria-label="Adopt the detection"></div>
       <div class="combo-button" data-combo="annotate" data-bridge role="group" aria-label="Save as annotation"
         data-title="Save the corners as annotation: data/annotations.jsonl, or for kept uploads the annotations.jsonl next to them (▾: with a note)"></div>
@@ -73,7 +73,7 @@
         <button type="button" class="edge-panel__button edge-panel__button--right" data-action="slot" data-slot="1" data-edge="right" data-corner="TR" title="Right edge (2)"><span data-role="label">Right</span> <span class="edge-panel__count" data-role="count">0</span></button>
         <button type="button" class="edge-panel__button edge-panel__button--bottom" data-action="slot" data-slot="2" data-edge="bottom" data-corner="BR" title="Bottom edge (3)"><span data-role="label">Bottom</span> <span class="edge-panel__count" data-role="count">0</span></button>
         <button type="button" class="edge-panel__button edge-panel__button--left" data-action="slot" data-slot="3" data-edge="left" data-corner="BL" title="Left edge (4)"><span data-role="label">Left</span> <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="image-edges" title="Put all four edges on the image border, 2 points each (for a scan that fills the image; replaces points, pins and guides)">Image edges</button>
+        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="image-edges" title="Put all four edges on the image border, 2 points each (for a scan that fills the image; replaces points, pins and guides) (E)">Image edges</button>
         <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="clear" title="Remove all points and pins">Clear</button>
       </section>
 

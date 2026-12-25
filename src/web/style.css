@@ -3,11 +3,12 @@
    ========================================================================== */
 
 :root {
-  /* stacking inside the viewer: canvas < panels < drag feedback < menu */
+  /* stacking inside the viewer: canvas < panels < drag feedback < menu < key hints */
   --z-canvas: 0;
   --z-panel: 2;
   --z-drag: 3;
   --z-menu: 4;
+  --z-hints: 5;
 
   /* edge colours: also read by the canvas (viewer.js) */
   --edge-top: #ff6b6b;
@@ -1927,6 +1928,29 @@ kbd {
 
 .layer-panel__empty {
   color: var(--color-muted);
+}
+
+/* ==========================================================================
+   Block: key-hints — the keys on the buttons, after a tap on Alt (keyhints.js)
+   ========================================================================== */
+
+.key-hints {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-hints);
+  pointer-events: none;
+}
+
+/* centred on the bottom edge of its button; darker than the page's key caps, to stand out from any button */
+.key-hints__key {
+  position: absolute;
+  padding: 0 5px;
+  background: #0d0e11;
+  color: #fff;
+  line-height: 15px;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.7);
+  transform: translate(-50%, -50%);
 }
 
 /* ==========================================================================

@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-25 (version 0.5.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-25 (version 0.6.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -67,7 +67,7 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 
 - **Pointer:** left click acts, right or middle drag pans, wheel zooms, a trackpad swipe pans and a pinch zooms. Touch: tap acts, drag pans, pinch zooms. The browser's context menu is off over the canvas.
 - **Precision:** a magnifier while dragging, arrow keys for 1 px and `Shift` for 0.1 px, `Shift` to lock an axis. Use a crosshair where the exact position matters.
-- **Keys:** single letters for modes, the usual `Ctrl` combinations for undo and redo, ignored in input fields and dialogs. `Esc` goes back one level at a time. Keys are listed in the help and in the tooltips, and what a key does can also be done with the mouse.
+- **Keys:** single letters for modes, the usual `Ctrl` combinations for undo, redo, open and save. Single letters are ignored in input fields, all keys in dialogs. A letter is the first one of the label where possible, and keys that are standard in other programs keep their meaning. Buttons that write data or remove everything (*Annotate*, *Clear*) have no key. Keys with `Alt` are left to the browser. `Esc` goes back one level at a time. Keys are listed in the help and in the tooltips, a tap on `Alt` shows them on the buttons (the list is in [keyhints.js](../src/web/picker/keyhints.js)), and what a key does can also be done with the mouse.
 - **Undo:** the tooltip names the step (*Undo: add point (top)*), `▾` jumps several steps, and a drag or a held arrow key is one step.
 - **Long work:** one indicator per process, however many buttons wait for it; a ring if progress is known, a spinner if not. It must not take or free space when it comes and goes. A first click during the work is queued, a second one only says so.
 - **Failed or replaced input:** clear the old result and disable its download, so it is never taken for the result of the new input or settings.
@@ -104,6 +104,7 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 | A dot beside the eye read like a stray character | The icon itself changes: open, dashed strike, solid strike | Show state in the control, not with an extra mark. |
 | Text-only menus were slow to tell apart; of five mockups the small icon inside the name line won, with the detailed drawings rather than bolder, simpler ones | Preview icons in the menus and the help | Show what an entry does if a drawing can. Compare sizes in the real layout before building. |
 | *Adopt* opened its menu, but the detection menu beside it stayed open | A menu ignores outside clicks only on its own button, not on the whole button group | Opening a menu closes every other one. |
+| Keys are hard to learn from tooltips, one at a time | A tap on `Alt` shows them on the buttons, as in Microsoft Word; the next key still does its normal job | Show keys where they are used, without a mode to leave. |
 | Clicking outside a menu also placed a point | The first click only closes the menu | Dismissing is not acting. |
 | The point menu covered the point during nudging, and two rings marked it | The menu closes on a nudge; one ring | Remove overlays as soon as they are in the way. |
 | The magnifier cursor hid the exact spot | Crosshair | The cursor must not cover the target. |
