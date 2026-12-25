@@ -230,7 +230,7 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
             check("static: no models used", used(h) == [], str(used(h)))
         check("static: the hint is shown", page.evaluate("() => CS.app.store.getState().showHint"))
         busy = page.evaluate("() => window.__busy")
-        check("static: the indicator next to Hint shows a progress ring while downloading, then a spinner", busy["ring"] and busy["spin"], str(busy))
+        check("static: the indicator around the connection dot shows a progress ring while downloading, then a spinner", busy["ring"] and busy["spin"], str(busy))
         check("static: the indicator is hidden when done", page.locator('[data-role="detect-busy"]').is_hidden())
         check("static: the chip says where the detection runs", "in browser" in (page.text_content(".backend-group__label") or ""),
               page.text_content(".backend-group__label") or "")

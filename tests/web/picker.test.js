@@ -142,7 +142,7 @@ test('undo/redo; a drag (checkpoint + transient moves) is one undo step', () => 
   const store = storeWithImage();
   pickRectangle(store);
   const id = store.getState().points.top[0].id;
-  store.dispatch({ type: 'checkpoint' });
+  store.dispatch({ type: 'checkpoint', label: 'move point (top)', of: { type: 'movePoint', edge: 'top', id } });
   for (let i = 1; i <= 5; i++) store.dispatch({ type: 'movePoint', edge: 'top', id, x: 200 + i, y: 100, transient: true });
   assert.equal(store.getState().points.top[0].x, 205);
   store.dispatch({ type: 'undo' });
@@ -163,10 +163,10 @@ test('undo/redo labels name the action they revert', () => {
   store.dispatch({ type: 'addPoint', x: 200, y: 100 }); // goes to the active edge
   assert.equal(store.history.undoLabel, 'add point (top)');
   const id = store.getState().points.top[0].id;
-  store.dispatch({ type: 'checkpoint', label: 'move point (top)' });
+  store.dispatch({ type: 'checkpoint', label: 'move point (top)', of: { type: 'movePoint', edge: 'top', id } });
   store.dispatch({ type: 'movePoint', edge: 'top', id, x: 210, y: 100, transient: true });
   assert.equal(store.history.undoLabel, 'move point (top)');
-  store.dispatch({ type: 'relabel', label: 'delete point (top)' }); // drag ended on the trash
+  store.dispatch({ type: 'relabel', label: 'delete point (top)', of: { type: 'deletePoint', edge: 'top', id } }); // drag ended on the trash
   store.dispatch({ type: 'deletePoint', edge: 'top', id, transient: true });
   assert.equal(store.history.undoLabel, 'delete point (top)');
   store.dispatch({ type: 'undo' });
@@ -856,7 +856,7 @@ test('arc guides by hand: added per corner, moved, removed; their own selection;
   store.dispatch({ type: 'addCorner', x: 30, y: 30 });
   assert.equal(st(), before);
   // moved (a drag: transient moves after a checkpoint), then removed
-  store.dispatch({ type: 'checkpoint', label: 'move arc guide TL' });
+  store.dispatch({ type: 'checkpoint', label: 'move arc guide TL', of: { type: 'setArc', name: 'TL' } });
   store.dispatch({ type: 'setArc', name: 'TL', x: 14, y: 15, transient: true });
   assert.deepEqual(st().arcs.TL, pt(14, 15));
   assert.equal(picksOf(st()).guides.arc.TL[0], 14);

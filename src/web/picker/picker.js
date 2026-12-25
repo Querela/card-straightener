@@ -755,31 +755,38 @@ function cornerPie(s) {
 
 /** @typedef {{points: EdgePoints, pinned: Pinned, arcs: Arcs, outline: Point[] | null, activeEdge: Edge, activeCorner: Corner}} Snapshot */
 
-/** Each entry is the picks before a change plus a label of that change ("move point (top)"). */
+/**
+ * What a change did, for its icon in the undo and redo lists (icons.js): the act, and for changes of a
+ * single thing what it was and its edge.
+ * @typedef {{act: 'add' | 'move' | 'delete' | 'promote' | 'demote', what: 'point' | 'guide' | 'corner' | 'arc', edge?: Edge}
+ *   | {act: 'adopt' | 'guides' | 'unadopt' | 'unguide' | 'clear' | 'border' | 'import' | 'other'}} Step
+ */
+
+/** Each entry is the picks before a change plus a label of that change ("move point (top)") and what it did. */
 function createHistory(limit = 200) {
-  /** @type {{snap: Snapshot, label: string}[]} */
+  /** @type {{snap: Snapshot, label: string, step: Step}[]} */
   let past = [];
-  /** @type {{snap: Snapshot, label: string}[]} */
+  /** @type {{snap: Snapshot, label: string, step: Step}[]} */
   let future = [];
   /** @param {State} s @returns {Snapshot} */
   const snap = (s) => ({ points: s.points, pinned: s.pinned, arcs: s.arcs, outline: s.outline, activeEdge: s.activeEdge, activeCorner: s.activeCorner });
   return {
-    /** @param {State} s @param {string} [label] */
-    push(s, label = 'change') { past.push({ snap: snap(s), label }); if (past.length > limit) past.shift(); future = []; },
-    /** Rename the last entry (a drag that ended on the trash was a delete). @param {string} label */
-    relabel(label) { if (past.length) past[past.length - 1].label = label; },
+    /** @param {State} s @param {string} label @param {Step} step */
+    push(s, label, step) { past.push({ snap: snap(s), label, step }); if (past.length > limit) past.shift(); future = []; },
+    /** Rename the last entry (a drag that ended on the trash was a delete). @param {string} label @param {Step} step */
+    relabel(label, step) { if (past.length) Object.assign(past[past.length - 1], { label, step }); },
     /** @param {State} s @returns {State | null} */
     undo(s) {
       const prev = past.pop();
       if (!prev) return null;
-      future.push({ snap: snap(s), label: prev.label });
+      future.push({ ...prev, snap: snap(s) });
       return { ...s, ...prev.snap, selected: null, dirty: true };
     },
     /** @param {State} s @returns {State | null} */
     redo(s) {
       const next = future.pop();
       if (!next) return null;
-      past.push({ snap: snap(s), label: next.label });
+      past.push({ ...next, snap: snap(s) });
       return { ...s, ...next.snap, selected: null, dirty: true };
     },
     clear() { past = []; future = []; },
@@ -793,6 +800,10 @@ function createHistory(limit = 200) {
     get pastLabels() { return past.map((e) => e.label).reverse(); },
     /** Labels of all redoable steps, the next one to redo first. */
     get futureLabels() { return future.map((e) => e.label).reverse(); },
+    /** The undoable steps with what each did, the next one to undo first. */
+    get pastSteps() { return past.map(({ label, step }) => ({ label, step })).reverse(); },
+    /** The redoable steps with what each did, the next one to redo first. */
+    get futureSteps() { return future.map(({ label, step }) => ({ label, step })).reverse(); },
   };
 }
 
@@ -818,6 +829,32 @@ function describe(a) {
     case 'removeGuides': return 'remove the outline guides';
     case 'restorePicks': return a.merge ? 'add imported points' : a.imported ? 'import points' : 'restore points';
     default: return a.type;
+  }
+}
+
+/** What an undoable action does, for its icon. @param {any} a @param {State} s the state before it @returns {Step} */
+function stepOf(a, s) {
+  const kind = () => (s.points[/** @type {Edge} */ (a.edge)].find((p) => p.id === a.id)?.sample ? 'guide' : 'point');
+  switch (a.type) {
+    case 'addPoint': return { act: 'add', what: a.sample ?? addsGuide(s) ? 'guide' : 'point', edge: a.edge || s.activeEdge };
+    case 'movePoint': return { act: 'move', what: kind(), edge: a.edge };
+    case 'deletePoint': return { act: 'delete', what: kind(), edge: a.edge };
+    case 'setPointEdge': return { act: 'move', what: kind(), edge: a.to };
+    case 'pinCorner': return { act: s.pinned[/** @type {Corner} */ (a.name)] ? 'move' : 'add', what: 'corner' };
+    case 'unpinCorner': return { act: 'delete', what: 'corner' };
+    case 'addCorner': return { act: 'add', what: s.place === 'arc' ? 'arc' : 'corner' };
+    case 'setArc': return { act: 'move', what: 'arc' };
+    case 'removeArc': return { act: 'delete', what: 'arc' };
+    case 'promoteSample': return { act: 'promote', what: 'guide', edge: a.edge };
+    case 'demotePoint': return { act: 'demote', what: 'point', edge: a.edge };
+    case 'clearPoints': return { act: 'clear' };
+    case 'imageEdges': return { act: 'border' };
+    case 'adoptQuad': return { act: 'adopt' };
+    case 'setGuides': return { act: 'guides' };
+    case 'removeAdopted': return { act: 'unadopt' };
+    case 'removeGuides': return { act: 'unguide' };
+    case 'restorePicks': return { act: 'import' };
+    default: return { act: 'other' };
   }
 }
 
@@ -1003,11 +1040,11 @@ function createStore(init) {
       }
       if (next === state) return;
       state = next;
-    } else if (action.type === 'checkpoint') { // before a gesture: {label}
-      history.push(state, action.label);
+    } else if (action.type === 'checkpoint') { // before a gesture: {label, of: the action it repeats}
+      history.push(state, action.label, stepOf(action.of, state));
       return;
-    } else if (action.type === 'relabel') { // the gesture turned out to be something else
-      history.relabel(action.label);
+    } else if (action.type === 'relabel') { // the gesture turned out to be something else: {label, of}
+      history.relabel(action.label, stepOf(action.of, state));
       return;
     } else {
       const next = reduce(state, action);
@@ -1018,7 +1055,7 @@ function createStore(init) {
           ? `add ${action.sample ?? addsGuide(state) ? 'bend guide' : 'point'} (${state.activeEdge})`
           : action.type === 'addCorner' ? (state.place === 'arc' ? `add arc guide ${state.activeCorner}` : `pin corner ${state.activeCorner}`)
             : describe(action);
-        history.push(state, label);
+        history.push(state, label, stepOf(action, state));
       }
       state = next;
     }

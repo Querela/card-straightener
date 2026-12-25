@@ -1061,7 +1061,11 @@ function nudge(dx, dy) {
   const target = sel.kind === 'point' ? `point ${sel.id}` : `${sel.kind} ${sel.name}`;
   const now = performance.now();
   if (!nudgeGroup || nudgeGroup.target !== target || now - nudgeGroup.at > NUDGE_GROUP_MS) {
-    store.dispatch({ type: 'checkpoint', label: sel.kind === 'point' ? `nudge point (${sel.edge})` : sel.kind === 'arc' ? `nudge arc guide ${sel.name}` : `nudge corner ${sel.name}` });
+    store.dispatch({
+      type: 'checkpoint',
+      label: sel.kind === 'point' ? `nudge point (${sel.edge})` : sel.kind === 'arc' ? `nudge arc guide ${sel.name}` : `nudge corner ${sel.name}`,
+      of: sel.kind === 'point' ? { type: 'movePoint', edge: sel.edge, id: sel.id } : { type: sel.kind === 'arc' ? 'setArc' : 'pinCorner', name: sel.name },
+    });
   }
   if (sel.kind === 'point') {
     const p = s.points[sel.edge].find((/** @type {any} */ q) => q.id === sel.id);

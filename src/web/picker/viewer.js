@@ -843,7 +843,8 @@ function createViewer(root, store, env) {
     const pinned = h.kind === 'corner' && !!store.getState().pinned[h.name];
     const label = h.kind === 'point' ? `move point (${h.edge})` : h.kind === 'arc' ? `move arc guide ${h.name}`
       : pinned ? `move pinned corner ${h.name}` : `pin corner ${h.name}`;
-    store.dispatch({ type: 'checkpoint', label }); // one undo step for the whole drag
+    const of = h.kind === 'point' ? { type: 'movePoint', edge: h.edge, id: h.id } : { type: h.kind === 'arc' ? 'setArc' : 'pinCorner', name: h.name };
+    store.dispatch({ type: 'checkpoint', label, of }); // one undo step for the whole drag
     store.dispatch({ type: 'select', selection: selectionOf(h) });
     const canTrash = h.kind !== 'corner' || pinned;
     trash.show(canTrash);
@@ -860,7 +861,7 @@ function createViewer(root, store, env) {
     if (allowTrash && trash.isHover()) {
       const action = h.kind === 'point' ? { type: 'deletePoint', edge: h.edge, id: h.id }
         : h.kind === 'arc' ? { type: 'removeArc', name: h.name } : { type: 'unpinCorner', name: h.name };
-      store.dispatch({ type: 'relabel', label: describe(action) }); // the drag's undo step was a delete
+      store.dispatch({ type: 'relabel', label: describe(action), of: action }); // the drag's undo step was a delete
       store.dispatch({ ...action, transient: true });
     }
     trash.show(false);

@@ -19,6 +19,7 @@
   --color-surface: #212329;
   --color-surface-2: #2b2e36;
   --color-border: #3a3e48;
+  --color-key-edge: #565c69;
   --color-text: #eef0f4;
   --color-muted: #9aa1ad;
   --color-accent: #7aa2ff;
@@ -70,11 +71,13 @@ select {
   display: none !important;
 }
 
+/* a key cap: darker than a button, with a thicker bottom edge */
 kbd {
   padding: 0 4px;
-  border: 1px solid var(--color-border);
-  border-radius: 3px;
-  background: var(--color-surface-2);
+  border: 1px solid var(--color-key-edge);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--color-bg);
   font-size: 12px;
 }
 
@@ -170,18 +173,20 @@ kbd {
   background: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface-2));
 }
 
-/* the detection's busy indicator between the status chip and Hint (shown only while it works): a
-   spinner, or a ring that fills while the browser detection downloads */
+/* the detection's busy indicator (shown only while it works): a spinner, or a ring that fills while
+   the browser detection downloads. It lies around the connection dot, which stays visible, and takes no
+   space of its own, so the buttons after it never move. */
 .detect-busy {
-  flex: none;
+  position: absolute;
+  top: 8.5px; /* centred on the dot: the chip is 34 px high, the dot 9 px wide after 1 + 8 px */
+  left: 5px;
   box-sizing: border-box;
-  width: 14px;
-  height: 14px;
-  margin: 0 var(--space-1);
+  width: 17px;
+  height: 17px;
   border: 2px solid color-mix(in srgb, var(--color-text) 25%, transparent);
   border-top-color: var(--color-accent);
   border-radius: 50%;
-  align-self: center;
+  pointer-events: none; /* the chip below has the click and the tooltip */
   animation: busy-spin 0.8s linear infinite;
 }
 
@@ -192,7 +197,7 @@ kbd {
 .detect-busy--progress {
   border: 0;
   background: conic-gradient(var(--color-accent) var(--busy-progress, 0%), color-mix(in srgb, var(--color-text) 25%, var(--color-surface)) 0);
-  mask: radial-gradient(circle, transparent 3.5px, #000 4px);
+  mask: radial-gradient(circle, transparent 6px, #000 6.5px);
   animation: none;
 }
 
@@ -490,10 +495,22 @@ kbd {
 }
 
 /* ==========================================================================
+   Block: menu-icon — preview in front of a menu entry's label (icons.js), also in the help
+   ========================================================================== */
+
+.menu-icon {
+  width: 21px;
+  height: 14px;
+  margin-right: 7px;
+  vertical-align: -2px; /* centred on the label's lower-case letters */
+}
+
+/* ==========================================================================
    Block: backend-group — backend buttons, underlined in the connection colour
    ========================================================================== */
 
 .backend-group {
+  position: relative; /* for detect-busy */
   padding-bottom: 3px;
   border-bottom: 2px solid var(--color-off);
 }
@@ -2139,6 +2156,65 @@ kbd {
   grid-template-columns: 80px minmax(0, 1fr);
   gap: var(--space-3);
   align-items: center;
+}
+
+/* a menu entry's icon and name: not split over two lines */
+.help__entry {
+  white-space: nowrap;
+}
+
+.help__entry .menu-icon {
+  margin-right: 4px;
+}
+
+/* controls drawn in the text (pictures of buttons) */
+.help__button,
+.help__chip {
+  display: inline-block;
+  margin-block: -3px; /* lower than the text line for the layout: no line gets higher */
+  padding: 0 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  font-size: 11.5px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+.help__button-label {
+  color: var(--color-muted);
+}
+
+.help__button-arrow {
+  margin-left: 4px;
+  padding-left: 4px;
+  border-left: 1px solid var(--color-border);
+  color: var(--color-muted);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.help__button-icon {
+  width: 12px;
+  height: 12px;
+  vertical-align: -2px;
+}
+
+.help__chip {
+  padding: 0 3px;
+  border-color: transparent;
+  background: none;
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.help__chip-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--color-ok);
 }
 
 .help__symbols {

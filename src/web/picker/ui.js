@@ -4,6 +4,7 @@
  * Pattern: create(root, store, ...) -> {update(state), ...}.
  */
 import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
+import { menuIcon, stepIcon } from './icons.js';
 import {
   adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, MIN_POINTS, offsetToOutline,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
@@ -117,7 +118,7 @@ function anyPopupOpen() {
  * phones and would clip it.
  * @param {HTMLElement} root the .combo-button (anchor) @param {HTMLElement} toggle the ▾ button
  * @param {string} label @param {(value: string) => void} onPick
- * @param {() => {value: string, label: string, text?: string, mod?: string}[]} [itemsOnOpen] rebuild the items when opening
+ * @param {() => {value: string, label: string, text?: string, mod?: string, icon?: string}[]} [itemsOnOpen] rebuild the items when opening
  * @param {HTMLElement} [head] fixed content above the items (e.g. filters); it stays when the list scrolls
  * @param {boolean} [keepOpen] a checklist: picking flips an entry, the menu stays open with the items rebuilt
  */
@@ -136,15 +137,15 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
 
   /**
    * Items; mod 'heading' is a group title, not choosable; mod 'disabled' is shown greyed out and cannot be
-   * chosen (its text says why); `check` makes a checkbox entry.
-   * @param {{value: string, label: string, text?: string, mod?: string, check?: boolean}[]} items
+   * chosen (its text says why); `check` makes a checkbox entry; `icon` (HTML, from menuIcon) stands in front of the label.
+   * @param {{value: string, label: string, text?: string, mod?: string, check?: boolean, icon?: string}[]} items
    */
   function setItems(items) {
     list.innerHTML = items.map((o) => o.mod === 'heading'
-      ? `<div class="combo-button__heading" role="presentation">${esc(o.label)}${o.text ? ` <span class="combo-button__heading-count">${esc(o.text)}</span>` : ''}</div>`
+      ? `<div class="combo-button__heading" role="presentation">${o.icon || ''}${esc(o.label)}${o.text ? ` <span class="combo-button__heading-count">${esc(o.text)}</span>` : ''}</div>`
       : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}"`
       + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}"${o.mod === 'disabled' ? ' disabled aria-disabled="true"' : ''}>`
-      + `<span class="combo-button__option-label">${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
+      + `<span class="combo-button__option-label">${o.icon || ''}${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
   }
 
   /** @param {boolean} on */
@@ -189,8 +190,11 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     e.preventDefault();
     e.stopPropagation();
   });
+  // The menu's own button keeps it open (its click handler decides). Not all of `root`: the detection menu's
+  // root is the whole backend group, where Adopt and Annotate have menus of their own.
+  const own = toggle.closest('[data-combo], [data-history]') || toggle;
   document.addEventListener('pointerdown', (e) => {
-    if (!menu.hidden && !menu.contains(/** @type {Node} */ (e.target)) && !root.contains(/** @type {Node} */ (e.target))) open(false);
+    if (!menu.hidden && !menu.contains(/** @type {Node} */ (e.target)) && !own.contains(/** @type {Node} */ (e.target))) open(false);
   });
   addEventListener('resize', () => open(false));
   return { menu, open, setItems };
@@ -200,10 +204,10 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
  * Undo or redo as a split button: the icon steps once (its data-action reaches the toolbar
  * handler), ▾ lists the history to jump several steps at once, or to either end.
  * @param {HTMLElement} root an empty .combo-button element with data-history="undo" | "redo"
- * @param {() => string[]} getLabels steps in order (the next one first)
+ * @param {() => {label: string, step: import('./picker.js').Step}[]} getSteps in order (the next one first)
  * @param {(steps: string) => void} onJump number of steps, or "all"
  */
-function createHistoryButton(root, getLabels, onJump) {
+function createHistoryButton(root, getSteps, onJump) {
   const undo = root.dataset.history === 'undo';
   const verb = undo ? 'Undo' : 'Redo';
   root.innerHTML = `<button type="button" class="combo-button__main combo-button__main--icon" data-role="main" data-action="${undo ? 'undo' : 'redo'}">${undo ? '↶' : '↷'}</button>`
@@ -212,11 +216,11 @@ function createHistoryButton(root, getLabels, onJump) {
   const toggle = $(root, '[data-role="toggle"]');
   const LIST = 25;
   const popup = createPopupMenu(root, toggle, `${verb} history`, onJump, () => {
-    const labels = getLabels();
-    /** @type {{value: string, label: string, text?: string, mod?: string}[]} */
-    const items = labels.slice(0, LIST).map((label, i) => ({ value: String(i + 1), label, text: i ? `${i + 1} steps` : '1 step' }));
-    if (labels.length > LIST) items.push({ value: 'none', label: `… ${labels.length - LIST} older`, mod: 'muted' });
-    items.push({ value: 'all', label: undo ? 'Back to the start' : 'Redo all', text: `all ${labels.length} steps`, mod: 'end' });
+    const steps = getSteps();
+    /** @type {{value: string, label: string, text?: string, mod?: string, icon?: string}[]} */
+    const items = steps.slice(0, LIST).map(({ label, step }, i) => ({ value: String(i + 1), label, text: i ? `${i + 1} steps` : '1 step', icon: stepIcon(step) }));
+    if (steps.length > LIST) items.push({ value: 'none', label: `… ${steps.length - LIST} older`, mod: 'muted' });
+    items.push({ value: 'all', label: undo ? 'Back to the start' : 'Redo all', text: `all ${steps.length} steps`, mod: 'end', icon: menuIcon('history', undo ? 'start' : 'end') });
     return items;
   });
 
@@ -253,7 +257,7 @@ function createCheckButton(root, opts) {
   main.title = opts.title;
   const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.map((o) => {
     const on = opts.isChecked(o.value);
-    return { value: o.value, label: o.label, text: o.title, mod: on ? 'selected' : undefined, check: on };
+    return { value: o.value, label: o.label, text: o.title, mod: on ? 'selected' : undefined, check: on, icon: menuIcon(root.dataset.combo || '', o.value) };
   }), undefined, opts.keepOpen);
   if (opts.onMain) main.addEventListener('click', opts.onMain);
   /** @param {boolean} off */
@@ -290,7 +294,7 @@ function createComboButton(root, opts) {
     opts.onSelect(v);
   });
   const { menu, open } = popup;
-  popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title })));
+  popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title, icon: menuIcon(root.dataset.combo || '', o.value) })));
 
   main.addEventListener('click', () => {
     if (opts.onMain) { opts.onMain(value); return; } // the main part does something else than choosing (e.g. a toggle)
@@ -389,7 +393,7 @@ function createImagePicker(root, onPick) {
     if (!both || filter.kind !== 'all') return shown.map(row); // one kind shown: no headings
     return GROUPS.flatMap((g) => {
       const of = shown.filter((im) => kindOf(im) === g.kind);
-      return of.length ? [{ value: '', label: g.label, text: String(of.length), mod: 'heading' }, ...of.map(row)] : [];
+      return of.length ? [{ value: '', label: g.label, text: String(of.length), mod: 'heading', icon: menuIcon('images', g.kind) }, ...of.map(row)] : [];
     });
   };
   const popup = createPopupMenu(root, button, 'Images from the backend', (v) => { if (v && v !== current) onPick(v); }, items, head);
@@ -470,8 +474,8 @@ function createToolbar(root, store, onAction) {
   });
   showCombo.toggle.title = 'Choose what is shown: edge points, edge lines, bend guides, bend curves, detected outline';
   const jump = (/** @type {string} */ action) => (/** @type {string} */ v) => { if (v !== 'none') onAction(action, root, v); };
-  const undoBtn = createHistoryButton($(root, '[data-history="undo"]'), () => store.history.pastLabels, jump('undo'));
-  const redoBtn = createHistoryButton($(root, '[data-history="redo"]'), () => store.history.futureLabels, jump('redo'));
+  const undoBtn = createHistoryButton($(root, '[data-history="undo"]'), () => store.history.pastSteps, jump('undo'));
+  const redoBtn = createHistoryButton($(root, '[data-history="redo"]'), () => store.history.futureSteps, jump('redo'));
 
   /** @param {any} s */
   function update(s) {
@@ -524,19 +528,15 @@ function createToolbar(root, store, onAction) {
     }
     const hintBtn = $(root, '[data-action="hint-toggle"]');
     hintBtn.classList.toggle('toolbar__button--active', s.showHint && !!s.hint);
-    // one indicator for the detection, between the chip and Hint: a spinner while the pipeline runs,
+    // one indicator for the detection, around the chip's dot: a spinner while the pipeline runs,
     // a progress ring while the browser detection downloads
-    const det = s.detect || {};
-    const loading = det.browser === 'loading';
-    const busy = !!det.running || loading;
-    const pct = loading && det.progress < 1 ? Math.round(100 * (det.progress || 0)) : null;
+    const { busy, pct, text } = detectBusy(s.detect);
     const busyEl = $(root, '[data-role="detect-busy"]');
     busyEl.hidden = !busy;
     busyEl.classList.toggle('detect-busy--progress', pct !== null);
     if (pct !== null) busyEl.style.setProperty('--busy-progress', `${pct}%`);
     else busyEl.style.removeProperty('--busy-progress');
-    busyEl.title = !busy ? '' : pct !== null ? `Loading the detection into this browser: ${pct} %` : loading ? 'Starting the detection in this browser…' : 'The detection is running…';
-    busyEl.setAttribute('aria-label', busyEl.title);
+    busyEl.setAttribute('aria-label', text);
     for (const el of [hintBtn, adoptCombo.main]) el.setAttribute('aria-busy', String(busy));
     annotateCombo.main.title = connected ? annotateEl.dataset.title || '' : 'Backend not connected (click to check)';
     annotateEl.title = '';
@@ -552,6 +552,15 @@ function createToolbar(root, store, onAction) {
 // Section: backend-group — bridge connection state around the backend buttons (block: backend-group)
 // ==========================================================================
 
+/** What the detection is doing now: `pct` only while it downloads, `text` for the tooltip ('' when idle). @param {any} [det] the state's `detect` */
+function detectBusy(det = {}) {
+  const loading = det.browser === 'loading';
+  const pct = loading && det.progress < 1 ? Math.round(100 * (det.progress || 0)) : null;
+  const text = pct !== null ? `Loading the detection into this browser: ${pct} %` : loading ? 'Starting the detection in this browser…'
+    : det.running ? 'The detection is running…' : '';
+  return { busy: !!text, pct, text };
+}
+
 /**
  * The status chip: the backend's connection (dot, underline) and where the detection runs. Its ▾
  * lists: check the backend, the detection's source (when both are possible), loading it, optional models.
@@ -565,7 +574,7 @@ function createStatusChip(el, onCheck, onMenu, menuItems) {
   const toggle = $(el, '[data-role="detect-menu"]');
   /** @type {any} */
   let state = null;
-  const popup = createPopupMenu(el, toggle, 'Detection and backend', onMenu, () => menuItems(state));
+  const popup = createPopupMenu(el, toggle, 'Detection and backend', onMenu, () => menuItems(state).map((o) => ({ ...o, icon: menuIcon('detect', o.value) })));
   const TEXT = { connected: 'backend', reconnecting: 'reconnecting…', offline: 'offline', static: 'static (no backend)' };
   let localFound = false;
   /** @param {any} s */
@@ -575,17 +584,17 @@ function createStatusChip(el, onCheck, onMenu, menuItems) {
     for (const k of Object.keys(TEXT)) el.classList.toggle(`backend-group--${k}`, b.status === k);
     const browser = d.source === 'browser';
     el.classList.toggle('backend-group--browser', browser);
-    const loading = browser && d.browser === 'loading' ? ` · loading ${Math.round(100 * (d.progress || 0))} %` : '';
-    label.textContent = browser ? `in browser${loading}`
+    label.textContent = browser ? 'in browser' // the progress is in the ring and the tooltip: a changing text would move the buttons
       : b.status === 'static' && localFound ? 'static · backend running ↗'
         : TEXT[/** @type {keyof typeof TEXT} */ (b.status)] || b.status;
     const when = b.lastCheck ? `last check ${new Date(b.lastCheck).toLocaleTimeString()}` : 'not checked yet';
-    button.title = browser
+    const { text } = detectBusy(s.detect);
+    button.title = (text && `${text}\n`) + (browser
       ? `Detection runs in this browser (${d.browser === 'ready' ? 'loaded' : d.browser === 'loading' ? 'loading' : 'loads on first use'}). `
         + (b.status === 'static' ? 'Served without the backend: saving annotations is off. Click for details.' : `Python backend: ${b.status} (${when}).`)
       : b.status === 'static'
         ? 'Served without the backend: its features (hint, debug layers, annotations) are off. Click for details.'
-        : `Python backend: ${b.status} (${when}). Click to check now.`;
+        : `Python backend: ${b.status} (${when}). Click to check now.`);
     toggle.hidden = menuItems(s).length === 0;
   }
   return {
@@ -1602,41 +1611,54 @@ function symbol(kind, color = 'currentColor') {
   }
 }
 
+/**
+ * Controls drawn in the help's text as they look in the app; pictures only, a click does nothing.
+ * `drawButton`: a plain button; `drawCombo`: one with ▾; `drawIconButton`: with the icon of the toolbar button that
+ * has this data-action (taken from the toolbar, so the two cannot differ); CHIP: the connection dot with its ▾.
+ */
+const drawButton = (/** @type {string} */ html) => `<span class="help__button">${html}</span>`;
+const drawCombo = (/** @type {string} */ label, value = '') => drawButton(`${value ? `<span class="help__button-label">${label}:</span> ${value}` : label}<span class="help__button-arrow">▾</span>`);
+const drawIconButton = (/** @type {string} */ action) => drawButton(`<svg class="help__button-icon" viewBox="0 0 24 24" aria-hidden="true">${$(document, `[data-action="${action}"] svg`).innerHTML}</svg>`);
+const CHIP = '<span class="help__chip"><span class="help__chip-dot"></span>▾</span>';
+
+/** The help dialog's content. A box is a button, a key cap a key, an icon with a name in italics a menu entry. */
 function helpHTML() {
   const row = (/** @type {string} */ sym, /** @type {string} */ text) => `<li class="help__item"><span class="help__symbols">${sym}</span><span>${text}</span></li>`;
   const edge = (/** @type {string} */ e) => `var(--edge-${e})`;
+  // the name of a menu entry with its icon, kept on one line
+  const entry = (/** @type {string} */ menu, /** @type {string} */ value, /** @type {string} */ html) => `<span class="help__entry">${menuIcon(menu, value)}${html}</span>`;
   return `<div class="help"><div class="help__column help__column--legend"><p class="help__intro">Click twice on every straight edge of the card (top, right, bottom, left). Each edge gets a line through its points; the corners are where neighbouring lines cross, so rounded or hidden corners do not matter.</p>
     <h3 class="help__heading">On the image</h3>
     <ul class="help__list">
       ${row(symbol('edges'), 'Points of the top, right, bottom and left edge, with the edge line through them. Points of the active edge have a white ring.')}
       ${row(symbol('residual', edge('top')), 'With 3 or more points on an edge: distance of each point from the edge\'s fitted line, in image pixels. <b>+</b> = outside the line (away from the card), <b>−</b> = inside. A point with a large value is probably off the edge.')}
-      ${row(symbol('segments', edge('left')), '<b>Lines: neighbours</b> draws a line through each pair of neighbouring points instead. Lines that do not overlap show a bent edge or a stray point.')}
+      ${row(symbol('segments', edge('left')), `${drawCombo('Lines', 'Neighbours')} draws a line through each pair of neighbouring points instead. Lines that do not overlap show a bent edge or a stray point.`)}
       ${row(symbol('ring'), 'Corner at the intersection of two edge lines (TL, TR, BR, BL).')}
       ${row(symbol('diamond'), 'Pinned corner: dragged by hand, it no longer follows the edge lines. Unpin it from its menu (tap it) or drag it onto the trash.')}
       ${row(symbol('pin'), 'How far a pinned corner is from the intersection of its edge lines: pixels · % of the card diagonal.')}
-      ${row(symbol('hint'), 'Detected outline (Hint): from the backend, or from the same pipeline in this browser (the status ▾ chooses where the detection runs). <b>Adopt</b> turns it into 2 points per edge; its ▾ switches these <i>Corners</i> and the <i>Outline</i> on and off separately.')}
+      ${row(symbol('hint'), `Detected outline (${drawButton('Hint')}): from the backend, or from the same pipeline in this browser (the status ${CHIP} chooses where the detection runs). ${drawCombo('Adopt')} turns it into 2 points per edge; its ▾ switches these ${entry('adopt', 'corners', '<i>Corners</i>')} and the ${entry('adopt', 'outline', '<i>Outline</i>')} on and off separately.`)}
       ${row(symbol('samples', edge('bottom')), '<i>Outline</i>: the detected outline as a thin dashed line (a fixed reference: it does not follow your edits), with bend guides where an edge curves. The lines use only the points; the bend guides bend the edge: its fitted curve is drawn in the edge colour, and the output straightens it (<i>Straighten bends</i> in the Output tab). Tap a guide to use it as a point; tap a point and ○ to use it as a bend guide (also without the backend).')}
-      ${row(symbol('arc', '#fff'), 'Arc guide: one point on each rounded corner of the outline, from Adopt ▾ Outline or placed by hand (Add: Arc guide). It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.')}
+      ${row(symbol('arc', '#fff'), `Arc guide: one point on each rounded corner of the outline, from ${drawCombo('Adopt')} Outline or placed by hand (${drawCombo('Add', 'Arc guide')}). It sets the corner radius of the transparent output (and the info panel) and is saved with the points, but never moves a corner.`)}
       ${row(symbol('bad'), 'The corners do not form a convex shape: some point is on the wrong edge.')}
     </ul></div>
     <div class="help__column help__column--usage"><h3 class="help__heading">Aid and output</h3>
     <ul class="help__list help__list--plain">
-      <li><b>Fade outside</b> darkens the photo around the card; <b>Fade card</b> darkens the card itself, so its border against the background is easier to see. <b>Preview</b> shows a small live straightened card.</li>
+      <li>${entry('aid', 'outside', '<b>Fade outside</b>')} darkens the photo around the card; ${entry('aid', 'inside', '<b>Fade card</b>')} darkens the card itself, so its border against the background is easier to see. ${entry('aid', 'preview', '<b>Preview</b>')} shows a small live straightened card.</li>
       <li>Output panel: <b>Card width</b> scales the straightened card (the height follows the 63:88 card ratio). <b>Margin</b> adds that many pixels of the photo around the card on every side; a negative margin cuts into the card.</li>
     </ul>
     <h3 class="help__heading">Mouse and touch</h3>
     <ul class="help__list help__list--plain">
       <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
-      <li>The edges panel at the top left (drag it by ⠿) starts with <b>Add</b> (<kbd>B</kbd>): what a click adds. <i>Edge point</i> (the default) and <i>Bend guide</i> go to the active edge; <i>Corner</i> pins the active corner where you click, and <i>Arc guide</i> places the active corner's arc guide (a point on its rounded edge). The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. After a corner gets its pin or arc guide, the next open corner becomes active; a corner that has one takes no second (drag it, or delete it first). <b>Image edges</b> puts all four edges on the image border, for a scan that fills the image (it replaces points, pins and guides). Clear removes all points. The panel shows and hides with the points (eye) and is hidden in measure mode, where clicks only measure.</li>
-      <li>The eye (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides <i>Edge points</i> (with the corners), <i>Edge lines</i>, <i>Bend guides</i> (with the arc guides) and <i>Bend curves</i> (the fitted bent edges with the corner arcs: the outline the output uses) and the dashed <i>Detected outline</i> on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's <b>Add</b> to <i>Bend guide</i> (from <i>Corner</i>: to <i>Arc guide</i>), ticking them switches it back. With both off, ticking one of them switches <b>Add</b> to that kind. While <b>Add</b> is <i>Arc guide</i>, the corner markers do not catch clicks, so an arc guide can be placed right next to a corner. A click that adds a hidden kind shows it again.</li>
+      <li>The edges panel at the top left (drag it by ⠿) starts with ${drawCombo('Add')} (<kbd>B</kbd>): what a click adds. ${entry('place', 'point', '<i>Edge point</i>')} (the default) and ${entry('place', 'guide', '<i>Bend guide</i>')} go to the active edge; ${entry('place', 'corner', '<i>Corner</i>')} pins the active corner where you click, and ${entry('place', 'arc', '<i>Arc guide</i>')} places the active corner's arc guide (a point on its rounded edge). The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. After a corner gets its pin or arc guide, the next open corner becomes active; a corner that has one takes no second (drag it, or delete it first). ${drawButton('Image edges')} puts all four edges on the image border, for a scan that fills the image (it replaces points, pins and guides). ${drawButton('Clear')} removes all points. The panel shows and hides with the points (${drawIconButton('picks-toggle')}) and is hidden in measure mode, where clicks only measure.</li>
+      <li>The eye ${drawIconButton('picks-toggle')} (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides ${entry('show', 'points', '<i>Edge points</i>')} (with the corners), ${entry('show', 'lines', '<i>Edge lines</i>')}, ${entry('show', 'guides', '<i>Bend guides</i>')} (with the arc guides), ${entry('show', 'curves', '<i>Bend curves</i>')} (the fitted bent edges with the corner arcs: the outline the output uses), the dashed ${entry('show', 'outline', '<i>Detected outline</i>')} and the ${entry('show', 'saved', '<i>Saved cards</i>')} on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's ${drawCombo('Add')} to <i>Bend guide</i> (from <i>Corner</i>: to <i>Arc guide</i>), ticking them switches it back. With both off, ticking one of them switches ${drawCombo('Add')} to that kind. While ${drawCombo('Add')} is <i>Arc guide</i>, the corner markers do not catch clicks, so an arc guide can be placed right next to a corner. A click that adds a hidden kind shows it again.</li>
       <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers come with the detection, on the backend or in this browser.</li>
-      <li><b>Edges</b> tab: one side of the straightened card (<i>Top</i>, <i>Right</i>, <i>Bottom</i>, <i>Left</i>) as 5 zoomed tiles, its two corners and its ¼, ½ and ¾ points, like <code>edge_grid.jpg</code> from <code>--debug</code>. The numbers are output pixels at the Output tab's card width: yellow the distance from the output outline (red; + = outward), white the position along the side from the tile's centre. Point at a tile to read both (e.g. <i>top 25% from left: -6 at +20</i>: the card's edge is 6 px inside the outline there); <kbd>C</kbd> copies it. A click keeps the value in the field (to select or <b>Copy</b> it) and zooms the photo to that spot. <i>Window</i> sets how much a tile shows. The tiles follow the points.</li>
+      <li><b>Edges</b> tab: one side of the straightened card (<i>Top</i>, <i>Right</i>, <i>Bottom</i>, <i>Left</i>) as 5 zoomed tiles, its two corners and its ¼, ½ and ¾ points, like <code>edge_grid.jpg</code> from <code>--debug</code>. The numbers are output pixels at the Output tab's card width: yellow the distance from the output outline (red; + = outward), white the position along the side from the tile's centre. Point at a tile to read both (e.g. <i>top 25% from left: -6 at +20</i>: the card's edge is 6 px inside the outline there); <kbd>C</kbd> copies it. A click keeps the value in the field (to select or ${drawButton('Copy')} it) and zooms the photo to that spot. <i>Window</i> sets how much a tile shows. The tiles follow the points.</li>
       <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
       <li><b>Share</b> a photo from another app (gallery, camera) to <i>Card straightener</i>: it opens here. Only in the installed app on Android (Chrome, Edge, Samsung Internet), not on iPhone or iPad. Of several shared photos the first opens. HEIC photos do not open (the browser cannot decode them): set the camera to JPEG.</li>
-      <li>Drop or open a JSON from <i>Save: JSON</i> to restore its points (replace or add); one of another picture is flagged.</li>
-      <li>Measuring (ruler button; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). <b>Grid</b> lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. <b>Measure</b> (▾ chooses the kind): <i>Point</i> gives one point's coordinate, <i>Distance</i> two points' distance, <i>Polygon</i> any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use <i>Remove last</i> and <i>Clear</i>. <b>Copy</b>: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. <b>Loupe</b> (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. <b>Guides</b> (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
+      <li>Drop or open a JSON from ${drawCombo('Save', 'JSON')} to restore its points (replace or add); one of another picture is flagged.</li>
+      <li>Measuring (ruler button ${drawIconButton('measure-panel-toggle')}; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). ${drawCombo('Grid')} lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. ${drawCombo('Measure')} (▾ chooses the kind): ${entry('measure', 'point', '<i>Point</i>')} gives one point's coordinate, ${entry('measure', 'distance', '<i>Distance</i>')} two points' distance, ${entry('measure', 'polygon', '<i>Polygon</i>')} any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use ${drawButton('Remove last')} and ${drawButton('Clear')}. ${drawCombo('Copy')}: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. ${drawButton('Loupe')} (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. ${drawButton('Guides')} (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
       <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
-      <li><b>Detection in this browser</b>: without the backend (e.g. the installed app), Hint and Adopt run the same Python pipeline here, after a one-time download (asked first; it then works offline). The status ▾ › <i>Optional models…</i> adds or removes the optional models (depth, text detection, edge detector), each with what it does and its license.</li>
+      <li><b>Detection in this browser</b>: without the backend (e.g. the installed app), ${drawButton('Hint')} and ${drawCombo('Adopt')} run the same Python pipeline here, after a one-time download (asked first; it then works offline). The status ${CHIP} › ${entry('detect', 'models', '<i>Optional models…</i>')} adds or removes the optional models (depth, text detection, edge detector), each with what it does and its license.</li>
     </ul></div>
     <div class="help__column help__column--keys"><h3 class="help__heading">Keys</h3>
     <ul class="help__list help__list--plain">

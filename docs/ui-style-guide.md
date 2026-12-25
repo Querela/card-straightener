@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-25 (version 0.4.2). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-25 (version 0.5.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -25,7 +25,7 @@ The feedback comes from one person, the project owner, using the apps mostly wit
 | Side panel (right) | Output, information, layers, as tabs | Collapsible. Below 800 px it moves under the canvas. |
 | Status bar (bottom) | What a click and the keys do right now; version on the right | Fixed height, one line. |
 
-Put a control next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is beside the buttons that wait for it.
+Put a control next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work.
 
 ## Look
 
@@ -44,7 +44,9 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 - **Type:** the system font at 14 px; 12 px for secondary text, 11 px for group headings. Toolbar controls are 34 px high.
 - **Domain colours** (the four card edges) are tokens too, and mean the same thing everywhere: on the canvas, buttons, legends and the icon. They are never used for status.
 - **Drawing on photos:** give lines and text a dark outline so they stay visible on any background. Solid lines are the user's or the result, dashed lines are a reference or a hint, and hollow markers are secondary points.
-- **Icons** only where the meaning is common (undo, eye, ruler, `?`, `i`), always with a tooltip that names the action and its key.
+- **Icons on buttons** only where the meaning is common (undo, eye, ruler, `?`, `i`), always with a tooltip that names the action and its key.
+- **Icons in menus** (21 × 14 px, [icons.js](../src/web/picker/icons.js)) stand in front of an entry's name, never instead of it, and the description starts at the icon's left edge. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The help uses the same icons next to the names.
+- **In help texts** a box is a button, drawn as it looks in the app, a key cap is a key, and an icon with a name in italics is a menu entry. The boxes must not make a line higher. Boxes around menu entries, tabs and fields as well were too busy.
 
 ## Controls
 
@@ -67,7 +69,7 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 - **Precision:** a magnifier while dragging, arrow keys for 1 px and `Shift` for 0.1 px, `Shift` to lock an axis. Use a crosshair where the exact position matters.
 - **Keys:** single letters for modes, the usual `Ctrl` combinations for undo and redo, ignored in input fields and dialogs. `Esc` goes back one level at a time. Keys are listed in the help and in the tooltips, and what a key does can also be done with the mouse.
 - **Undo:** the tooltip names the step (*Undo: add point (top)*), `▾` jumps several steps, and a drag or a held arrow key is one step.
-- **Long work:** one indicator per process, however many buttons wait for it; a ring if progress is known, a spinner if not. A first click during the work is queued, a second one only says so.
+- **Long work:** one indicator per process, however many buttons wait for it; a ring if progress is known, a spinner if not. It must not take or free space when it comes and goes. A first click during the work is queued, a second one only says so.
 - **Failed or replaced input:** clear the old result and disable its download, so it is never taken for the result of the new input or settings.
 - **Automatic or on request:** automatic when it is cheap (detection on the backend), a button when it is slow or needs a download (detection in the browser).
 - **Background updates** (a finished detection, a connection check) never swallow a click, close an open list or move the keyboard focus.
@@ -100,6 +102,8 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 | "Bend curves" switched two different outlines | Separate entry, drawn dashed | Things with a different meaning get their own name, switch and style. |
 | With edge points hidden, a click still added one | *Add* follows what is visible, and the other way round | A click should not create something the user has just hidden. |
 | A dot beside the eye read like a stray character | The icon itself changes: open, dashed strike, solid strike | Show state in the control, not with an extra mark. |
+| Text-only menus were slow to tell apart; of five mockups the small icon inside the name line won, with the detailed drawings rather than bolder, simpler ones | Preview icons in the menus and the help | Show what an entry does if a drawing can. Compare sizes in the real layout before building. |
+| *Adopt* opened its menu, but the detection menu beside it stayed open | A menu ignores outside clicks only on its own button, not on the whole button group | Opening a menu closes every other one. |
 | Clicking outside a menu also placed a point | The first click only closes the menu | Dismissing is not acting. |
 | The point menu covered the point during nudging, and two rings marked it | The menu closes on a nudge; one ring | Remove overlays as soon as they are in the way. |
 | The magnifier cursor hid the exact spot | Crosshair | The cursor must not cover the target. |
@@ -108,6 +112,7 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 | Hovering a point made the screen flicker | The status bar has a fixed height (a hint with keys was 1 px taller) | Changing text must not change the layout. |
 | The minimap flashed on page load | It starts hidden | The first frame shows the empty state. |
 | Two spinners for one process; unclear repeat clicks | One shared indicator; the first click is queued | Show the process, not the button. |
+| The buttons after the spinner moved whenever it appeared, which could cause misclicks | The spinner is a ring around the connection dot; the dot stays visible and nothing moves | Lay temporary indicators over something that is always there, instead of inserting them or reserving empty space. |
 | Changed settings had no visible way to recompute | *Detect* button, highlighted while the result is outdated | Changed settings need a visible way to apply them. |
 | *Optional models* seemed to affect the backend too | Greyed out there, with the reason | Settings must show their scope. |
 | *About* inside *Help* flashed; a split help button looked wrong | Two buttons, `?` and `i` | Do not open a dialog from a dialog. |

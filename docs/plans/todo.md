@@ -167,6 +167,12 @@ Seen in the new pictures, not looked into further:
 - foto01, card 4: levelling turns the top side by +0.86° because it is weakly supported, then the alignment rotates the whole card by −0.90°. Whether both together are better than either alone has not been checked.
 - Not worth a picture: the flat check and the pose (a yes/no and a few numbers).
 
+## 28 — Preview icons in the menus ([28-menu-icons.md](28-menu-icons.md))
+
+- Thumbnails of the images in the picker's image list (now: an icon in the headings *Photos* and *Official scans*). Needs small versions from the backend (cached, with the photo's rotation applied), loaded only for the visible rows, so that a long list stays fast.
+
+---
+
 ## Spontaneous ideas
 
 - using outline points create simple SVG in format of the original photo where the outline is the path; additional features could be adding each of the signals/layers from the pipeline as separate SVG groups (which could be controlled via javascript, -> visibility); image could be embed or relative import; either as python CLI extract card result or in webapp as download

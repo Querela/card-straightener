@@ -202,6 +202,8 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
           , f"{opts.count()} images, selected: {sel.count()} {sel.first.get_attribute('data-value') if sel.count() else ''}")
     # groups and filters: official scans (links.jsonl) apart from the photos
     heads = page.locator(menu + " .combo-button__heading").all_text_contents()
+    check("the image list has icons in its headings, not in its entries", page.locator(menu + " .combo-button__heading svg.menu-icon").count() == len(heads)
+          and page.locator(menu + " [data-value] svg.menu-icon").count() == 0, str(heads))
     check("the image list groups photos and official scans", [h.split()[0] for h in heads] == ["Photos", "Official"], str(heads))
     shown = lambda: page.locator(menu + " [data-value]").evaluate_all("els => els.map(e => e.dataset.value)")  # noqa: E731
     n_all = len(shown())
@@ -228,6 +230,43 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.keyboard.press("Escape")
 
     page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && (h.quad || h.error); }", timeout=90000)
+    # the busy ring lies around the connection dot: no button moves when a detection starts, downloads or ends
+    lefts = lambda: page.evaluate("() => [...document.querySelectorAll('.toolbar button')].map(b => b.getBoundingClientRect().left)")  # noqa: E731
+    def busy_as(detect: dict) -> list:
+        page.evaluate("d => CS.app.store.dispatch({ type: 'setDetect', detect: d })", detect)
+        settle(page, '[data-role="detect-busy"]', state="visible" if detect["running"] or detect["browser"] == "loading" else "hidden")
+        return lefts()
+    was = page.evaluate("() => { const { browser, progress, running } = CS.app.store.getState().detect; return { browser, progress, running }; }")
+    idle, spin = lefts(), busy_as({**was, "running": True})
+    ring_at = page.evaluate("""() => { const c = q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+        const a = c('[data-role="detect-busy"]'), b = c('.backend-group__dot'); return Math.hypot(a[0] - b[0], a[1] - b[1]); }""")
+    shot("02a_busy.png")
+    load = busy_as({**was, "browser": "loading", "progress": 0.37})
+    tip = page.get_attribute('[data-action="bridge-check"]', "title") or ""
+    shot("02a_loading.png")
+    check("the busy ring is centred on the connection dot and moves no button", idle == spin == load == busy_as(was) and ring_at < 0.75
+          and page.locator('[data-role="detect-busy"]').is_hidden(), f"{ring_at:.2f} px off the dot")
+    check("the chip's tooltip says what is running", tip.startswith("Loading the detection into this browser: 37 %"), tip)
+
+    # preview icons in front of the entries, except in the grid menu
+    icons = lambda menu: page.evaluate("""m => { const o = [...document.querySelectorAll(`.combo-button__menu${m} [data-value]`)];
+        return [o.length, o.filter(e => e.querySelector('.combo-button__option-label > svg.menu-icon')).length]; }""", menu)  # noqa: E731
+    found = {m: icons(f'[data-combo="{m}"]') for m in ("aid", "line-mode", "place", "measure", "export", "copy")}
+    check("the menu entries have preview icons, the grid's have none", all(n == k > 1 for n, k in found.values())
+          and icons('[data-combo="grid"]') == [8, 0], str(found))
+    # the detection menu is in the same button group as Adopt and Annotate: opening one closes the other
+    open_menus = lambda: page.locator(".combo-button__menu:not([hidden])").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))")  # noqa: E731
+    page.click('[data-role="detect-menu"]')
+    opened = open_menus()
+    n_opts, n_icons = icons('[aria-label="Detection and backend"]')
+    check("the entries of the detection menu have icons", n_opts == n_icons > 0, f"{n_icons} of {n_opts}")
+    page.click('[data-combo="adopt"] [data-role="toggle"]')
+    check("opening Adopt closes the detection menu", opened == ["Detection and backend"] and open_menus() == ["Adopt"], f"{opened} -> {open_menus()}")
+    page.click('[data-role="detect-menu"]')
+    again = open_menus()
+    page.click('[data-role="detect-menu"]')
+    check("the detection menu closes Adopt, and its own button closes it", again == ["Detection and backend"] and open_menus() == [], f"{again} -> {open_menus()}")
+
     page.click('[data-combo="adopt"] [data-role="main"]')
     page.wait_for_timeout(200)
     q = quad(page)
@@ -453,6 +492,9 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     n = past()
     total = n + page.evaluate("() => CS.app.store.history.futureLabels.length")  # the undone nudge can be redone too
     page.click('[data-history="undo"] [data-role="toggle"]')
+    n_opts, n_icons = icons('[aria-label="Undo history"]')
+    check("every step of the undo list has an icon", n_opts == n_icons + (n > 25) > 3, f"{n_icons} of {n_opts}")
+    shot("06_undo_list.png")
     page.click('.combo-button__menu:not([hidden]) [data-value="3"]')
     check("the undo list jumps 3 steps at once", past() == n - 3, f"{n} -> {past()}")
     page.click('[data-history="redo"] [data-role="toggle"]')
@@ -500,6 +542,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.click('[data-combo="show"] [data-role="toggle"]')
     check("the eye's ▾ lists 6 groups, all on", page.locator(f'{menu} [role="menuitemcheckbox"][aria-checked="true"]').count() == 6)
     page.click(f'{menu} [data-value="lines"]')
+    check("switching an entry keeps the list's icons", page.locator(f"{menu} [data-value] svg.menu-icon").count() == 6)
     check("unticking Edge lines hides them, the list stays open",
           show()["lines"] is False and page.locator(f"{menu}:not([hidden])").count() == 1
           and page.locator(f'{menu} [data-value="lines"][aria-checked="false"]').count() == 1)
@@ -1630,6 +1673,17 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
     page.evaluate("() => document.activeElement.blur()")  # keys in a field are not shortcuts
     page.keyboard.press("?")
     check("? opens the help", page.locator("dialog[open] .help__list").count() >= 1)
+    drawn = page.evaluate("""() => { const name = e => e.textContent.replace('▾', '').split(':')[0].trim();
+        const real = new Set([...document.querySelectorAll('button')].map(name)), all = [...document.querySelectorAll('.help__button')];
+        return { n: all.length, unknown: all.map(name).filter(t => t && !real.has(t)), icons: all.filter(e => e.querySelector('svg > path')).length }; }""")
+    check("the buttons drawn in the help are named like the real ones", drawn["n"] > 20 and drawn["unknown"] == [] and drawn["icons"] == 3, str(drawn))
+    higher = page.evaluate("""() => { const items = [...document.querySelectorAll('dialog[open] li')], h = () => items.map(e => e.getBoundingClientRect().height);
+        const all = [...document.querySelectorAll('.help__button, .help__chip')], a = h();
+        for (const e of all) e.style.marginBlock = '-9px';  // as good as no height
+        const b = h();
+        for (const e of all) e.removeAttribute('style');
+        return a.filter((v, i) => v - b[i] > 0.1).length; }""")
+    check("the drawn buttons make no text line higher", higher == 0, f"{higher} items")
     if shots:
         page.screenshot(path=str(shots / "13_help.png"))
     fit = page.evaluate("""() => { const d = document.querySelector('dialog[open]');
