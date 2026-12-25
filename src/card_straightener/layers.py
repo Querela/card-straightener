@@ -274,7 +274,7 @@ def snap_text(rec: SnapRecord) -> list[str]:
            if rec.border is not None else f"no border width; inner line at: {', '.join(shown) or 'no side'}"]
     if rec.chosen:
         out.append("moved out: " + ", ".join(f"{SIDES[i]} +{-rec.proposals[i] * w:.0f} px" for i in rec.chosen)
-                   + f"; ratio off by {rec.ratio_before:.1%}, now {rec.ratio_after:.1%}")
+                   + f"; ratio off by {rec.ratio_before:.1%}, now {rec.ratio_after:.1%} (limit {rec.ratio_limit:.1%})")
     else:
         out.append(f"nothing moved: {rec.reason}")
     return out + ([rec.note] if rec.note else [])

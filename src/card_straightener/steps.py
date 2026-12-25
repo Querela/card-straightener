@@ -46,7 +46,7 @@ class Frame:
         w, h = self.size
         p = target
         for _ in range(3):
-            p = target - np.stack(bend_offset(self.size, self.bend, p[:, 0] / w, p[:, 1] / h), 1)
+            p = target - np.stack(bend_offset(self.bend, p[:, 0] / w, p[:, 1] / h), 1)
         return p
 
     def picture(self, bgr: np.ndarray, margin: int) -> np.ndarray:
@@ -76,7 +76,7 @@ class SnapRecord:
     chosen: tuple[int, ...] = ()  # the sides that were moved
     ratio_before: float | None = None  # |deviation| from 63:88
     ratio_after: float | None = None
-    ratio_limit: float | None = None
+    ratio_limit: float | None = None  # largest |deviation| a move may have
     moved: np.ndarray | None = None  # the moved rectangle, card coordinates
     reason: str = ""  # why nothing moved
     note: str = ""  # e.g. the refinement's ratio fix undone

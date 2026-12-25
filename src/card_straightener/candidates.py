@@ -106,6 +106,7 @@ def inside_image(xs: np.ndarray, ys: np.ndarray, shape: tuple[int, ...], border:
     return (xs >= border) & (xs <= w - 1 - border) & (ys >= border) & (ys <= h - 1 - border)
 
 
+# unused (2026-12-25, todo cleanup): kept as a helper for work on single sides
 def side_frame(p: np.ndarray, q: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
     """Length, unit direction and outward unit normal of a clockwise quad side."""
     d = q - p
@@ -517,7 +518,7 @@ def landscape(quad: np.ndarray) -> bool:
     return abs(d[0]) > abs(d[1])
 
 
-def prefer_single_card(cands: list[Candidate], diag: float) -> list[Candidate]:
+def prefer_single_card(cands: list[Candidate]) -> list[Candidate]:
     """Two cards side by side form a 126:88 rectangle, which turned by 90 deg is close to the
     card ratio, so the pair can win as one landscape card. If the winner is landscape and
     contains a fully outlined portrait card of about half its area, that card wins instead
@@ -663,11 +664,12 @@ def generate_candidates(sig: Signals, skip: frozenset[str] | set[str] = frozense
     if "promote_outer" not in skip:
         cands = promote_outer(cands, diag)
     if "single_card" not in skip:
-        cands = prefer_single_card(cands, diag)
+        cands = prefer_single_card(cands)
     if "inner_card" not in skip:
         cands = prefer_inner_card(cands, diag)
     return cands
 
 
+# unused (2026-12-25, todo cleanup): kept as a helper for a plain check against 63:88
 def card_ratio_ok(ratio: float, tolerance: float) -> bool:
     return abs(ratio / CARD_RATIO - 1) <= tolerance

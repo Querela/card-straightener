@@ -12,7 +12,7 @@ import pytest
 from card_straightener.analysis import content_lines, content_skew, glare_mask, lighting_metrics
 from card_straightener.candidates import Candidate, prefer_inner_card, prefer_single_card, promote_outer
 from card_straightener.debug import steps_image
-from card_straightener.layers import LAYER_GROUPS, available_layers, render_layer
+from card_straightener.layers import LAYER_GROUPS, available_layers, render_layer, snap_text
 from card_straightener.pipeline import Given, Options, process, snap_to_border
 from card_straightener.steps import Frame, SnapRecord
 from card_straightener.synth import make_scene
@@ -53,10 +53,11 @@ def test_snap_record_shows_the_moved_side():
     w, h = SIZE
     quad = np.array([[200, 230], [200 + w, 230], [200 + w, 200 + h], [200, 200 + h]], float)  # top on the inner line
     rec = SnapRecord(Frame(quad, SIZE))
-    moved, notes = snap_to_border(bordered_card(), quad, SIZE, 38, Bend(), rec)
+    moved, notes = snap_to_border(bordered_card(), quad, SIZE, Bend(), rec)
     assert notes and rec.chosen == (0,) and not rec.reason
     assert rec.border == pytest.approx(30 / w, abs=0.006) and -rec.proposals[0] * w == pytest.approx(30, abs=3)
     assert rec.ratio_after < rec.ratio_before
+    assert rec.ratio_after <= rec.ratio_limit and f"(limit {rec.ratio_limit:.1%})" in snap_text(rec)[1]
     assert np.allclose(rec.frame.to_photo(rec.moved), moved, atol=1e-6)
     assert len(rec.profiles) == 4 and all(len(p) == len(rec.offsets) for p in rec.profiles)
 
@@ -65,11 +66,11 @@ def test_snap_record_says_why_nothing_moved():
     w, h = SIZE
     good = np.array([[200, 200], [200 + w, 200], [200 + w, 200 + h], [200, 200 + h]], float)
     rec = SnapRecord(Frame(good, SIZE))
-    out, notes = snap_to_border(bordered_card(), good, SIZE, 38, Bend(), rec)
+    out, notes = snap_to_border(bordered_card(), good, SIZE, Bend(), rec)
     assert out is good and not notes and rec.border is not None
     assert rec.reason == "every side shows the border line where expected"
     plain = SnapRecord(Frame(good, SIZE))
-    snap_to_border(np.full((h + 400, w + 400, 3), 128, np.uint8), good, SIZE, 38, Bend(), plain)
+    snap_to_border(np.full((h + 400, w + 400, 3), 128, np.uint8), good, SIZE, Bend(), plain)
     assert plain.reason.startswith("border width unclear: 0 sides") and plain.border is None
 
 
@@ -99,7 +100,7 @@ def test_rules_leave_a_decision():
                      dict(frame.terms, area=0.4))
     single = Candidate(np.array([[105, 105], [495, 105], [495, 655], [105, 655]], float), "lines", 0.5,
                        dict(frame.terms, area=0.2, ratio_dev=0.0, min_side=0.95))
-    assert prefer_single_card([pair, single], diag)[0] is single
+    assert prefer_single_card([pair, single])[0] is single
     assert [(d.rule, d.before is pair) for d in single.decisions] == [("single_card", True)]
 
 
@@ -164,7 +165,7 @@ def test_snap_layer_draws_the_moved_side_where_it_went():
     w, h = SIZE
     quad = np.array([[200, 230], [200 + w, 230], [200 + w, 200 + h], [200, 200 + h]], float)
     rec = SnapRecord(Frame(quad, SIZE))
-    snap_to_border(bordered_card(), quad, SIZE, 38, Bend(), rec)
+    snap_to_border(bordered_card(), quad, SIZE, Bend(), rec)
     c = Canvas((w + 400, h + 400))
     draw_snap(View(c), rec)
     x = round((200 + 0.12 * w) * c.s)  # left of the edge strips and the label

@@ -66,7 +66,7 @@ class OutlineModel:
         pts = np.asarray(pts, np.float64).reshape(-1, 2)
         w, h = self.size
         if bent and self.bend.active:
-            dx, dy = bend_offset(self.size, self.bend, pts[:, 0] / w, pts[:, 1] / h)
+            dx, dy = bend_offset(self.bend, pts[:, 0] / w, pts[:, 1] / h)
             pts = pts + np.stack([dx, dy], 1)
         # Homogeneous coordinates: append 1, multiply by the inverse homography, divide by
         # the third component (the perspective division).
@@ -237,7 +237,7 @@ def fit_bend(quad: np.ndarray, size: tuple[int, int], bend_points: dict[str, np.
                 continue
             c = cards[s]
             if shift:
-                dx, dy = bend_offset(size, model.bend, c[:, 0] / w, c[:, 1] / h)
+                dx, dy = bend_offset(model.bend, c[:, 0] / w, c[:, 1] / h)
                 along = dx if i % 2 == 0 else dy  # the shift along the side (top/bottom: x)
                 c = c - np.stack([along, 0 * along] if i % 2 == 0 else [0 * along, along], 1)
             t, off = _side_coords(i, c, size)
@@ -267,7 +267,7 @@ def arc_radius(quad: np.ndarray, size: tuple[int, int], bend: Bend,
         # the offset changes slowly, so a few rounds converge).
         q = bent.copy()
         for _ in range(6):
-            dx, dy = bend_offset(size, bend, np.array([q[0] / w]), np.array([q[1] / h]))
+            dx, dy = bend_offset(bend, np.array([q[0] / w]), np.array([q[1] / h]))
             q = bent - np.array([dx[0], dy[0]])
         corner = np.array([[0, 0], [w, 0], [w, h], [0, h]][k], np.float64)
         radii.append(float(np.mean(np.abs(q - corner))) / (1 - INV_SQRT2))

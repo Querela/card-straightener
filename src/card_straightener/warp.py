@@ -32,9 +32,6 @@ def homography(quad: np.ndarray, size: tuple[int, int], margin: float) -> np.nda
     return cv2.getPerspectiveTransform(np.asarray(quad, np.float32), card_rect(size, margin).astype(np.float32))
 
 
-SIDE_PARAM = "top TL->TR, right TR->BR, bottom BR->BL, left BL->TL"
-
-
 @dataclass
 class Bend:
     """Residual shape of each card side in rectified pixels, after the homography.
@@ -103,7 +100,7 @@ def checked_bend(value: Any, max_coefficients: int | None = None) -> dict | None
     return {"size": size, "profiles": profiles}
 
 
-def bend_offset(size: tuple[int, int], bend: Bend, u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def bend_offset(bend: Bend, u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Bend displacement (dx, dy) in rectified pixels at card positions u = x / w, v = y / h
     (each clipped to [0, 1]).
 
@@ -128,7 +125,7 @@ def bend_displacement(size: tuple[int, int], margin: int, bend: Bend) -> tuple[n
     """
     w, h = size
     xs, ys = np.meshgrid(np.arange(w + 2 * margin, dtype=np.float64), np.arange(h + 2 * margin, dtype=np.float64))
-    return bend_offset(size, bend, (xs - margin) / w, (ys - margin) / h)
+    return bend_offset(bend, (xs - margin) / w, (ys - margin) / h)
 
 
 def output_maps(hom: np.ndarray, size: tuple[int, int], margin: int, bend: Bend | None = None

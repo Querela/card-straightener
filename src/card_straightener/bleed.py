@@ -24,6 +24,7 @@ from . import CARD_W_MM, CORNER_RADIUS_RATIO
 
 MM_PER_INCH = 25.4
 PT_PER_INCH = 72.0
+# unused (2026-12-25, todo cleanup): the units `parse_length` accepts, kept as a reference
 UNITS = ("px", "mm", "in", "pt", "%")
 METHODS = ("auto", "replicate", "mirror", "color", "smear", "inpaint")
 COLOR_MODES = ("uniform", "sides", "along")

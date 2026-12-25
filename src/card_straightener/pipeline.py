@@ -407,7 +407,7 @@ def edge_profiles(rectified: np.ndarray, size: tuple[int, int], margin: int,
     return offs / w, out
 
 
-def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], margin: int, bend: Bend,
+def snap_to_border(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], bend: Bend,
                    record: SnapRecord | None = None) -> tuple[np.ndarray, list[str]]:
     """Use the card's printed border as a ruler: move sides that sit on the inner border line.
 
@@ -655,7 +655,7 @@ def bend_and_snap(bgr: np.ndarray, quad: np.ndarray, size: tuple[int, int], marg
     notes: list[str] = []
     record = SnapRecord(Frame(quad, size, bend)) if snap else None
     if snap:
-        quad, notes = snap_to_border(bgr, quad, size, margin, bend, record)
+        quad, notes = snap_to_border(bgr, quad, size, bend, record)
     if notes:  # sides moved: measure the bend again for the new outline
         straight, _ = rectify(bgr, quad, size, margin)
         bend_sides = measure_bend(straight, size, margin)

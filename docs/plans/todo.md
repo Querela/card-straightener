@@ -69,7 +69,7 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 13 — Detection in the browser ([13-port-eval.md](13-port-eval.md))
 
-- Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped, vectorised `line_quads` evaluated, see section 14); still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
+- Speed of the pipeline in every runtime (plan 13, phase 5c): `np.intp` in `candidates.sample` done in plan 14 (float32 measured and dropped), vectorised `line_quads` done in plan 23; still open: scoring many candidates per call instead of thousands of small NumPy calls; guarded by `scripts/regression.py check`.
 - Speed of the JS path: a smaller grabCut input, then threads via `coi-serviceworker`, before more of our own WebAssembly.
 - Java, if needed: JEP for reuse (native CPython beside the JVM), or a port on bytedeco OpenCV with the same guards.
 
@@ -83,7 +83,6 @@ Kept in [02-ideas.md](02-ideas.md) order.
 ## 14 — Faster `candidates.sample` ([14-sample-speed.md](14-sample-speed.md))
 
 - Not in scope (the user chose intp and float32 only): scoring many candidates per call in `score_quad` instead of thousands of small NumPy calls; `complete_side` (2,309 `ratio_at` calls per photo).
-- Vectorised `line_quads`: evaluated, bit-identical and 6–7× faster (≈ 4% of the pipeline in CPython, 6% in Pyodide), not integrated because the loops read more easily; the code is in `lab/port-eval/py/line_quads_vec.py` if that is weighed differently later.
 
 ## 15 — One `src/` and one `tests/` ([15-src-layout.md](15-src-layout.md))
 
@@ -168,17 +167,6 @@ Seen in the new pictures, not looked into further:
 - foto01, card 4: levelling turns the top side by +0.86° because it is weakly supported, then the alignment rotates the whole card by −0.90°. Whether both together are better than either alone has not been checked.
 - Not worth a picture: the flat check and the pose (a yes/no and a few numbers).
 
-## Unused code (quality check, 2026-12-24)
-
-Kept for now; decide whether to use or remove it. None of it belongs to a test or an experiment: the names below occur only at their definition (also not in `scripts/`, `tests/` or `lab/`), and git history shows no use since the commit that added them.
-
-- Functions: `side_frame` and `card_ratio_ok` (`candidates.py`), `line_from_point_dir` (`geometry.py`).
-- Constants: `SIDE_PARAM` (`warp.py`, a description of the side directions, could be a comment) and `UNITS` (`bleed.py`).
-- Parameters that are passed but never read: `margin` of `snap_to_border` (`pipeline.py`), `size` of `bend_offset` (`warp.py`) and `diag` of `prefer_single_card` (`candidates.py`). Removing them also changes their callers (and `tests/python/test_steps.py`).
-- The `ratio_limit` field of the border snap record (`steps.py`) is set but never read; it may be meant for a debug image.
-
-`uv run scripts/unused.py` lists them (vulture, ruff and tsc; a recommendation, see the README's code conventions). To keep one for good, add a `# unused (date, context): reason` comment.
-
 ## Spontaneous ideas
 
 - using outline points create simple SVG in format of the original photo where the outline is the path; additional features could be adding each of the signals/layers from the pipeline as separate SVG groups (which could be controlled via javascript, -> visibility); image could be embed or relative import; either as python CLI extract card result or in webapp as download
@@ -209,3 +197,5 @@ Kept for now; decide whether to use or remove it. None of it belongs to a test o
     - image quality: glares, blurs, ...
 
 * card style guide per series, set, category and rarity: layout regions and colours, for synthetic card images and for detecting and locating cards (also with less than half visible). Noted on 2026-12-24; the full note lives in `~/privat/pkmn/cards-database-grouper/docs/ideas.md`, section "Card style guide", where the card images and metadata are.
+
+- more related tools (besides picker/bleed) to include, add a menu to choose/switch between them

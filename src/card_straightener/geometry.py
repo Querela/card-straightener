@@ -88,10 +88,6 @@ def line_through(p: np.ndarray, q: np.ndarray) -> np.ndarray:
     return l / (math.hypot(l[0], l[1]) + 1e-12)
 
 
-def line_from_point_dir(p: np.ndarray, d: np.ndarray) -> np.ndarray:
-    return line_through(p, np.asarray(p) + np.asarray(d))
-
-
 def _cross3(a, b) -> np.ndarray:
     """Cross product of two 3-vectors (scalar math: np.cross is slow for single vectors)."""
     a0, a1, a2 = float(a[0]), float(a[1]), float(a[2])
