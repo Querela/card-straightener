@@ -3,7 +3,7 @@
 Not part of the pytest suite. Serves a copy of dist/web on a static server and checks: the manifest
 and its icons, the service worker taking control, both pages working offline (reload with the
 network off), and the update flow: a changed sw.js (a new release) installs in the background, the
-page offers it in a toast, and *Reload* switches to it.
+page offers it in a toast that names the version, and *Reload* switches to it.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
 Run:          npm run build && uv run --group e2e tests/e2e/e2e_pwa.py
@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import ROOT, StaticServer
 
 DIST = ROOT / "dist" / "web"
@@ -158,6 +158,8 @@ def main() -> int:
             page.goto(url + "index.html")
             page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
             before = page.evaluate("() => navigator.serviceWorker.controller.scriptURL")
+            about = json.loads((site / "about.json").read_text())
+            (site / "about.json").write_text(json.dumps({**about, "version": "99.1.0", "commit": "f" * 40}))
             (site / "sw.js").write_text((site / "sw.js").read_text() + "\n// next release\n")
             page.evaluate("() => navigator.serviceWorker.getRegistration().then((r) => r.update())")
             try:
@@ -166,6 +168,12 @@ def main() -> int:
             except Exception:
                 offered = False
             check("a new version is offered in a toast", offered)
+            try:  # the running page has the old about.json from its cache: the new one comes from the server
+                page.wait_for_selector(".toast--update:has-text('A new version is available: v99.1.0.')", timeout=5000)
+                named = True
+            except PlaywrightTimeout:
+                named = False
+            check("the toast names the new version", named, page.text_content(".toast--update") or "" if offered else "")
             if offered:
                 with page.expect_navigation(timeout=10000):
                     page.click('.toast--update [data-update="reload"]')

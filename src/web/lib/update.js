@@ -6,6 +6,29 @@
  * worker, and this does nothing.
  */
 
+/** @typedef {{version?: string | null, commit?: string | null}} Build the fields of about.json used here */
+
+/**
+ * The toast's text: the new version, with its commit when the version number is the same as here (a release
+ * without a bump). Without the information, or when it describes this very build, no version is named.
+ * @param {Build | null} next @param {Build | null} here
+ */
+export function updateText(next, here) {
+  const same = !!here && !!next && next.version === here.version;
+  if (!next || !next.version || (same && (!next.commit || next.commit === here.commit))) return 'A new version is available.';
+  return `A new version is available: v${next.version}${same && next.commit ? ` (${next.commit.slice(0, 7)})` : ''}.`;
+}
+
+/** about.json, or null (offline, not served). @param {string} url @param {RequestCache} cache @returns {Promise<Build | null>} */
+async function build(url, cache) {
+  try {
+    const r = await fetch(url, { cache });
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Watch for a waiting new version and offer to switch to it. @param {Element} stack the page's .toast-stack */
 export function offerUpdates(stack) {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -22,7 +45,7 @@ export function offerUpdates(stack) {
     const el = document.createElement('div');
     el.className = 'toast toast--update toast--actions';
     el.setAttribute('role', 'status');
-    el.innerHTML = '<span>A new version is available.</span>'
+    el.innerHTML = `<span data-role="text">${updateText(null, null)}</span>`
       + '<button type="button" class="toast__button toast__button--primary" data-update="reload">Reload</button>'
       + '<button type="button" class="toast__button" data-update="later">Later</button>';
     el.addEventListener('click', (e) => {
@@ -36,6 +59,12 @@ export function offerUpdates(stack) {
       setTimeout(() => el.remove(), 300);
     });
     stack.append(el);
+    // Name the version once it is known (the toast does not wait for it). This page's service worker answers
+    // about.json with its own, old copy; the query is not in its cache, so that request reaches the server.
+    Promise.all([build('about.json?latest', 'no-store'), build('about.json', 'default')]).then(([next, here]) => {
+      const text = el.querySelector('[data-role="text"]');
+      if (text) text.textContent = updateText(next, here);
+    });
     requestAnimationFrame(() => el.classList.add('toast--visible'));
   }
 
