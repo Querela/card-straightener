@@ -36,6 +36,10 @@ uv run card-straightener models depth
 
 # TEED edge detector for --edge-model (~0.25 MB, ~0.5 s per image)
 uv run card-straightener models edges
+# line art: main subject (5 MB), objects at marked points (14 MB), drawn figures (176 MB, briefly needs 1 GB of memory)
+uv run card-straightener models subject click figure
+# line art: smooth enlargement of small scans (3 MB), another line source (9 MB)
+uv run card-straightener models upscale drawing
 ```
 
 ## Commands
@@ -47,6 +51,8 @@ uv run card-straightener models edges
 | `extract` | Detect, rectify and export cards; warnings, `manifest.jsonl`, debug grids. |
 | `picker` | Serve the manual corner picker (`src/web/`) with detection hints, debug layers and saving to `data/annotations.jsonl`. |
 | `bleed` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
+| `art` | Cut the art out of flat card images; the art window comes from the recognised card layout ([lab/layouts](lab/layouts/README.md)). |
+| `lineart` | Turn flat card images into line art to colour in, with presets and single settings; also a picture in flat colours with the lines (`--colors-image`), colour by numbers with a legend (`--numbers`), and all of them as SVG (`--svg`). `--remove-stamps` fills the set logos and the anniversary Pikachu of promo cards; `--mark` adds a cameo to the subject or removes any other object. Details: [docs/lineart.md](docs/lineart.md). |
 | `title` | OCR of title, HP, collector number and illustrator from extracted cards. |
 | `models` | Download the optional ONNX models into `.models/`. |
 | `find-images` | Find (and download) listing images from eBay pages, other pages or saved HTML. |
@@ -131,7 +137,7 @@ uv run card-straightener picker --masked-pass always
 
 The pages also work without the backend, in **static mode**: on GitHub Pages, from `npm run preview`, or from any static web server (they are ES modules, so they need http(s); opening `index.html` from disk does not work). Picking, the output and downloads work, the backend-only parts (annotations, the image list) are hidden, and the status chip says *static (no backend)*, or *in browser* when the site has the detection in the browser (below); a click on it explains this. When a backend is running at the default address, the note offers to open the picker there and hands the current points over. From a page on this computer (localhost) it looks for that backend on its own; from a website only after the click, since the browser may ask for permission to reach the local network.
 
-The build of [GitHub Pages](.github/workflows/pages.yml) is an **installable app** (PWA): the browser offers to install it (picker and print bleed, as shortcuts of one app), and both pages then work offline. A new version installs in the background and is offered in a toast that names it (*Reload* / *Later*); picks are autosaved, so the reload loses nothing. On Android (Chrome, Edge, Samsung Internet) the installed app is also a **share target**: *Share* a photo in the gallery or camera app → *Card straightener*, and it opens in the picker, also offline ([docs/plans/19-share-target.md](docs/plans/19-share-target.md); images only, of several the first). It needs the app installed through the browser's *Install app*; an existing installation picks up the share target when Chrome updates it (up to a day) or at once after reinstalling. iOS/iPadOS and Firefox have no share target for web apps. HEIC/HEIF photos (saved by some phones) can be shared but do not open: Chrome cannot decode them; most gallery apps share a JPEG instead, otherwise set the camera to JPEG. The unbuilt pages (the backend) never install anything.
+The build of [GitHub Pages](.github/workflows/pages.yml) is an **installable app** (PWA): the browser offers to install it (picker, print bleed and line art, as shortcuts of one app), and all pages then work offline. A new version installs in the background and is offered in a toast that names it (*Reload* / *Later*); picks are autosaved, so the reload loses nothing. On Android (Chrome, Edge, Samsung Internet) the installed app is also a **share target**: *Share* a photo in the gallery or camera app → *Card straightener*, and it opens in the picker, also offline ([docs/plans/19-share-target.md](docs/plans/19-share-target.md); images only, of several the first). It needs the app installed through the browser's *Install app*; an existing installation picks up the share target when Chrome updates it (up to a day) or at once after reinstalling. iOS/iPadOS and Firefox have no share target for web apps. HEIC/HEIF photos (saved by some phones) can be shared but do not open: Chrome cannot decode them; most gallery apps share a JPEG instead, otherwise set the camera to JPEG. The unbuilt pages (the backend) never install anything.
 
 **Detection in the browser** ([docs/plans/17-pyodide.md](docs/plans/17-pyodide.md)): the same Python pipeline runs in the page, in a worker with [Pyodide](https://pyodide.org), NumPy and our own OpenCV 5.1 build, and gives the same hint as the backend (corners identical on the test scenes). Installing the app downloads none of it. In the browser the detection runs when asked: *Detect* (next to the status chip, only when the detection runs in the browser; highlighted while the open picture has no current result: none yet, failed, or the optional models or the occlusion layer changed since), or *Hint* and *Adopt* when they need one. On a static page, the first of these asks first: what happens, the size (about 19 MB, once; kept by the browser, so it works offline afterwards; a few seconds to start, then about 5–10 s per photo), and which optional models to add. With the backend, the browser is not loaded unless asked: when the backend does not answer, *Hint* offers *Try again* or *Detect in this browser*, and the status chip's ▾ switches where the detection runs (*On the backend* / *In this browser*; choosing the browser loads it at once, after the same question). On a static page the ▾ also offers *Load the detection in this browser*, so it can be loaded before any picture is open. Once it was downloaded, it starts by itself in idle time on the next visit, so the first detection does not wait for the start-up. The ▾ › *Optional models…* (only while the detection runs in the browser: the backend uses its own models, `card-straightener models`) lists the models with what each does, its size and license: *Depth* (Depth Anything V2 Small, 27 MB: depth evidence for the outline, the only one that can change it), *Text detection* (PP-OCRv4 via RapidOCR, 4.8 MB: layout notes) and *Edge detector* (TEED, 0.3 MB: learned edges for the occlusion layer; Chromium only, it needs JavaScript Promise Integration); they run with onnxruntime-web (15 MB, downloaded with the first model). Each can be downloaded, downloaded again (after an interrupted download or an update) or removed, and switched off; the detection always runs, with whatever models are there, and a model that fails to run is reported and skipped. The Layers and Info tabs say which models a result used. While the pipeline runs (on the backend or here), a spinner shows between the status chip and Hint, a progress ring while the browser detection downloads; clicking them again meanwhile only says so (Adopt is not run twice).
 
@@ -216,7 +222,29 @@ uv run card-straightener bleed examples --grid
 
 `src/web/bleed.html` does the same in the browser, without the backend (static mode, also offline in the installed app): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`C`), and download the PNG with its dpi. Its output is pixel-identical to the CLI (except inpaint, which is close).
 
-Tests: `npm run check` (types) and `npm test` (`node --test` on `tests/web/`: geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e/e2e_picker.py` and `uv run --group e2e tests/e2e/e2e_bleed.py` (needs `uv run --group e2e playwright install --only-shell chromium` once; the picker's section `keys` also runs in Firefox if that is installed). Both use the example photos, or with `--synthetic` photos made on the spot (as in CI); `e2e_picker.py --sections bridge measuring` runs only some parts, so several can run in parallel. Their static mode sections serve `src/web/`; with `E2E_WEB_ROOT=dist/web` they test the build. `tests/e2e/e2e_pwa.py` checks the installable build (after `npm run build`): manifest, offline, the update toast, the share target (a shared picture opening in the picker, also offline). `tests/e2e/e2e_detect.py` (after `build_offline.py` and `npm run build`) checks the detection in the browser: the prompt, parity with CPython with and without depth, layers, downloading, removing and broken models, offline, the switch between backend and browser, the fallback when the backend stops, and the status bar and About on both pages.
+## Line art (`card-straightener lineart`, `src/web/lineart.html`)
+
+Turns a flat card into a black-and-white drawing to print and colour in, as PNG or SVG, also as flat colours with the lines and as colour by numbers. How it works, models and limits: [docs/lineart.md](docs/lineart.md).
+
+```bash
+# balanced preset -> out/lineart/
+uv run card-straightener lineart examples/SM9_EN_53.png
+
+# only the art
+uv run card-straightener lineart examples/ME02_EN_42.png --window art
+
+# the presets side by side -> out/lineart/grid.jpg
+uv run card-straightener lineart examples --grid
+
+# few lines, colour by numbers with names in the legend, everything also as SVG
+uv run card-straightener lineart card.png --preset simple --numbers --color-names --svg
+```
+
+The page does the same with sliders: the steps are shown beside the picture, a click on a step shows it, a click in the picture adds an object to the subject or removes it, and instead of the full card only the art window or a frame of one's own can be drawn. It draws on the backend, or in the browser with Pyodide after a question (about 19 MB, shared with the picker).
+
+## Tests of the web apps
+
+Tests: `npm run check` (types) and `npm test` (`node --test` on `tests/web/`: geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e/e2e_picker.py`, `uv run --group e2e tests/e2e/e2e_bleed.py` and `uv run --group e2e tests/e2e/e2e_lineart.py` (needs `uv run --group e2e playwright install --only-shell chromium` once; the picker's section `keys` also runs in Firefox if that is installed). They use the example photos, or with `--synthetic` photos made on the spot (as in CI); `e2e_picker.py --sections bridge measuring` runs only some parts, so several can run in parallel. Their static mode sections serve `src/web/`; with `E2E_WEB_ROOT=dist/web` they test the build. `tests/e2e/e2e_pwa.py` checks the installable build (after `npm run build`): manifest, offline, the update toast, the share target (a shared picture opening in the picker, also offline). `tests/e2e/e2e_detect.py` (after `build_offline.py` and `npm run build`) checks the detection in the browser: the prompt, parity with CPython with and without depth, layers, downloading, removing and broken models, offline, the switch between backend and browser, the fallback when the backend stops, and the status bar and About on both pages.
 
 ## Warnings
 
@@ -278,19 +306,21 @@ These are the agreed rules. The wider defaults, with the reasons behind them, ar
 ## Layout
 
 ```
-src/card_straightener/   library (imageio, signals, candidates, refine, geometry, warp, pipeline,
+src/card_straightener/   library (imageio, art, stamps, signals, candidates, refine, geometry, warp, pipeline,
                          analysis, layout, ocr, depth, steps, debug, layers, synth, sources, feedback, models)
+src/card_straightener/lineart/  line art from flat cards: options, step chain, text, flat colours, lines, drawing
 src/card_straightener/cli/  the card-straightener command, one module per subcommand
-src/web/                 web apps: corner picker (index.html), print bleed (bleed.html), style.css;
+src/web/                 web apps: corner picker (index.html), print bleed (bleed.html), line art (lineart.html), style.css;
                          ES modules with JSDoc types, run unbuilt by the backend, built by Vite
-  lib/                   shared and pure: geometry, bend, warp, bleed, storage (bridge client), update, about
+  lib/                   shared and pure: geometry, bend, warp, bleed, keyhints, minimap, wheel, storage (bridge client), update, about
   picker/                the picker: app (composition), ui, viewer, layers, picker (model), detection (source, models), share
-  detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache)
+  detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache), models (dialog)
   bleed/                 the print bleed page: app
+  lineart/               the line art page: app (composition), settings (model), engine (backend or browser), stage, panel
   public/                favicons and app icons, third-party.json and licenses/, share-target-sw.js (served at the root, unchanged)
 tests/python/            pytest suite (synthetic scenes, no network)
 tests/web/               node tests of src/web/ (npm test)
-tests/e2e/               browser end-to-end checks (Playwright): e2e_picker.py, e2e_bleed.py, e2e_pwa.py, e2e_detect.py
+tests/e2e/               browser end-to-end checks (Playwright): e2e_picker.py, e2e_bleed.py, e2e_lineart.py, e2e_pwa.py, e2e_detect.py
 tests/fixtures/          shared fixtures: written by the Python tests, read by the web tests
 scripts/                 developer tools (benchmark, regression, ablation, doc figures, tests), build_offline.py
   pyodide/               our OpenCV wheel for Pyodide (recipe, build_opencv.sh) and the browser parity check (smoke)

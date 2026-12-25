@@ -4,6 +4,8 @@
  * so the bitmap is drawn at (-0.5, -0.5).
  */
 import { clipLine, gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
+import { createMinimap } from '../lib/minimap.js';
+import { createWheelReader } from '../lib/wheel.js';
 import {
   cardOf, constrainMeasure, CORNER_EDGES, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
   measureLive, offsetToOutline, placesCorner,
@@ -917,32 +919,14 @@ function createViewer(root, store, env) {
   canvas.addEventListener('pointercancel', onUp);
 
   // Wheel: trackpad pinch (ctrl+wheel) zooms, two-finger swipes pan, a mouse wheel zooms.
-  let trackpadUntil = 0; // a running trackpad gesture keeps panning
+  const readWheel = createWheelReader();
   canvas.addEventListener('wheel', (e) => {
     if (!store.getState().image) return;
     e.preventDefault();
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.h : 1;
-    const at = local(/** @type {any} */ (e));
-    if (e.ctrlKey) {
-      view = zoomAt(view, Math.exp(-e.deltaY * unit * 0.01), at);
-    } else if (isTrackpadSwipe(e) || e.timeStamp < trackpadUntil) {
-      trackpadUntil = e.timeStamp + 250;
-      view = { ...view, tx: view.tx - e.deltaX * unit, ty: view.ty - e.deltaY * unit };
-    } else {
-      view = zoomAt(view, Math.exp(-e.deltaY * unit * 0.0015), at);
-    }
+    const w = readWheel(e, box.h);
+    view = 'zoom' in w ? zoomAt(view, w.zoom, local(/** @type {any} */ (e))) : { ...view, tx: view.tx + w.dx, ty: view.ty + w.dy };
     requestDraw();
   }, { passive: false });
-
-  /** Mouse wheels scroll in whole notches (lines in Firefox; >= ~50 px and multiples of 120
-   * in wheelDelta elsewhere) and never sideways; anything else is a trackpad swipe.
-   * @param {WheelEvent} e */
-  function isTrackpadSwipe(e) {
-    if (e.deltaMode === 1 || e.deltaMode === 2) return false;
-    if (e.deltaX !== 0 || Math.abs(e.deltaY) < 50) return true;
-    const wd = /** @type {any} */ (e).wheelDeltaY;
-    return typeof wd === 'number' && wd !== 0 && Math.abs(wd) % 120 !== 0;
-  }
 
   // The right button pans: the browser's own menu never shows over the viewer (canvas, loupe,
   // point menu, panels), whether the browser fires contextmenu on mouse-down or on mouse-up.
@@ -1058,105 +1042,33 @@ function createTrashZone(root) {
  * @param {ReturnType<typeof createViewer>} viewer
  * @param {() => CanvasImageSource | null} getImage
  */
-function createMinimap(root, store, viewer, getImage) {
-  const MAX = 160;
-  const el = document.createElement('div');
-  el.className = 'minimap minimap--hidden'; // shown once there is an image: no fade-out flash on load
-  el.innerHTML = `
-    <canvas class="minimap__canvas"></canvas>
-    <div class="minimap__bar">
-      <button type="button" class="minimap__fit" data-action="fit" title="Fit the image (F)" aria-label="Fit the image"><svg class="minimap__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
-      <button type="button" class="minimap__zoom" data-action="zoom-preset" title="Zoom: fit / 100 % / 400 %">100 %</button>
-      <button type="button" class="minimap__toggle" data-action="minimap-toggle" title="Collapse the overview">▾</button>
-    </div>`;
-  root.appendChild(el);
-  const canvas = /** @type {HTMLCanvasElement} */ (el.querySelector('canvas'));
-  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  const zoomBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="zoom-preset"]'));
-  const fitBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="fit"]'));
-  const toggleBtn = /** @type {HTMLButtonElement} */ (el.querySelector('[data-action="minimap-toggle"]'));
-  /** @type {HTMLCanvasElement | null} */
-  let thumb = null;
-  /** @type {any} */
-  let thumbFor = null;
-  let collapsed = false;
-  let size = { w: MAX, h: MAX, s: 1 };
-
-  function ensureThumb() {
-    const s = store.getState(), img = getImage();
-    if (!s.image || !img) return false;
-    if (thumbFor === img && thumb) return true;
-    const k = Math.min(MAX / s.image.width, MAX / s.image.height);
-    size = { w: Math.max(1, Math.round(s.image.width * k)), h: Math.max(1, Math.round(s.image.height * k)), s: k };
-    thumb = document.createElement('canvas');
-    thumb.width = size.w; thumb.height = size.h;
-    /** @type {CanvasRenderingContext2D} */ (thumb.getContext('2d')).drawImage(img, 0, 0, size.w, size.h);
-    thumbFor = img;
-    return true;
-  }
-
-  function update() {
-    const s = store.getState();
-    if (!ensureThumb() || !thumb) { el.classList.add('minimap--hidden'); return; }
-    const v = viewer.getView(), box = viewer.getBox();
-    const W = s.image.width, H = s.image.height;
-    const tl = viewer.toImage({ x: 0, y: 0 }), br = viewer.toImage({ x: box.w, y: box.h });
-    const all = tl.x <= -0.5 && tl.y <= -0.5 && br.x >= W - 0.5 && br.y >= H - 0.5;
-    el.classList.remove('minimap--hidden');
-    el.classList.toggle('minimap--fit', all); // overview not needed: only the zoom factor shows
-    el.classList.toggle('minimap--collapsed', collapsed);
-    toggleBtn.hidden = all;
-    zoomBtn.textContent = `${Math.round(v.scale * 100)} %`;
-    fitBtn.disabled = all && Math.abs(v.scale / viewer.fitScale() - 1) < 1e-3; // already fitted
-    if (collapsed || all) return;
-    const r = window.devicePixelRatio || 1;
-    if (canvas.width !== size.w * r) { canvas.width = size.w * r; canvas.height = size.h * r; }
-    canvas.style.width = `${size.w}px`; canvas.style.height = `${size.h}px`;
-    ctx.setTransform(r, 0, 0, r, 0, 0);
-    ctx.drawImage(thumb, 0, 0, size.w, size.h);
-    const k = size.s;
-    const d = derive(s);
-    if (d.quad && s.showPicks && s.show.lines) {
-      ctx.beginPath();
-      d.quad.forEach((/** @type {Point} */ p, /** @type {number} */ i) => { if (i) ctx.lineTo((p.x + 0.5) * k, (p.y + 0.5) * k); else ctx.moveTo((p.x + 0.5) * k, (p.y + 0.5) * k); });
-      ctx.closePath(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
-    }
-    ctx.fillStyle = '#fff';
-    if (s.showPicks && s.show.points) for (const e of EDGES) for (const p of s.points[e]) if (!p.sample) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
-    const x0 = (tl.x + 0.5) * k, y0 = (tl.y + 0.5) * k, x1 = (br.x + 0.5) * k, y1 = (br.y + 0.5) * k;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)';
-    ctx.beginPath(); ctx.rect(0, 0, size.w, size.h); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.fill('evenodd');
-    ctx.strokeStyle = '#ffeb3b'; ctx.lineWidth = 1.5; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  }
-
-  // click or drag in the overview: centre the view there
-  let dragging = false;
-  /** @param {PointerEvent} e */
-  const centerAt = (e) => {
-    const r = canvas.getBoundingClientRect();
-    viewer.centerOn({ x: (e.clientX - r.left) / size.s - 0.5, y: (e.clientY - r.top) / size.s - 0.5 });
-  };
-  canvas.addEventListener('pointerdown', (e) => { dragging = true; canvas.setPointerCapture(e.pointerId); centerAt(e); });
-  canvas.addEventListener('pointermove', (e) => { if (dragging) centerAt(e); });
-  canvas.addEventListener('pointerup', () => { dragging = false; });
-  canvas.addEventListener('pointercancel', () => { dragging = false; });
-
-  fitBtn.addEventListener('click', () => viewer.fit());
-  zoomBtn.addEventListener('click', () => {
-    const fit = viewer.fitScale(), cur = viewer.getView().scale;
-    const presets = [fit, 1, 4].sort((a, b) => a - b);
-    const next = presets.find((p) => p > cur * 1.01);
-    if (next === undefined || Math.abs(next - fit) < 1e-6) viewer.fit();
-    else viewer.zoomTo(next);
+function createImageMinimap(root, store, viewer, getImage) {
+  return createMinimap(root, {
+    get() {
+      const { image } = store.getState(), key = getImage();
+      if (!image || !key) return null;
+      const v = viewer.getView(), box = viewer.getBox(); // half a pixel: pixel i has its centre at i
+      const tl = viewer.toImage({ x: 0, y: 0 }), br = viewer.toImage({ x: box.w, y: box.h });
+      /** @type {[number, number, number, number]} */ const visible = [tl.x + 0.5, tl.y + 0.5, br.x + 0.5, br.y + 0.5];
+      const all = visible[0] <= 0 && visible[1] <= 0 && visible[2] >= image.width && visible[3] >= image.height;
+      return { key, w: image.width, h: image.height, visible, scale: v.scale, fitScale: viewer.fitScale(),
+        fitted: all && Math.abs(v.scale / viewer.fitScale() - 1) < 1e-3 };
+    },
+    paint(ctx, w, h) { ctx.drawImage(/** @type {CanvasImageSource} */ (getImage()), 0, 0, w, h); },
+    over(ctx, k) {
+      const s = store.getState(), d = derive(s);
+      if (d.quad && s.showPicks && s.show.lines) {
+        ctx.beginPath();
+        d.quad.forEach((/** @type {Point} */ p, /** @type {number} */ i) => { if (i) ctx.lineTo((p.x + 0.5) * k, (p.y + 0.5) * k); else ctx.moveTo((p.x + 0.5) * k, (p.y + 0.5) * k); });
+        ctx.closePath(); ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.fillStyle = '#fff';
+      if (s.showPicks && s.show.points) for (const e of EDGES) for (const p of s.points[e]) if (!p.sample) ctx.fillRect((p.x + 0.5) * k - 1, (p.y + 0.5) * k - 1, 2, 2);
+    },
+    fit: () => viewer.fit(),
+    zoomTo: (scale) => viewer.zoomTo(scale),
+    centerOn: (x, y) => viewer.centerOn({ x: x - 0.5, y: y - 0.5 }),
   });
-  toggleBtn.addEventListener('click', () => {
-    collapsed = !collapsed;
-    toggleBtn.textContent = collapsed ? '▴' : '▾';
-    toggleBtn.title = collapsed ? 'Show the overview' : 'Collapse the overview';
-    update();
-  });
-
-  return { update, element: el };
 }
 
-export { createViewer, createMinimap, crispLine, drawScene, snapView, fitView, zoomAt, toScreen, toImage };
+export { createViewer, createImageMinimap, crispLine, drawScene, snapView, fitView, zoomAt, toScreen, toImage };

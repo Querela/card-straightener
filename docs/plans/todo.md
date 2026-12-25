@@ -173,6 +173,22 @@ Seen in the new pictures, not looked into further:
 
 ---
 
+## 30 — Line art from cards ([30-lineart.md](30-lineart.md))
+
+- A print page (A4 / Letter, orientation, margins), printed directly or saved as PDF.
+- Pens of a brand in the legend of colour by numbers: no brand data in the package (no table with known origin and licence, see 6b); instead load a list of the pens somebody owns (code, name, colour), to name the legend or to limit the palette to them.
+- Generative models (ControlNet and similar) that redraw the art or complete hidden parts, as Gemini did in the user's example.
+- Filling the gaps under printed text, unless simple inpainting turns out good enough (phase 1).
+- Naming the Pokémon. Photos as input: straighten them first.
+- Art window as a layer of the picker and as a download (*Save: art only*), with correction by hand; collect the corrected windows to improve the layout templates (`art.py`, [lab/layouts](../../lab/layouts/README.md)).
+- A plan of its own for **card frames and icons** from the local collection (first version: [lab/layouts/frame.py](../../lab/layouts/frame.py), empty frames with your own artwork):
+  - Clean up the rest: ghosts of HP numbers and damage, small print; own name and text on the frame.
+  - Border styles by themselves (yellow, silver, grey, gold of the anniversary reprints, none), shared by many sets and series, so far fewer than frames and made from many more cards; group them by colour profile and width of the outer few percent. Where art runs over the border the pixels differ between cards: leave these cards out, or mark the layout as one without a closed border. Also useful for the bleed (known border colour) and the full-art window.
+  - Icons as cut-outs: set symbols, energy symbols, stamps, V / VMAX / ex / Prism Star marks. Same idea as the frames: what stays the same at one place over many cards. Energy symbols and marks have fixed places; set symbols need the cards of one set; stamps: done for 21 set logos and the anniversary Pikachu ([lab/stamps](../../lab/stamps/README.md)); more need pictures of stamped cards. TCGdex has logos and symbols of most sets as files with transparency.
+  - Download large images only of the most typical cards (`frame.py --best 30`), with the fetcher of the grouping project and its rate limits.
+  - A card minus its empty frame shows its printed text exactly: test it for whole cards with an art window. Icons as templates could remove stamps in the line art.
+- Use the layout templates or a classifier trained on the local card collection in the picker as well (era, kind of card, right way up, is it a card at all); see [lab/layouts](../../lab/layouts/README.md).
+
 ## Spontaneous ideas
 
 - using outline points create simple SVG in format of the original photo where the outline is the path; additional features could be adding each of the signals/layers from the pipeline as separate SVG groups (which could be controlled via javascript, -> visibility); image could be embed or relative import; either as python CLI extract card result or in webapp as download
@@ -181,6 +197,12 @@ Seen in the new pictures, not looked into further:
 - next level: "in-browser workflow management", storage of uploaded photos, their annotations; history and bulk upload/download; handover to different tools (e.g., picker -> bleed)
 - parity check between webapp and python pipeline?
 - web vm like https://progrium.github.io/minipg/ via https://progrium.github.io/hyper9/ ?
+
+## card info webapp
+
+- the border, stamp, set logo stuff as its own web app
+- Input is a card image, and it uses the known features to show where the art window is (also for extraction) and information which set/stamp it is
+- Outputs: card art window/...; set/logo location; border type; card type; ...
 
 ## other project ideas - likely out of scope here?
 

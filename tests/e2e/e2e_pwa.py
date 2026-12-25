@@ -140,6 +140,8 @@ def main() -> int:
             check("the service worker controls the page", controlled(page))
             page.goto(url + "bleed.html")
             check("manifest linked from the bleed page", page.locator('link[rel="manifest"]').count() == 1)
+            page.goto(url + "lineart.html")
+            check("manifest linked from the line art page", page.locator('link[rel="manifest"]').count() == 1)
 
             share_target(page, url, manifest, ctx)
 
@@ -152,6 +154,9 @@ def main() -> int:
             page.goto(url + "bleed.html")
             page.wait_for_function("() => !!(window.CS && CS.bleedApp)", timeout=10000)
             check("offline: the bleed page loads", page.locator('[data-role="file"]').count() == 1)
+            page.goto(url + "lineart.html")
+            page.wait_for_function("() => !!(window.CS && CS.lineart)", timeout=10000)
+            check("offline: the line art page loads", page.locator("details[data-step]").count() == 6, str(page.locator("details[data-step]").count()))
             ctx.set_offline(False)
 
             # a new release: any change to sw.js makes the browser install it next to the running one

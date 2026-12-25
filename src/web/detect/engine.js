@@ -8,17 +8,21 @@
  * Model steps: depth runs before the pipeline (its map goes in), text detection after it (its
  * notes are added), TEED inside the occlusion step through JSPI (pyodide.ffi.run_sync), which only
  * some browsers have. Every model is optional: a missing or failing one is skipped and noted.
+ *
+ * The line art (plan 30, src/card_straightener/lineart/browser.py) runs in the same engine. There Python
+ * stops where it needs a model, and `lineart` runs that model and starts it again, so it needs no JSPI.
  */
 
 /**
  * @typedef {{path: string, size: number, sha256: string, index?: number}} OfflineFile
- * @typedef {{name: string, title: string, summary: string, changes_outline: boolean, needs_jspi?: boolean,
+ * @typedef {{name: string, title: string, summary: string, changes_outline: boolean, needs_jspi?: boolean, uses?: string[], lineart?: {summary: string, standard: boolean},
  *   homepage: string, project: string, license: string, license_url: string, paper: string, files: OfflineFile[]}} OfflineModel
  * @typedef {{format: number, version: string, built: string,
  *   runtime: {pyodide: string, index: string, numpy: string, opencv: string, files: OfflineFile[], package: OfflineFile},
  *   ort?: {version: string, index: string, files: OfflineFile[]}, models: OfflineModel[]}} Manifest
  * @typedef {(file: OfflineFile, onBytes?: (n: number) => void) => Promise<Uint8Array>} FetchFile
  * @typedef {{phase: string, loaded: number, total: number}} Progress
+ * @typedef {{name: string, type: string, dims: number[], data: Uint8Array}} ModelInput name '': the model's only input
  */
 
 /** The URL of a bundle file; files outside the hashed folders carry their hash as a query. @param {URL} base @param {OfflineFile} f */
@@ -55,10 +59,14 @@ function serveFrom(held) {
  *   indexPath: Pyodide's indexURL as a path (Node); default the URL of runtime.index
  */
 export function createEngine(opts) {
+  const HUGE = 'figure'; // the one model that needs more than 1 GB of memory
   const { base, manifest } = opts;
   const progress = opts.onProgress || (() => {});
   /** @type {any} */ let py = null;
   /** @type {any} */ let browser = null;
+  /** @type {any} */ let lineart = null; // the Python module, imported with the first line art
+  let lineartTurn = 0;
+  /** @type {Promise<unknown>} */ let lineartBusy = Promise.resolve();
   /** @type {Promise<void> | null} */ let loading = null;
   /** @type {any} */ let ort = null;
   /** @type {Map<string, Promise<any>>} */ const sessions = new Map();
@@ -137,7 +145,8 @@ export function createEngine(opts) {
         const f = m && m.files.find((x) => (x.index ?? 0) === index);
         if (!f) throw new Error(`no file ${index} of model ${name} in this build`);
         const lib = await loadOrt();
-        return lib.InferenceSession.create(await opts.fetchFile(f), { executionProviders: ['wasm'], logSeverityLevel: 3 });
+        const lean = name === HUGE ? { enableCpuMemArena: false, enableMemPattern: false } : {};
+        return lib.InferenceSession.create(await opts.fetchFile(f), { executionProviders: ['wasm'], logSeverityLevel: 3, ...lean });
       })());
       sessions.get(key)?.catch(() => sessions.delete(key));
     }
@@ -147,16 +156,32 @@ export function createEngine(opts) {
   /** Run a model; a failure marks it unusable for this session (the page offers a new download).
    * @param {string} name @param {number} index @param {Float32Array} data @param {number[]} dims */
   async function runModel(name, index, data, dims) {
+    return (await runModelNamed(name, index, [{ name: '', type: 'float32', dims, data: bytes(data) }]))[0];
+  }
+
+  /** Like `runModel`, for a model with several inputs or outputs.
+   * @param {string} name @param {number} index @param {ModelInput[]} inputs */
+  async function runModelNamed(name, index, inputs) {
     try {
       const s = await session(name, index);
-      const out = await s.run({ [s.inputNames[0]]: new ort.Tensor('float32', data, dims) });
-      const t = out[s.outputNames[0]];
-      return { data: /** @type {Float32Array} */ (t.data), dims: Array.from(/** @type {number[]} */ (t.dims)) };
+      /** @type {Record<string, any>} */ const feeds = {};
+      for (const x of inputs) {
+        const buf = x.data.buffer.slice(x.data.byteOffset, x.data.byteOffset + x.data.byteLength);
+        feeds[x.name || s.inputNames[0]] = new ort.Tensor(x.type, x.type === 'int64' ? new BigInt64Array(buf) : new Float32Array(buf), x.dims);
+      }
+      const out = await s.run(feeds);
+      const all = /** @type {string[]} */ (s.outputNames).map((n) => ({
+        data: /** @type {Float32Array} */ (out[n].data), dims: Array.from(/** @type {number[]} */ (out[n].dims)) }));
+      if (name === HUGE) { // gives its memory back; it runs once per picture
+        sessions.delete(`${name}/${index}`);
+        await s.release();
+      }
+      return all;
     } catch (err) {
       const msg = String(/** @type {any} */ (err)?.message || err).slice(0, 300);
       failed.add(name);
       sessions.delete(`${name}/${index}`);
-      if (browser) browser.mark_failed(name, msg);
+      if (browser) browser.mark_failed(name, msg); // the same registry as the line art's
       if (opts.onModelFailed) opts.onModelFailed(name, msg);
       throw err;
     }
@@ -226,6 +251,47 @@ export function createEngine(opts) {
         ? await browser.select.callPromising(...args) : browser.select(...args));
       return afterRun(key, hint, {}, t0);
     },
+    /**
+     * The line art of a flat card (plan 30). A newer call makes a waiting or running older one stop at the
+     * next model; the answers the models gave are kept, so nothing runs twice.
+     * @param {string} key the picture's sha256
+     * @param {{options: Record<string, any>, colors?: boolean, pixels?: Uint8Array, width?: number, height?: number}} o
+     *   options: the settings that differ from the defaults; pixels: RGBA, with the first call for a picture
+     * @param {(model: string) => void} [onModel] a model starts to run (some take 20 s)
+     * @returns {Promise<any>} `pictures.info`, {error}, or {superseded: true}
+     */
+    lineart(key, o, onModel) {
+      const turn = ++lineartTurn;
+      const job = lineartBusy.then(async () => {
+        await load();
+        if (!lineart) lineart = py.pyimport('card_straightener.lineart.browser');
+        lineart.set_models(py.toPy([...enabled].filter((n) => !failed.has(n))));
+        lineart.prepare(o.pixels, o.width, o.height, key); // without pixels: known already, only marked as the newest
+        const settings = JSON.stringify(o.options);
+        const t0 = Date.now();
+        while (turn === lineartTurn) {
+          const answer = JSON.parse(lineart.run(key, settings, !!o.colors));
+          if (!answer.model) return { ...answer, seconds: (Date.now() - t0) / 1000 };
+          if (onModel) onModel(answer.model);
+          const proxy = lineart.inputs();
+          const data = proxy.toJs();
+          proxy.destroy();
+          const inputs = answer.inputs.map((/** @type {ModelInput} */ x, /** @type {number} */ i) => ({ ...x, data: data[i] }));
+          const out = await runModelNamed(answer.model, answer.index, inputs).catch(() => null); // a failure is marked there
+          if (out) lineart.provide(py.toPy(out.map((t) => bytes(t.data))), py.toPy(out.map((t) => t.dims)));
+        }
+        return { superseded: true };
+      });
+      lineartBusy = job.catch(() => {});
+      return job;
+    },
+    /** A picture of the last line art as RGBA pixels (`pictures.PICTURES`). @param {string} key @param {string} name */
+    async lineartPicture(key, name) {
+      const x = /** @type {{data: Uint8Array, shape: number[]}} */ (pair(lineart.picture, key, name));
+      return { data: x.data, width: x.shape[1], height: x.shape[0] };
+    },
+    /** @param {string} key @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
+    async lineartSVG(key, name, dpi) { return lineart.svg(key, name, dpi); },
     /** @param {string} key */
     async outline(key) { await load(); return JSON.parse(browser.outline(key)); },
     /** A debug layer as RGBA pixels. @param {string} key @param {string} name */

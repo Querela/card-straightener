@@ -1,0 +1,617 @@
+"""Tests for the line art (src/card_straightener/lineart/) on drawn pictures; no model is needed."""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import replace
+from xml.etree import ElementTree
+
+import cv2
+import numpy as np
+import pytest
+
+from card_straightener import art, edge_model, layout, models, stamps
+from card_straightener.art import CardLayout
+from card_straightener.layout import TextBox
+from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, numbers, preset, upscale, vector
+from card_straightener.lineart import lines as ln
+from card_straightener.lineart import subject as subject_mask
+from card_straightener.lineart.flatten import flatten
+from card_straightener.lineart.render import roles
+from card_straightener.lineart.text import fill, letters
+
+WHOLE = (0.0, 0.0, 1.0, 1.0)
+
+
+@pytest.fixture(autouse=True)
+def no_models(monkeypatch):
+    monkeypatch.setattr(models, "available", lambda name: False)
+
+
+def make_card() -> np.ndarray:
+    """A yellow head with a drawn outline, eyes and a mouth on blue."""
+    img = np.full((880, 630, 3), (200, 120, 40), np.uint8)
+    cv2.circle(img, (315, 400), 180, (90, 220, 250), -1, cv2.LINE_AA)
+    cv2.circle(img, (315, 400), 180, (20, 20, 20), 6, cv2.LINE_AA)
+    for x in (250, 380):
+        cv2.circle(img, (x, 360), 9, (30, 30, 30), -1, cv2.LINE_AA)
+    return img
+
+
+@pytest.fixture
+def card() -> np.ndarray:
+    return make_card()
+
+
+def pieces(mask: np.ndarray) -> int:
+    return cv2.connectedComponents(mask.astype(np.uint8), connectivity=8)[0] - 1
+
+
+def test_a_drawn_outline_gives_one_line(card):
+    """An edge detector would mark both sides of it."""
+    lines = Lineart(card).run(LineartOptions(window=WHOLE, text_fill=0)).lines
+    s = 1024 / 880
+    row = lines[round(470 * s)]  # below the eyes
+    crossings = np.flatnonzero(np.diff(np.pad(row, 1).astype(int)) == 1)
+    assert len(crossings) == 2
+    half = np.sqrt(180 ** 2 - 70 ** 2)
+    assert np.allclose(crossings, [(315 - half) * s, (315 + half) * s], atol=5)
+
+
+def test_result_is_black_on_white_and_repeatable(card):
+    a, b = (Lineart(card).run(LineartOptions(), colors=True) for _ in range(2))
+    assert a.image.shape[0] == 2048 and a.image.dtype == np.uint8 and a.image.ndim == 2
+    assert a.image.min() == 0 and np.median(a.image) == 255
+    assert np.array_equal(a.image, b.image) and np.array_equal(a.colors, b.colors)
+    assert a.sources == ["ink", "borders"]
+
+
+def test_a_late_setting_recomputes_only_what_follows(card):
+    lineart = Lineart(card)
+    o = LineartOptions()
+    first = lineart.run(o)
+    assert "art" in lineart.computed and "flat" in lineart.computed
+    again = lineart.run(o)
+    assert lineart.computed == [] and np.array_equal(first.image, again.image)
+    lineart.run(replace(o, width=200))
+    assert lineart.computed == ["image"]
+    lineart.run(replace(o, detail_subject=80))
+    assert not {"art", "ink", "flat"} & set(lineart.computed)
+    changed = lineart.run(replace(o, colors=5))
+    assert "flat" in lineart.computed and "ink" not in lineart.computed
+    assert np.array_equal(changed.image, Lineart(card).run(replace(o, colors=5)).image)
+
+
+def test_flat_areas_cover_the_picture_and_are_connected(card):
+    areas, flat = flatten(card, 8, 2, 400, 50)
+    assert flat.shape == card.shape
+    assert np.array_equal(np.unique(areas), np.arange(areas.max() + 1))
+    for i in range(areas.max() + 1):
+        n = cv2.connectedComponents((areas == i).astype(np.uint8), connectivity=4)[0] - 1
+        assert n == 1
+
+
+def test_small_details_that_stand_out_stay(card):
+    """The eyes have about 250 px each, the smallest area is 1000 px."""
+    def eye(details: float) -> int:
+        return int(flatten(card, 8, 2, 1000, details)[1][360, 250].max())
+    assert eye(0) > 150  # gone: the colour of the head
+    assert eye(50) < 80  # still dark
+
+
+def test_detail_setting_draws_more(card):
+    noisy = np.clip(card + np.random.default_rng(1).normal(0, 1, (88, 63, 3)).repeat(10, 0).repeat(10, 1) * 14, 0, 255).astype(np.uint8)
+    counts = [int(Lineart(noisy).run(LineartOptions(detail_subject=d)).lines.sum()) for d in (0, 50, 100)]
+    assert counts[0] < counts[1] < counts[2]
+
+
+def test_letters_are_filled_and_the_rest_stays():
+    img = np.full((880, 630, 3), (200, 120, 40), np.uint8)
+    cv2.circle(img, (120, 300), 30, (60, 60, 200), -1)
+    clean = img.copy()
+    cv2.putText(img, "Some card text", (150, 610), cv2.FONT_HERSHEY_SIMPLEX, 1.3, (255, 255, 255), 3, cv2.LINE_AA)
+    box = TextBox(150 / 630, 580 / 880, 320 / 630, 32 / 880)
+    hole = letters(img, [box], WHOLE, 7)
+    assert hole[300, 120] == 0 and hole.any()
+    assert np.abs(fill(img, hole).astype(int) - clean).max() <= 6
+
+
+def test_text_is_filled_before_the_lines_are_computed(card, monkeypatch):
+    img = card.copy()
+    cv2.putText(img, "Some card text", (150, 710), cv2.FONT_HERSHEY_SIMPLEX, 1.3, (255, 255, 255), 3, cv2.LINE_AA)
+    box = TextBox(150 / 630, 680 / 880, 320 / 630, 32 / 880)
+    monkeypatch.setattr(layout, "available", lambda: True)
+    monkeypatch.setattr(layout, "detect_text", lambda bgr: ([box], 0.1))
+    band = slice(round(660 / 880 * 1024), round(730 / 880 * 1024))
+    drawn = {t: int(Lineart(img).run(LineartOptions(window=WHOLE, text_fill=t, borders=100)).lines[band].sum()) for t in (0, 100)}
+    assert drawn[0] > 200 and drawn[100] == 0
+
+
+def framed_card(k: int) -> np.ndarray:
+    """A grey card with the frame edges of layout `k`, drawn from its template."""
+    with np.load(art.DATA) as d:
+        w, h = art.SIZE
+        x, y = d["edges"][k].reshape(2, h, w).astype(np.float32)
+    img = np.full((336, 244), 0, np.float32)
+    for part in (x, y):
+        img = np.maximum(img, cv2.resize(part, (244, 336)))
+    strong = (img > np.percentile(img, 82)).astype(np.uint8) * 200
+    return cv2.cvtColor(strong, cv2.COLOR_GRAY2BGR)
+
+
+def test_the_art_window_comes_from_the_layout():
+    """Layout 0: the modern Pokémon card with a window."""
+    found = art.recognise(framed_card(0))
+    assert found is not None and found.window is not None
+    x0, y0, x1, y1 = found.window
+    assert x0 < 0.12 and 0.08 < y0 < 0.15 and x1 > 0.88 and 0.42 < y1 < 0.52
+    r = Lineart(framed_card(0)).run(LineartOptions(window="art"))
+    assert r.window == found.window and r.to_json()["layout"] == "art window"
+    assert Lineart(framed_card(0)).run(LineartOptions()).window == WHOLE  # the default is the full card
+
+
+def test_on_the_full_card_the_art_says_what_the_subject_is(monkeypatch):
+    use_models(monkeypatch, "subject")
+    seen = []
+
+    def run(name, index, x):
+        seen.append(x)
+        m = np.zeros((320, 320), np.float32)
+        m[100:220, 100:220] = 1
+        return m[None, None]
+    monkeypatch.setattr(models, "run", run)
+    img = framed_card(0)
+    x0, y0, x1, y1 = art.recognise(img).window
+    mask = Lineart(img).run(LineartOptions()).subject
+    ys, xs = np.nonzero(mask)
+    h, w = mask.shape
+    assert x0 * w < xs.min() < xs.max() < x1 * w and y0 * h < ys.min()
+    inner = np.zeros_like(mask)
+    inner[round(y0 * h):round(y1 * h), round(x0 * w):round(x1 * w)] = 1
+    assert (mask & inner).sum() > 0.9 * mask.sum()
+
+
+def test_the_window_moves_to_the_frame_of_this_card():
+    """The template is an average; the drawn frame lies up to 1.5 % beside it."""
+    img = np.full((880, 630, 3), (60, 160, 160), np.uint8)
+    img[95:418, 60:577] = (150, 60, 40)  # the art
+    x0, y0, x1, y1 = art.refine(img, (0.09, 0.12, 0.905, 0.468))
+    assert np.allclose((x0 * 630, y0 * 880, x1 * 630, y1 * 880), (60, 95, 577, 418), atol=1.3)
+
+
+def test_a_side_without_a_line_stays():
+    img = np.full((880, 630, 3), 128, np.uint8)
+    window = (0.1, 0.1, 0.9, 0.5)
+    assert np.allclose(art.refine(img, window), window, atol=0.002)
+
+
+def test_a_reprint_in_a_new_border_keeps_its_old_layout():
+    old = framed_card(0)
+    d = 5  # 2 % of the width
+    small = cv2.resize(old, (244 - 2 * d, 336 - 2 * d), interpolation=cv2.INTER_AREA)
+    new = cv2.copyMakeBorder(small, d, d, d, d, cv2.BORDER_CONSTANT, value=(40, 170, 210))
+    plain, found = art.recognise(old), art.recognise(new)
+    assert plain and found and plain.inset == 0 and found.inset == pytest.approx(0.02, abs=0.005)
+    assert np.allclose(found.window, plain.window, atol=0.02)
+
+
+def test_an_unknown_layout_is_drawn_without_its_border(card):
+    r = Lineart(card).run(LineartOptions(window="art"))
+    assert r.layout is None and r.window == (0.035, 0.03, 0.965, 0.97)
+
+
+def test_lettering_in_the_artwork_is_not_printed_text():
+    text = np.zeros((30, 21), np.float32)
+    text[18:27] = 0.8  # the attacks
+    known = art.CardLayout(None, text, 0.7)
+    assert known.prints(TextBox(0.1, 0.65, 0.7, 0.03))
+    assert not known.prints(TextBox(0.1, 0.30, 0.7, 0.03))  # in the art
+    assert not known.prints(TextBox(0.1, 0.65, 0.7, 0.12))  # too large
+    row = CardLayout(None, np.eye(30, dtype=np.float32)[20][:, None].repeat(21, 1), 1.0)
+    assert row.prints(TextBox(0.1, 0.64, 0.5, 0.02))  # small text just above the zone
+    assert not row.prints(TextBox(0.1, 0.62, 0.5, 0.04))
+
+
+def test_a_failing_model_falls_back_to_the_classic_sources(card, monkeypatch):
+    def fails(img):
+        raise models.ModelFailed("no")
+    monkeypatch.setattr(models, "available", lambda name: name == "edges")
+    monkeypatch.setattr(edge_model, "edge_probability", fails)
+    assert Lineart(card).run(LineartOptions()).sources == ["ink", "borders"]
+
+
+def test_learned_edges_replace_the_classic_sources(card, monkeypatch):
+    monkeypatch.setattr(models, "available", lambda name: name == "edges")
+    monkeypatch.setattr(edge_model, "edge_probability", lambda img: np.where(cv2.Canny(img, 50, 150) > 0, 1, 0.44).astype(np.float32))
+    assert Lineart(card).run(LineartOptions()).sources == ["edges"]
+    assert Lineart(card).run(LineartOptions(ink=100)).sources == ["edges", "ink"]
+
+
+def test_everything_switched_off_gives_a_white_page(card):
+    r = Lineart(card).run(LineartOptions(edges=0, ink=0, borders=0))
+    assert r.sources == [] and r.image.min() == 255
+
+
+def test_thin_keeps_the_pieces():
+    m = np.zeros((60, 60), np.uint8)
+    cv2.line(m, (5, 5), (50, 5), 1, 5)
+    cv2.circle(m, (30, 35), 15, 1, 4)
+    t = ln.thin(m)
+    assert pieces(t) == 2 and t.sum() < m.sum() / 2
+
+
+def test_close_gaps_joins_near_ends_only():
+    m = np.zeros((40, 100), np.uint8)
+    m[20, 5:40] = m[20, 45:70] = m[20, 90:98] = 1
+    assert pieces(ln.close_gaps(m, 6)) == 2
+    assert np.array_equal(ln.close_gaps(m, 0), m)
+
+
+def test_presets_and_bad_settings():
+    assert preset("balanced") == LineartOptions()
+    for name in PRESETS:
+        assert preset(name, width=150, ink=None).width == 150
+    for bad in ({"size": 10}, {"window": "x"}, {"text_fill": 101}, {"window": (0.5, 0, 0.5, 1)}, {"no_such": 1}):
+        with pytest.raises(ValueError):
+            preset("simple", **bad)
+
+
+def test_command_writes_the_files(card, tmp_path, monkeypatch, capsys):
+    from card_straightener.cli import lineart as cli
+
+    cv2.imwrite(str(tmp_path / "card.png"), card)
+    (tmp_path / "broken.png").write_bytes(b"no picture")
+    out = tmp_path / "out"
+    monkeypatch.setattr(sys, "argv", ["lineart", str(tmp_path / "card.png"), str(tmp_path / "broken.png"), "-o", str(out),
+                                      "--size", "400", "--colors-image", "--grid", "--debug"])
+    assert cli.main() == 1  # the broken file is reported, the other one still written
+    assert {f.name for f in out.iterdir()} == {"card.png", "card.colors.png", "card.steps.jpg", "grid.jpg"}
+    assert max(cv2.imread(str(out / "card.png")).shape) == 800
+    monkeypatch.setattr(sys, "argv", ["lineart", str(tmp_path / "card.png"), "--size", "5"])
+    assert cli.main() == 2 and "size" in capsys.readouterr().err
+
+
+def test_art_command_cuts_the_window(tmp_path, monkeypatch, capsys):
+    from card_straightener.cli import art as cli
+
+    img = framed_card(0)
+    cv2.imwrite(str(tmp_path / "card.png"), img)
+    monkeypatch.setattr(sys, "argv", ["art", str(tmp_path / "card.png"), "-o", str(tmp_path / "out"), "--json"])
+    assert cli.main() == 0
+    record = json.loads(capsys.readouterr().out)
+    x0, y0, x1, y1 = record["window"]
+    h, w = cv2.imread(record["output"]).shape[:2]
+    assert record["layout"] == "art window" and record["window"] == [round(v, 4) for v in art.art_window(img)]
+    assert abs(w - (x1 - x0) * 244) <= 1 and abs(h - (y1 - y0) * 336) <= 1
+
+
+# ---------------------------------------------------------------------------- subject and marks
+
+
+def use_models(monkeypatch, *names):
+    monkeypatch.setattr(models, "available", lambda name: name in names)
+
+
+def test_the_background_has_its_own_detail_and_width(card, monkeypatch):
+    use_models(monkeypatch, "subject")
+    mask = np.zeros((320, 320), np.float32)
+    mask[80:240, 80:240] = 1
+    monkeypatch.setattr(models, "run", lambda name, index, x: mask[None, None])
+    art_ = Lineart(card)
+    r = art_.run(LineartOptions())
+    assert r.subject is not None and 0.2 < r.subject.mean() < 0.3
+    alone = art_.run(LineartOptions(subject_only=True))
+    assert "subject" not in art_.computed  # the mask does not depend on what is drawn
+    far = cv2.dilate(r.subject, ln.ellipse(41)) == 0
+    assert not alone.lines[far].any()
+    assert Lineart(card).run(LineartOptions(find_subject=False)).subject is None
+
+
+def test_only_lines_along_the_border_are_the_outline():
+    subject, lines = np.zeros((200, 200), np.uint8), np.zeros((200, 200), np.uint8)
+    subject[:, 100:] = 1
+    lines[:, 101] = 1
+    lines[60, 110:180] = 1  # ends in the band, but across the border
+    outline, inner, _ = roles(lines, subject)
+    assert outline[100:180, 101].all()
+    assert not outline[60, 118:].any() and inner[60, 118:180].all()
+
+
+def test_an_unclear_subject_is_none():
+    assert subject_mask.clean(np.ones((50, 50), np.uint8)) is None
+    assert subject_mask.clean(np.zeros((50, 50), np.uint8)) is None
+
+
+def test_marks_change_the_subject_and_the_picture(card, monkeypatch):
+    use_models(monkeypatch, "click")
+    monkeypatch.setattr(click, "embed", lambda img: [])
+
+    def square(embedding, shape, x, y, size):
+        m = np.zeros(shape, np.uint8)
+        h, w = shape
+        m[int(y * h) - 60:int(y * h) + 60, int(x * w) - 60:int(x * w) + 60] = 1
+        return m
+    monkeypatch.setattr(click, "object_at", square)
+    art_ = Lineart(card)
+    plain = art_.run(LineartOptions())
+    cameo = art_.run(LineartOptions(marks=(Mark("subject", 0.5, 0.5),)))
+    assert plain.subject is None and cameo.subject.sum() == 120 * 120
+    both = art_.run(LineartOptions(marks=(Mark("subject", 0.5, 0.5), Mark("background", 0.5, 0.5))))
+    assert not both.subject.any()
+    gone = art_.run(LineartOptions(marks=(Mark("remove", 0.5, 0.5),)))
+    assert np.array_equal(cameo.art, plain.art) and not np.array_equal(gone.art, plain.art)
+    outside = art_.run(LineartOptions(window=(0, 0, 0.4, 0.4), marks=(Mark("subject", 0.9, 0.9),)))
+    assert outside.subject is None
+
+
+def test_a_click_takes_the_piece_at_the_point(monkeypatch):
+    found = np.full((3, 256, 256), -1.0, np.float32)
+    for i, half in enumerate((60, 10, 30)):  # not ordered by size
+        found[i, 128 - half:128 + half, 128 - half:128 + half] = 1
+    found[1, 240:250, 240:250] = 1  # a speck elsewhere
+    monkeypatch.setattr(models, "run_named", lambda *a: [np.array([[[0.5, 0.9, 0.6]]]), found[None, None]])
+    area = {s: click.object_at([None, None], (512, 512), 0.5, 0.5, s).mean() for s in ("auto", "small", "medium", "large")}
+    assert area["auto"] == area["small"] < area["medium"] < area["large"]
+    assert click.object_at([None, None], (512, 512), 0.5, 0.5)[485, 485] == 0
+
+
+def test_bad_marks():
+    for bad in (("stamp", 0.5, 0.5), ("remove", 1.5, 0.5), ("remove", 0.5, 0.5, "huge")):
+        with pytest.raises(ValueError):
+            Mark(*bad)
+
+
+# ---------------------------------------------------------------------------- stamps
+
+
+def test_known_stamps_are_complete():
+    names = {n for n, _, _ in stamps.known()}
+    assert len(names) == 22 and "Pikachu" in names
+    for _, edges, mask in stamps.known():
+        assert set(np.unique(mask)) == {0, 1}
+        assert mask.shape[0] == pytest.approx(3 * edges.shape[0], abs=1) and mask.shape[1] == pytest.approx(3 * edges.shape[1], abs=1)
+
+
+def test_agreement_is_best_at_the_stamp():
+    edges = next(e for n, e, _ in stamps.known() if n == "Lost Origin")
+    noise = np.random.default_rng(1).uniform(0, 30, (337, 245)).astype(np.float32)
+    h, w = edges.shape
+    noise[140:140 + h, 150:150 + w][edges > 0] = 0.8 * edges[edges > 0] + 5
+    r = stamps.agreement(noise, edges)
+    assert np.unravel_index(r.argmax(), r.shape) == (140, 150) and r.max() > 0.95
+
+
+def test_plain_cards_have_no_stamp(card):
+    assert stamps.find(card) == []
+    assert stamps.find(np.full((674, 490, 3), 200, np.uint8)) == []
+
+
+def test_stamps_are_removed_only_on_request(card, monkeypatch):
+    mask = np.ones((30, 30), np.uint8)
+    monkeypatch.setattr(stamps, "find", lambda bgr: [stamps.Stamp("Test", 0.4, 0.4, 0.2, 0.2, mask, 1.0)])
+    art_ = Lineart(card)
+    plain, gone = art_.run(LineartOptions()), art_.run(LineartOptions(remove_stamps=True))
+    assert plain.stamps == [] and gone.stamps == ["Test"]
+    assert not np.array_equal(plain.art, gone.art)
+    outside = stamps.draw(stamps.find(card), (100, 100), (0.7, 0.7, 1, 1))
+    assert not outside.any()
+
+
+# ---------------------------------------------------------------------------- upscaler, drawing, overflow
+
+
+def test_upscaling_joins_its_tiles(monkeypatch):
+    def nearest(name, index, x):
+        assert x.shape == (1, 3, 256, 256)
+        return x.repeat(4, axis=2).repeat(4, axis=3)
+    monkeypatch.setattr(models, "run", nearest)
+    img = np.random.default_rng(1).integers(0, 256, (300, 250, 3), np.uint8)
+    assert np.array_equal(upscale.upscale(img), img.repeat(4, axis=0).repeat(4, axis=1))
+
+
+def test_only_small_scans_are_upscaled_by_default(card, monkeypatch):
+    use_models(monkeypatch, "upscale")
+    used = []
+    monkeypatch.setattr(upscale, "upscale", lambda img: used.append(1) or cv2.resize(img, None, fx=4, fy=4))
+    Lineart(card).art(LineartOptions(upscale=False))
+    assert not used
+    Lineart(card).art(LineartOptions(upscale=True))
+    assert len(used) == 1
+    large = cv2.resize(card, None, fx=4, fy=4)
+    Lineart(large).art(LineartOptions())
+    assert len(used) == 1
+    Lineart(cv2.resize(card, (150, 200))).art(LineartOptions())
+    assert len(used) == 2
+
+
+def test_the_drawing_model_is_a_source_of_its_own(card, monkeypatch):
+    use_models(monkeypatch, "drawing")
+    monkeypatch.setattr(models, "run", lambda name, index, x: np.ones((1, 1, *x.shape[2:]), np.float32))
+    assert "drawing" not in Lineart(card).run(LineartOptions()).sources
+    r = Lineart(card).run(LineartOptions(drawing=100))
+    assert r.sources == ["drawing"] and not r.lines.any()  # the model's white page
+
+
+def test_one_model_that_marks_everything_does_not_spoil_the_other(monkeypatch):
+    square = np.zeros((90, 90), np.float32)
+    square[30:60, 30:60] = 1
+    monkeypatch.setattr(subject_mask, "_compact", lambda img: square)
+    monkeypatch.setattr(subject_mask, "_figure", lambda img: np.ones((90, 90), np.float32))
+    found = subject_mask.find(np.zeros((90, 90, 3), np.uint8), ("subject", "figure"))
+    assert found is not None and found.sum() == 900
+
+
+def test_overflow_draws_the_subject_outside_the_window(card, monkeypatch):
+    use_models(monkeypatch, "subject")
+
+    def masks(view_mask):
+        def find(img, names):
+            m = np.zeros(img.shape[:2], np.uint8)
+            h, w = m.shape
+            if h == w == 1024:  # the larger view
+                return view_mask(m, h, w)
+            m[h // 4:, w // 4:w // 2] = 1  # the window alone: the subject goes down to its edge
+            return m
+        return find
+
+    def column(m, h, w):  # goes on below the window
+        m[h // 3:h - 20, w // 3:w // 2] = 1
+        return m
+
+    def frame(m, h, w):
+        m[:] = 1
+        return m
+    square = cv2.resize(card, (400, 400))
+    o = LineartOptions(window=(0.2, 0.2, 0.8, 0.8), overflow=True)
+    below = slice(round(1024 * (0.62 / 0.84 + 0.13)), None)
+    monkeypatch.setattr(subject_mask, "find", masks(column))
+    assert Lineart(square).run(o).subject[below].any()
+    monkeypatch.setattr(subject_mask, "find", masks(frame))
+    r = Lineart(square).run(o, colors=True)
+    assert not r.subject[below].any()
+    assert (r.flat[:20] == 255).all()  # nothing outside of the window
+
+
+# ---------------------------------------------------------------------------- SVG, colour by numbers
+
+
+def drawn_paths(paths: list[vector.Path], shape: tuple[int, int]) -> np.ndarray:
+    out = np.zeros(shape, np.uint8)
+    for p in paths:
+        cv2.polylines(out, [np.rint(p.points - (0 if p.pair != (-1, -1) else 0.5)).astype(np.int32)], p.closed, 1, 1)
+    return out
+
+
+def test_traced_lines_follow_the_drawing(card):
+    lines = Lineart(card).run(LineartOptions()).lines
+    paths = vector.trace_lines(lines)
+    drawn = drawn_paths(paths, lines.shape)
+    near = cv2.dilate(lines, ln.ellipse(5))
+    assert drawn[near == 0].sum() == 0  # nothing where no line is
+    assert (cv2.dilate(drawn, ln.ellipse(7))[lines > 0]).mean() > 0.99  # and no line is missing
+
+
+def test_a_ring_is_one_closed_path_and_a_cross_four_open_ones():
+    ring = np.zeros((80, 80), np.uint8)
+    cv2.circle(ring, (40, 40), 25, 1, 1)
+    paths = vector.trace_lines(ln.thin(ring))
+    assert [p.closed for p in paths] == [True]
+    assert np.abs(np.hypot(*(paths[0].points - 40.5).T) - 25).max() < 1.5
+    cross = np.zeros((80, 80), np.uint8)
+    cross[40, 10:70] = cross[10:70, 40] = 1
+    paths = vector.trace_lines(cross)
+    assert len(paths) == 4 and not any(p.closed for p in paths)
+
+
+def test_borders_are_traced_once_and_close_every_area(card):
+    r = Lineart(card).run(LineartOptions(), colors=True)
+    borders = vector.trace_borders(r.areas)
+    assert {a for b in borders for a in b.pair} == set(range(-1, r.areas.max() + 1))
+    shapes = vector.area_paths(borders)
+    assert set(shapes) == set(range(r.areas.max() + 1))
+    assert all(d.count("M") == d.count("Z") for d in shapes.values())
+
+
+def test_borders_meet_exactly_where_three_areas_do():
+    areas = np.zeros((60, 80), np.int32)
+    areas[:, 40:] = 1
+    areas[30:, 20:60] = 2
+    ends: dict = {}
+    for b in vector.trace_borders(areas):
+        if not b.closed:
+            for p in (b.points[0], b.points[-1]):
+                ends[tuple(p)] = ends.get(tuple(p), 0) + 1
+    assert ends and min(ends.values()) >= 3
+
+
+def test_svg_has_the_size_of_the_png_and_its_groups(card):
+    r = Lineart(card).run(LineartOptions(), colors=True)
+    root = ElementTree.fromstring(r.svg(dpi=300, colors=True))
+    assert float(root.get("width")[:-2]) == pytest.approx(r.image.shape[1] / 300 * 25.4, abs=0.02)
+    ids = {e.get("id") for e in root.iter() if e.get("id")}
+    assert ids == {"colours", "subject"}  # without a subject model all lines are the subject's
+    assert "colours" not in r.svg()
+
+
+def test_every_area_has_its_number(card):
+    r = Lineart(card).run(LineartOptions(colors=8), colors=True)
+    n = r.numbers()
+    count = n.areas.max() + 1
+    assert set(np.unique(n.areas)) == set(range(count)) and len(n.color) == count
+    assert [a for a, *_ in sorted(n.places)] == list(range(count))
+    beside = {a: (x, y) for a, _, _, x, y in n.leaders}
+    for a, x, y, size in n.places:
+        x, y = beside.get(a, (x, y))
+        assert n.areas[int(y), int(x)] == a and size > 0
+    # neighbours never have the same number
+    for a, b in ((n.areas[1:], n.areas[:-1]), (n.areas[:, 1:], n.areas[:, :-1])):
+        other = a != b
+        assert (n.color[a[other]] != n.color[b[other]]).all()
+    assert n.color.max() + 1 <= len(n.palette) <= 8
+    assert Lineart(card).run(LineartOptions(colors=8), colors=True).numbers().places == n.places
+
+
+def test_numbers_as_svg_and_png(card):
+    n = Lineart(card).run(LineartOptions(), colors=True).numbers()
+    root = ElementTree.fromstring(numbers.svg(n))
+    group = {e.get("id"): e for e in root.iter() if e.get("id")}
+    assert len(group["numbers"]) == len(n.places)
+    page = numbers.picture(n)
+    assert page.shape[1] == 2 * n.areas.shape[1] and page.shape[0] > 2 * n.areas.shape[0]
+
+
+def test_names_in_the_legend(card):
+    n = Lineart(card).run(LineartOptions(), colors=True).numbers()
+    used = {int(n.color[a]) for a, *_ in n.places}
+    group = {e.get("id"): e for e in ElementTree.fromstring(numbers.svg(n, named=True)).iter() if e.get("id")}
+    texts = [e.text for e in group["legend"] if e.tag.endswith("text")]
+    assert len(texts) == len(used) and all(t.split()[1:] for t in texts)
+    assert numbers.picture(n, named=True).shape[1] == numbers.picture(n).shape[1]
+
+
+def test_colour_names():
+    primary = np.array([[36, 28, 208], [255, 255, 255], [20, 20, 20], [200, 104, 36]], np.uint8)
+    assert color_names.names(primary) == ["red", "white", "black", "blue"]
+    shades = color_names.names(np.array([[36, 28, 208], [40, 36, 200], [72, 56, 214]], np.uint8))
+    assert shades[0] == "red" and "light red" in shades
+    assert max(map(len, color_names.NAMES)) <= 16  # room in the legend
+
+
+def test_a_small_striking_colour_keeps_its_number():
+    """Red eyes in a picture of many greys and browns, with few colours."""
+    flat = np.zeros((400, 400, 3), np.uint8)
+    for i in range(10):
+        flat[:, 40 * i:40 * i + 40] = (25 * i, 22 * i + 12, 20 * i + 30)
+    flat[100:140, 100:140] = (40, 50, 215)  # 1 %
+    areas = np.arange(10)[None].repeat(400, 0).repeat(40, 1)
+    areas[100:140, 100:140] = 10
+    n = numbers.make(areas.astype(np.int32), flat, 6)
+    assert len(n.palette) <= 6
+    assert np.abs(n.palette[n.color[n.areas[120, 120]]].astype(int) - (40, 50, 215)).max() <= 6
+
+
+def test_a_small_area_has_its_number_beside_it():
+    """Nothing is filled in: a pupil keeps its outline, its number stands in the eye with a line to it."""
+    flat = np.full((300, 300, 3), (200, 220, 240), np.uint8)
+    cv2.circle(flat, (150, 150), 60, (40, 40, 220), -1)
+    cv2.circle(flat, (150, 150), 4, (20, 20, 20), -1)
+    cv2.rectangle(flat, (20, 20), (60, 22), (20, 20, 20), -1)  # too narrow for a pen
+    areas = np.unique(flat.reshape(-1, 3), axis=0, return_inverse=True)[1].reshape(300, 300)
+    areas = numbers._connected(areas)[0]
+    n = numbers.make(areas, flat, 6)
+    assert len(n.places) == 3 and len(n.leaders) == 1
+    a, x0, y0, x1, y1 = n.leaders[0]
+    assert abs(x1 - 150) < 2 and abs(y1 - 150) < 2
+    u, v = next((x, y) for b, x, y, _ in n.places if b == a)
+    assert 6 < np.hypot(u - 150, v - 150) < 50  # in the eye
+    page = numbers.picture(n)[:600]
+    assert np.ptp(page.astype(int), axis=2).max() == 0  # no colour on the page
+    ids = [e.get("id") for e in ElementTree.fromstring(numbers.svg(n)).iter()]
+    assert "leaders" in ids and "printed" not in ids
+
+
+def test_numbers_need_the_flat_colours(card):
+    r = Lineart(card).run(LineartOptions(edges=100, ink=100, borders=0))
+    with pytest.raises(ValueError):
+        r.numbers()

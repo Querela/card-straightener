@@ -6,7 +6,12 @@
 Models:
   ocr    PP-OCRv4 text detection/recognition (~16 MB): title OCR + layout classification
   depth  Depth Anything V2 Small, int8 (~27 MB): depth map in the debug grid (--depth)
-  edges  TEED edge detector (~0.25 MB): filters the occlusion's edge crossings (--edge-model)
+  edges  TEED edge detector (~0.25 MB): filters the occlusion's edge crossings (--edge-model), lines of the line art
+  subject  U2-Net small (~5 MB): main object of the line art
+  click    SlimSAM (~14 MB): the object at a marked point, for the line art (--mark)
+  drawing  Informative Drawings, anime (~9 MB): optional line source of the line art (--drawing)
+  upscale  Real-ESRGAN animevideov3 (~2.5 MB): smooth enlargement of small scans, for the line art
+  figure   ISNet anime segmentation (~176 MB, 1.7 GB of memory): drawn figures, for the line art
 """
 
 from __future__ import annotations

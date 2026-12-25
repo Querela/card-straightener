@@ -517,3 +517,15 @@ def test_bridge_serves_the_browser_bundle(scene_dir, tmp_path, monkeypatch):
         server.shutdown()
         server.server_close()
         bridge.cleanup()
+
+
+def test_package_zip_has_the_subpackages_but_not_the_commands():
+    import io
+    import zipfile
+
+    from card_straightener.bundle import package_zip
+
+    names = zipfile.ZipFile(io.BytesIO(package_zip())).namelist()
+    assert {"card_straightener/pipeline.py", "card_straightener/lineart/__init__.py", "card_straightener/lineart/steps.py",
+            "card_straightener/layouts.npz", "card_straightener/stamps.npz"} <= set(names)
+    assert not [n for n in names if n.startswith("card_straightener/cli/")]

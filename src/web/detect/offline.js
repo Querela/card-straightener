@@ -103,6 +103,9 @@ export async function missingBytes(base, files) {
   return n;
 }
 
+/** The models for the card detection or for the line art; some serve both. @param {Manifest | null} manifest @param {'detection' | 'lineart'} use */
+export const modelsFor = (manifest, use) => (manifest ? manifest.models.filter((m) => !m.uses || m.uses.includes(use)) : []);
+
 /** The files of a model plus onnxruntime-web, which every model needs. @param {Manifest} manifest @param {string} name */
 export function modelFiles(manifest, name) {
   const m = manifest.models.find((x) => x.name === name);

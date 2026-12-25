@@ -90,7 +90,7 @@ const pwa = VitePWA({
     id: './',
     name: 'Card Straightener',
     short_name: 'Card Straightener',
-    description: 'Straighten photos of trading cards by their corners and edges, and add print bleed to flat card images.',
+    description: 'Straighten photos of trading cards by their corners and edges, add print bleed to flat card images, and turn them into line art to colour in.',
     start_url: './',
     scope: './',
     display: 'standalone',
@@ -105,6 +105,7 @@ const pwa = VitePWA({
     shortcuts: [
       { name: 'Corner picker', url: './', icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Print bleed', url: './bleed.html', icons: [{ src: 'favicon-bleed.svg', sizes: 'any', type: 'image/svg+xml' }] },
+      { name: 'Line art', url: './lineart.html', icons: [{ src: 'favicon-lineart.svg', sizes: 'any', type: 'image/svg+xml' }] },
     ],
     // The Android share sheet (installed app): shared pictures go to the picker, received by public/share-target-sw.js
     // (docs/plans/19-share-target.md). One share_target per manifest, so the bleed page has none.
@@ -116,10 +117,10 @@ const pwa = VitePWA({
     },
   },
   workbox: {
-    // everything the two pages need, precached on install (not the source maps, not the browser detection)
+    // everything the pages need, precached on install (not the source maps, not the browser detection)
     globPatterns: ['**/*.{html,js,css,svg,png,webmanifest,json,txt}'], // json, txt: about, offline.json, third-party list, license texts
     globIgnores: ['pyodide/**', 'ort/**', 'models/**'],
-    navigateFallback: null, // two real pages, no single-page routing
+    navigateFallback: null, // real pages, no single-page routing
     cleanupOutdatedCaches: true,
     importScripts: ['share-target-sw.js'], // the share target's POST handler, before Workbox's routes
     // the share target redirects to ./?share-target: served from the precache too (offline); utm_, fbclid: Workbox's default
@@ -142,7 +143,7 @@ export default defineConfig({
     sourcemap: true,
     modulePreload: { polyfill: false }, // every current browser has modulepreload
     rollupOptions: {
-      input: { picker: web('index.html'), bleed: web('bleed.html') },
+      input: { picker: web('index.html'), bleed: web('bleed.html'), lineart: web('lineart.html') },
       // the code both pages use (lib/, style.css) as one chunk named for what it is. Rolldown keeps its
       // namespace helper (for the window.CS hook's `import * as`) in a tiny rolldown-runtime chunk of its own.
       output: { manualChunks: (id) => (id.includes('/src/web/lib/') || id.endsWith('.css') ? 'shared' : undefined) },

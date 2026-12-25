@@ -1,0 +1,580 @@
+// @ts-check
+/* Line art page (lineart.html, plan 30): open a flat card, tune the drawing step by step, save it as PNG,
+ * SVG or colour by numbers. The drawing is computed in Python, on the backend or in this browser
+ * (engine.js); settings.js has the settings, stage.js the picture, panel.js the side panel.
+ */
+import { anyPopupOpen, createComboButton, createDialog, createHistoryButton, createPopupMenu, createSidePanel, createStatusBar, createToasts, esc } from '../picker/ui.js';
+import { mountAbout, openAbout } from '../lib/about.js';
+import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { sha256 } from '../lib/storage.js';
+import { offerUpdates } from '../lib/update.js';
+import { downloadBlob, stem, withDpi } from '../lib/warp.js';
+import { createEngine } from './engine.js';
+import { createPanel } from './panel.js';
+import { createHistory, DEFAULTS, FIELDS, fromStored, keptWindow, PER_CARD, stepAfterChange, STEPS, toOptions, valueText, withPreset } from './settings.js';
+import { createStage } from './stage.js';
+
+/** @typedef {import('./settings.js').Settings} Settings @typedef {import('./engine.js').Card} Card */
+
+const KEY = 'cs.lineart';
+const DPI = 300; // recorded in the files: a drawing is then about 17 cm on its long side
+/** @type {[number, number, number, number]} */
+const WHOLE = [0, 0, 1, 1];
+
+const VIEWS = [
+  { value: 'result', label: 'Result', title: 'The drawing' },
+  { value: 'side', label: 'Side by side', title: 'The art beside the drawing' },
+  { value: 'colors', label: 'Colours and lines', title: 'The drawing on the flat colours' },
+  { value: 'numbers', label: 'Colour by numbers', title: 'Areas with the number of their colour, and a legend' },
+];
+const CLICKS = [
+  { value: 'subject', label: 'Subject', title: 'A click adds the object there to the subject, e.g. a second Pokémon' },
+  { value: 'background', label: 'Background', title: 'A click puts the object there into the background' },
+  { value: 'remove', label: 'Remove', title: 'A click takes the object there out of the picture, e.g. a stamp' },
+];
+const SAVES = [
+  { value: 'result.png', label: 'PNG', title: 'The drawing, black on white' },
+  { value: 'result.svg', label: 'SVG', title: 'The drawing as paths, for any size' },
+  { value: 'colors.png', label: 'Colours PNG', title: 'The drawing on the flat colours' },
+  { value: 'colors.svg', label: 'Colours SVG', title: 'The same as paths' },
+  { value: 'numbers.png', label: 'Numbers PNG', title: 'Colour by numbers with the legend' },
+  { value: 'numbers.svg', label: 'Numbers SVG', title: 'The same as paths' },
+];
+const FILE_PART = /** @type {Record<string, string>} */ ({ result: 'lineart', colors: 'colours', numbers: 'numbers' });
+/** What the page waits for, by model. */
+const RUNS = /** @type {Record<string, string>} */ ({
+  upscale: 'Enlarging the small picture…', ocr: 'Finding printed text…', edges: 'Finding the lines…', subject: 'Finding the subject…',
+  figure: 'Finding the figure (about 20 s, once)…', drawing: 'Drawing the lines (about 20 s, once)…', click: 'Finding the marked object (about 10 s, once)…',
+});
+/** @type {import('../lib/keyhints.js').ButtonKey[]} */
+const KEYS = [
+  { button: '[data-action="open"]', key: 'Ctrl+O', press: 'o' },
+  { button: '[data-history="undo"]', key: 'Ctrl+Z', joined: { button: '[data-history="redo"]', key: 'Ctrl+Z / Y' } },
+  { button: '[data-history="redo"]', key: 'Ctrl+Y' },
+  { button: '[data-combo="view"]', key: 'V', press: 'v' },
+  { button: '[data-combo="click"]', key: 'C', press: 'c' },
+  { button: '[data-action="fit"]', key: 'F', press: 'f' },
+  { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-action="help"]', key: '?' },
+  ...STEPS.map((s) => ({ button: `.step-strip [data-step="${s.n}"]`, key: String(s.n), press: String(s.n) })),
+  { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
+];
+
+/** @param {string} sel @returns {any} */
+const $ = (sel) => document.querySelector(sel);
+
+// ==========================================================================
+// Section: state
+// ==========================================================================
+
+/** @type {Card | null} */ let card = null;
+/** @type {any} what the last drawing found (pictures.info), null before the first */ let info = null;
+/** @type {Record<string, any>} the options of that drawing */ let drawn = {};
+/** @type {Map<string, ImageBitmap>} its pictures, fetched when needed */ let pictures = new Map();
+let shown = 6; // step
+let view = 'result'; // of step 6
+/** @type {Record<string, number> | null} own choice in the Layers tab; null: the shown step's */ let ownLayers = null;
+let below = 0; // opacity of the card below the result
+let clicks = 'subject';
+let strip = true; // unfolded
+let working = false;
+let serial = 0; // of the drawing asked for last
+let phase = '';
+/** @type {import('./engine.js').EngineState} */
+let engineState = { status: 'offline', source: null, browser: 'unknown', progress: 0 };
+
+/** @type {any} */ let stored = {};
+try { stored = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* defaults */ }
+const history = createHistory(fromStored(stored.settings));
+if (VIEWS.some((v) => v.value === stored.view)) view = stored.view;
+if (typeof stored.strip === 'boolean') strip = stored.strip;
+
+function remember() {
+  const settings = toOptions(history.state);
+  for (const k of PER_CARD) delete settings[k];
+  if (keptWindow(history.state)) settings.window = 'art';
+  try { localStorage.setItem(KEY, JSON.stringify({ settings, view, strip, groups: panel.groups })); } catch { /* private mode */ }
+}
+
+// ==========================================================================
+// Section: components
+// ==========================================================================
+
+const toasts = createToasts($('[data-role="toasts"]'));
+const dialog = createDialog($('[data-role="dialog"]'));
+const statusBar = createStatusBar($('[data-role="status"]'));
+const stage = createStage($('[data-role="stage"]'), {
+  onPoint: addMark,
+  onFrame: (box) => { history.set({ ...history.state, window: box }, 'frame moved'); draw(); },
+  onRemoveMark: removeMark,
+  ignoreClick: anyPopupOpen,
+});
+const panel = createPanel($('[data-role="settings"]'), $('[data-role="layers"]'), {
+  onSetting: change,
+  onPreset: (name) => { history.set(withPreset(history.state, name), `preset ${name}`); showFor(0); draw(); },
+  onBelow: (v) => { below = v; if (shown !== 6 || ownLayers) { ownLayers = null; shown = 6; } if (view !== 'result') view = 'result'; compose(); refresh(); },
+  onWindow: setWindow,
+  onMarkSize: (i, size) => { setMarks(history.state.marks.map((/** @type {any} */ m, /** @type {number} */ k) => (k === i ? { ...m, size } : m)), 'size of a mark'); },
+  onRemoveMark: removeMark,
+  onLayer: (name, opacity) => { ownLayers = { ...currentLayers(), [name]: opacity }; compose(); refresh(); },
+  onModel: getModel,
+});
+panel.groups = Array.isArray(stored.groups) ? stored.groups : [];
+const side = createSidePanel($('[data-role="side"]'), () => {});
+side.show('settings');
+const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'V', onSelect: setView });
+const clickCombo = createComboButton($('[data-combo="click"]'), { label: 'Click', options: CLICKS, key: 'C', onSelect: (/** @type {string} */ v) => { clicks = v; refresh(); } });
+const saveCombo = createComboButton($('[data-combo="save"]'), { label: 'Save', options: SAVES, split: true, key: 'Ctrl+S', more: 'other files', onSelect: save });
+const undoButton = createHistoryButton($('[data-history="undo"]'), () => history.pastLabels.map((label) => ({ label })), (v) => step('undo', v));
+const redoButton = createHistoryButton($('[data-history="redo"]'), () => history.futureLabels.map((label) => ({ label })), (v) => step('redo', v));
+const engine = createEngine({
+  dialog, toasts,
+  onState: (s) => { engineState = s; refresh(); },
+  onChanged: () => { if (card) draw(); },
+  onModelRuns: (name) => { phase = RUNS[name] || ''; refresh(); },
+});
+const engineMenu = createPopupMenu($('.backend-group'), $('[data-role="engine-menu"]'), 'Where it is computed', onEngineMenu, engineItems);
+
+for (const el of document.querySelectorAll('[data-role="steps"]')) {
+  el.innerHTML = STEPS.map((s) => `<button type="button" class="step-strip__step" data-step="${s.n}" title="${esc(s.title)}">
+    <canvas class="step-strip__picture" data-thumb="${s.n}"></canvas><span>${s.n}<b>. ${s.name}</b></span></button>`).join('');
+}
+
+// ==========================================================================
+// Section: changing the settings
+// ==========================================================================
+
+/** The flat colours show in the drawing or in the view. */
+const colorsShow = () => ['colors', 'numbers'].includes(view) || !!(info && info.sources.includes('borders'));
+
+/** Show the step that a change of a setting of step `step` can be seen in. @param {number} step */
+function showFor(step) {
+  if (ownLayers) return; // chosen by hand
+  const next = stepAfterChange(step, shown, colorsShow());
+  if (next !== shown) { shown = next; compose(); }
+}
+
+/** @param {string} name @param {any} value @param {string} label @param {number} step @param {boolean} done */
+function change(name, value, label, step, done) {
+  const field = FIELDS.find((f) => f.name === name);
+  history.set({ ...history.state, [name]: value }, `${label.toLowerCase()}: ${field ? valueText(field, value) : value}`, name);
+  if (done) history.close();
+  showFor(step);
+  if (name === 'color_names' && shown === 6) { ownLayers = null; view = 'numbers'; } // seen nowhere else
+  draw(done ? 0 : 80);
+}
+
+/** @param {string} how */
+function setWindow(how) {
+  const now = history.state.window ? info && info.art_window : info && info.layout_window; // by hand starts from what is there
+  history.set({ ...history.state, window: how === 'full' ? null : how === 'art' ? 'art' : [...(now || [0.1, 0.1, 0.9, 0.9])] }, `part of the card: ${{ full: 'all', art: 'art window', hand: 'by hand' }[how]}`);
+  if (how === 'hand') { shown = 1; ownLayers = null; toasts.show('Drag the frame in the picture.'); }
+  draw();
+}
+
+/** @param {any[]} marks @param {string} label */
+function setMarks(marks, label) {
+  history.set({ ...history.state, marks }, label);
+  draw();
+}
+
+/** @param {number} x @param {number} y shares of the card */
+async function addMark(x, y) {
+  if (!card || !info) return;
+  if (!info.models.click) {
+    if (!(await engine.offer('click', 'To find the object at a clicked point the line art needs the model SlimSAM.')) || !card) return;
+    info.models.click = true;
+  }
+  const round = (/** @type {number} */ v) => Math.round(v * 1e4) / 1e4;
+  if (shown < 6 && clicks !== 'remove') { shown = 3; ownLayers = null; }
+  setMarks([...history.state.marks, { kind: clicks, x: round(x), y: round(y) }], `mark (${clicks})`);
+}
+
+/** @param {number} i */
+function removeMark(i) { setMarks(history.state.marks.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== i), 'remove a mark'); }
+
+/** @param {string} name */
+async function getModel(name) {
+  if (await engine.offer(name, 'This setting needs a model that is not here yet.')) draw();
+}
+
+/** @param {'undo' | 'redo'} which @param {string} [steps] a number, or "all" */
+function step(which, steps = '1') {
+  history[which](steps === 'all' ? Infinity : Number(steps));
+  draw();
+}
+
+/** @param {string} v */
+function setView(v) {
+  view = v;
+  shown = 6;
+  ownLayers = null;
+  remember();
+  if (needsColors() && info && !info.pictures.includes('colors')) draw(); else compose();
+  refresh();
+}
+
+/** @param {number} n */
+function showStep(n) {
+  shown = n;
+  ownLayers = null;
+  panel.openGroup(n);
+  compose();
+  refresh();
+}
+
+// ==========================================================================
+// Section: opening a card
+// ==========================================================================
+
+/** @param {File} file */
+async function openFile(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  } catch {
+    toasts.show(`Could not read ${file.name} as an image`, 'error');
+    return;
+  }
+  const sha = await sha256(await file.arrayBuffer());
+  card = { name: file.name, file, bitmap, sha };
+  info = null; // of the card before: must not be shown or saved as this one
+  pictures = new Map();
+  serial++;
+  working = false;
+  history.reset({ ...history.state, window: keptWindow(history.state), marks: DEFAULTS.marks });
+  stage.reset();
+  if (shown !== 6) { shown = 6; ownLayers = null; }
+  clearThumbs();
+  compose();
+  refresh();
+  await draw();
+}
+
+// ==========================================================================
+// Section: drawing
+// ==========================================================================
+
+let timer = 0;
+/** @type {Promise<any> | null} */ let ensuring = null;
+
+const needsColors = () => shown === 4 || (shown === 6 && ['colors', 'numbers'].includes(view)) || !!(ownLayers && ownLayers.flat);
+
+/** Compute the drawing with the current settings. @param {number} [delay] ms, while a slider moves @returns {Promise<void>} */
+function draw(delay = 0) {
+  refresh();
+  if (!card) return Promise.resolve();
+  clearTimeout(timer);
+  return new Promise((resolve) => { timer = window.setTimeout(() => { compute().then(resolve); }, delay); });
+}
+
+/**
+ * Flow:
+ *   1. Make the place to compute ready (asks once; without an answer the start button stays).
+ *   2. Compute, and stop if a newer call replaced this one.
+ *   3. Show the result.
+ *   4. The pictures of all steps for the strip, with the flat colours if they were not needed before.
+ */
+async function compute() {
+  const mine = ++serial, c = /** @type {Card} */ (card);
+  const outdated = () => mine !== serial;
+  working = true;
+  phase = '';
+  refresh();
+  try {
+    // 1. One question at a time, however many settings change meanwhile.
+    if (!ensuring) ensuring = engine.ensure().finally(() => { ensuring = null; });
+    if (!(await ensuring) || outdated()) return;
+
+    // 2. The drawing.
+    const options = toOptions(history.state);
+    let next = await engine.run(c, options, needsColors());
+    if (outdated() || next.superseded) return;
+    if (next.error) throw new Error(next.error);
+    info = next;
+    drawn = options;
+    pictures = new Map();
+    remember();
+
+    // 3. The picture.
+    await compose();
+    if (outdated()) return;
+
+    // 4. The strip.
+    if (!info.pictures.includes('colors')) {
+      phase = 'Colours…';
+      refresh();
+      next = await engine.run(c, options, true);
+      if (outdated() || next.superseded) return;
+      if (!next.error) info = next;
+    }
+    for (const s of STEPS) {
+      const image = info.pictures.includes(s.thumb) ? await picture(s.thumb) : null;
+      if (outdated()) return;
+      thumb(s.n, image);
+    }
+  } catch (err) {
+    if (outdated()) return;
+    info = null; // no result for these settings
+    toasts.show(`No drawing: ${/** @type {Error} */ (err).message}`, 'error', 9000);
+    compose();
+  } finally {
+    if (!outdated()) { working = false; phase = ''; refresh(); }
+  }
+}
+
+/** A picture of the last drawing. @param {string} name @returns {Promise<ImageBitmap>} */
+async function picture(name) {
+  const have = pictures.get(name);
+  if (have) return have;
+  const into = pictures;
+  const image = await engine.picture(/** @type {Card} */ (card), drawn, name);
+  into.set(name, image);
+  return image;
+}
+
+/** The layers of the shown step, with their opacity. @returns {Record<string, number>} */
+function currentLayers() {
+  if (ownLayers) return ownLayers;
+  if (shown === 6) return view === 'colors' ? { flat: 1, result: 1 } : { ...(below ? { art: below } : {}), result: 1 };
+  return /** @type {Record<string, number>[]} */ ([{ art: 1 }, { filled: 1 }, { filled: 1, subject: 1 }, { flat: 1 }, { lines: 1 }])[shown - 1];
+}
+
+let composing = 0;
+let fetching = false; // pictures for the stage; colour by numbers takes a few seconds
+/** Put the pictures of the shown step on the stage; the old ones stay until the new ones are there. */
+async function compose() {
+  const mine = ++composing;
+  if (fetching) { fetching = false; refresh(); } // an earlier call was overtaken: it no longer resets this itself
+  if (!card) return;
+  const marks = history.state.marks;
+  const whole = { layers: [{ image: card.bitmap, opacity: 1 }], box: WHOLE };
+  if (!info) { stage.show({ panes: [whole], frame: null, marks }); return; }
+  const by = !ownLayers && shown === 6 ? view : '';
+  if (!ownLayers && shown === 1) { stage.show({ panes: [whole], frame: history.state.window ? info.art_window : null, marks }); return; }
+
+  const ORDER = ['art', 'filled', 'flat', 'subject', 'edges', 'drawing', 'ink', 'borders', 'lines', 'result', 'colors', 'numbers'];
+  const wanted = by === 'colors' ? { colors: 1 } : by === 'numbers' ? { numbers: 1 } : currentLayers();
+  const names = ORDER.filter((n) => /** @type {Record<string, number>} */ (wanted)[n] > 0 && info.pictures.includes(n));
+  try {
+    fetching = names.some((n) => !pictures.has(n));
+    refresh();
+    const images = await Promise.all(names.map(picture));
+    const art = by === 'side' ? await picture('art') : null;
+    if (mine !== composing || !info) return;
+    const layers = images.map((image, i) => ({ image, opacity: /** @type {Record<string, number>} */ (wanted)[names[i]] }));
+    if (!layers.length) return; // flat colours that are still to come
+    const panes = [{ layers, box: info.window, ratio: info.size[1] / info.size[0] }];
+    if (art) panes.unshift({ layers: [{ image: art, opacity: 1 }], box: info.window, ratio: info.size[1] / info.size[0] });
+    stage.show({ panes, frame: null, marks });
+  } catch (err) {
+    if (mine === composing) toasts.show(`Could not show the picture: ${/** @type {Error} */ (err).message}`, 'error');
+  } finally {
+    if (mine === composing) { fetching = false; refresh(); }
+  }
+}
+
+/** @param {number} n @param {ImageBitmap | null} image */
+function thumb(n, image) {
+  for (const cv of /** @type {NodeListOf<HTMLCanvasElement>} */ (document.querySelectorAll(`[data-thumb="${n}"]`))) {
+    const w = 200, h = image ? Math.round(w * image.height / image.width) : w;
+    cv.width = w; cv.height = h;
+    const ctx = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
+    ctx.imageSmoothingQuality = 'high';
+    if (!image) continue;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, w, h);
+    const filled = pictures.get('filled');
+    if (n === 3 && filled) ctx.drawImage(filled, 0, 0, w, h); // the subject is a shade over it
+    ctx.drawImage(image, 0, 0, w, h);
+  }
+}
+const clearThumbs = () => STEPS.forEach((s) => thumb(s.n, null));
+
+// ==========================================================================
+// Section: saving
+// ==========================================================================
+
+/** @param {string} what e.g. "colors.svg" */
+async function save(what) {
+  if (!card || !info || working) { toasts.show(card ? 'Wait until the drawing is finished.' : 'Open a card first.'); return; }
+  const [name, kind] = what.split('.');
+  const file = `${stem(card.name)}-${FILE_PART[name]}.${kind}`;
+  try {
+    const blob = kind === 'svg' ? await engine.svg(card, drawn, name, DPI) : await png(await picture(name));
+    downloadBlob(blob, file);
+    toasts.show(`Saved ${file}`, 'ok');
+  } catch (err) {
+    toasts.show(`Could not save ${file}: ${/** @type {Error} */ (err).message}`, 'error', 9000);
+  }
+}
+
+/** On white paper, with the print resolution. @param {ImageBitmap} image @returns {Promise<Blob>} */
+async function png(image) {
+  const c = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+  const ctx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(image, 0, 0);
+  const blob = await /** @type {Promise<Blob | null>} */ (new Promise((resolve) => c.toBlob(resolve, 'image/png')));
+  if (!blob) throw new Error('the PNG could not be encoded');
+  return withDpi(blob, DPI);
+}
+
+// ==========================================================================
+// Section: the page around the picture
+// ==========================================================================
+
+/** The entries of the status ▾. */
+function engineItems() {
+  const s = engineState, both = s.status !== 'static' && engine.browserAvailable;
+  return [
+    ...(s.status !== 'static' ? [{ value: 'check', label: 'Check the backend', text: 'Ask the Python backend again' }] : []),
+    ...(both ? [{ value: 'auto', label: 'Draw on the backend', text: 'Faster, with its own models', mod: engine.preference === 'browser' ? '' : 'selected' },
+      { value: 'browser', label: 'Draw in this browser', text: 'The same code, also without the backend', mod: engine.preference === 'browser' ? 'selected' : '' }] : []),
+    s.source === 'browser' ? { value: 'models', label: 'Optional models…', text: 'Download, switch off or remove models of this browser' }
+      : { value: 'models', label: 'Optional models…', text: s.source ? 'Only for drawing in this browser; the backend has its own' : 'This copy cannot draw in the browser', mod: 'disabled' },
+  ];
+}
+
+/** @param {string} v */
+function onEngineMenu(v) {
+  if (v === 'check') engine.check();
+  if (v === 'auto' || v === 'browser') engine.setSource(v);
+  if (v === 'models') engine.openModels();
+}
+
+let queued = false;
+/** Bring all controls up to date in the next frame. */
+function refresh() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; render(); });
+}
+
+const STATUS_TEXT = /** @type {Record<string, string>} */ ({ connected: 'backend', reconnecting: 'reconnecting…', offline: 'offline', static: 'static (no backend)' });
+
+function render() {
+  // toolbar
+  $('[data-role="file-name"]').textContent = card ? card.name : '';
+  $('[data-role="file-name"]').title = card ? `${card.name} · ${card.bitmap.width} × ${card.bitmap.height} px` : '';
+  undoButton.update(history.pastLabels);
+  redoButton.update(history.futureLabels);
+  viewCombo.set(view);
+  clickCombo.set(clicks);
+  for (const c of [viewCombo, clickCombo]) c.setDisabled(!card);
+  saveCombo.setDisabled(!info || working);
+
+  // where it is computed
+  const s = engineState, chip = $('.backend-group'), browser = s.source === 'browser', loading = browser && s.browser === 'loading';
+  for (const k of Object.keys(STATUS_TEXT)) chip.classList.toggle(`backend-group--${k}`, s.status === k);
+  chip.classList.toggle('backend-group--browser', browser);
+  $('.backend-group__label').textContent = browser ? 'in browser' : STATUS_TEXT[s.status] || s.status;
+  $('[data-action="check"]').title = browser ? `The line art is computed in this browser (${s.browser === 'ready' ? 'loaded' : loading ? 'loading' : 'loads on first use'}).`
+    : s.source ? `The line art is computed by the Python backend: ${s.status}. Click to check now.` : 'This copy cannot compute line art.';
+  const ring = $('[data-role="ring"]');
+  ring.hidden = !working && !fetching;
+  ring.classList.toggle('detect-busy--progress', loading && s.progress > 0 && s.progress < 1);
+  ring.style.setProperty('--busy-progress', `${Math.round(100 * s.progress)}%`);
+
+  // stage
+  $('[data-role="empty"]').hidden = !!card;
+  $('[data-action="start"]').hidden = !card || !!info || working;
+  const busy = $('[data-role="busy"]');
+  busy.hidden = !working && !fetching;
+  busy.textContent = loading ? (s.progress < 1 ? `Loading: ${Math.round(100 * s.progress)} %` : 'Starting…') : phase || 'Drawing…';
+
+  // steps
+  $('[data-role="strip"]').classList.toggle('step-strip--folded', !strip);
+  $('[data-action="strip"]').setAttribute('aria-expanded', String(strip));
+  $('[data-action="strip"]').title = strip ? 'Fold the steps' : 'Unfold the steps';
+  for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.step-strip__step'))) {
+    b.disabled = !info;
+    const on = !ownLayers && Number(b.dataset.step) === shown;
+    b.classList.toggle('step-strip__step--on', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+
+  panel.update({ settings: history.state, below, info, layers: currentLayers(), canModels: true });
+  statusBar.update(!card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
+    : [[{ text: !ownLayers && shown === 1 && history.state.window ? 'Drag the frame to change the part that is drawn'
+      : `Click: ${clicks === 'subject' ? 'add an object to the subject' : clicks === 'background' ? 'put an object into the background' : 'remove an object'}` }],
+    [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: '1' }, { text: ' to ' }, { kbd: '6' }, { text: ' steps' }], [{ kbd: 'V' }, { text: ' view' }]]);
+  hints.update();
+}
+
+const HELP = `<div class="help"><div class="help__column">
+  <p class="help__intro">Turns a flat card into a drawing to print and colour in. It draws what the card shows; it does not complete what the text or the frame covers.</p>
+  <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
+  <li>Start with a preset and the sliders at the top. The six steps below them are for more control.</li>
+  <li>A click on a step's picture shows that step and opens its settings. Changing a setting shows its own step if the shown one does not depend on it.</li>
+  <li><i>Click: Subject</i> adds an object to the subject, <i>Background</i> takes it out, <i>Remove</i> deletes it from the picture. A click on a mark removes the mark.</li>
+  <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
+  <li><i>View: Colour by numbers</i> shows areas with numbers. The number of a very small area is beside it, with a line to it.</li></ul></div>
+  <div class="help__column"><h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
+  <li>Click marks an object · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
+  <li><kbd>1</kbd> to <kbd>6</kbd> steps · <kbd>V</kbd> view · <kbd>C</kbd> what a click does · <kbd>P</kbd> side panel</li>
+  <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
+  <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
+
+/** @type {any} */ let about = null;
+/** @type {Record<string, () => void>} */
+const ACTIONS = {
+  open: () => $('[data-role="file"]').click(),
+  undo: () => step('undo'),
+  redo: () => step('redo'),
+  start: () => { draw(); },
+  check: () => { engine.check(); },
+  strip: () => { strip = !strip; remember(); refresh(); },
+  help: () => { dialog.info('Line art', HELP); },
+  about: () => { openAbout(about); },
+};
+document.addEventListener('click', (e) => {
+  const el = /** @type {HTMLElement} */ (e.target);
+  const action = /** @type {HTMLElement | null} */ (el.closest('[data-action]')), at = /** @type {HTMLElement | null} */ (el.closest('.step-strip__step'));
+  if (action && ACTIONS[action.dataset.action || '']) ACTIONS[action.dataset.action || '']();
+  if (at) showStep(Number(at.dataset.step));
+});
+$('[data-role="settings"]').addEventListener('toggle', remember, true);
+
+$('[data-role="file"]').addEventListener('change', (/** @type {Event} */ e) => {
+  const input = /** @type {HTMLInputElement} */ (e.target);
+  if (input.files?.[0]) openFile(input.files[0]);
+  input.value = '';
+});
+const drop = $('[data-role="stage"]');
+drop.addEventListener('dragover', (/** @type {DragEvent} */ e) => { e.preventDefault(); drop.classList.add('viewer--drop'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('viewer--drop'));
+drop.addEventListener('drop', (/** @type {DragEvent} */ e) => {
+  e.preventDefault();
+  drop.classList.remove('viewer--drop');
+  if (e.dataTransfer?.files[0]) openFile(e.dataTransfer.files[0]);
+});
+addEventListener('paste', (e) => {
+  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
+  if (f) openFile(f);
+});
+
+addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (document.querySelector('dialog[open]')) return;
+  const inSlider = e.target instanceof HTMLInputElement && e.target.type !== 'text'; // sliders and boxes use no letters
+  if (keysTaken(e.target) && !inSlider && !mod) return;
+  if (mod && (k === 'z' || k === 'y')) { e.preventDefault(); step(k === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
+  if (e.key === '?') { ACTIONS.help(); return; }
+  if (!mod && !e.altKey && (k === '+' || k === '-')) { stage.zoom(k === '+' ? 1.25 : 0.8); return; }
+  const button = buttonForKey(e, KEYS);
+  if (!button) return;
+  e.preventDefault();
+  if (!button.disabled) button.click();
+});
+const hints = createKeyHints(KEYS);
+
+offerUpdates($('[data-role="toasts"]'));
+mountAbout($('[data-role="about"]')).then((a) => { about = a; });
+engine.start();
+refresh();
+
+/** For the end-to-end test and the console. */
+/** @type {any} */ (globalThis).CS = { lineart: { openFile, engine, stage, engineMenu, get info() { return info; }, get working() { return working || fetching; }, get settings() { return history.state; },
+  get shown() { return shown; }, get view() { return view; }, get pictures() { return [...pictures.keys()]; } } };

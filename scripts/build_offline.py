@@ -30,6 +30,7 @@ import hashlib
 import io
 import json
 import shutil
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -49,6 +50,7 @@ ORT_FILES = ["ort.wasm.min.mjs", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-th
 
 CACHE = ROOT / "dist" / "offline-cache"  # downloads, kept between builds
 OUT = ROOT / "dist" / "offline"
+QUANTIZE = ["--with", "onnx==1.24.0", "--with", "sympy==1.14.0"]  # for scripts/quantize.py
 WHEELS = ROOT / "dist" / "pyodide-build" / "dist"  # scripts/pyodide/build_opencv.sh
 
 # What each model does in the browser, for the download dialog (the registry describes the CLI).
@@ -61,6 +63,19 @@ EFFECT = {
     "edges": {"summary": "A learned edge detector that finds clear acrylic stands for the occlusion layer. Needs a browser "
                          "with JavaScript Promise Integration (Chromium); elsewhere the occlusion layer runs without it.",
               "changes_outline": False, "layers": [], "needs_jspi": True},
+}
+
+# The same for the line art page; `standard`: ticked when the page asks for the first download.
+LINEART = {
+    "edges": {"summary": "Finds the lines of the drawing. Without it the lines come from dark strokes and colour borders and are busier.", "standard": True},
+    "ocr": {"summary": "Finds printed text, so it can give way to the picture around it.", "standard": True},
+    "subject": {"summary": "Finds the main subject, which then gets the bold outline and more detail than the background.", "standard": True},
+    "upscale": {"summary": "Smooth lines from small pictures (below about 500 px). Adds about 15 s once per picture.", "standard": True},
+    "drawing": {"summary": "Clean lines as an illustrator would draw them, to mix with the others. Adds about 20 s once per picture.", "standard": False},
+    "click": {"summary": "Finds the object at a point you click, to add a second subject or to remove something. Adds about 10 s once per picture.",
+              "standard": False},
+    "figure": {"summary": "Finds drawn figures with arms and legs, which the small subject model often misses. Adds about 20 s once per picture "
+                          "and needs more than 1 GB of memory, so better not on a phone.", "standard": False},
 }
 
 
@@ -170,12 +185,18 @@ def build_models() -> list[dict]:
         for index, f in enumerate(info["files"]):
             if not f.browser:
                 continue
-            src = MODELS_DIR / f.path
-            rel = f"models/{f.path}"
+            if f.quantized and not (MODELS_DIR / f.quantized).exists():
+                log(f"quantize {f.path} (about 1 minute)")
+                subprocess.run(["uv", "run", *QUANTIZE, str(ROOT / "scripts" / "quantize.py")], check=True, cwd=ROOT)
+            path = f.quantized or f.path
+            src = MODELS_DIR / path
+            rel = f"models/{path}"
             (OUT / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, OUT / rel)
             files.append({"path": rel, "size": src.stat().st_size, "sha256": file_sha256(src), "index": index})
-        out.append({"name": name, "title": info["title"], **EFFECT[name],
+        out.append({"name": name, "title": info["title"], "uses": list(info["uses"]),
+                    **EFFECT.get(name, {"summary": "", "changes_outline": False, "layers": []}),
+                    **({"lineart": LINEART[name]} if name in LINEART else {}),
                     **{k: info[k] for k in ("homepage", "project", "license", "license_url", "paper")},
                     "files": files})
     return out

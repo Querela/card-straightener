@@ -2,7 +2,7 @@
 /* Module worker for the detection in the browser (plan 17): runs detect/engine.js off the page's
  * thread. Created by detect/client.js with new Worker(new URL('./worker.js', import.meta.url),
  * {type: 'module'}), which works unbuilt and in the Vite build. Messages: {id, type, ...} in,
- * {id, ok, value | error} out, plus {type: 'progress' | 'modelFailed'} events.
+ * {id, ok, value | error} out, plus {type: 'progress' | 'modelFailed' | 'modelRuns'} events.
  */
 import { createEngine } from './engine.js';
 import { cachedFetch, cleanup } from './offline.js';
@@ -29,6 +29,10 @@ async function handle(msg) {
     case 'detect': return need().detect(msg.key, new Uint8Array(msg.pixels), msg.width, msg.height, msg.options || {});
     case 'select': return need().select(msg.key, msg.options);
     case 'outline': return need().outline(msg.key);
+    case 'lineart': return need().lineart(msg.key, { ...msg.options, ...(msg.pixels ? { pixels: new Uint8Array(msg.pixels) } : {}) },
+      (model) => post({ type: 'modelRuns', name: model }));
+    case 'lineartPicture': return need().lineartPicture(msg.key, msg.name);
+    case 'lineartSVG': return need().lineartSVG(msg.key, msg.name, msg.dpi);
     case 'layer': return need().layer(msg.key, msg.name);
     default: throw new Error(`unknown message ${msg.type}`);
   }

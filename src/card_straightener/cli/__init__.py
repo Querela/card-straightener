@@ -17,6 +17,8 @@ COMMANDS = {
     "extract": ("extract", "detect cards in photos and write flat, rectified scans"),
     "picker": ("picker", "serve the web corner picker with the bridge to the pipeline"),
     "bleed": ("bleed", "add a print bleed to flat card images"),
+    "art": ("art", "cut the art out of flat card images"),
+    "lineart": ("lineart", "turn flat card images into line art to colour in"),
     "title": ("title", "read title, HP, number and illustrator (needs the ocr extra and models)"),
     "models": ("models", "list or download the optional on-device models"),
     "feedback": ("feedback", "record and re-check feedback on results"),

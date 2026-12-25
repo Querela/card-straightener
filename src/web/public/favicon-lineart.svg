@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Line art: a card whose picture is half drawn, half coloured, with a pencil -->
+  <rect width="32" height="32" rx="7" fill="#16171b"/>
+  <rect x="5" y="3" width="19" height="26" rx="2.2" fill="#eef0f4"/>
+  <path d="M7.5 19.5l4.6-7 3.6 4.6 2-2.6 3.8 5z" fill="#7aa2ff"/>
+  <path d="M7.5 19.5l4.6-7 3.6 4.6 2-2.6 3.8 5M8 23h9M8 25.6h6" fill="none" stroke="#16171b" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="17.6" cy="8.6" r="2.3" fill="none" stroke="#16171b" stroke-width="1.4"/>
+  <path d="M28.6 13.2l-3-1.8-6.4 10.8-.3 4 3.3-2.2z" fill="#ffd54f" stroke="#16171b" stroke-width="1"/>
+</svg>

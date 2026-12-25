@@ -136,13 +136,14 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   document.body.appendChild(menu);
 
   /**
-   * Items; mod 'heading' is a group title, not choosable; mod 'disabled' is shown greyed out and cannot be
+   * Items; mod 'heading' is a group title and 'note' a line of text, both not choosable; mod 'disabled' is shown greyed out and cannot be
    * chosen (its text says why); `check` makes a checkbox entry; `icon` (HTML, from menuIcon) stands in front of the label.
    * @param {{value: string, label: string, text?: string, mod?: string, check?: boolean, icon?: string}[]} items
    */
   function setItems(items) {
     list.innerHTML = items.map((o) => o.mod === 'heading'
       ? `<div class="combo-button__heading" role="presentation">${o.icon || ''}${esc(o.label)}${o.text ? ` <span class="combo-button__heading-count">${esc(o.text)}</span>` : ''}</div>`
+      : o.mod === 'note' ? `<div class="combo-button__note" role="presentation">${esc(o.label)}</div>`
       : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}"`
       + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}"${o.mod === 'disabled' ? ' disabled aria-disabled="true"' : ''}>`
       + `<span class="combo-button__option-label">${o.icon || ''}${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
@@ -179,6 +180,9 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     toggle.focus(); // not the hidden item: its keydown handler would swallow Esc meant for the app
     onPick(v);
   });
+  menu.addEventListener('mousedown', (e) => { // a click on plain text keeps the focus, so the arrow keys go on working
+    if (/** @type {HTMLElement} */ (e.target).closest('.combo-button__note, .combo-button__heading')) e.preventDefault();
+  });
   menu.addEventListener('keydown', (e) => {
     if (menu.hidden) return;
     const items = $$(menu, '[data-value]:not([disabled])');
@@ -204,7 +208,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
  * Undo or redo as a split button: the icon steps once (its data-action reaches the toolbar
  * handler), ▾ lists the history to jump several steps at once, or to either end.
  * @param {HTMLElement} root an empty .combo-button element with data-history="undo" | "redo"
- * @param {() => {label: string, step: import('./picker.js').Step}[]} getSteps in order (the next one first)
+ * @param {() => {label: string, icon?: string}[]} getSteps in order (the next one first), icon as HTML
  * @param {(steps: string) => void} onJump number of steps, or "all"
  */
 function createHistoryButton(root, getSteps, onJump) {
@@ -218,8 +222,8 @@ function createHistoryButton(root, getSteps, onJump) {
   const popup = createPopupMenu(root, toggle, `${verb} history`, onJump, () => {
     const steps = getSteps();
     /** @type {{value: string, label: string, text?: string, mod?: string, icon?: string}[]} */
-    const items = steps.slice(0, LIST).map(({ label, step }, i) => ({ value: String(i + 1), label, text: i ? `${i + 1} steps` : '1 step', icon: stepIcon(step) }));
-    if (steps.length > LIST) items.push({ value: 'none', label: `… ${steps.length - LIST} older`, mod: 'muted' });
+    const items = steps.slice(0, LIST).map(({ label, icon }, i) => ({ value: String(i + 1), label, text: i ? `${i + 1} steps` : '1 step', icon }));
+    if (steps.length > LIST) items.push({ value: '', label: `… ${steps.length - LIST} older`, mod: 'note' });
     items.push({ value: 'all', label: undo ? 'Back to the start' : 'Redo all', text: `all ${steps.length} steps`, mod: 'end', icon: menuIcon('history', undo ? 'start' : 'end') });
     return items;
   });
@@ -473,9 +477,10 @@ function createToolbar(root, store, onAction) {
     onToggle: (v) => onAction('show-group', showEl, v),
   });
   showCombo.toggle.title = 'Choose what is shown: edge points, edge lines, bend guides, bend curves, detected outline';
-  const jump = (/** @type {string} */ action) => (/** @type {string} */ v) => { if (v !== 'none') onAction(action, root, v); };
-  const undoBtn = createHistoryButton($(root, '[data-history="undo"]'), () => store.history.pastSteps, jump('undo'));
-  const redoBtn = createHistoryButton($(root, '[data-history="redo"]'), () => store.history.futureSteps, jump('redo'));
+  const jump = (/** @type {string} */ action) => (/** @type {string} */ v) => onAction(action, root, v);
+  const drawn = (/** @type {{label: string, step: import('./picker.js').Step}[]} */ steps) => steps.map(({ label, step }) => ({ label, icon: stepIcon(step) }));
+  const undoBtn = createHistoryButton($(root, '[data-history="undo"]'), () => drawn(store.history.pastSteps), jump('undo'));
+  const redoBtn = createHistoryButton($(root, '[data-history="redo"]'), () => drawn(store.history.futureSteps), jump('redo'));
 
   /** @param {any} s */
   function update(s) {
@@ -1675,4 +1680,4 @@ function helpHTML() {
 }
 
 export { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-  createSidePanel, createToasts, createDialog, createComboButton, createEdgePanel, createMeasurePanel, createStatusBar, anyPopupOpen, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
+  createSidePanel, createToasts, createDialog, createComboButton, createHistoryButton, createPopupMenu, createEdgePanel, createMeasurePanel, createStatusBar, anyPopupOpen, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };

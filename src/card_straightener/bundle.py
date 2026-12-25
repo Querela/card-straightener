@@ -16,12 +16,15 @@ PACKAGE = Path(__file__).resolve().parent
 
 
 def package_zip(package: Path = PACKAGE) -> bytes:
-    """The top-level modules of the package, with fixed timestamps: the same sources give the
-    same bytes, and so the same file name (`package_name`)."""
+    """The modules of the package and its subpackages except `cli/` and their data files, with fixed timestamps: the same
+    sources give the same bytes, and so the same file name (`package_name`)."""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for f in sorted(package.glob("*.py")):
-            info = zipfile.ZipInfo(f"card_straightener/{f.name}", date_time=(2020, 1, 1, 0, 0, 0))
+        for f in sorted([*package.rglob("*.py"), *package.rglob("*.npz")]):
+            name = f.relative_to(package)
+            if name.parts[0] == "cli":
+                continue
+            info = zipfile.ZipInfo(f"card_straightener/{name.as_posix()}", date_time=(2020, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, f.read_bytes())
     return buf.getvalue()

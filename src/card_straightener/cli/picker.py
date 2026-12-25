@@ -51,6 +51,8 @@ from card_straightener.feedback import (ANNOTATIONS_FILE, ANNOTATIONS_LOCK, anno
 from card_straightener.imageio import IMAGE_SUFFIXES, file_sha256, iter_images, load_image, read_jsonl, to_jsonable
 from card_straightener.hints import EDGES, detect_json, outline_json
 from card_straightener.layers import render_layer
+from card_straightener.lineart import Lineart, pictures
+from card_straightener.lineart.options import from_json
 from card_straightener.pipeline import Detection, DetectionError, Options, Result, detect, extract
 from card_straightener.warp import checked_bend
 
@@ -149,6 +151,8 @@ class Bridge:
         self._outlines: dict[tuple, dict[str, Any]] = {}  # per result key, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
+        self._lineart: OrderedDict[tuple[str, float], Lineart] = OrderedDict()  # per picture, with the results of its steps
+        self._lineart_lock = threading.Lock()
         self.offline_dir = OFFLINE_DIR
         self._package: tuple[str, bytes] | None = None  # the live package zip of the last offline.json
 
@@ -405,6 +409,37 @@ class Bridge:
         except KeyError:
             raise BridgeError(HTTPStatus.NOT_FOUND, f"layer not available: {name}") from None
 
+    def lineart(self, payload: dict[str, Any]) -> tuple[bytes, str]:
+        """The line art of a flat card (plan 30): body and content type. `options`: the settings that
+        differ from the defaults; `colors`: flat colours, too. Without `picture` the answer is
+        `pictures.info`, with it that picture as PNG, with `svg` that drawing as SVG. The steps are
+        cached, so asking for the pictures of a result one by one computes nothing twice."""
+        p = self.resolve(payload.get("path"))
+        name, vector, dpi = payload.get("picture"), payload.get("svg"), payload.get("dpi", 300)
+        if isinstance(dpi, bool) or not isinstance(dpi, (int, float)) or not 10 <= dpi <= 2400:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "dpi must be between 10 and 2400")
+        try:
+            options = from_json(payload.get("options") or {})
+        except ValueError as exc:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+        with self._lineart_lock:  # one at a time: the large models need much memory
+            key = (str(p), p.stat().st_mtime)
+            card = self._lineart.pop(key, None) or Lineart(load_image(p).bgr)
+            self._lineart[key] = card
+            while len(self._lineart) > 2:
+                self._lineart.popitem(last=False)
+            try:
+                result = card.run(options, colors=payload.get("colors") is True or (name or vector) in pictures.COLORED)
+                if vector:
+                    return pictures.svg(result, str(vector), float(dpi)).encode("utf-8"), "image/svg+xml"
+                if name:
+                    return encode_png(cv2.cvtColor(pictures.picture(result, str(name)), cv2.COLOR_RGBA2BGRA)), "image/png"
+            except ValueError as exc:
+                raise BridgeError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+            except KeyError:
+                raise BridgeError(HTTPStatus.NOT_FOUND, f"not available: {name or vector}") from None
+            return json.dumps(pictures.info(card, result)).encode("utf-8"), "application/json; charset=utf-8"
+
     def save(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Save one card of an image: `card` replaces that saved card, null (or missing) adds a new one."""
         p = self._annotatable(payload.get("path"))
@@ -456,6 +491,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     * GET /api/layer?path=&name=: one debug layer as PNG.
       All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, and &single=1.
     * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
+    * POST /api/lineart: {path, options, picture | svg, dpi}: line art of a flat card (plan 30).
     * POST /api/save: JSON annotation (quad, edge points, pins, guides, bend, note) of one card: `card`
       replaces that saved card, null adds a new card (plan 22); the old record goes to the history file.
     * POST /api/remove: {path, card}: remove a saved card (to the history file).
@@ -558,6 +594,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     length = self._length(MAX_UPLOAD, "image too large")
                     name = unquote(self.headers.get("X-Filename") or "")
                     return self._json(bridge.upload(self.rfile.read(length), name))
+                if route == ("POST", "/api/lineart"):
+                    return self._send(HTTPStatus.OK, *bridge.lineart(self._json_body(100_000)))
                 if route == ("POST", "/api/save"):
                     return self._json(bridge.save(self._json_body(2_000_000)))
                 if route == ("POST", "/api/remove"):

@@ -2,7 +2,7 @@ name: CI
 
 # The tests of the Python package and of the web apps, on every pull request and on main. The example
 # photos are not in git: the tests use synthetic scenes and skip what needs the photos. The checks of the
-# installable build and of the detection in the browser (e2e_pwa, e2e_detect) need the browser bundle and
+# installable build and of Python in the browser (e2e_pwa, e2e_detect, e2e_lineart static) need the browser bundle and
 # run in pages.yml.
 on:
   push:
@@ -61,7 +61,7 @@ jobs:
       - name: Unused code (recommendation, never fails)
         run: python3 scripts/unused.py web
 
-  # the corner picker (with its backend and without) and the print bleed page in a browser
+  # the corner picker (with its backend and without) the print bleed page and the line art page in a browser
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -79,6 +79,10 @@ jobs:
 
       - name: Print bleed page
         run: uv run --group e2e tests/e2e/e2e_bleed.py --synthetic
+
+      # without the models in .models/: the drawing comes from OpenCV alone
+      - name: Line art page
+        run: uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections backend
 
       - name: Corner picker
         run: uv run --group e2e tests/e2e/e2e_picker.py --synthetic

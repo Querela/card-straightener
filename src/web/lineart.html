@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16171b">
+  <title>Card line art</title>
+  <link rel="icon" href="favicon-lineart.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="app lineart-app">
+  <!-- ======================================================================
+       Toolbar
+       ====================================================================== -->
+  <header class="toolbar">
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open" title="Open a flat card image, or drop / paste one (Ctrl+O)">Open…</button>
+      <span class="bleed-app__file lineart-app__file" data-role="file-name"></span>
+      <div class="combo-button" data-history="undo" role="group" aria-label="Undo"></div>
+      <div class="combo-button" data-history="redo" role="group" aria-label="Redo"></div>
+    </div>
+
+    <div class="toolbar__group" role="group" aria-label="View">
+      <div class="combo-button" data-combo="view" role="group" aria-label="View"></div>
+      <div class="combo-button" data-combo="click" role="group" aria-label="What a click marks"></div>
+    </div>
+
+    <!-- where the line art is computed; the underline shows the backend's connection -->
+    <div class="toolbar__group backend-group backend-group--offline" role="group" aria-label="Where it is computed">
+      <button type="button" class="backend-group__status" data-action="check">
+        <span class="backend-group__dot" aria-hidden="true"></span><span class="backend-group__label">offline</span>
+      </button>
+      <span class="detect-busy" data-role="ring" hidden></span>
+      <button type="button" class="backend-group__menu" data-role="engine-menu" aria-haspopup="menu" aria-expanded="false" title="Where the line art is computed, optional models">▾</button>
+    </div>
+
+    <div class="toolbar__group">
+      <div class="combo-button" data-combo="save" role="group" aria-label="Save"></div>
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help (?)" aria-label="Help">?</button>
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="about" title="About: version, third-party parts and licenses" aria-label="About">i</button>
+    </div>
+  </header>
+
+  <main class="app__main">
+    <div class="viewer lineart-stage" data-role="stage">
+      <canvas class="viewer__canvas" data-role="canvas"></canvas>
+      <div class="lineart-stage__marks" data-role="marks"></div>
+      <div class="viewer__empty" data-role="empty">
+        <p class="viewer__empty-title">Open, drop or paste a card image</p>
+        <p class="viewer__empty-text">A flat card: an official scan, or a card straightened with the corner picker or <code>card-straightener extract</code>. It becomes a black-and-white drawing to print and colour in, or a colour by numbers page.</p>
+      </div>
+      <button type="button" class="toolbar__button toolbar__button--primary lineart-stage__start" data-action="start" hidden>Draw the line art…</button>
+      <p class="bleed-stage__busy" data-role="busy" hidden>Drawing…</p>
+    </div>
+
+    <!-- the steps; on a phone they are a tab of the side panel -->
+    <nav class="step-strip" data-role="strip" aria-label="Steps">
+      <button type="button" class="step-strip__toggle" data-action="strip" aria-expanded="true" title="Fold the steps">⇥ <span>Steps</span></button>
+      <div class="step-strip__list" data-role="steps"></div>
+    </nav>
+
+    <aside class="side-panel" data-role="side">
+      <nav class="side-panel__tabs" role="tablist">
+        <button type="button" class="side-panel__collapse" data-role="collapse" aria-expanded="true" title="Hide the side panel (P)"></button>
+        <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="settings">Settings</button>
+        <button type="button" class="side-panel__tab lineart-app__phone" data-tab-button="steps">Steps</button>
+        <button type="button" class="side-panel__tab" data-tab-button="layers">Layers</button>
+      </nav>
+      <section class="side-panel__section" data-tab="settings" data-role="settings"></section>
+      <section class="side-panel__section" data-tab="steps" hidden><div class="step-strip__list step-strip__list--grid" data-role="steps"></div></section>
+      <section class="side-panel__section layer-panel" data-tab="layers" data-role="layers" hidden></section>
+    </aside>
+  </main>
+
+  <footer class="status-bar"><span class="status-bar__text" data-role="status"></span><span class="about-meta" data-role="about"></span></footer>
+
+  <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
+  <dialog class="dialog" data-role="dialog"></dialog>
+  <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
+
+  <script type="module" src="lineart/app.js"></script>
+</body>
+</html>

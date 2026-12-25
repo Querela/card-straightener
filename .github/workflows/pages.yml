@@ -88,7 +88,7 @@ jobs:
           path: |
             .models
             dist/offline-cache
-          key: offline-inputs-${{ hashFiles('src/card_straightener/models.py', 'scripts/build_offline.py') }}
+          key: offline-inputs-${{ hashFiles('src/card_straightener/models.py', 'scripts/build_offline.py', 'scripts/quantize.py') }}
 
       - name: Install
         run: |
@@ -117,11 +117,12 @@ jobs:
           find dist/web -type f -not -path 'dist/web/pyodide/*' -not -path 'dist/web/ort/*' | sort
 
       - name: End-to-end checks
-        # the installable app; the detection in the browser on a synthetic photo (parity with CPython)
+        # the installable app; the detection and the line art in the browser on synthetic pictures (parity with CPython)
         run: |
           uv run --group e2e playwright install --with-deps --only-shell chromium
           uv run --group e2e tests/e2e/e2e_pwa.py
           uv run --group e2e tests/e2e/e2e_detect.py
+          uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections static
 
       - uses: actions/configure-pages@v6
 

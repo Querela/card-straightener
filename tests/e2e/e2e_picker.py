@@ -243,6 +243,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
         const a = c('[data-role="detect-busy"]'), b = c('.backend-group__dot'); return Math.hypot(a[0] - b[0], a[1] - b[1]); }""")
     shot("02a_busy.png")
     load = busy_as({**was, "browser": "loading", "progress": 0.37})
+    settle(page, '[data-action="bridge-check"][title^="Loading"]')  # the ring was already there: wait for the redraw
     tip = page.get_attribute('[data-action="bridge-check"]', "title") or ""
     shot("02a_loading.png")
     check("the busy ring is centred on the connection dot and moves no button", idle == spin == load == busy_as(was) and ring_at < 0.75

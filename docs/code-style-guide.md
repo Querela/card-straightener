@@ -19,7 +19,7 @@ How the code of this project is written, which feedback shaped that, and what to
 
 ```
 src/web/
-  index.html, bleed.html   static markup of each page
+  index.html, …            static markup of each page
   style.css                tokens, then one section per block
   lib/                     shared by the pages, knows none of them
   picker/                  one page: picker.js (model), ui.js and viewer.js (view), app.js (composition)

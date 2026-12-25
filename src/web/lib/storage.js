@@ -236,12 +236,22 @@ function createBridge(opts) {
     return data;
   }
 
+  /** @param {string} path @param {any} body */
+  const post = (path, body) => request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
   /** @param {string} path @param {any} body @returns {Promise<any>} */
   async function postJSON(path, body) {
-    const res = await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await post(path, body);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
+  }
+
+  /** The line art of a flat card as a file: `picture` (PNG) or `svg`. @param {any} payload @returns {Promise<Blob>} */
+  async function lineartFile(payload) {
+    const res = await post('/api/lineart', payload);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    return res.blob();
   }
 
   function start() {
@@ -274,6 +284,8 @@ function createBridge(opts) {
     save: (/** @type {any} */ payload) => postJSON('/api/save', payload),
     remove: (/** @type {string} */ path, /** @type {number} */ card) => postJSON('/api/remove', { path, card }),
     upload,
+    lineart: (/** @type {any} */ payload) => postJSON('/api/lineart', payload),
+    lineartFile,
   };
 }
 

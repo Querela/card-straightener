@@ -11,7 +11,8 @@ import { loadManifest, status } from './offline.js';
 
 /**
  * @param {{base?: URL, onState?: (s: {state: DetectorState, progress: number, error?: string}) => void,
- *   onModelFailed?: (name: string, error: string) => void}} [opts]
+ *   onModelFailed?: (name: string, error: string) => void, onModelRuns?: (name: string) => void}} [opts]
+ *   onModelRuns: the line art starts a model
  */
 export function createLocalDetector(opts = {}) {
   const base = opts.base || new URL('./', document.baseURI);
@@ -25,6 +26,8 @@ export function createLocalDetector(opts = {}) {
   let nextId = 1;
   /** @type {Map<number, {resolve: (v: any) => void, reject: (e: Error) => void}>} */
   const pending = new Map();
+  /** @type {string[]} pictures the worker has for the line art, as many as it keeps (lineart/browser.py KEEP) */
+  let lineartKeys = [];
   /** @type {Map<string, string>} object URLs of layers, by sha256 + name */
   const layerURLs = new Map();
 
@@ -67,6 +70,7 @@ export function createLocalDetector(opts = {}) {
         return;
       }
       if (msg.type === 'modelFailed') { if (opts.onModelFailed) opts.onModelFailed(msg.name, msg.error); return; }
+      if (msg.type === 'modelRuns') { if (opts.onModelRuns) opts.onModelRuns(msg.name); return; }
       const p = pending.get(msg.id);
       if (!p) return;
       pending.delete(msg.id);
@@ -93,6 +97,7 @@ export function createLocalDetector(opts = {}) {
       })().catch((err) => {
         loading = null;
         if (worker) { worker.terminate(); worker = null; }
+        lineartKeys = [];
         setState('failed', err.message);
         throw err;
       });
@@ -150,6 +155,25 @@ export function createLocalDetector(opts = {}) {
       dropLayers();
       return call('select', { key: sha, options: o });
     },
+    /**
+     * The line art of a flat card (plan 30); see `lineart` in detect/engine.js for the answer.
+     * @param {string} sha @param {ImageBitmap | HTMLImageElement} img @param {{models: string[], options: Record<string, any>, colors?: boolean}} o
+     */
+    async lineart(sha, img, o) {
+      await load();
+      await call('models', { names: o.models });
+      const px = lineartKeys.includes(sha) ? null : pixels(img);
+      lineartKeys = [...lineartKeys.filter((k) => k !== sha), sha].slice(-2);
+      const options = { options: o.options, colors: o.colors, ...(px ? { width: px.width, height: px.height } : {}) };
+      return call('lineart', { key: sha, options, ...(px ? { pixels: px.data.buffer } : {}) }, px ? [px.data.buffer] : []);
+    },
+    /** A picture of the last line art of this card. @param {string} sha @param {string} name @returns {Promise<ImageData>} */
+    async lineartPicture(sha, name) {
+      const px = await call('lineartPicture', { key: sha, name });
+      return new ImageData(new Uint8ClampedArray(px.data.buffer), px.width, px.height);
+    },
+    /** @param {string} sha @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
+    async lineartSVG(sha, name, dpi) { return call('lineartSVG', { key: sha, name, dpi }); },
     /** @param {string} sha */
     async outline(sha) { await load(); return call('outline', { key: sha }); },
     /** A debug layer as an object URL (PNG). @param {string} sha @param {string} name */

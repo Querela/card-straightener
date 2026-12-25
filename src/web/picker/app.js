@@ -15,11 +15,12 @@ import {
   createMiniPreview, createPreviewPanel, createRadialMenu, createSidePanel, createStatusBar, createStatusChip,
   createToasts, createToolbar, helpHTML,
 } from './ui.js';
-import { createMinimap, createViewer } from './viewer.js';
+import { createImageMinimap, createViewer } from './viewer.js';
 import { createLayerPanel } from './layers.js';
 import { createEdgeGridPanel } from './edgegrid.js';
 import { createDetection } from './detection.js';
-import { buttonForKey, createKeyHints, keysTaken } from './keyhints.js';
+import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { BUTTON_KEYS } from './keyhints.js';
 import { openShared } from './share.js';
 import { offerUpdates } from '../lib/update.js';
 import { mountAbout, openAbout } from '../lib/about.js';
@@ -115,7 +116,7 @@ const viewer = createViewer(viewerRoot, store, {
   onPointer: (/** @type {any} */ p) => { if (measurePanel) measurePanel.setPointer(p); },
   onHintContext: () => scheduleUI(),
 });
-minimap = createMinimap(viewerRoot, store, viewer, getImage);
+minimap = createImageMinimap(viewerRoot, store, viewer, getImage);
 
 const edgePanel = createEdgePanel($('[data-role="edges"]'), store, onAction);
 measurePanel = createMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
@@ -1106,7 +1107,7 @@ function clickByKey(e, button) {
 document.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey) return; // the browser's and the system's keys
   const mod = e.ctrlKey || e.metaKey;
-  const button = buttonForKey(e);
+  const button = buttonForKey(e, BUTTON_KEYS);
   // Ctrl+O and Ctrl+S also work from a field, e.g. right after typing the card width; single keys do not
   if (keysTaken(e.target) && !(mod && button && !document.querySelector('dialog[open]'))) return;
   if (button) {
@@ -1161,7 +1162,7 @@ document.addEventListener('keydown', (e) => {
 // Section: start
 // ==========================================================================
 
-const keyHints = createKeyHints();
+const keyHints = createKeyHints(BUTTON_KEYS);
 if (window.innerWidth < 800) side.toggle(false); // after scheduleUI's state exists
 scheduleUI();
 bridge.start();
