@@ -234,6 +234,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     lefts = lambda: page.evaluate("() => [...document.querySelectorAll('.toolbar button')].map(b => b.getBoundingClientRect().left)")  # noqa: E731
     def busy_as(detect: dict) -> list:
         page.evaluate("d => CS.app.store.dispatch({ type: 'setDetect', detect: d })", detect)
+        page.wait_for_timeout(0)  # until it is drawn: from running to loading the ring stays visible, so settle alone returns at once
         settle(page, '[data-role="detect-busy"]', state="visible" if detect["running"] or detect["browser"] == "loading" else "hidden")
         return lefts()
     was = page.evaluate("() => { const { browser, progress, running } = CS.app.store.getState().detect; return { browser, progress, running }; }")
