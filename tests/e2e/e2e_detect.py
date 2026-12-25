@@ -280,6 +280,14 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
 
         # the occlusion layer switched on in the dialog: detected again, the layer is there and renders
         open_models(page)
+        size = page.viewport_size
+        page.set_viewport_size({"width": 390, "height": 844})
+        box, text = page.evaluate("""() => { const i = document.querySelector('dialog[open] [data-panel-action="occlusion"]'), r = document.createRange();
+            r.selectNodeContents(i.parentElement); r.setStartAfter(i);
+            const lines = [...r.getClientRects()].filter((x) => x.width > 2), b = i.getBoundingClientRect();
+            return [[b.right, b.bottom], lines.map((x) => [x.left, x.top])]; }""")
+        check("models: on a phone the text of the occlusion box wraps beside it, not below it", len(text) > 1 and text[0][1] < box[1] and all(x > box[0] for x, _ in text), f"{box} {text}")
+        page.set_viewport_size(size)
         page.check('dialog[open] [data-panel-action="occlusion"]')
         close_dialog(page)
         page.click('[data-action="detect"]')

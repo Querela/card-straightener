@@ -1,6 +1,6 @@
 # Plan 31: pen palettes for colour by numbers
 
-Prompt: [31-prompt.md](31-prompt.md). Status: **done** (2026-12-25), not merged yet. Branch `plan/31-pen-palettes` from `main` (3944562, version 0.7.0), in the main working directory.
+Prompt: [31-prompt.md](31-prompt.md). Status: **done** (2026-12-25), merged. Branch `plan/31-pen-palettes` from `main` (3944562, version 0.7.0), in the main working directory.
 
 ## Progress
 
@@ -10,7 +10,7 @@ Prompt: [31-prompt.md](31-prompt.md). Status: **done** (2026-12-25), not merged 
 - [x] 3. The section *Colour by numbers* and the palette window
 - [x] 4. End-to-end checks, docs, version, outcome; ask how to merge
 
-**Resume here:** nothing left but the merge.
+**Resume here:** nothing left.
 
 ## Context
 

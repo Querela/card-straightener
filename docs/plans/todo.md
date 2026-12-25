@@ -207,8 +207,6 @@ Seen in the new pictures, not looked into further:
 * maybe also splitting of styles and shared UI components; include a storybook style documentation to play around with the components. Similar to the mockups you created in the Claude artifacts...
 * those can then be conventions for future apps in this project
 
-- bug: text for checkbox in models dialog (python bridge) completely flows to next line instead of wrapping in mobile layout
-
 ## 31 — Pen palettes ([31-pen-palettes.md](31-pen-palettes.md))
 
 - Palettes as CSV; editing colours in the page.

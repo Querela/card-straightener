@@ -42,12 +42,12 @@ export function createDetection(env) {
       from: 'used from the next detection on', without: 'detecting without it', where: '▾ › Optional models…',
       noneHere: 'This copy has no detection in the browser.',
       panel: 'Optional models for the detection in this browser. The detection runs without them; each adds something on its own and can be removed again.',
-      backend: 'The backend uses its own models (`card-straightener models`).',
+      backend: 'The backend uses its own models (<code>card-straightener models</code>).',
     },
     onFiles: () => update(),
     onChanged: () => { if (env.onSettingsChanged) env.onSettingsChanged(); },
     extra: () => `<h3 class="detect-dialog__heading">Detection in this browser</h3>
-      <label class="detect-dialog__row"><input type="checkbox" data-panel-action="occlusion"${settings.occlusion ? ' checked' : ''}>
+      <label class="detect-dialog__row detect-dialog__row--check"><input type="checkbox" data-panel-action="occlusion"${settings.occlusion ? ' checked' : ''}>
         Occlusion layer: mark what covers the card (fingers, stands); about 1 s more per photo</label>
       <p class="detect-dialog__text">${local.jspi || local.state !== 'ready' ? '' : 'This browser cannot run the edge detector inside the pipeline (no JavaScript Promise Integration): the occlusion layer runs without it.'}</p>`,
     onAction: (action, el) => {

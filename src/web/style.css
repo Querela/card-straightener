@@ -2499,6 +2499,14 @@ kbd {
   align-items: center;
 }
 
+/* a checkbox with a long text: the text wraps beside the box instead of moving below it */
+.detect-dialog__row--check {
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+
+.detect-dialog__row--check input { flex: none; }
+
 .detect-dialog__state,
 .detect-dialog__progress {
   color: var(--color-muted);
