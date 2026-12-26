@@ -33,6 +33,62 @@ def says(page: Page, section: str, text: str) -> bool:
         return False
 
 
+def layout(browser, page: Page, url: str) -> None:
+    """The layout of an app: both frames of the gallery, then the page on its own as a working template."""
+    boxes = """() => Object.fromEntries([['bar', '.toolbar'], ['picture', '.viewer'], ['side', '.side-panel'], ['status', '.status-bar'], ['map', '.minimap'], ['tool', '.layout-app__panel']]
+      .map(([k, sel]) => { const r = document.querySelector(sel).getBoundingClientRect(); return [k, { x: r.left, y: r.top, right: r.right, bottom: r.bottom }]; }))"""
+    numbers = "() => [...document.querySelectorAll('.layout-number')].map((e) => e.textContent).sort().join('')"
+    ready = "() => !!(window.CS && CS.layout) && document.querySelectorAll('.layout-number').length === 7"
+    legend = page.locator("#layout .gallery__legend li").count()
+    for name in ("wide", "phone"):
+        frame = page.locator(f'[data-frame="{name}"]').element_handle().content_frame()
+        frame.wait_for_function(ready)
+        b = frame.evaluate(boxes)
+        check(f"layout, {name}: every number of the legend is on the page", frame.evaluate(numbers) == "".join(str(i + 1) for i in range(legend)), frame.evaluate(numbers))
+        beside, below = b["side"]["x"] >= b["picture"]["right"] - 1, b["side"]["y"] >= b["picture"]["bottom"] - 1
+        check(f"layout, {name}: the side panel is {'beside' if name == 'wide' else 'below'} the picture", (beside, below) == ((True, False) if name == "wide" else (False, True)), str(b))
+        check(f"layout, {name}: bars at the edges, tools at the top left, minimap at the bottom left",
+              b["bar"]["y"] == 0 and b["bar"]["bottom"] <= b["picture"]["y"] and b["status"]["y"] >= b["side"]["bottom"] - 1
+              and b["tool"]["x"] == b["map"]["x"] and b["tool"]["bottom"] < b["map"]["y"], str(b))
+        check(f"layout, {name}: the page itself never scrolls", frame.evaluate("() => { const e = document.documentElement; return e.scrollWidth <= innerWidth && e.scrollHeight <= innerHeight; }"))
+        frame.click('.side-panel [data-role="collapse"]')
+        c = frame.evaluate(boxes)
+        check(f"layout, {name}: the folded panel gives its space to the picture", c["picture"]["right"] > b["picture"]["right"] + 200 if name == "wide" else c["picture"]["bottom"] > b["picture"]["bottom"] + 100, str(c))
+        frame.click('.side-panel [data-role="collapse"]')
+
+    app = browser.new_page()
+    follow_page(app)
+    app.on("pageerror", lambda e: errors.append(str(e)))
+    app.goto(url + "gallery/layout.html")
+    app.wait_for_function(ready)
+    app.keyboard.press("n")
+    check("layout: without numbers it is a plain app", app.evaluate(numbers) == "" and app.locator(".toast").count() == 0)
+    app.click('[data-action="thicker"]')
+    app.click('[data-action="thicker"]')
+    app.keyboard.press("Control+z")
+    check("layout: undo, and the setting follows", app.input_value('[name="border"]') == "50" and app.inner_text('output[for="field-border"]') == "50 px")
+    app.click('[data-reset="border"]')
+    check("layout: the setting can be reset", app.input_value('[name="border"]') == "40" and not app.locator('[data-reset="border"]').is_visible())
+    app.keyboard.press("?")
+    check("layout: the help opens", app.locator("dialog[open]").count() == 1)
+    app.keyboard.press("Escape")
+    with app.expect_download() as got:
+        app.keyboard.press("Control+s")
+    check("layout: Save", got.value.suggested_filename == "example_border.png", got.value.suggested_filename)
+
+    app.goto(url + "components.html")
+    frame = app.locator('[data-frame="wide"]').element_handle().content_frame()
+    frame.wait_for_function(ready)
+    frame.click('.app-switcher [data-role="toggle"]')
+    frame.click('a[data-value="bleed"]')
+    try:
+        app.wait_for_url(url + "bleed.html", timeout=5000)
+    except PlaywrightTimeout:
+        pass
+    check("layout: links to the apps leave the frame", app.url == url + "bleed.html", app.url)
+    app.close()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shots", type=Path, default=None, help="write a screenshot to this directory")
@@ -47,6 +103,8 @@ def main() -> int:
         ids = page.evaluate("() => CS.gallery.ids")
         empty = [i for i in ids if not page.locator(f"#{i} .gallery__demo > *").count()]
         check("every section has a demo", len(ids) >= 15 and not empty, str(empty))
+
+        layout(browser, page, url)
 
         page.click('#combo [data-combo="aid"] [data-role="main"]')
         check("combo button: a click takes the next option", says(page, "combo", "Aid: outside"))

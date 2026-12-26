@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-26 (version 0.9.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-26 (version 0.9.1). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -17,21 +17,82 @@ The feedback comes from one person, the project owner, using the apps mostly wit
 
 ## Layout
 
-| Area | Holds | Rule |
+**Character.** Every app is a tool with one work area: one picture, and everything else serves it. The page is exactly as large as the window and does not scroll. The picture fills it, the bars around it are thin and dark, and every control has its fixed place, so that a new app feels familiar at once. The corner picker is the baseline.
+
+To try it out: the first section of the **component gallery**, `components.html`, shows this layout as a small working app, wide and on a phone, with the same numbers. It is local only (`card-straightener webapp` or `npm run dev`). The gallery also has every shared control; use one of them before drawing a new one.
+
+```
+wide (from 801 px)                                        phone (up to 800 px)
+┌──────────────────────────────────────────────────┐      ┌──────────────────────┐
+│ 1  apps  Open…  file  ↶ ↷ │ view │ save     ? i │      │ 1  apps  Open…  fil →│
+├──────────────────────────────────┬───────────────┤      ├──────────────────────┤
+│ ┌───────────┐  ┌────────────┐    │ » │ tab │ tab │      │ ┌───┐ ┌────────────┐ │
+│ │ 3 panel   │  │ 7 message  │    ├───────────────┤      │ │ 3 │ │ 7 message  │ │
+│ └───────────┘  └────────────┘    │               │      │ └───┘ └────────────┘ │
+│                                  │ 5  side panel │      │      2  picture      │
+│           2  picture             │    settings,  │      │ ┌───────────┐        │
+│                                  │    layers,    │      │ │ 4 minimap │        │
+│ ┌───────────┐                    │    output     │      │ └───────────┘        │
+│ │ 4 minimap │                    │               │      ├──────────────────────┤
+│ └───────────┘                    │               │      │ ▾ │ tab │ tab        │
+├──────────────────────────────────┴───────────────┤      ├──────────────────────┤
+│ 6  what a click and the keys do now      version │      │ 5  side panel        │
+└──────────────────────────────────────────────────┘      ├──────────────────────┤
+                                                          │ 6  status bar        │
+                                                          └──────────────────────┘
+```
+
+### Areas
+
+| | Area | Place and size | Holds | Rule |
+| --- | --- | --- | --- | --- |
+| 1 | Toolbar | Top, full width, 48 px | Actions for the whole app, in groups (order below) | One row. If it does not fit, it scrolls sideways; it never wraps. Only *Open…* is a primary button. |
+| 2 | Picture | Centre, all remaining space | The content. While there is none: what to open, and what the app does with it, in two or three sentences | It opens fitted and centred. Only another picture or *Fit* resets the view. |
+| 3 | Floating panel (optional) | Over the picture, top left | Tools for direct work on the picture (edges, measuring) | Movable by a grip (`⠿`). It disappears when its tool has nothing to act on. |
+| 4 | Minimap | Over the picture, bottom left | The zoom factor, *Fit*, and an overview while not everything is visible | It hides while there is no picture. |
+| 5 | Side panel | Right, 340 px | Settings, layers, information and output, as tabs | It folds down to its tabs (`P`). Its content scrolls up and down; the page never does. |
+| 6 | Status bar | Bottom, full width, 25 px | What a click and the keys do right now; the version on the right | Fixed height, one line. |
+| 7 | Messages | Below the toolbar, centred, over everything | Results and errors | They go by themselves, unless they ask something. |
+| | Step bar (line art only) | Between picture and side panel, 112 px | The steps of the work, as small pictures | It folds with the same arrow as the side panel, and scrolls if the pictures would get too small. |
+| | Dialog | Over everything, centred, 480 px; the help and *About* up to 1000 px | A decision, or a long text | One at a time. Prefer a message or the side panel. |
+
+**Order of the toolbar**, from left to right (a test checks it for every app):
+
+1. The app switcher, *Open…*, the name of the file (in the picker the list of images), undo and redo
+2. The view, and what a click does
+3. Where the work is done, if there is a choice, with the buttons that start it
+4. *Save:*
+5. `?` and `i`, at the right end; if the toolbar has to scroll, directly after *Save:*
+
+**Where does a control go?** Next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work. What changes the result is a setting in the side panel; what changes only the view is in the toolbar.
+
+**Every app also has** drop and paste, wheel and pinch, the keys `Ctrl+O`, `Ctrl+S`, `Ctrl+Z`, `F`, `P` and `?`, and the key hints on `Alt`. See [Behaviour](#behaviour).
+
+### Widths
+
+| Width | What changes |
+| --- | --- |
+| Above 1500 px | Nothing: the normal size. |
+| 801 to 1500 px | The toolbar gets smaller text and gaps, and the connection chip shows only its dot, so that everything fits at 1280 px. |
+| Up to 800 px (phones) | The side panel moves below the picture, 42 % of the window high, and folds down to a row of tabs; its arrow points down or up. The toolbar scrolls sideways. Rows of settings get higher. The step bar becomes a tab of the side panel. |
+
+Nothing is left out on a phone: every function stays, at another place if needed. The only wide layout inside a dialog is the help, with two columns from 900 px.
+
+### Where the apps differ on purpose
+
+| App | Difference | Reason |
 | --- | --- | --- |
-| Toolbar (top) | Global actions, in groups: file and history, view, processing, export and help | One row. If it does not fit, it scrolls sideways; it never wraps. |
-| Canvas (centre) | The content, with a short instruction while it is empty | Gets all remaining space. |
-| Floating panels | Tools for direct work on the content (edges, measuring) | Movable by a grip (`⠿`). They disappear when their tool has nothing to act on. |
-| Side panel (right) | Output, information, layers, as tabs | Collapsible. Below 800 px it moves under the canvas. |
-| Status bar (bottom) | What a click and the keys do right now; version on the right | Fixed height, one line. |
+| Corner picker | Moves the picture with the right or middle button, not the left one | A left click places points |
+| Corner picker | Has floating panels, and on request (*Aid: Preview*) a small live preview at the top right | It is the only app where the work is done on the picture itself |
+| Corner picker | Starts with the side panel folded on a phone | Placing points needs the space; the other apps are mostly settings |
+| Print bleed | No connection chip | Everything is computed in the browser, there is no choice |
+| Print bleed | *Save: PNG* without `▾` | There is only one kind of file |
+| Line art | The step bar | The result is made in steps that are worth looking at |
+| Home screen (`index.html`) | None of these areas: a normal page that scrolls, with *About* at the bottom | It has no picture to work on |
 
-Put a control next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work.
+### A new app
 
-## What every app has
-
-The picker is the baseline. In the toolbar from left to right: the app switcher, *Open…*, the file's name, undo and redo, the view, what a click does, where the work is done (if there is a choice), *Save:*, and at the right end `?` and `i` (after *Save:* if the toolbar has to scroll). Around the picture: the minimap at the bottom left, a side panel that folds (`P`), the status bar. Behaviour: drop and paste, wheel and pinch, `Ctrl+O`, `Ctrl+S`, `Ctrl+Z`, `F`, `?`, and the key hints on `Alt`. Only *Open…* is a primary button.
-
-The shared controls can be tried in the **component gallery**, `components.html` (only local: `card-straightener webapp` or `npm run dev`). Use one of them before drawing a new one.
+Copy [gallery/layout.html](../src/web/gallery/layout.html) with its script and stylesheet: it has all areas in the right order and the usual keys. Then decide in this order: what the picture is, what a left click does, what belongs into the side panel, and only then what else the toolbar needs. Leave out what the app has no use for instead of filling it (floating panel, connection chip). A difference from this layout needs a reason and a row in the table above. Files and entries to add: [code style guide](code-style-guide.md#structure).
 
 ## Look
 
@@ -139,6 +200,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | The line art page had its own *Undo* / *Redo* and *Fit* buttons, its picture was off centre with a scaled display, and two fingers zoomed | It uses the picker's undo buttons with their history, its minimap and its wheel handling (`lib/`); the checks run at 125 % | The pages share controls and gestures, as shared code, not as copies. |
 | "I fear too many small files and fragmentation" (splitting the components) | One shared script and one shared stylesheet with a section per component; only the basic definitions have a file of their own | Share without scattering: a page links three stylesheets and one script. |
 | Every change of the step moved the picture back | What the user moved or zoomed stays at the same place of the card | Only another card or *Fit* resets the view. |
+| "Can we also put the general UI layout … into some note or `components.html` file as guideline?" | Both: the [Layout](#layout) section has the rules, the gallery a working example with the same numbers | Describe the whole as well as the parts. What the code can show is shown by the code, not by a screenshot. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 
@@ -182,4 +244,5 @@ As of the date above; do not copy these, and remove an entry once it is fixed:
 
 - `--color-off` and `--color-bad` as small text on `--color-surface-2` have a contrast of about 4.2 : 1, just below the 4.5 : 1 of WCAG AA. Text and muted text pass on all surfaces.
 - Only the busy indicator respects `prefers-reduced-motion`.
-- Toasts can cover the edges panel for a moment.
+- Toasts can cover the floating panel for a moment, on a phone always.
+- The key for the view is `V` in line art and `C` (*Compare*) in print bleed; the picker has none, as it has several view menus.

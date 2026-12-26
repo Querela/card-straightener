@@ -24,7 +24,8 @@ src/web/
                            components.css and components.js (one section per component), icons.js, stage.js
   lib/                     shared code, knows no page
   picker/, bleed/, …       one app each: <app>.css, app.js (composition), icons.js, its model and view
-  gallery/                 components.html, for developers: the shared components to try out and copy from
+  gallery/                 components.html, for developers: the shared components to try out and copy from;
+                           layout.html, the template of a new app
   detect/                  heavy work in a worker: client, worker, engine, cache
   public/                  copied unchanged
 src/card_straightener/     Python library; cli/ has one module per subcommand
@@ -37,7 +38,7 @@ Dependencies point one way: `lib` ← `ui` ← `detect` ← app, and in an app: 
 
 **A new component** starts in the app that needs it. When a second app needs it, move it to `ui/components.js` and `ui/components.css` (section of the same name) and add a section to [gallery/sections.js](../src/web/gallery/sections.js); a test fails if it is missing there. It gets what is special about an app through its options.
 
-**A new app** is a page with the three stylesheets, a folder with `app.js`, `<app>.css` and `icons.js`, and entries in `vite.config.mjs` (input, shortcut). What every app has is listed in the [UI guide](ui-style-guide.md#what-every-app-has).
+**A new app** is a page with the three stylesheets, a folder with `app.js`, `<app>.css` and `icons.js`, and entries in `vite.config.mjs` (input, shortcut). What every app has is listed in the [UI guide](ui-style-guide.md#layout).
 
 ## JavaScript
 

@@ -45,8 +45,28 @@ const FRUIT = [
   { value: 'three', label: 'Third', title: 'What the third choice does' },
 ];
 
+/** The areas of an app, numbered from 1 as in docs/ui-style-guide.md and layout.html (`data-area`). */
+const AREAS = [
+  ['Toolbar', 'Actions for the whole app. One row that scrolls sideways.'],
+  ['Picture', 'All the space that is left. While it is empty: what to open.'],
+  ['Floating panel', 'Tools for direct work on the picture. Optional.'],
+  ['Minimap', 'Zoom, <i>Fit</i>, and an overview while the picture is larger than its area.'],
+  ['Side panel', 'Settings, layers, information. It folds; on a phone it is below the picture.'],
+  ['Status bar', 'What a click and the keys do now.'],
+  ['Messages', 'Results and errors. They go by themselves.'],
+];
+
 /** @type {Section[]} */
 export const SECTIONS = [
+  {
+    id: 'layout', name: 'Layout of an app',
+    when: 'What every app has, and where: a small working app, wide and on a phone. The rules are in <code>docs/ui-style-guide.md</code>, <i>Layout</i>, with the same numbers. It is also the template of a new app: <code>gallery/layout.html</code>, <code>layout.js</code> and <code>layout.css</code>.',
+    html: `<p class="gallery__line">Wide <a class="gallery__open" href="gallery/layout.html" target="_blank">Open on its own</a></p>
+      <div class="gallery__scroll"><iframe class="gallery__frame" src="gallery/layout.html" title="Layout of an app, wide" data-frame="wide"></iframe></div>
+      <p class="gallery__line">Phone, up to 800 px</p>
+      <div class="gallery__beside"><iframe class="gallery__frame gallery__frame--phone" src="gallery/layout.html" title="Layout of an app, on a phone" data-frame="phone"></iframe>
+      <ol class="gallery__legend">${AREAS.map(([name, text]) => `<li><b>${name}</b> ${text}</li>`).join('')}</ol></div>`,
+  },
   {
     id: 'tokens', name: 'Colours, sizes, spacing',
     when: 'Defined in <code>ui/base.css</code>. Use the tokens, never the values. The edge colours belong to the four edges of a card and are never a status.',

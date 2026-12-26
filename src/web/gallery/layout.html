@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- Only as this page is in a folder: the paths below are those of an app's page in src/web/, and links leave the frame in components.html. A copy does not need it. -->
+  <base href="../" target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16171b">
+  <title>Layout of an app</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="ui/base.css">
+  <link rel="stylesheet" href="ui/components.css">
+  <link rel="stylesheet" href="gallery/layout.css">
+</head>
+<!-- The layout that all apps share, as a small working app, and the template of a new one. Rules and numbers: docs/ui-style-guide.md, Layout.
+     Shown in components.html, for developers: not part of the build. `data-area` holds the numbers; a new app does not need them. -->
+<body class="app layout-app">
+  <!-- ======================================================================
+       Toolbar
+       ====================================================================== -->
+  <header class="toolbar" data-area="1">
+    <div class="toolbar__group">
+      <div class="app-switcher" data-role="apps" data-combo="apps"></div>
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open" title="Open a picture, or drop / paste one (Ctrl+O)">Open…</button>
+      <span class="toolbar__file" data-role="file-name"></span>
+      <div class="combo-button" data-history="undo" role="group" aria-label="Undo"></div>
+      <div class="combo-button" data-history="redo" role="group" aria-label="Redo"></div>
+    </div>
+
+    <div class="toolbar__group" role="group" aria-label="View">
+      <div class="combo-button" data-combo="numbers" role="group" aria-label="Numbers"></div>
+    </div>
+
+    <!-- here: where the work is done, if there is a choice (block: backend-group) -->
+
+    <div class="toolbar__group">
+      <button type="button" class="toolbar__button" data-action="save" disabled title="Save the picture with its border as PNG (Ctrl+S)"><span class="combo-button__label combo-button__label--keep">Save:</span> PNG</button>
+    </div>
+    <div class="toolbar__group toolbar__group--end">
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help (?)" aria-label="Help">?</button>
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="about" title="About: version, third-party parts and licenses" aria-label="About">i</button>
+    </div>
+  </header>
+
+  <main class="app__main">
+    <!-- the minimap (4) is added by createPanZoom -->
+    <div class="viewer" data-role="stage" data-area="2">
+      <canvas class="viewer__canvas" data-role="canvas"></canvas>
+      <div class="viewer__empty" data-role="empty">
+        <p class="viewer__empty-title">Open, drop or paste a picture</p>
+        <p class="viewer__empty-text">What the app needs, and what it makes of it, in two or three sentences.</p>
+      </div>
+      <div class="layout-app__panel" data-role="panel" data-area="3" role="group" aria-label="Border">
+        <button type="button" class="toolbar__button" data-action="thinner" title="A thinner border">Thinner</button>
+        <button type="button" class="toolbar__button" data-action="thicker" title="A thicker border">Thicker</button>
+      </div>
+    </div>
+
+    <aside class="side-panel" data-role="side" data-area="5">
+      <div class="side-panel__tabs">
+        <button type="button" class="side-panel__collapse" data-role="collapse" aria-expanded="true" title="Hide the side panel (P)" aria-label="Hide the side panel"></button>
+        <div class="side-panel__tab-list" role="tablist" aria-label="Side panel">
+          <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="settings">Settings</button>
+          <button type="button" class="side-panel__tab" data-tab-button="info">Info</button>
+        </div>
+      </div>
+      <section class="side-panel__section" data-tab="settings" data-role="settings"></section>
+      <section class="side-panel__section" data-tab="info" data-role="info" hidden></section>
+    </aside>
+  </main>
+
+  <footer class="status-bar" data-area="6"><span class="status-bar__text" data-role="status"></span><span class="about-meta" data-role="about"></span></footer>
+
+  <div class="toast-stack" data-role="toasts" aria-live="polite" data-area="7"></div>
+  <dialog class="dialog" data-role="dialog"></dialog>
+  <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
+
+  <script type="module" src="gallery/layout.js"></script>
+</body>
+</html>

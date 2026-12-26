@@ -39,6 +39,32 @@ test('structure: every page links base.css, components.css and its own styles, a
   }
 });
 
+test('structure: the template of a new app links the shared styles, and has the numbers of the style guide and the gallery', () => {
+  const html = readFileSync(join(WEB, 'gallery/layout.html'), 'utf8');
+  assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map((m) => m[1]), ['ui/base.css', 'ui/components.css', 'gallery/layout.css']);
+  const guide = readFileSync(join(WEB, '../../docs/ui-style-guide.md'), 'utf8');
+  const areas = [...guide.matchAll(/^\| (\d) \| ([^|(]+?) (?:\(optional\) )?\|/gm)].map((m) => [m[1], m[2]]);
+  const legend = /const AREAS = \[\n(.+?)\n\];/s.exec(readFileSync(join(WEB, 'gallery/sections.js'), 'utf8'))?.[1] || '';
+  assert.deepEqual([...legend.matchAll(/^ {2}\['([^']+)'/gm)].map((m, i) => [String(i + 1), m[1]]), areas);
+  const numbered = [...html.matchAll(/data-area="(\d)"/g)].map((m) => m[1]);
+  assert.deepEqual([...numbered, '4'].sort(), areas.map(([n]) => n)); // 4, the minimap, is added by the script
+});
+
+test('structure: the toolbars have the order of the style guide', () => {
+  for (const file of [...APPS.map((a) => `${a}.html`), 'gallery/layout.html']) {
+    const bar = /<header class="toolbar"[^>]*>(.+?)<\/header>/s.exec(readFileSync(join(WEB, file), 'utf8'))?.[1] || '';
+    const all = [...bar.matchAll(/data-(?:action|combo|history)="([^"]+)"|class="[^"]*\b(backend-group) /g)].map((m) => m[1] || m[2]);
+    const at = (/** @type {string[]} */ ...names) => all.findIndex((n) => names.includes(n));
+    const order = [at('apps'), at('open', 'open-file'), at('undo'), at('redo'), at('view', 'show', 'numbers'), at('backend-group'), at('save', 'export')];
+    assert.ok(file !== 'picker.html' && file !== 'lineart.html' || order[5] > 0, file);
+    const found = order.filter((_, i) => i !== 5 || order[5] >= 0); // not every app has a choice where the work is done
+    assert.ok(found[0] === 0 && found[1] === 1, `${file}: ${all}`);
+    assert.deepEqual(found, [...found].sort((a, b) => a - b), `${file}: ${all}`);
+    assert.deepEqual(all.slice(-2), ['help', 'about'], file);
+    assert.equal(all.length - 3, at('save', 'export'), `${file}: only help and about after Save`);
+  }
+});
+
 test('structure: the home screen forwards old links of the picker only', () => {
   const html = readFileSync(join(WEB, 'index.html'), 'utf8');
   const script = new Function('location', /** @type {RegExpMatchArray} */ (html.match(/<script>(.+?)<\/script>/s))[1]);

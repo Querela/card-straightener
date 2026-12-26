@@ -120,7 +120,8 @@ def share_target(page, url: str, manifest: dict, ctx) -> None:
 
     page.goto(url + "picker.html")
     page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
-    check("the build leaves the component gallery out", page.evaluate("(u) => fetch(u).then((r) => r.status)", url + "components.html") == 404)
+    gallery = [page.evaluate("(u) => fetch(u).then((r) => r.status)", url + p) for p in ("components.html", "gallery/layout.html")]
+    check("the build leaves the component gallery out", gallery == [404, 404], str(gallery))
     ok = share(page, [("shared-a.png", 63, 88, "image/png")], "shared-a.png")
     size = page.evaluate("() => { const i = CS.app.store.getState().image; return i && [i.width, i.height]; }")
     check("share target: the shared picture opens in the picker", ok and size == [63, 88], str(size))

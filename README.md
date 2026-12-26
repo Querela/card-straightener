@@ -317,7 +317,7 @@ src/card_straightener/cli/  the card-straightener command, one module per subcom
 src/web/                 web apps: home screen (index.html), corner picker (picker.html), print bleed (bleed.html), line art (lineart.html);
                          ES modules with JSDoc types, run unbuilt by the backend, built by Vite
   ui/                    the look and the controls of all apps: base.css, components.css, components.js, icons.js, stage.js (movable picture)
-  gallery/               components.html, for developers: every shared component to try out (not in the build)
+  gallery/               components.html, for developers: the layout of an app and every shared component to try out (not in the build)
   lib/                   shared and pure: geometry, bend, warp, bleed, keyhints, minimap, wheel, storage (bridge client), update, about
   home/                  the home screen: a card for each app
   picker/                the picker: app (composition), ui, viewer, layers, picker (model), detection (source, models), share

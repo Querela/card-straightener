@@ -190,6 +190,10 @@ Seen in the new pictures, not looked into further:
 
 * copy the `~/privat/pkmn/cards-database-grouper` downloader and relevant documentation here. Adjust the code style to fit the code conventions and structure here.
 
+## 33 — Layout guideline ([33-layout-guideline.md](33-layout-guideline.md))
+
+- Differences between the apps without a clear reason: the key of the view (`V` in line art, `C` in print bleed), the text on the picture during work (not in the picker), and messages that cover the floating panel on a phone.
+
 ## 32 — Web app cleanup and shared components ([32-webapp-cleanup.md](32-webapp-cleanup.md))
 
 - Hand a picture from one app to another, e.g. a straightened card from the picker to print bleed or line art. Several shared pictures and "Open with": see 19.
