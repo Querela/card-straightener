@@ -2,7 +2,7 @@
 /* The side panel of the line art page: the quick sliders, one foldable group per step, and the layers.
  * Built once from `FIELDS`, then only updated, so a slider keeps its focus while it moves.
  */
-import { esc } from '../picker/ui.js';
+import { createSettingHelp, esc, settingHelp, settingName, settingRow } from '../ui/components.js';
 import { legendNotes } from './palettes.js';
 import { defaultOf, FIELDS, optionOf, PRESETS, presetOf, STEPS, usesPens } from './settings.js';
 import { MARK_NAMES } from './stage.js';
@@ -14,6 +14,9 @@ const PRESET_NAMES = /** @type {Record<string, [string, string]>} */ ({
   simple: ['Simple', 'Few lines and large areas: for small children'], balanced: ['Balanced', 'The default'], detailed: ['Detailed', 'Nearly all lines, small areas'],
 });
 const LAYOUTS = /** @type {Record<string, string>} */ ({ unknown: 'Unknown layout: the whole card without its border is taken as art.' });
+
+const BELOW_HELP = 'How strongly the card shines through below the result, to compare';
+const WINDOW_HELP = 'Which part of the card is drawn. The art window is recognised by the layout of the card; a frame can be dragged in the picture.';
 
 /** Layers of the Layers tab, bottom to top. */
 export const LAYERS = [
@@ -29,16 +32,6 @@ export const LAYERS = [
   { name: 'result', label: 'Result', info: 'the finished drawing' },
 ];
 
-/** @param {Field} f */
-function row(f) {
-  const id = `field-${f.name}`;
-  const reset = `<button type="button" class="setting__reset" data-reset="${f.name}" title="Back to the default" aria-label="Reset ${esc(f.label)}" hidden>↺</button>`;
-  const control = f.kind === 'range' ? `<input id="${id}" type="range" name="${f.name}" min="${f.min}" max="${f.max}" step="${f.by}"><output for="${id}"></output>`
-    : f.kind === 'check' ? `<input id="${id}" type="checkbox" name="${f.name}"><span></span>`
-      : `<select id="${id}" class="bleed-panel__select setting__select" name="${f.name}">${(f.options || []).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>`;
-  return `<div class="setting setting--${f.kind}" title="${esc(f.title)}"><label class="setting__label" for="${id}">${esc(f.label)}</label>${control}${reset}</div>`;
-}
-
 /**
  * @param {HTMLElement} settingsRoot @param {HTMLElement} layersRoot
  * @param {{onSetting: (name: string, value: any, label: string, step: number, done: boolean) => void, onPreset: (name: string) => void,
@@ -48,24 +41,24 @@ function row(f) {
  *   done: false while a slider moves
  */
 export function createPanel(settingsRoot, layersRoot, on) {
-  const rows = (/** @type {number} */ step) => FIELDS.filter((f) => f.step === step).map(row);
+  const rows = (/** @type {number} */ step) => FIELDS.filter((f) => f.step === step).map(settingRow);
   const [numbersOn, ...penRows] = rows(7);
   // The legend is chosen from a list that changes; what is about pens hides without them.
   const numbersGroup = `${numbersOn}<div class="setting setting--select" title="What stands beside the numbers"><label class="setting__label" for="field-palette">Legend</label>
-      <select id="field-palette" class="bleed-panel__select setting__select" data-role="palette"></select><span></span></div>
+      <select id="field-palette" class="field-select setting__select" data-role="palette"></select><span></span></div>
     <div data-role="pens"><div class="setting setting--select"><span></span><button type="button" class="setting__button" data-show-palette title="What the palette is and its pens; take the tick off those that you do not have">Show the palette…</button></div>${penRows.join('')}</div>`;
   const quick = FIELDS.filter((f) => f.step === 0);
   settingsRoot.innerHTML = `<div class="quick-settings">
       <div class="quick-settings__presets" role="group" aria-label="Preset">${Object.keys(PRESETS).map((p) =>
         `<button type="button" class="quick-settings__preset" data-preset="${p}" title="${esc(PRESET_NAMES[p][1])}">${PRESET_NAMES[p][0]}</button>`).join('')}</div>
-      ${quick.map(row).join('')}
-      <div class="setting setting--range" title="How strongly the card shines through below the result, to compare"><label class="setting__label" for="field-below">Card below</label>
+      ${quick.map(settingRow).join('')}
+      <div class="setting setting--range" title="${BELOW_HELP}">${settingName('field-below', 'Card below', BELOW_HELP)}
         <input id="field-below" type="range" data-role="below" min="0" max="100" step="5"><output for="field-below"></output>
-        <button type="button" class="setting__reset" data-reset="below" title="Back to the default" aria-label="Reset Card below" hidden>↺</button></div>
+        <button type="button" class="setting__reset" data-reset="below" title="Back to the default" aria-label="Reset Card below" hidden>↺</button>${settingHelp('field-below', BELOW_HELP)}</div>
     </div>
     ${STEPS.map((s) => `<details class="step-group" data-step="${s.n}"><summary class="step-group__title" title="${esc(s.title)}">${s.n}. ${s.name}</summary>
-      ${s.n === 1 ? `<div class="setting setting--select" title="Which part of the card is drawn. The art window is recognised by the layout of the card; a frame can be dragged in the picture."><label class="setting__label" for="field-window">Part of the card</label>
-        <select id="field-window" class="bleed-panel__select setting__select" data-role="window"><option value="full">the full card</option><option value="art">the art window</option><option value="hand">set by hand</option></select><span></span></div>` : ''}
+      ${s.n === 1 ? `<div class="setting setting--select" title="${WINDOW_HELP}">${settingName('field-window', 'Part of the card', WINDOW_HELP)}
+        <select id="field-window" class="field-select setting__select" data-role="window"><option value="full">the full card</option><option value="art">the art window</option><option value="hand">set by hand</option></select><span></span>${settingHelp('field-window', WINDOW_HELP)}</div>` : ''}
       ${s.n === 7 ? numbersGroup : rows(s.n).join('')}
       <div data-role="note-${s.n}"></div></details>`).join('')}`;
 
@@ -91,6 +84,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
     const value = f.kind === 'range' ? Number(el.value) : f.kind === 'check' ? el.checked : f.values ? f.values[el.value] : el.value;
     on.onSetting(f.name, value, f.label, f.step, done);
   }
+  createSettingHelp(settingsRoot);
   settingsRoot.addEventListener('input', changed);
   settingsRoot.addEventListener('change', changed);
   settingsRoot.addEventListener('click', (e) => {
@@ -121,7 +115,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
   /** @param {HTMLElement} el @param {string} html only when it changes: a click in between must arrive */
   const put = (el, html) => { if (el.dataset.html !== html) { el.dataset.html = html; el.innerHTML = html; } };
   /** @param {string} model @param {string} text */
-  const wants = (model, text) => `<p class="bleed-panel__hint">${text} <button type="button" class="setting__link" data-get-model="${model}">Get the model…</button></p>`;
+  const wants = (model, text) => `<p class="hint">${text} <button type="button" class="setting__link" data-get-model="${model}">Get the model…</button></p>`;
 
   /** @param {{settings: Settings, below: number, info: any, layers: Record<string, number>, canModels: boolean,
    *   palettes: {id: string, name: string}[], pens: number, legend: import('./palettes.js').Legend | null}} s
@@ -168,7 +162,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
     const w = settings.window;
     $('[data-role="window"]').value = !w ? 'full' : w === 'art' ? 'art' : 'hand';
     /** @type {string[]} */ const notes = ['', '', '', '', '', '', '', ''];
-    const hint = (/** @type {string} */ text) => `<p class="bleed-panel__hint">${text}</p>`;
+    const hint = (/** @type {string} */ text) => `<p class="hint">${text}</p>`;
     if (info) {
       if (w === 'art') notes[1] += hint(LAYOUTS[info.layout] || `Recognised layout: ${esc(info.layout)}.`);
       if (!has('ocr') && canModels) notes[2] += wants('ocr', 'Printed text is not found without the text model.');
@@ -185,7 +179,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
       if (legend) notes[7] += hint(`${legendNotes(legend).map(esc).join('<br>')}<br>More or fewer colours: <button type="button" class="setting__link" data-go-step="4">Colours in step 4</button>`);
     } else notes[7] += hint('Switch it on for a page with a number in every area, to paint with pens or pencils.');
     notes[3] += settings.marks.map((/** @type {any} */ m, /** @type {number} */ i) => `<div class="mark-row"><span class="mark-row__name">${i + 1}. ${MARK_NAMES[m.kind]}</span>
-      <label class="mark-row__size" title="A point can mean the eye, the head or the whole figure">object <select class="bleed-panel__select" data-mark-size="${i}">${MARK_SIZES.map(([v, l]) => `<option value="${v}"${v === (m.size || 'auto') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="mark-row__size" title="A point can mean the eye, the head or the whole figure">object <select class="field-select" data-mark-size="${i}">${MARK_SIZES.map(([v, l]) => `<option value="${v}"${v === (m.size || 'auto') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <button type="button" class="setting__reset" data-remove-mark="${i}" title="Remove this mark" aria-label="Remove mark ${i + 1}">×</button></div>`).join('');
     for (const { n: i } of STEPS) put($(`[data-role="note-${i}"]`), notes[i]);
 

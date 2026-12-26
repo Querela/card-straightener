@@ -1,0 +1,115 @@
+/* ==========================================================================
+   Base — the look of every web app: custom properties, reset, app shell. No components here
+   ========================================================================== */
+
+:root {
+  /* stacking inside the viewer: canvas < panels < drag feedback < menu < key hints */
+  --z-canvas: 0;
+  --z-panel: 2;
+  --z-drag: 3;
+  --z-menu: 4;
+  --z-hints: 5;
+
+  /* edge colours: also read by the canvas (viewer.js) */
+  --edge-top: #ff6b6b;
+  --edge-right: #4fc3f7;
+  --edge-bottom: #ffd54f;
+  --edge-left: #81c784;
+
+  /* guides of a printed card: also read by the canvas (bleed/app.js) */
+  --guide-cut: #ff3df5;
+  --guide-safe: #3df5ff;
+
+  --color-bg: #16171b;
+  --color-surface: #212329;
+  --color-surface-2: #2b2e36;
+  --color-border: #3a3e48;
+  --color-key-edge: #565c69;
+  --color-text: #eef0f4;
+  --color-muted: #9aa1ad;
+  --color-accent: #7aa2ff;
+  --color-ok: #4caf50;
+  --color-warn: #ffb300;
+  --color-off: #8a8f98;
+  --color-bad: #ff4d4d;
+  --color-quad: #ffffff;
+  --color-hint: #d6dcff;
+
+  /* type: 14 px is the normal size; 12 for secondary text, 11 for group headings */
+  --text-xs: 11px;
+  --text-s: 12px;
+  --text-m: 13px;
+  --text-l: 14px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius: 6px;
+  --toolbar-h: 48px;
+  --side-w: 340px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* where the keyboard is; inside, as lists and bars cut off what is around their entries */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+input:focus-visible {
+  outline-offset: 1px;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: var(--text-l)/1.4 var(--font);
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* a key cap: darker than a button, with a thicker bottom edge */
+kbd {
+  padding: 0 4px;
+  border: 1px solid var(--color-key-edge);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--color-bg);
+  font-size: var(--text-s);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app__main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}

@@ -2,7 +2,7 @@
 
 Turns a flat card image (an official scan, or a card straightened by `card-straightener extract` or the corner picker) into a black-and-white drawing to print and colour in. It traces what the card shows; it does not invent what is hidden behind the text box, as an image generator would. Many official scans are only 245 px wide: enlarging makes their lines smooth but adds no detail, so larger scans look clearly better.
 
-Tools: `card-straightener lineart` (batch, all presets side by side with `--grid`, every step with `--debug`) and the page `src/web/lineart.html`. Both run the same Python code, [src/card_straightener/lineart/](../src/card_straightener/lineart/); the page uses the backend (`card-straightener picker`), or Pyodide in the browser, also offline. Plan, comparisons and decisions: [plans/30-lineart.md](plans/30-lineart.md).
+Tools: `card-straightener lineart` (batch, all presets side by side with `--grid`, every step with `--debug`) and the page `src/web/lineart.html`. Both run the same Python code, [src/card_straightener/lineart/](../src/card_straightener/lineart/); the page uses the backend (`card-straightener webapp`), or Pyodide in the browser, also offline. Plan, comparisons and decisions: [plans/30-lineart.md](plans/30-lineart.md).
 
 ## Outputs
 
@@ -26,13 +26,15 @@ The page shows the same six steps, and colour by numbers as a seventh that is of
 5. **Lines.** Four sources, each with its own strength: learned edges (the standard), the style of an illustrator, dark strokes of the artist, and borders of the flat colours. The last two are on by themselves only without a learned source. Each source is thinned to 1 px, short pieces are dropped, small gaps closed. Subject and background have their own detail.
 6. **Result.** A width each for the outline of the subject, the lines inside it, and the background. *Only the subject* (`--subject-only`) leaves the background out.
 
+**Clicks on the picture:** *Click* in the toolbar says what a click does: *Subject*, *Background* or *Remove* mark an object, *Off* does nothing, so that no accidental click starts the drawing again. The choice is kept for the next visit.
+
 **Presets:** *Simple* (few lines, large areas, 8 colours), *Balanced* (default, 14 colours), *Detailed* (nearly all lines, 22 colours). They change only the detail, the number of colours and the smallest area. Lengths are px at a working size of 1024 px and scale with it.
 
 ## Colour by numbers
 
 The areas come from the flat colours, so they are always closed, and neighbours share one border. The number sits in the middle of the largest circle that fits. Nothing is filled in: an area too narrow for a number joins a neighbour, or gets its number beside it, with a line, if it stands out and is at least about 1 mm wide in print (pupils, mouths). A small striking colour (red eyes in a dark picture) keeps a number of its own.
 
-In the page it is a section of its own (*7. Colour by numbers*), off by default, as it takes a few seconds per change. It is made from the flat colours only, so the number of numbers is set by *Colours* in step 4; subject, lines and widths have no influence.
+In the page it is a section of its own (*7. Colour by numbers*), off at every visit, as it takes a few seconds per change; the palette and the other choices are kept. It is made from the flat colours only, so the number of numbers is set by *Colours* in step 4; subject, lines and widths have no influence.
 
 *Colour names* (`--color-names`) writes a name beside each number, the nearest one of [a list of our own](../src/card_straightener/lineart/color_names.py).
 
@@ -57,7 +59,7 @@ With a palette of pens (`--pens FILE`, in the page under *Legend*) the legend sa
  "colors": [{"code": "B1", "hex": "2878c8", "name": "sea blue"}]}
 ```
 
-The backend offers every file in `data/pens/` (another folder: `card-straightener picker --pens DIR`), the page loads one with *Legend: load a palette…* and keeps it in the browser. The project ships one palette, **Ohuhu Kahuku 120**, also in the static page; other files in `data/pens/` stay out of git. Ohuhu is not involved: the codes and colours were read from the product picture of the set, not from an official table, so they are approximate, and paper, light and layers change them further: try a pen first.
+The backend offers every file in `data/pens/` (another folder: `card-straightener webapp --pens DIR`), the page loads one with *Legend: load a palette…* and keeps it in the browser. The project ships one palette, **Ohuhu Kahuku 120**, also in the static page; other files in `data/pens/` stay out of git. Ohuhu is not involved: the codes and colours were read from the product picture of the set, not from an official table, so they are approximate, and paper, light and layers change them further: try a pen first.
 
 ## Models
 

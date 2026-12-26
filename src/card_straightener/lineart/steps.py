@@ -390,7 +390,8 @@ class Lineart:
         colored = None
         if flat is not None and drawn is not None:
             flat = np.where(drawn[..., None] > 0, flat, 255).astype(np.uint8)
-            areas = np.where(drawn > 0, areas, areas.max() + 1).astype(np.int32)
+            areas = np.where(drawn > 0, areas, areas.max() + 1)
+            areas = np.unique(areas, return_inverse=True)[1].reshape(drawn.shape).astype(np.int32)  # without gaps: areas outside are gone
         if colors:
             colored = self._step("colors", (key, tuple(widths), flat_key), lambda: over_colors(flat, image))
         return LineartResult(image, art, whole, lines, list(strengths), flat, colored, strengths, window, self.layout(), subject, [s.name for s in found_stamps],

@@ -1,22 +1,20 @@
 // @ts-check
-/* DOM components. Markup lives in ../index.html; components find their elements via data-*
- * hooks, re-render from the store state, and report user intent through callbacks.
+/* DOM components of the picker; those that the apps share are in ../ui/components.js. Markup lives in
+ * ../picker.html; components find their elements via data-* hooks, re-render from the store state, and report user intent through callbacks.
  * Pattern: create(root, store, ...) -> {update(state), ...}.
  */
 import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
-import { menuIcon, stepIcon } from './icons.js';
+import {
+  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createPopupMenu, esc, updateBusyRing,
+} from '../ui/components.js';
+import { menuIcon } from '../ui/icons.js';
+import { stepIcon } from './icons.js';
 import {
   adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, MIN_POINTS, offsetToOutline,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
 } from './picker.js';
 import { CORNER_RADIUS_RATIO, dpiWidth, nativeWidth, outputSize, putImage, rectify, widthDpi } from '../lib/warp.js';
 
-/** @param {ParentNode} root @param {string} sel @returns {any} */
-const $ = (root, sel) => root.querySelector(sel);
-/** @param {ParentNode} root @param {string} sel @returns {any[]} */
-const $$ = (root, sel) => [...root.querySelectorAll(sel)];
-/** @param {string} s */
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
 /** @param {number} v @param {number} [n] */
 const fmt = (v, n = 1) => (Number.isFinite(v) ? v.toFixed(n) : '–');
 const EDGE_LABEL = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
@@ -99,239 +97,6 @@ function candidateNote(cands) {
       + 'or a window, with the card inside it.';
   }
   return '';
-}
-
-// ==========================================================================
-// Section: combo-button — click cycles through options, ▾ opens the list (block: combo-button)
-// ==========================================================================
-
-/** The ▾ lists that are open now (any combo button, the image list, the detection menu). */
-const openPopups = new Set();
-
-/** True while a ▾ list is open: a tap on the photo then only closes it, it places nothing. */
-function anyPopupOpen() {
-  return openPopups.size > 0;
-}
-
-/**
- * The ▾ list of a combo button. It lives in <body>: the toolbar scrolls horizontally on
- * phones and would clip it.
- * @param {HTMLElement} root the .combo-button (anchor) @param {HTMLElement} toggle the ▾ button
- * @param {string} label @param {(value: string) => void} onPick
- * @param {() => {value: string, label: string, text?: string, mod?: string, icon?: string}[]} [itemsOnOpen] rebuild the items when opening
- * @param {HTMLElement} [head] fixed content above the items (e.g. filters); it stays when the list scrolls
- * @param {boolean} [keepOpen] a checklist: picking flips an entry, the menu stays open with the items rebuilt
- */
-function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpen) {
-  const menu = document.createElement('div');
-  menu.className = 'combo-button__menu';
-  menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', label);
-  menu.dataset.combo = root.dataset.combo || '';
-  menu.hidden = true;
-  if (head) menu.appendChild(head);
-  const list = document.createElement('div');
-  list.className = 'combo-button__list';
-  menu.appendChild(list);
-  document.body.appendChild(menu);
-
-  /**
-   * Items; mod 'heading' is a group title and 'note' a line of text, both not choosable; mod 'disabled' is shown greyed out and cannot be
-   * chosen (its text says why); `check` makes a checkbox entry; `icon` (HTML, from menuIcon) stands in front of the label.
-   * @param {{value: string, label: string, text?: string, mod?: string, check?: boolean, icon?: string}[]} items
-   */
-  function setItems(items) {
-    list.innerHTML = items.map((o) => o.mod === 'heading'
-      ? `<div class="combo-button__heading" role="presentation">${o.icon || ''}${esc(o.label)}${o.text ? ` <span class="combo-button__heading-count">${esc(o.text)}</span>` : ''}</div>`
-      : o.mod === 'note' ? `<div class="combo-button__note" role="presentation">${esc(o.label)}</div>`
-      : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}"`
-      + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}"${o.mod === 'disabled' ? ' disabled aria-disabled="true"' : ''}>`
-      + `<span class="combo-button__option-label">${o.icon || ''}${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
-  }
-
-  /** @param {boolean} on */
-  function open(on) {
-    if (on && itemsOnOpen) setItems(itemsOnOpen());
-    menu.hidden = !on;
-    if (on) openPopups.add(menu); else openPopups.delete(menu);
-    toggle.setAttribute('aria-expanded', String(on));
-    root.classList.toggle('combo-button--open', on);
-    if (!on) return;
-    const r = root.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4))}px`;
-    menu.style.top = `${r.bottom + 4}px`;
-    const sel = /** @type {HTMLElement | null} */ (menu.querySelector('.combo-button__option--selected') || menu.querySelector('[data-value]'));
-    if (sel) sel.focus();
-  }
-
-  toggle.addEventListener('click', () => open(menu.hidden === true));
-  menu.addEventListener('click', (e) => {
-    const el = /** @type {HTMLElement} */ (e.target).closest('[data-value]');
-    if (!el || el.hasAttribute('disabled')) return;
-    const v = /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.value);
-    if (keepOpen && itemsOnOpen) { // flip it, show the new state, stay on the same entry
-      onPick(v);
-      setItems(itemsOnOpen());
-      const again = /** @type {HTMLElement | null} */ ([...list.querySelectorAll('[data-value]')].find((x) => /** @type {HTMLElement} */ (x).dataset.value === v) || null);
-      if (again) again.focus();
-      return;
-    }
-    open(false);
-    toggle.focus(); // not the hidden item: its keydown handler would swallow Esc meant for the app
-    onPick(v);
-  });
-  menu.addEventListener('mousedown', (e) => { // a click on plain text keeps the focus, so the arrow keys go on working
-    if (/** @type {HTMLElement} */ (e.target).closest('.combo-button__note, .combo-button__heading')) e.preventDefault();
-  });
-  menu.addEventListener('keydown', (e) => {
-    if (menu.hidden) return;
-    const items = $$(menu, '[data-value]:not([disabled])');
-    const i = items.indexOf(document.activeElement);
-    if (e.key === 'Escape') { open(false); toggle.focus(); }
-    else if (e.key === 'ArrowDown') items[(i + 1) % items.length].focus();
-    else if (e.key === 'ArrowUp') items[(i - 1 + items.length) % items.length].focus();
-    else return;
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  // The menu's own button keeps it open (its click handler decides). Not all of `root`: the detection menu's
-  // root is the whole backend group, where Adopt and Annotate have menus of their own.
-  const own = toggle.closest('[data-combo], [data-history]') || toggle;
-  document.addEventListener('pointerdown', (e) => {
-    if (!menu.hidden && !menu.contains(/** @type {Node} */ (e.target)) && !own.contains(/** @type {Node} */ (e.target))) open(false);
-  });
-  addEventListener('resize', () => open(false));
-  return { menu, open, setItems };
-}
-
-/**
- * Undo or redo as a split button: the icon steps once (its data-action reaches the toolbar
- * handler), ▾ lists the history to jump several steps at once, or to either end.
- * @param {HTMLElement} root an empty .combo-button element with data-history="undo" | "redo"
- * @param {() => {label: string, icon?: string}[]} getSteps in order (the next one first), icon as HTML
- * @param {(steps: string) => void} onJump number of steps, or "all"
- */
-function createHistoryButton(root, getSteps, onJump) {
-  const undo = root.dataset.history === 'undo';
-  const verb = undo ? 'Undo' : 'Redo';
-  root.innerHTML = `<button type="button" class="combo-button__main combo-button__main--icon" data-role="main" data-action="${undo ? 'undo' : 'redo'}">${undo ? '↶' : '↷'}</button>`
-    + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${verb} several steps">▾</button>`;
-  const main = $(root, '[data-role="main"]');
-  const toggle = $(root, '[data-role="toggle"]');
-  const LIST = 25;
-  const popup = createPopupMenu(root, toggle, `${verb} history`, onJump, () => {
-    const steps = getSteps();
-    /** @type {{value: string, label: string, text?: string, mod?: string, icon?: string}[]} */
-    const items = steps.slice(0, LIST).map(({ label, icon }, i) => ({ value: String(i + 1), label, text: i ? `${i + 1} steps` : '1 step', icon }));
-    if (steps.length > LIST) items.push({ value: '', label: `… ${steps.length - LIST} older`, mod: 'note' });
-    items.push({ value: 'all', label: undo ? 'Back to the start' : 'Redo all', text: `all ${steps.length} steps`, mod: 'end', icon: menuIcon('history', undo ? 'start' : 'end') });
-    return items;
-  });
-
-  /** @param {string[]} labels the next step first */
-  function update(labels) {
-    const n = labels.length;
-    main.disabled = !n;
-    toggle.disabled = !n;
-    root.classList.toggle('combo-button--disabled', !n);
-    main.title = n ? `${verb}: ${labels[0]} (${undo ? 'Ctrl+Z' : 'Ctrl+Y'})` : `Nothing to ${verb.toLowerCase()}`;
-    main.setAttribute('aria-label', main.title);
-    if (!n) popup.open(false);
-  }
-  return { update, open: popup.open, menu: popup.menu };
-}
-
-/**
- * A button with a checklist: the button turns on the first entry, ▾ lists all entries with
- * their state (a check mark), and picking one switches it on or off, independently of the others.
- * @param {HTMLElement} root an empty .combo-button element
- * @param {{label: string, title: string, options: {value: string, label: string, title: string}[],
- *   isChecked: (value: string) => boolean, onMain?: () => void, onToggle: (value: string) => void,
- *   mainHTML?: string, mainAction?: string, keepOpen?: boolean}} opts
- *   `mainHTML`: an icon instead of the label; `mainAction`: the main part's data-action (the toolbar's handler runs it,
- *   instead of `onMain`); `keepOpen`: the list stays open while entries are switched
- */
-function createCheckButton(root, opts) {
-  const icon = opts.mainHTML !== undefined;
-  root.innerHTML = `<button type="button" class="combo-button__main${icon ? ' combo-button__main--icon' : ''}" data-role="main"`
-    + `${opts.mainAction ? ` data-action="${esc(opts.mainAction)}"` : ''}${icon ? ` aria-label="${esc(opts.label)}"` : ''}>${icon ? opts.mainHTML : esc(opts.label)}</button>`
-    + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${esc(opts.label)}: choose what">▾</button>`;
-  const main = $(root, '[data-role="main"]');
-  const toggle = $(root, '[data-role="toggle"]');
-  main.title = opts.title;
-  const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.map((o) => {
-    const on = opts.isChecked(o.value);
-    return { value: o.value, label: o.label, text: o.title, mod: on ? 'selected' : undefined, check: on, icon: menuIcon(root.dataset.combo || '', o.value) };
-  }), undefined, opts.keepOpen);
-  if (opts.onMain) main.addEventListener('click', opts.onMain);
-  /** @param {boolean} off */
-  function setDisabled(off) {
-    main.disabled = off;
-    toggle.disabled = off;
-    root.classList.toggle('combo-button--disabled', off);
-    if (off) popup.open(false);
-  }
-  /** Mark the button while any entry is on. */
-  function update() {
-    root.classList.toggle('combo-button--on', opts.options.some((o) => opts.isChecked(o.value)));
-  }
-  return { setDisabled, update, open: popup.open, menu: popup.menu, main, toggle };
-}
-
-/**
- * Two kinds: a cycling toggle (click = next option) and, with `split`, a split button
- * (click = run the shown option; choosing one in the list runs it and makes it the default).
- * @param {HTMLElement} root an empty .combo-button element
- * @param {{label: string, options: {value: string, label: string, title?: string}[], onSelect: (value: string) => void, onMain?: (value: string) => void, key?: string, split?: boolean, more?: string}} opts
- *   `onMain`: the main part runs this instead (e.g. a toggle), the list still chooses
- */
-function createComboButton(root, opts) {
-  const keyHint = opts.key ? ` (${opts.key})` : '';
-  if (opts.split) root.classList.add('combo-button--split');
-  root.innerHTML = `<button type="button" class="combo-button__main" data-role="main"></button>`
-    + `<button type="button" class="combo-button__toggle" data-role="toggle" aria-haspopup="menu" aria-expanded="false" title="${esc(opts.label)}: all options">▾</button>`;
-  const main = $(root, '[data-role="main"]');
-  const toggle = $(root, '[data-role="toggle"]');
-  let value = opts.options[0].value;
-  const popup = createPopupMenu(root, toggle, opts.label, (v) => {
-    if (opts.split) set(v);
-    opts.onSelect(v);
-  });
-  const { menu, open } = popup;
-  popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title, icon: menuIcon(root.dataset.combo || '', o.value) })));
-
-  main.addEventListener('click', () => {
-    if (opts.onMain) { opts.onMain(value); return; } // the main part does something else than choosing (e.g. a toggle)
-    if (opts.split) { opts.onSelect(value); return; }
-    const i = opts.options.findIndex((o) => o.value === value);
-    opts.onSelect(opts.options[(i + 1) % opts.options.length].value);
-  });
-
-  let shownLabel = '';
-  /** @param {string} v */
-  function set(v) {
-    value = v;
-    const o = opts.options.find((x) => x.value === v) || opts.options[0];
-    // only when it changes: replacing the label while the button is pressed loses the click
-    const html = `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(opts.label)}:</span> ${esc(o.label)}`;
-    if (html !== shownLabel) { shownLabel = html; main.innerHTML = html; }
-    main.title = opts.split ? `${opts.label} ${o.label}: ${o.title || ''}${keyHint}. ▾ for ${opts.more || 'other options'}.`
-      : `${opts.label}: ${o.title || o.label}. Click for the next option${keyHint}.`;
-    for (const el of $$(menu, '[data-value]')) {
-      const on = el.dataset.value === v;
-      el.classList.toggle('combo-button__option--selected', on);
-      el.setAttribute('aria-checked', String(on));
-    }
-  }
-  /** @param {boolean} off */
-  function setDisabled(off) {
-    main.disabled = off;
-    toggle.disabled = off;
-    root.classList.toggle('combo-button--disabled', off);
-    if (off) open(false);
-  }
-  set(value);
-  return { set, open, setDisabled, menu, get value() { return value; } };
 }
 
 // ==========================================================================
@@ -537,11 +302,7 @@ function createToolbar(root, store, onAction) {
     // a progress ring while the browser detection downloads
     const { busy, pct, text } = detectBusy(s.detect);
     const busyEl = $(root, '[data-role="detect-busy"]');
-    busyEl.hidden = !busy;
-    busyEl.classList.toggle('detect-busy--progress', pct !== null);
-    if (pct !== null) busyEl.style.setProperty('--busy-progress', `${pct}%`);
-    else busyEl.style.removeProperty('--busy-progress');
-    busyEl.setAttribute('aria-label', text);
+    updateBusyRing(busyEl, { busy, pct, text });
     for (const el of [hintBtn, adoptCombo.main]) el.setAttribute('aria-busy', String(busy));
     annotateCombo.main.title = connected ? annotateEl.dataset.title || '' : 'Backend not connected (click to check)';
     annotateEl.title = '';
@@ -554,7 +315,7 @@ function createToolbar(root, store, onAction) {
 }
 
 // ==========================================================================
-// Section: backend-group — bridge connection state around the backend buttons (block: backend-group)
+// Section: backend-group — what the shared chip says in the picker (block: backend-group)
 // ==========================================================================
 
 /** What the detection is doing now: `pct` only while it downloads, `text` for the tooltip ('' when idle). @param {any} [det] the state's `detect` */
@@ -573,40 +334,36 @@ function detectBusy(det = {}) {
  * @param {(value: string) => void} onMenu @param {(s: any) => {value: string, label: string, text?: string, mod?: string}[]} menuItems
  */
 function createStatusChip(el, onCheck, onMenu, menuItems) {
-  const button = $(el, '[data-action="bridge-check"]');
-  button.addEventListener('click', onCheck);
-  const label = $(el, '.backend-group__label');
   const toggle = $(el, '[data-role="detect-menu"]');
   /** @type {any} */
   let state = null;
-  const popup = createPopupMenu(el, toggle, 'Detection and backend', onMenu, () => menuItems(state).map((o) => ({ ...o, icon: menuIcon('detect', o.value) })));
+  const chip = createBackendChip(el, toggle, { label: 'Detection and backend', onCheck, onMenu, items: () => menuItems(state).map((o) => ({ ...o, icon: menuIcon('detect', o.value) })) });
   const TEXT = { connected: 'backend', reconnecting: 'reconnecting…', offline: 'offline', static: 'static (no backend)' };
   let localFound = false;
   /** @param {any} s */
   function update(s) {
     state = s;
     const b = s.bridge, d = s.detect || {};
-    for (const k of Object.keys(TEXT)) el.classList.toggle(`backend-group--${k}`, b.status === k);
     const browser = d.source === 'browser';
-    el.classList.toggle('backend-group--browser', browser);
-    label.textContent = browser ? 'in browser' // the progress is in the ring and the tooltip: a changing text would move the buttons
+    const label = browser ? 'in browser' // the progress is in the ring and the tooltip
       : b.status === 'static' && localFound ? 'static · backend running ↗'
         : TEXT[/** @type {keyof typeof TEXT} */ (b.status)] || b.status;
     const when = b.lastCheck ? `last check ${new Date(b.lastCheck).toLocaleTimeString()}` : 'not checked yet';
     const { text } = detectBusy(s.detect);
-    button.title = (text && `${text}\n`) + (browser
+    const title = (text && `${text}\n`) + (browser
       ? `Detection runs in this browser (${d.browser === 'ready' ? 'loaded' : d.browser === 'loading' ? 'loading' : 'loads on first use'}). `
         + (b.status === 'static' ? 'Served without the backend: saving annotations is off. Click for details.' : `Python backend: ${b.status} (${when}).`)
       : b.status === 'static'
         ? 'Served without the backend: its features (hint, debug layers, annotations) are off. Click for details.'
         : `Python backend: ${b.status} (${when}). Click to check now.`);
+    chip.update({ status: b.status, browser, text: label, title });
     toggle.hidden = menuItems(s).length === 0;
   }
   return {
     update,
     /** Static page: a bridge answers at the default address. @param {boolean} on */
     setLocalFound(on) { localFound = on; },
-    open: popup.open,
+    open: chip.popup.open,
   };
 }
 
@@ -1180,6 +937,7 @@ function createMiniPreview(root, store, getSource, getBend = () => null) {
   toggle.addEventListener('click', () => {
     collapsed = !collapsed;
     toggle.textContent = collapsed ? '▸' : '▾';
+    toggle.setAttribute('aria-expanded', String(!collapsed));
     update();
   });
 
@@ -1373,226 +1131,6 @@ function createMeasurePanel(root, store, onAction, getScale) {
 }
 
 // ==========================================================================
-// Section: status-bar — hints for what a click and the keys do now (block: status-bar)
-// ==========================================================================
-
-/**
- * The bar at the bottom of the page. `update` takes the segments of `picker.statusHint`.
- * @param {HTMLElement} root the .status-bar element
- */
-function createStatusBar(root) {
-  let last = '';
-  return {
-    /** @param {{text?: string, kbd?: string}[][]} segments */
-    update(segments) {
-      const html = segments.map((seg) => seg.map((x) => (x.kbd ? `<kbd>${esc(x.kbd)}</kbd>` : esc(x.text || ''))).join(''))
-        .join('<span class="status-bar__sep"> · </span>');
-      if (html === last) return;
-      last = html;
-      root.innerHTML = html;
-      root.title = root.textContent || '';
-    },
-  };
-}
-
-// ==========================================================================
-// Section: side-panel — tabs for output, info and layers (block: side-panel)
-// ==========================================================================
-
-/** @param {HTMLElement} root @param {(tab: string) => void} onTab */
-function createSidePanel(root, onTab) {
-  let current = 'output';
-  /** @param {string} tab */
-  function show(tab) {
-    current = tab;
-    for (const b of $$(root, '[data-tab-button]')) b.classList.toggle('side-panel__tab--active', b.dataset.tabButton === tab);
-    for (const p of $$(root, '[data-tab]')) p.hidden = p.dataset.tab !== tab;
-    onTab(tab);
-  }
-  const collapse = $(root, '[data-role="collapse"]');
-  /** @param {boolean} [on] open or close; toggles without an argument */
-  function toggle(on) {
-    const open = on ?? root.classList.contains('side-panel--collapsed');
-    root.classList.toggle('side-panel--collapsed', !open);
-    collapse.title = open ? 'Hide the side panel (P)' : 'Show the side panel (P)';
-    collapse.setAttribute('aria-expanded', String(open));
-    onTab(open ? current : ''); // '' = nothing visible: the output stops re-rendering
-  }
-  root.addEventListener('click', (e) => {
-    const t = /** @type {HTMLElement} */ (e.target);
-    if (t.closest('[data-role="collapse"]')) { toggle(); return; }
-    const b = /** @type {HTMLElement | null} */ (t.closest('[data-tab-button]'));
-    if (!b) return;
-    if (root.classList.contains('side-panel--collapsed')) { current = /** @type {string} */ (b.dataset.tabButton); toggle(true); }
-    show(/** @type {string} */ (b.dataset.tabButton));
-  });
-  return {
-    show,
-    toggle,
-    get current() { return current; },
-    get open() { return !root.classList.contains('side-panel--collapsed'); },
-  };
-}
-
-// ==========================================================================
-// Section: toast — short messages (block: toast)
-// ==========================================================================
-
-/** @param {HTMLElement} root the .toast-stack element */
-function createToasts(root) {
-  /** @param {string} message @param {'info' | 'ok' | 'error'} [kind] @param {number} [ms] */
-  function show(message, kind = 'info', ms = 3500) {
-    const el = document.createElement('div');
-    el.className = `toast toast--${kind}`;
-    el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-    el.textContent = message;
-    root.appendChild(el);
-    requestAnimationFrame(() => el.classList.add('toast--visible'));
-    setTimeout(() => { el.classList.remove('toast--visible'); setTimeout(() => el.remove(), 300); }, ms);
-  }
-  return { show };
-}
-
-// ==========================================================================
-// Section: dialog — modal choices such as "restore points?" (block: dialog)
-// ==========================================================================
-
-/** @param {HTMLDialogElement} el the .dialog element */
-function createDialog(el) {
-  /**
-   * @param {{title: string, message: string, warnings?: string[], buttons: {label: string, value: string, primary?: boolean}[]}} opts
-   * @returns {Promise<string>} value of the chosen button ('' when dismissed)
-   */
-  function ask(opts) {
-    el.innerHTML = `<form method="dialog" class="dialog__form">
-      <h2 class="dialog__title">${esc(opts.title)}</h2>
-      <p class="dialog__message">${esc(opts.message)}</p>
-      ${(opts.warnings || []).map((w) => `<p class="dialog__warning">⚠ ${esc(w)}</p>`).join('')}
-      <div class="dialog__buttons">${opts.buttons.map((b) =>
-        `<button class="dialog__button${b.primary ? ' dialog__button--primary' : ''}" value="${esc(b.value)}">${esc(b.label)}</button>`).join('')}</div>
-    </form>`;
-    return new Promise((resolve) => {
-      el.addEventListener('close', () => resolve(el.returnValue || ''), { once: true });
-      el.returnValue = '';
-      el.showModal();
-      const primary = /** @type {HTMLElement | null} */ (el.querySelector('.dialog__button--primary'));
-      if (primary) primary.focus();
-    });
-  }
-  /** Show informational HTML (trusted, built by this file) with a close button. @param {string} title @param {string} html */
-  function info(title, html) {
-    el.classList.add('dialog--wide');
-    el.innerHTML = `<form method="dialog" class="dialog__form">
-      <header class="dialog__header"><h2 class="dialog__title">${esc(title)}</h2>
-        <button class="dialog__close" value="close" title="Close (Esc)" aria-label="Close">✕</button></header>
-      <div class="dialog__content">${html}</div>
-    </form>`;
-    // a click on the backdrop (outside the form) closes it
-    /** @param {MouseEvent} e */
-    const onClick = (e) => { if (e.target === el) el.close(); };
-    el.addEventListener('click', onClick);
-    return new Promise((resolve) => {
-      el.addEventListener('close', () => { el.removeEventListener('click', onClick); el.classList.remove('dialog--wide'); resolve(''); }, { once: true });
-      el.showModal();
-      el.scrollTo(0, 0);
-      /** @type {HTMLElement} */ (el.querySelector('.dialog__close')).focus({ preventScroll: true });
-    });
-  }
-  /**
-   * Ask for a line of text (e.g. a note). Enter or the primary button confirms; Shift+Enter makes a new line.
-   * @param {{title: string, message: string, value?: string, placeholder?: string, confirm: string}} opts
-   * @returns {Promise<string | null>} the text, or null when cancelled
-   */
-  function prompt(opts) {
-    el.innerHTML = `<form method="dialog" class="dialog__form">
-      <h2 class="dialog__title">${esc(opts.title)}</h2>
-      <p class="dialog__message">${esc(opts.message)}</p>
-      <textarea class="dialog__input" rows="3" placeholder="${esc(opts.placeholder || '')}" aria-label="${esc(opts.title)}"></textarea>
-      <div class="dialog__buttons">
-        <button class="dialog__button dialog__button--primary" value="ok">${esc(opts.confirm)}</button>
-        <button class="dialog__button" value="">Cancel</button>
-      </div>
-    </form>`;
-    const input = /** @type {HTMLTextAreaElement} */ (el.querySelector('.dialog__input'));
-    input.value = opts.value || '';
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); el.close('ok'); }
-    });
-    return new Promise((resolve) => {
-      el.addEventListener('close', () => resolve(el.returnValue === 'ok' ? input.value.trim() : null), { once: true });
-      el.returnValue = '';
-      el.showModal();
-      input.focus();
-      input.select();
-    });
-  }
-  /**
-   * A question with trusted HTML content (e.g. a checklist built by the caller) and buttons.
-   * @param {{title: string, html: string, buttons: {label: string, value: string, primary?: boolean}[]}} opts
-   * @returns {Promise<{value: string, checked: Set<string>}>} the button ('' when dismissed) and the names of the checked boxes
-   */
-  function form(opts) {
-    el.classList.add('dialog--wide');
-    el.innerHTML = `<form method="dialog" class="dialog__form">
-      <h2 class="dialog__title">${esc(opts.title)}</h2>
-      <div class="dialog__content">${opts.html}</div>
-      <div class="dialog__buttons">${opts.buttons.map((b) =>
-        `<button class="dialog__button${b.primary ? ' dialog__button--primary' : ''}" value="${esc(b.value)}">${esc(b.label)}</button>`).join('')}</div>
-    </form>`;
-    return new Promise((resolve) => {
-      el.addEventListener('close', () => {
-        el.classList.remove('dialog--wide');
-        const checked = new Set(/** @type {HTMLInputElement[]} */ ($$(el, 'input[type="checkbox"]')).filter((c) => c.checked).map((c) => c.name));
-        resolve({ value: el.returnValue || '', checked });
-      }, { once: true });
-      el.returnValue = '';
-      el.showModal();
-      const primary = /** @type {HTMLElement | null} */ (el.querySelector('.dialog__button--primary'));
-      if (primary) primary.focus();
-    });
-  }
-  /**
-   * A panel that stays open while its buttons act: `render()` gives the trusted HTML, a click on an
-   * element with data-panel-action (or a change of an input with it) calls `onAction`, then it renders again.
-   * @param {{title: string, render: () => string, onAction: (action: string, el: HTMLElement) => Promise<void> | void}} opts
-   * @returns {{done: Promise<void>, refresh: () => void}}
-   */
-  function panel(opts) {
-    el.classList.add('dialog--wide');
-    el.innerHTML = `<form method="dialog" class="dialog__form">
-      <header class="dialog__header"><h2 class="dialog__title">${esc(opts.title)}</h2>
-        <button class="dialog__close" value="close" title="Close (Esc)" aria-label="Close">✕</button></header>
-      <div class="dialog__content" data-role="panel"></div>
-    </form>`;
-    const body = /** @type {HTMLElement} */ (el.querySelector('[data-role="panel"]'));
-    const refresh = () => { if (el.open) body.innerHTML = opts.render(); };
-    body.innerHTML = opts.render();
-    /** @param {Event} e */
-    const act = async (e) => {
-      const t = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (e.target).closest('[data-panel-action]'));
-      if (!t || (e.type === 'click' && t instanceof HTMLInputElement)) return;
-      if (e.type === 'click') e.preventDefault();
-      await opts.onAction(/** @type {string} */ (t.dataset.panelAction), t);
-      refresh();
-    };
-    body.addEventListener('click', act);
-    body.addEventListener('change', act);
-    const done = new Promise((resolve) => {
-      el.addEventListener('close', () => {
-        body.removeEventListener('click', act);
-        body.removeEventListener('change', act);
-        el.classList.remove('dialog--wide');
-        resolve(undefined);
-      }, { once: true });
-    });
-    el.showModal();
-    /** @type {HTMLElement} */ (el.querySelector('.dialog__close')).focus({ preventScroll: true });
-    return { done: /** @type {Promise<void>} */ (done), refresh };
-  }
-  return { ask, info, prompt, form, panel };
-}
-
-// ==========================================================================
 // Section: help — legend of the drawing and shortcuts (content for dialog.info)
 // ==========================================================================
 
@@ -1680,4 +1218,5 @@ function helpHTML() {
 }
 
 export { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
-  createSidePanel, createToasts, createDialog, createComboButton, createHistoryButton, createPopupMenu, createEdgePanel, createMeasurePanel, createStatusBar, anyPopupOpen, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote, BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, adoptedState, aidValue, esc };
+  createEdgePanel, createMeasurePanel, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote,
+  BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, aidValue };

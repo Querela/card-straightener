@@ -1,0 +1,134 @@
+"""Browser check of the component gallery (src/web/components.html): every section draws without an error and
+its component reacts. It also is the quickest check of the shared components after a change of them.
+
+Setup once:   uv run --group e2e playwright install --only-shell chromium
+Run:          uv run --group e2e tests/e2e/e2e_gallery.py [--shots DIR]
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
+from static_server import StaticServer
+
+results: dict[str, bool] = {}
+errors: list[str] = []
+
+
+def check(name: str, ok: bool, detail: str = "") -> None:
+    results[name] = bool(ok)
+    print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail and not ok else ""), flush=True)
+
+
+def says(page: Page, section: str, text: str) -> bool:
+    """Until the demo of a section reports `text`."""
+    try:
+        page.locator(f'#{section} [data-role="report"]', has_text=text).wait_for(timeout=5000)
+        return True
+    except PlaywrightTimeout:
+        return False
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--shots", type=Path, default=None, help="write a screenshot to this directory")
+    args = ap.parse_args()
+    with StaticServer() as url, sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(url + "components.html")
+        page.wait_for_function("() => window.CS && CS.gallery")
+        ids = page.evaluate("() => CS.gallery.ids")
+        empty = [i for i in ids if not page.locator(f"#{i} .gallery__demo > *").count()]
+        check("every section has a demo", len(ids) >= 15 and not empty, str(empty))
+
+        page.click('#combo [data-combo="aid"] [data-role="main"]')
+        check("combo button: a click takes the next option", says(page, "combo", "Aid: outside"))
+        page.click('#combo [data-combo="aid"] [data-role="toggle"]')
+        page.click('.combo-button__menu:not([hidden]) [data-value="inside"]')
+        check("combo button: the list chooses", says(page, "combo", "Aid: inside"))
+        page.click('#check [data-role="toggle"]')
+        page.click('.combo-button__menu:not([hidden]) [data-value="lines"]')
+        check("checklist: stays open", says(page, "check", "points, lines") and page.locator(".combo-button__menu:not([hidden])").count() == 1)
+        page.keyboard.press("Escape")
+        page.click('#history [data-action="undo"]')
+        check("undo: one step", says(page, "history", "2 steps back, 1 forward"))
+        page.click('#panel [data-tab-button="two"]')
+        check("side panel: the other tab", page.locator('#panel [data-tab="two"]').is_visible() and not page.locator('#panel [data-tab="one"]').is_visible())
+        tab = lambda name: page.locator(f'#panel [data-tab-button="{name}"]')  # noqa: E731
+        page.keyboard.press("ArrowRight")  # after the last one comes the first
+        check("side panel: the arrow keys change the tab", page.locator('#panel [data-tab="one"]').is_visible() and tab("one").evaluate("(e) => e === document.activeElement"))
+        check("side panel: a screen reader hears which tab is chosen", [tab(t).get_attribute("aria-selected") for t in ("one", "two")] == ["true", "false"]
+              and page.locator('#panel [role="tablist"] > :not([role="tab"])').count() == 0)
+        check("the keyboard focus is visible", tab("one").evaluate("(e) => getComputedStyle(e).outlineStyle") == "solid")
+        page.click('#stage canvas', position={"x": 60, "y": 60})
+        check("movable picture: a click", says(page, "stage", "Click at 60, 60"))
+        page.click('#toast [data-toast="error"]')
+        page.wait_for_selector(".toast--error")
+        check("message: announced as an alert", page.locator('.toast--error[role="alert"]').count() == 1)
+        page.click('#dialog [data-dialog="ask"]')
+        page.click('dialog[open] [value="yes"]')
+        check("dialog: the answer arrives", says(page, "dialog", "Answer: yes"))
+
+        apps = browser.new_page()
+        for name in ("picker", "bleed", "lineart", "index"):
+            apps.goto(f"{url}{name}.html")
+            apps.wait_for_selector('[role="tab"][aria-selected="true"], .app-card', state="attached")
+            silent = apps.evaluate("""() => [...document.querySelectorAll('button')].filter((b) => !b.ariaLabel && !/[a-z0-9]{2}/i.test(b.textContent)).map((b) => b.outerHTML.slice(0, 120))""")
+            check(f"{name}: every button has a name for screen readers", not silent, str(silent))
+            if name != "index":
+                gap = lambda: apps.evaluate("() => { const t = document.querySelector('.toolbar'), end = document.querySelector('[data-action=about]').getBoundingClientRect().right; return [Math.round(t.getBoundingClientRect().right - end), t.scrollWidth > t.clientWidth]; }")  # noqa: E731
+                wide = gap()
+                apps.set_viewport_size({"width": 390, "height": 800})
+                narrow = gap()
+                apps.set_viewport_size({"width": 1280, "height": 720})
+                check(f"{name}: ? and i are at the right end, and scroll with the toolbar on a phone", 0 < wide[0] <= 8 and not wide[1] and narrow[0] < 0 and narrow[1], f"{wide} {narrow}")
+        apps.close()
+
+        # a slow or missing server must not delay a dialog, or it opens on top of the next one
+        slow = browser.new_page()
+        slow.route("**/third-party.json", lambda route: None)  # never answered
+        slow.goto(url + "lineart.html")
+        slow.wait_for_function("() => !!(window.CS && CS.lineart)")
+        slow.click('[data-action="about"]')
+        check("About opens at once, also while its list is loading", slow.locator("dialog.about-dialog[open]").count() == 1 and "Loading" in slow.inner_text("dialog.about-dialog"))
+        slow.keyboard.press("Escape")
+        slow.click('[data-action="help"]')
+        check("the help is then the only dialog", slow.locator("dialog[open]").count() == 1)
+        slow.close()
+        answers = page.evaluate("""async () => {
+          const { createDialog } = await import('./ui/components.js');
+          const el = document.body.appendChild(document.createElement('dialog')), dialog = createDialog(el);
+          const ask = (title) => dialog.ask({ title, message: '', buttons: [{ label: 'Yes', value: 'yes' }] });
+          const all = [dialog.info('Help', ''), ask('First'), ask('Second')];
+          const text = el.textContent, wide = el.classList.contains('dialog--wide');
+          el.querySelector('button').click();
+          const third = ask('Third'); // before the close event of the second one
+          await new Promise((r) => setTimeout(r, 50));
+          const open = el.open;
+          el.querySelector('button').click();
+          const out = [...await Promise.all(all), await third, text.includes('Second'), wide, open];
+          el.remove();
+          return out;
+        }""")
+        check("a dialog that replaces another one: only its own answer counts", answers == ["", "", "yes", "yes", True, False, True], str(answers))
+
+        page.set_viewport_size({"width": 390, "height": 800})
+        check("nothing is wider than a phone", page.evaluate("() => document.documentElement.scrollWidth <= innerWidth"))
+        if args.shots:
+            args.shots.mkdir(parents=True, exist_ok=True)
+            page.set_viewport_size({"width": 1280, "height": 900})
+            page.screenshot(path=args.shots / "gallery.png", full_page=True)
+        browser.close()
+    check("no browser errors", not errors, "; ".join(errors))
+    failed = [n for n, ok in results.items() if not ok]
+    print(f"{len(results) - len(failed)}/{len(results)} passed" + (f"; failed: {', '.join(failed)}" if failed else ""))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

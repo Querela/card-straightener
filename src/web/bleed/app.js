@@ -1,138 +1,180 @@
 // @ts-check
-/* Print bleed page (bleed.html): open a flat card, tune the bleed, compare methods, download.
- * The algorithms live in lib/bleed.js; this file is DOM wiring only.
+/* Print bleed page (bleed.html): open a flat card, tune the bleed, compare the methods, save it. The
+ * algorithms are in lib/bleed.js; settings.js has the settings, panel.js the side panel.
  */
-import { addBleed, CARD_W_MM, cardDpi, formatPad, MM_PER_INCH, parseLength, parseLengths } from '../lib/bleed.js';
-import { CORNER_RADIUS_RATIO, downloadBlob, stem, withDpi } from '../lib/warp.js';
+import {
+  acceptFiles, anyPopupOpen, createAppSwitcher, createCheckButton, createComboButton, createDialog, createHistoryButton, createSidePanel, createStatusBar, createToasts,
+} from '../ui/components.js';
+import { menuIcon } from '../ui/icons.js';
+import { createPanZoom } from '../ui/stage.js';
+import { mountAbout, openAbout } from '../lib/about.js';
+import { addBleed, CARD_W_MM, cardDpi, formatPad, MM_PER_INCH, parseLengths } from '../lib/bleed.js';
+import { createHistory } from '../lib/history.js';
+import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
 import { offerUpdates } from '../lib/update.js';
-import { mountAbout } from '../lib/about.js';
+import { CORNER_RADIUS_RATIO, downloadBlob, stem, withDpi } from '../lib/warp.js';
+import './icons.js'; // registers them
+import { createPanel } from './panel.js';
+import {
+  bleedSpec, chosenDpi, defaultFor, FIELDS, fromStored, GUIDES, guidesFromStored, methodName, METHODS, PRESETS, toOptions, toStored, withChange, withPreset,
+} from './settings.js';
 // The modules as namespaces, only for the window.CS hook at the end.
 import * as bleed from '../lib/bleed.js';
 import * as warp from '../lib/warp.js';
 
-const STORAGE_KEY = 'card-bleed-settings';
-/** Variants shown in the compare view: [label, method, colour mode]. */
+const KEY = 'card-bleed-settings';
+const VIEWS = [
+  { value: 'single', label: 'Result', title: 'The card with the chosen method' },
+  { value: 'compare', label: 'Compare methods', title: 'All methods side by side; click one to use it' },
+];
+const GUIDE_ENTRIES = [
+  { value: 'cut', label: 'Cut line', title: 'Where the card is cut, with its rounded corners' },
+  { value: 'safe', label: 'Safe area', title: 'Keep text inside, in case the cut is off' },
+];
+/** The tiles of the compare view: label, method, colour mode. */
 const VARIANTS = /** @type {[string, string, string | null][]} */ ([
   ['Automatic', 'auto', null], ['Replicate', 'replicate', null], ['Mirror', 'mirror', null],
   ['Colour, following the edge', 'color', 'along'], ['Colour, one per side', 'color', 'sides'],
   ['Smear', 'smear', null], ['Inpaint', 'inpaint', null],
 ]);
-const METHOD_ABOUT = /** @type {Record<string, string>} */ ({
-  auto: 'Colour for plain borders, mirror for everything else.',
-  replicate: 'Stretches the outermost pixels outward.',
-  mirror: 'Reflects the card border at the cut line.',
-  color: 'Fills with the border colour sampled near the edge.',
-  smear: 'Continues the edge and softens it with distance.',
-  inpaint: 'Fills from the surroundings (Telea); slow on large cards.',
-});
-const UNIT_SHORT = /** @type {Record<string, string>} */ ({ mm: 'mm', in: 'in', pt: 'pt', px: 'px', '%': '%' });
-const METHOD_NAMES = /** @type {Record<string, string>} */ ({
-  replicate: 'replicate', mirror: 'mirror', color: 'colour', smear: 'smear', inpaint: 'inpaint',
-});
+/** @type {import('../lib/keyhints.js').ButtonKey[]} */
+const KEYS = [
+  { button: '[data-action="open"]', key: 'Ctrl+O', press: 'o' },
+  { button: '[data-history="undo"]', key: 'Ctrl+Z', joined: { button: '[data-history="redo"]', key: 'Ctrl+Z / Y' } },
+  { button: '[data-history="redo"]', key: 'Ctrl+Y' },
+  { button: '[data-combo="view"]', key: 'C', press: 'c' },
+  { button: '[data-combo="guides"]', key: 'G', press: 'g' },
+  { button: '[data-action="fit"]', key: 'F', press: 'f' },
+  { button: '[data-action="save"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-action="help"]', key: '?' },
+  { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
+];
 
-/** @template {Element} T @param {string} sel @returns {T} */
-const $ = (sel) => /** @type {T} */ (/** @type {unknown} */ (document.querySelector(sel)));
-const form = /** @type {HTMLFormElement} */ ($('[data-role="form"]'));
-const stage = /** @type {HTMLElement} */ ($('[data-role="stage"]'));
-const canvas = /** @type {HTMLCanvasElement} */ ($('[data-role="canvas"]'));
-const compareEl = /** @type {HTMLElement} */ ($('[data-role="compare"]'));
-const busyEl = /** @type {HTMLElement} */ ($('[data-role="busy"]'));
-const fileInput = /** @type {HTMLInputElement} */ ($('[data-role="file"]'));
-const guidesBox = /** @type {HTMLInputElement} */ ($('[data-role="guides"]'));
-const zoomSel = /** @type {HTMLSelectElement} */ ($('[data-role="zoom"]'));
-/** @param {string} name */
-const field = (name) => /** @type {HTMLInputElement & HTMLSelectElement} */ (form.elements.namedItem(name));
+/** @param {string} sel @returns {any} */
+const $ = (sel) => document.querySelector(sel);
 
+// ==========================================================================
+// Section: state
+// ==========================================================================
+
+/** @typedef {{width: number, pixels: ImageData}} Card */
 /** @type {{name: string, pixels: ImageData, bitmap: ImageBitmap} | null} */
 let source = null;
-/** @type {{name: string, width: number, pixels: ImageData} | null} card at the chosen resolution */
+/** @type {Card | null} the source at the chosen resolution */
 let card = null;
 /** @type {ReturnType<typeof addBleed> | null} */
 let result = null;
-const outCanvas = document.createElement('canvas');
+let resultOf = ''; // the options that it was made with
+let tookMs = 0;
+let problem = ''; // why there is no result for these settings
+const outCanvas = document.createElement('canvas'); // the result, for drawing and saving
 let view = 'single';
-let generation = 0;
+let guides = [...GUIDES];
+let guidesBefore = [...GUIDES]; // what the button brings back
+let busy = false;
+let generation = 0; // of the computation asked for last
+let done = 0; // the generation that is finished
 let timer = 0;
 
-// ==========================================================================
-// Section: settings — form <-> options, persisted in localStorage
-// ==========================================================================
+/** @type {any} */ let stored = {};
+try { stored = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* defaults */ }
+const history = createHistory(fromStored(stored));
+guides = guidesFromStored(stored.guides);
+if (guides.length) guidesBefore = guides;
 
-const SIDES = ['top', 'right', 'bottom', 'left'];
-const NUMBERS = ['all', ...SIDES, 'smear_radius', 'inpaint_radius', 'inset', 'band'];
-const CHOICES = ['unit', 'method', 'color_mode', 'corners', 'resolution'];
-
-function readSettings() {
-  /** @type {Record<string, any>} */
-  const s = { perSide: field('perSide').checked, guides: guidesBox.checked };
-  for (const n of [...NUMBERS, ...CHOICES]) s[n] = field(n).value;
-  return s;
+function remember() {
+  try { localStorage.setItem(KEY, JSON.stringify({ ...toStored(history.state), guides })); } catch { /* private mode */ }
 }
 
-/** @param {Record<string, any>} s */
-function writeSettings(s) {
-  for (const n of [...NUMBERS, ...CHOICES]) if (s[n] !== undefined) field(n).value = s[n];
-  if (s.perSide !== undefined) field('perSide').checked = s.perSide;
-  if (s.guides !== undefined) guidesBox.checked = s.guides;
-}
-
-function saveSettings() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(readSettings())); } catch { /* private mode */ }
-}
-
-function loadSettings() {
-  try { writeSettings(JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')); } catch { /* ignore */ }
-}
-
-/** The bleed spec for lib/bleed.js, e.g. "0.125in" or "3mm 2mm 3mm 2mm". */
-function bleedSpec() {
-  const unit = field('unit').value;
-  const v = (/** @type {string} */ n) => `${Number(field(n).value) || 0}${unit}`;
-  return field('perSide').checked ? SIDES.map(v).join(' ') : v('all');
-}
-
-/** Target print resolution, or null for the image's own pixels. */
-function chosenDpi() {
-  const r = field('resolution').value;
-  return r === 'original' ? null : Number(r);
-}
-
-/** @param {string} [method] @param {string | null} [colorMode] @returns {import('../lib/bleed.js').BleedOptions} */
-function options(method, colorMode) {
-  const band = Number(field('band').value);
-  return {
-    bleed: bleedSpec(),
-    method: method ?? field('method').value,
-    color_mode: colorMode ?? field('color_mode').value,
-    inset: Math.max(0, Math.round(Number(field('inset').value) || 0)),
-    band: band > 0 ? Math.round(band) : null,
-    corners: field('corners').value,
-    dpi: chosenDpi(),
-    smear_radius: Math.max(1, Math.round(Number(field('smear_radius').value) || 2)),
-    inpaint_radius: Math.max(1, Math.round(Number(field('inpaint_radius').value) || 5)),
-  };
-}
-
-function syncVisibility() {
-  const per = field('perSide').checked;
-  for (const el of form.querySelectorAll('[data-side="all"]')) /** @type {HTMLElement} */ (el).hidden = per;
-  for (const el of form.querySelectorAll('[data-side="each"]')) /** @type {HTMLElement} */ (el).hidden = !per;
-  const m = field('method').value;
-  $('[data-role="method-about"]').textContent = METHOD_ABOUT[m] ?? '';
-  for (const el of form.querySelectorAll('[data-role="unit"]')) el.textContent = UNIT_SHORT[field('unit').value];
-  for (const el of form.querySelectorAll('[data-for]')) {
-    const f = /** @type {HTMLElement} */ (el).dataset.for;
-    /** @type {HTMLElement} */ (el).hidden = !(f === m || (f === 'color' && m === 'auto'));
-  }
-  for (const el of document.querySelectorAll('[data-needs="image"]')) /** @type {HTMLButtonElement} */ (el).disabled = !source;
-  /** @type {HTMLButtonElement} */ ($('[data-action="download"]')).disabled = !result;
-  for (const el of document.querySelectorAll('[data-view]')) {
-    el.classList.toggle('toolbar__button--active', /** @type {HTMLElement} */ (el).dataset.view === view);
-  }
+/** Resolution and width of the card with these settings, for the units. */
+function measure() {
+  if (!source) return undefined;
+  const dpi = chosenDpi(history.state);
+  return dpi ? { dpi, width: Math.round(dpi * CARD_W_MM / MM_PER_INCH) } : { dpi: cardDpi(source.bitmap.width), width: source.bitmap.width };
 }
 
 // ==========================================================================
-// Section: image loading and resampling
+// Section: components
+// ==========================================================================
+
+const toasts = createToasts($('[data-role="toasts"]'));
+const dialog = createDialog($('[data-role="dialog"]'));
+const statusBar = createStatusBar($('[data-role="status"]'));
+const stage = createPanZoom($('[data-role="stage"]'), $('[data-role="canvas"]'), {
+  get: () => (view === 'single' && result ? { key: result, w: result.image.width, h: result.image.height, pixel: 1 } : null),
+  paint(ctx, { scale, left, top }) {
+    ctx.imageSmoothingEnabled = scale < 1; // enlarged, the pixels are shown as they are
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(outCanvas, left, top, outCanvas.width * scale, outCanvas.height * scale);
+  },
+  over(ctx, { scale, left, top }) { if (view === 'single' && result) drawGuides(ctx, result, scale, left, top); },
+  ignoreClick: anyPopupOpen,
+});
+const panel = createPanel($('[data-role="settings"]'), {
+  onSetting: change,
+  onReset: (name) => change(name, defaultFor(history.state, name, measure()), true),
+  onPreset(i) { history.set(withPreset(history.state, PRESETS[i]), `preset ${PRESETS[i].label}`, 'preset'); schedule(); },
+});
+createSidePanel($('[data-role="side"]'), () => {}).show('settings');
+// The settings are kept for the next visit, and the card is unchanged on the disk: leaving loses nothing.
+createAppSwitcher($('[data-role="apps"]'), 'bleed');
+const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'C', onSelect: setView });
+const guidesCheck = createCheckButton($('[data-combo="guides"]'), {
+  label: 'Guides', title: 'Lines on the picture, not in the file: switch them all off or on (G)', options: GUIDE_ENTRIES, showValue: true,
+  isChecked: (v) => guides.includes(v),
+  onMain: () => setGuides(guides.length ? [] : guidesBefore),
+  onToggle: (v) => setGuides(GUIDES.filter((g) => guides.includes(g) !== (g === v))),
+});
+const drawnSteps = (/** @type {{label: string, icon: string}[]} */ steps) => steps.map(({ label, icon }) => ({ label, icon: menuIcon('steps', icon) }));
+const undoButton = createHistoryButton($('[data-history="undo"]'), () => drawnSteps(history.pastSteps), (v) => step('undo', v));
+const redoButton = createHistoryButton($('[data-history="redo"]'), () => drawnSteps(history.futureSteps), (v) => step('redo', v));
+
+// ==========================================================================
+// Section: changing the settings
+// ==========================================================================
+
+/** A value as the undo list shows it. @param {string} name @param {any} value */
+function valueText(name, value) {
+  if (name === 'method') return methodName(value);
+  const f = FIELDS.find((x) => x.name === name);
+  if (f?.kind === 'check') return value ? 'on' : 'off';
+  if (f?.kind === 'select') return (f.options || []).find(([v]) => v === value)?.[1] || String(value);
+  const unit = f?.group === 'bleed' ? history.state.unit : f?.unit;
+  return value === null ? 'automatic' : `${value}${unit ? ` ${unit}` : ''}`;
+}
+
+/** @param {string} name @param {any} value @param {boolean} done */
+function change(name, value, done) {
+  const label = name === 'method' ? 'fill' : (FIELDS.find((f) => f.name === name)?.label || name).toLowerCase();
+  history.set(withChange(history.state, name, value, measure()), `${label}: ${valueText(name, value)}`, 'setting', name);
+  if (done) history.close();
+  schedule(done ? 0 : 300);
+}
+
+/** @param {'undo' | 'redo'} which @param {string} [steps] a number, or "all" */
+function step(which, steps = '1') {
+  history[which](steps === 'all' ? Infinity : Number(steps));
+  schedule();
+}
+
+/** @param {string} v */
+function setView(v) {
+  view = v;
+  schedule();
+}
+
+/** @param {string[]} next */
+function setGuides(next) {
+  guides = next;
+  if (next.length) guidesBefore = next;
+  remember();
+  refresh();
+  stage.draw();
+  if (view === 'compare') schedule(); // the tiles have them too
+}
+
+// ==========================================================================
+// Section: opening a card
 // ==========================================================================
 
 /** @param {File} file */
@@ -141,19 +183,16 @@ async function openFile(file) {
   try {
     bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   } catch {
-    toast(`Could not read ${file.name} as an image`, 'error');
+    toasts.show(`Could not read ${file.name} as an image`, 'error');
     return;
   }
-  result = null; // of the card before: must not be shown or downloaded as this one
   source = { name: file.name, bitmap, pixels: toPixels(bitmap, bitmap.width, bitmap.height) };
   card = null;
-  $('[data-role="file-name"]').textContent = `${file.name} · ${bitmap.width} × ${bitmap.height} px`;
-  /** @type {HTMLElement} */ ($('[data-role="empty"]')).hidden = true;
-  const original = /** @type {HTMLOptionElement} */ ($('[data-role="original"]'));
-  original.textContent = `Original (${cardDpi(bitmap.width).toFixed(0)} dpi)`;
-  draw();
-  syncVisibility();
-  schedule(0);
+  result = null; // of the card before: must not be shown or saved as this one
+  problem = '';
+  stage.reset();
+  stage.draw();
+  schedule();
 }
 
 /** @param {CanvasImageSource} img @param {number} w @param {number} h */
@@ -166,25 +205,26 @@ function toPixels(img, w, h) {
   return ctx.getImageData(0, 0, w, h);
 }
 
-/** The card at the chosen resolution (cached). */
+/** The card at the chosen resolution (kept until it changes). @returns {Card | null} */
 function currentCard() {
-  if (!source) return null;
-  const dpi = chosenDpi();
-  const width = dpi ? Math.round(dpi * CARD_W_MM / MM_PER_INCH) : source.bitmap.width;
-  if (!card || card.width !== width || card.name !== source.name) {
-    const pixels = width === source.bitmap.width ? source.pixels
-      : toPixels(source.bitmap, width, Math.round(source.bitmap.height * width / source.bitmap.width));
-    card = { name: source.name, width, pixels };
+  const m = measure();
+  if (!source || !m) return null;
+  if (!card || card.width !== m.width) {
+    card = { width: m.width, pixels: m.width === source.bitmap.width ? source.pixels
+      : toPixels(source.bitmap, m.width, Math.round(source.bitmap.height * m.width / source.bitmap.width)) };
   }
   return card;
 }
 
 // ==========================================================================
-// Section: compute and render
+// Section: computing
 // ==========================================================================
 
-/** Recompute after `delay` ms (inputs are debounced). @param {number} [delay] */
-function schedule(delay = 150) {
+/** Bring the page up to date after a change. @param {number} [delay] ms, while a number is typed */
+function schedule(delay = 0) {
+  generation++; // what is computed now is for the old settings
+  remember();
+  refresh();
   clearTimeout(timer);
   timer = window.setTimeout(() => { void run(); }, delay);
 }
@@ -192,285 +232,269 @@ function schedule(delay = 150) {
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 
 async function run() {
-  saveSettings();
-  syncVisibility();
-  const c = currentCard();
-  updateBleedInfo(c);
-  if (!c) return;
-  const gen = ++generation;
-  if (view === 'compare') { await runCompare(c, gen); return; }
-  busyEl.hidden = false;
-  await nextFrame();
-  if (gen !== generation) return;
+  const mine = generation, c = currentCard();
+  if (!c) { done = mine; return; }
+  if (view === 'compare') {
+    busy = false;
+    await runCompare(c, mine);
+    return;
+  }
+  $('[data-role="compare"]').hidden = true;
+  busy = true;
+  refresh();
+  await nextFrame(); // shows that it is busy
+  if (mine !== generation) return; // the newer run ends it
+  compute(c);
+  busy = false;
+  done = mine;
+  refresh();
+}
+
+/** The result for the current settings; it is kept until they change. @param {Card} c */
+function compute(c) {
+  const options = toOptions(history.state), key = JSON.stringify(options), old = result;
+  if (result && resultOf === key) { stage.draw(); return; }
   try {
     const t0 = performance.now();
-    result = addBleed(c.pixels, options());
-    render();
-    updateInfo(c, performance.now() - t0);
+    result = addBleed(c.pixels, options);
+    tookMs = performance.now() - t0;
+    resultOf = key;
+    problem = '';
   } catch (e) {
     result = null; // no output for these settings
-    draw();
-    setHint('size', '');
-    setHint('method-info', '');
-    setHint('bleed-px', /** @type {Error} */ (e).message, true);
-  } finally {
-    syncVisibility(); // Download needs a result
-    if (gen === generation) busyEl.hidden = true;
+    problem = /** @type {Error} */ (e).message;
+    stage.draw();
+    return;
   }
-}
-
-/** @param {{pixels: ImageData, width: number} | null} c */
-function updateBleedInfo(c) {
-  if (!c) { setHint('bleed-px', ''); return; }
-  const dpi = chosenDpi() || cardDpi(c.width);
-  try {
-    const pad = parseLengths(bleedSpec(), dpi, c.width);
-    setHint('bleed-px', `${formatPad(pad)} at ${dpi.toFixed(dpi % 1 ? 1 : 0)} dpi`);
-  } catch (e) {
-    setHint('bleed-px', /** @type {Error} */ (e).message, true);
-  }
-}
-
-/** @param {{pixels: ImageData, width: number}} c @param {number} ms */
-function updateInfo(c, ms) {
-  const r = result;
-  if (!r) return;
-  const { width: w, height: h } = r.image;
-  const mm = (/** @type {number} */ px) => (px / r.dpi * MM_PER_INCH).toFixed(1);
-  setHint('size', `Card ${c.pixels.width} × ${c.pixels.height} px; with bleed ${w} × ${h} px = ${mm(w)} × ${mm(h)} mm at ${r.dpi.toFixed(r.dpi % 1 ? 1 : 0)} dpi.`);
-  const chosen = field('method').value === 'auto'
-    ? `Automatic chose ${METHOD_NAMES[r.method]}: the border is ${r.method === 'color' ? 'plain' : 'not plain'}.` : '';
-  setHint('method-info', `${chosen} ${ms > 300 ? `Took ${(ms / 1000).toFixed(1)} s.` : ''}`.trim());
-}
-
-/** @param {string} role @param {string} text @param {boolean} [warn] */
-function setHint(role, text, warn = false) {
-  const el = $(`[data-role="${role}"]`);
-  el.textContent = text;
-  el.classList.toggle('bleed-panel__hint--warn', warn);
-}
-
-/** Display scale: image px -> CSS px. */
-function displayScale() {
-  if (!result) return 1;
-  const z = zoomSel.value;
-  if (z !== 'fit') return Number(z);
-  const pad = 24;
-  return Math.min((stage.clientWidth - pad) / result.image.width, (stage.clientHeight - pad) / result.image.height);
-}
-
-function render() {
-  if (!result) return;
-  const { width: w, height: h } = result.image;
-  outCanvas.width = w; outCanvas.height = h;
+  outCanvas.width = result.image.width;
+  outCanvas.height = result.image.height;
   /** @type {CanvasRenderingContext2D} */ (outCanvas.getContext('2d')).putImageData(/** @type {ImageData} */ (result.image), 0, 0);
-  draw();
+  if (!old || stage.fitted) { stage.fit(); return; }
+  // Moved by the user: the card stays where it is, with another bleed or resolution around it.
+  const width = (/** @type {NonNullable<typeof result>} */ r) => r.image.width - r.pad[1] - r.pad[3];
+  const { scale, left, top } = stage.view, next = scale * width(old) / width(result);
+  stage.place({ scale: next, left: left + old.pad[3] * scale - result.pad[3] * next, top: top + old.pad[0] * scale - result.pad[0] * next });
 }
 
-function draw() {
-  canvas.hidden = view !== 'single' || !result;
-  compareEl.hidden = view !== 'compare';
-  stage.classList.toggle('bleed-stage--scroll', zoomSel.value !== 'fit');
-  if (!result || view !== 'single') return;
-  const s = displayScale(), dpr = window.devicePixelRatio || 1;
-  const cw = result.image.width * s, ch = result.image.height * s;
-  canvas.style.width = `${cw}px`; canvas.style.height = `${ch}px`;
-  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
-  const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  ctx.imageSmoothingEnabled = s * dpr < 1;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(outCanvas, 0, 0, canvas.width, canvas.height);
-  if (guidesBox.checked) drawGuides(ctx, result, s * dpr, dpr);
-}
-
-/**
- * Cut line (the card outline with its rounded corners) and safe area (cut line moved inward by the bleed).
- * @param {CanvasRenderingContext2D} ctx @param {NonNullable<typeof result>} r @param {number} s px scale @param {number} dpr
- */
-function drawGuides(ctx, r, s, dpr) {
+/** Cut line (the outline of the card with its rounded corners) and safe area (as far inside as the bleed is wide).
+ * @param {CanvasRenderingContext2D} ctx @param {NonNullable<typeof result>} r @param {number} s scale @param {number} x @param {number} y of the picture */
+function drawGuides(ctx, r, s, x, y) {
   const [t, rt, b, l] = r.pad;
-  const cw = r.image.width - l - rt, ch = r.image.height - t - b;
-  const rad = CORNER_RADIUS_RATIO * cw * s;
+  const w = r.image.width - l - rt, h = r.image.height - t - b;
+  const color = (/** @type {string} */ name) => getComputedStyle(document.documentElement).getPropertyValue(name);
   ctx.save();
-  ctx.lineWidth = 1.5 * dpr;
-  ctx.strokeStyle = '#ff3df5'; // same as .bleed-panel__swatch--cut
-  ctx.beginPath();
-  ctx.roundRect(l * s, t * s, cw * s, ch * s, rad);
-  ctx.stroke();
-  ctx.setLineDash([6 * dpr, 4 * dpr]);
-  ctx.strokeStyle = '#3df5ff'; // same as .bleed-panel__swatch--safe
-  ctx.strokeRect((2 * l) * s, (2 * t) * s, (cw - l - rt) * s, (ch - t - b) * s);
+  ctx.lineWidth = 1.5;
+  if (guides.includes('cut')) {
+    ctx.strokeStyle = color('--guide-cut');
+    ctx.beginPath();
+    ctx.roundRect(x + l * s, y + t * s, w * s, h * s, CORNER_RADIUS_RATIO * w * s);
+    ctx.stroke();
+  }
+  if (guides.includes('safe')) {
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = color('--guide-safe');
+    ctx.strokeRect(x + 2 * l * s, y + 2 * t * s, (w - l - rt) * s, (h - t - b) * s);
+  }
   ctx.restore();
 }
 
-/** @param {{pixels: ImageData}} c @param {number} gen */
-async function runCompare(c, gen) {
-  compareEl.replaceChildren();
-  draw();
-  const opts = options();
-  for (const [label, method, mode] of VARIANTS) {
+/**
+ * Flow:
+ *   1. All tiles at once, without a picture, so nothing moves later.
+ *   2. The pictures one after the other, until something changes.
+ * @param {Card} c @param {number} mine
+ */
+async function runCompare(c, mine) {
+  const now = history.state, box = $('[data-role="compare"]');
+  problem = ''; // each tile says its own
+
+  // 1. The tiles.
+  const tiles = VARIANTS.map(([label, method, mode]) => {
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'bleed-compare__tile';
-    const selected = method === opts.method && (method !== 'color' || mode === opts.color_mode);
-    tile.classList.toggle('bleed-compare__tile--selected', selected);
+    tile.classList.toggle('bleed-compare__tile--selected', method === now.method && (method !== 'color' || mode === now.color_mode));
     tile.title = `Use ${label.toLowerCase()}`;
-    const name = document.createElement('span');
-    name.className = 'bleed-compare__label';
-    name.textContent = `${label} …`;
-    const cv = document.createElement('canvas');
-    cv.className = 'bleed-compare__canvas';
-    tile.append(name, cv);
+    tile.innerHTML = '<span class="bleed-compare__label"></span><canvas class="bleed-compare__canvas"></canvas>';
+    /** @type {HTMLElement} */ (tile.firstChild).textContent = `${label} …`;
     tile.addEventListener('click', () => {
-      field('method').value = /** @type {string} */ (method);
-      if (mode) field('color_mode').value = mode;
+      history.set({ ...history.state, method, ...(mode ? { color_mode: mode } : {}) }, `fill: ${label.toLowerCase()}`, 'setting');
       setView('single');
     });
-    compareEl.append(tile);
-  }
-  const tiles = [...compareEl.children];
-  for (let i = 0; i < VARIANTS.length; i++) {
+    return tile;
+  });
+  box.replaceChildren(...tiles);
+  box.hidden = false;
+  stage.draw();
+  refresh();
+
+  // 2. The pictures.
+  for (const [i, [label, method, mode]] of VARIANTS.entries()) {
     await nextFrame();
-    if (gen !== generation) return;
-    const [label, method, mode] = VARIANTS[i];
-    const label_ = /** @type {HTMLElement} */ (tiles[i].firstChild);
+    if (mine !== generation) return;
+    const text = /** @type {HTMLElement} */ (tiles[i].firstChild);
     try {
       const t0 = performance.now();
-      const r = addBleed(c.pixels, options(/** @type {string} */ (method), mode));
+      const r = addBleed(c.pixels, toOptions({ ...now, method, color_mode: mode ?? now.color_mode }));
       const ms = performance.now() - t0;
-      const auto = method === 'auto' ? `: ${METHOD_NAMES[r.method]}` : '';
-      label_.textContent = `${label}${auto}${ms > 300 ? ` · ${(ms / 1000).toFixed(1)} s` : ''}`;
+      text.textContent = `${label}${method === 'auto' ? `: ${methodName(r.method)}` : ''}${ms > 300 ? ` · ${(ms / 1000).toFixed(1)} s` : ''}`;
       drawThumb(/** @type {HTMLCanvasElement} */ (tiles[i].lastChild), r);
     } catch (e) {
-      label_.textContent = `${label}: ${/** @type {Error} */ (e).message}`;
+      text.textContent = `${label}: ${/** @type {Error} */ (e).message}`;
     }
   }
+  done = mine;
 }
 
-/** @param {HTMLCanvasElement} cv @param {ReturnType<typeof addBleed>} r */
+/** @param {HTMLCanvasElement} cv @param {NonNullable<typeof result>} r */
 function drawThumb(cv, r) {
-  const full = document.createElement('canvas');
-  full.width = r.image.width; full.height = r.image.height;
+  const full = Object.assign(document.createElement('canvas'), { width: r.image.width, height: r.image.height });
   /** @type {CanvasRenderingContext2D} */ (full.getContext('2d')).putImageData(/** @type {ImageData} */ (r.image), 0, 0);
-  const dpr = window.devicePixelRatio || 1;
-  const cssW = Math.min(300, r.image.width);
-  const s = cssW / r.image.width;
-  cv.style.width = `${cssW}px`;
-  cv.width = Math.round(r.image.width * s * dpr); cv.height = Math.round(r.image.height * s * dpr);
+  const dpr = window.devicePixelRatio || 1, w = Math.min(300, full.width), s = w / full.width, h = full.height * s;
+  cv.style.width = `${w}px`;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const ctx = /** @type {CanvasRenderingContext2D} */ (cv.getContext('2d'));
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(full, 0, 0, cv.width, cv.height);
-  if (guidesBox.checked) drawGuides(ctx, r, s * dpr, dpr);
-}
-
-/** @param {string} v */
-function setView(v) {
-  view = v;
-  syncVisibility();
-  schedule(0);
+  ctx.scale(dpr, dpr);
+  ctx.drawImage(full, 0, 0, w, h);
+  drawGuides(ctx, r, s, 0, 0);
 }
 
 // ==========================================================================
-// Section: actions — download, presets, unit conversion, toast
+// Section: saving
 // ==========================================================================
 
-function download() {
-  if (!result || !source) return;
-  const dpi = result.dpi;
-  const name = `${stem(source.name)}-bleed.png`;
-  outCanvas.toBlob((blob) => {
-    if (!blob) { toast('Could not encode the PNG', 'error'); return; }
-    withDpi(blob, dpi).then((b) => { downloadBlob(b, name); toast(`Saved ${name}`, 'ok'); },
-      () => toast('Could not write the dpi into the PNG', 'error'));
-  }, 'image/png');
-}
-
-/** @param {string} preset e.g. "0.125 in" */
-function applyPreset(preset) {
-  const [value, unit] = preset.split(' ');
-  field('unit').value = unit;
-  field('perSide').checked = false;
-  field('all').value = value;
-  previousUnit = unit;
-  schedule(0);
-}
-
-/** Convert the bleed values when the unit changes, so the bleed stays the same size. */
-let previousUnit = '';
-function convertUnit() {
+async function save() {
   const c = currentCard();
-  const to = field('unit').value, from = previousUnit;
-  previousUnit = to;
-  if (!c || !from || from === to) return;
-  const dpi = chosenDpi() || cardDpi(c.width);
-  const onePx = parseLength(`1${to}`, dpi, c.width);
-  for (const n of ['all', ...SIDES]) {
-    const el = field(n);
-    if (el.value === '') continue;
-    const px = parseLength(`${Number(el.value) || 0}${from}`, dpi, c.width);
-    el.value = String(Math.round(px / onePx * 1000) / 1000);
+  if (!source || !c) return;
+  clearTimeout(timer); // the file has the settings of now, also right after a change or in the compare view
+  generation++;
+  busy = false;
+  compute(c);
+  refresh();
+  if (view === 'compare') schedule();
+  if (!result) { toasts.show(`Nothing to save: ${problem}`, 'error'); return; }
+  const { dpi } = result, name = `${stem(source.name)}-bleed.png`;
+  const blob = await /** @type {Promise<Blob | null>} */ (new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png')));
+  if (!blob) { toasts.show('Could not encode the PNG', 'error'); return; }
+  try {
+    downloadBlob(await withDpi(blob, dpi), name);
+    toasts.show(`Saved ${name}`, 'ok');
+  } catch {
+    toasts.show('Could not write the dpi into the PNG', 'error');
   }
 }
 
-/** @param {string} text @param {'ok' | 'error' | ''} [kind] */
-function toast(text, kind = '') {
-  const el = document.createElement('div');
-  el.className = `toast${kind ? ` toast--${kind}` : ''}`;
-  el.textContent = text;
-  $('[data-role="toasts"]').append(el);
-  requestAnimationFrame(() => el.classList.add('toast--visible'));
-  setTimeout(() => { el.classList.remove('toast--visible'); setTimeout(() => el.remove(), 300); }, 2500);
+// ==========================================================================
+// Section: the page around the picture
+// ==========================================================================
+
+const round = (/** @type {number} */ dpi) => dpi.toFixed(dpi % 1 ? 1 : 0);
+
+/** The texts under the settings. */
+function notes() {
+  const s = history.state, m = measure();
+  const original = source ? `Original (${cardDpi(source.bitmap.width).toFixed(0)} dpi)` : 'Original';
+  const out = { original, card: m, bleed: '', bleedWrong: false, info: '', size: '' };
+  if (!m) return out;
+  try {
+    out.bleed = problem || `${formatPad(parseLengths(bleedSpec(s), m.dpi, m.width))} at ${round(m.dpi)} dpi`;
+    out.bleedWrong = !!problem;
+  } catch (e) {
+    out.bleed = /** @type {Error} */ (e).message;
+    out.bleedWrong = true;
+  }
+  if (!result || resultOf !== JSON.stringify(toOptions(s))) return out;
+  const { width: w, height: h } = result.image, [t, r, b, l] = result.pad, { dpi } = result;
+  const mm = (/** @type {number} */ px) => (px / dpi * MM_PER_INCH).toFixed(1);
+  out.size = `Card ${w - l - r} × ${h - t - b} px; with bleed ${w} × ${h} px = ${mm(w)} × ${mm(h)} mm at ${round(dpi)} dpi.`;
+  out.info = [s.method === 'auto' ? `Automatic chose ${methodName(result.method)}: the border is ${result.method === 'color' ? 'plain' : 'not plain'}.` : '',
+    tookMs > 300 ? `Took ${(tookMs / 1000).toFixed(1)} s.` : ''].filter(Boolean).join(' ');
+  return out;
 }
 
-// ==========================================================================
-// Section: wiring
-// ==========================================================================
+let queued = false;
+/** Bring all controls up to date in the next frame. */
+function refresh() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; render(); });
+}
 
-loadSettings();
-previousUnit = field('unit').value;
-syncVisibility();
+function render() {
+  const file = $('[data-role="file-name"]');
+  file.textContent = source ? source.name : '';
+  file.title = source ? `${source.name} · ${source.bitmap.width} × ${source.bitmap.height} px` : '';
+  undoButton.update(history.pastLabels);
+  redoButton.update(history.futureLabels);
+  viewCombo.set(view);
+  viewCombo.setDisabled(!source);
+  guidesCheck.update();
+  $('[data-action="save"]').disabled = !source || !!problem || (!result && view === 'single');
+  $('[data-role="empty"]').hidden = !!source;
+  $('[data-role="busy"]').hidden = !busy;
+  panel.update(history.state, notes());
+  statusBar.update(!source ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
+    : view === 'compare' ? [[{ text: 'Click a method to use it' }], [{ kbd: 'C' }, { text: ' back to the result' }], [{ kbd: 'G' }, { text: ' guides' }]]
+      : [[{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: 'F' }, { text: ' fit' }], [{ kbd: 'C' }, { text: ' compare methods' }], [{ kbd: 'G' }, { text: ' guides' }]]);
+  hints.update();
+}
 
-form.addEventListener('input', (e) => {
-  const t = /** @type {HTMLInputElement} */ (e.target);
-  if (t.name === 'unit') convertUnit();
-  if (t.name === 'perSide' && t.checked) for (const n of SIDES) if (field(n).value === '') field(n).value = field('all').value;
-  if (t.name === 'resolution') card = null;
-  schedule(t.type === 'number' ? 300 : 0);
+/** The help dialog's content. */
+function helpHTML() {
+  const entries = (/** @type {string} */ menu, /** @type {{value: string, label: string, title: string}[]} */ list) => list.map((o) =>
+    `<li><span class="help__entry">${menuIcon(menu, o.value)}<b>${o.label}</b></span>: ${o.title}</li>`).join('');
+  return `<div class="help"><div class="help__column">
+    <p class="help__intro">Print shops cut cards from larger sheets, and the cut is never exact. The bleed is extra picture beyond the cut line, so that a cut that is a little off shows card and not white paper. It is made from the card itself.</p>
+    <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
+    <li>Choose the size that your print shop asks for: a preset, or your own number and unit.</li>
+    <li>The rounded corners of the card are squared: the cut makes them round again.</li>
+    <li>Not sure about the method? <i>View: Compare methods</i> shows all of them; a click on one uses it.</li>
+    <li>If a white or dark line remains between card and bleed, raise <i>Ignore edge</i>.</li>
+    <li>The guides are only on the screen, not in the file. The file records its dpi, so it prints in the right size.</li></ul>
+    <h3 class="help__heading">Guides</h3><ul class="help__list help__list--plain">${entries('guides', GUIDE_ENTRIES)}</ul></div>
+    <div class="help__column"><h3 class="help__heading">Fill</h3><ul class="help__list help__list--plain">${entries('fill', METHODS)}</ul>
+    <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
+    <li>Drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
+    <li><kbd>C</kbd> compare methods · <kbd>G</kbd> guides · <kbd>P</kbd> side panel</li>
+    <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
+    <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
+}
+
+/** @type {any} */ let about = null;
+/** @type {Record<string, () => void>} */
+const ACTIONS = {
+  open: () => $('[data-role="file"]').click(),
+  undo: () => step('undo'),
+  redo: () => step('redo'),
+  save: () => { void save(); },
+  help: () => { void dialog.info('Print bleed', helpHTML()); },
+  about: () => { openAbout(about); },
+};
+document.addEventListener('click', (e) => {
+  const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
+  if (el) ACTIONS[el.dataset.action || '']?.();
 });
-for (const el of document.querySelectorAll('[data-preset]')) {
-  el.addEventListener('click', () => applyPreset(/** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.preset)));
-}
-for (const el of document.querySelectorAll('[data-view]')) {
-  el.addEventListener('click', () => setView(/** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.view)));
-}
-guidesBox.addEventListener('change', () => { saveSettings(); if (view === 'compare') schedule(0); else draw(); });
-zoomSel.addEventListener('change', draw);
-window.addEventListener('resize', draw);
-$('[data-action="open"]').addEventListener('click', () => fileInput.click());
-$('[data-action="download"]').addEventListener('click', download);
-fileInput.addEventListener('change', () => { if (fileInput.files?.[0]) void openFile(fileInput.files[0]); fileInput.value = ''; });
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { void openFile(file); });
 
-stage.addEventListener('dragover', (e) => { e.preventDefault(); stage.classList.add('viewer--drop'); });
-stage.addEventListener('dragleave', () => stage.classList.remove('viewer--drop'));
-stage.addEventListener('drop', (e) => {
+addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (document.querySelector('dialog[open]') || (keysTaken(e.target) && !mod)) return;
+  if (mod && (k === 'z' || k === 'y')) { e.preventDefault(); step(k === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
+  if (e.key === '?') { ACTIONS.help(); return; }
+  if (!mod && !e.altKey && (k === '+' || k === '-')) { stage.zoom(k === '+' ? 1.25 : 0.8); return; }
+  const button = buttonForKey(e, KEYS);
+  if (!button) return;
   e.preventDefault();
-  stage.classList.remove('viewer--drop');
-  const f = e.dataTransfer?.files?.[0];
-  if (f) void openFile(f);
+  if (!button.disabled) button.click();
 });
-window.addEventListener('paste', (e) => {
-  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
-  if (f) void openFile(f);
-});
-window.addEventListener('keydown', (e) => {
-  const tag = /** @type {HTMLElement} */ (e.target).tagName;
-  if (e.ctrlKey || e.metaKey || e.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(tag)) return;
-  if (e.key === 'g' || e.key === 'G') { guidesBox.checked = !guidesBox.checked; guidesBox.dispatchEvent(new Event('change')); }
-  if ((e.key === 'c' || e.key === 'C') && source) setView(view === 'single' ? 'compare' : 'single');
-});
+const hints = createKeyHints(KEYS);
 
 offerUpdates($('[data-role="toasts"]'));
-mountAbout(document.querySelector('[data-role="about"]'));
+mountAbout($('[data-role="about"]')).then((a) => { about = a; });
+refresh();
 
 /** For the end-to-end test and the console. */
-/** @type {any} */ (globalThis).CS = { bleed, warp, bleedApp: { openFile, options, get result() { return result; }, get busy() { return !busyEl.hidden; }, get view() { return view; } } };
+/** @type {any} */ (globalThis).CS = { bleed, warp, bleedApp: { openFile, stage, options: () => toOptions(history.state), get result() { return result; }, 
+  get settled() { return done === generation && !queued; },
+  get view() { return view; }, get guides() { return guides; }, get settings() { return history.state; } } };

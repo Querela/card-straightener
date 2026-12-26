@@ -23,8 +23,8 @@ from test_card_straightener import fake_card
 ROOT = Path(__file__).resolve().parents[2]
 
 def load_server_module():
-    from card_straightener.cli import picker
-    return picker
+    from card_straightener.cli import webapp
+    return webapp
 
 
 @pytest.fixture(scope="module")
@@ -338,7 +338,7 @@ def test_bridge_http(scene_dir, tmp_path):
         with urllib.request.urlopen(base + "/api/ping") as r:
             assert json.load(r)["ok"] is True
         with urllib.request.urlopen(base + "/") as r:  # the static app
-            assert b"Card corner picker" in r.read()
+            assert b"picker.html" in r.read()
         # a save needs a JSON content type (no simple cross-site form posts)
         req = urllib.request.Request(base + "/api/save", data=b"path=x", method="POST",
                                      headers={"Content-Type": "application/x-www-form-urlencoded"})

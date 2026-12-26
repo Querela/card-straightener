@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#16171b">
+  <title>Components of the web apps</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="ui/base.css">
+  <link rel="stylesheet" href="ui/components.css">
+  <link rel="stylesheet" href="gallery/gallery.css">
+</head>
+<body class="gallery">
+  <!-- For developers: served by the backend and `npm run dev`, not part of the build (vite.config.mjs). The sections are in gallery/sections.js. -->
+  <nav class="gallery__nav" data-role="nav" aria-label="Components"></nav>
+  <main class="gallery__main">
+    <h1 class="gallery__title">Components of the web apps</h1>
+    <p class="gallery__intro">The controls that the apps share, to try out and to copy from. They are the real ones: <code>ui/components.js</code>, <code>ui/components.css</code> and <code>ui/base.css</code>. When to use which: <code>docs/ui-style-guide.md</code>.</p>
+    <div data-role="sections"></div>
+  </main>
+  <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
+  <dialog class="dialog" data-role="dialog"></dialog>
+  <script type="module" src="gallery/app.js"></script>
+</body>
+</html>

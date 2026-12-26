@@ -2,7 +2,7 @@
 """Build the files for detection in the browser (plan 17) into dist/offline/.
 
 Everything is static and same-origin; `npm run build` copies the folder into dist/web/, the
-bridge (`card-straightener picker`) and `npm run dev` serve it as it is:
+bridge (`card-straightener webapp`) and `npm run dev` serve it as it is:
 
   offline.json                      the manifest the page reads: files, sizes, sha256, licenses
   pyodide/<hash8>/                  Pyodide core (npm tarball), trimmed lock file, the NumPy wheel and our

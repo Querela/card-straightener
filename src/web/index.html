@@ -4,185 +4,109 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#16171b">
-  <title>Card corner picker</title>
+  <title>Card Straightener</title>
+  <!-- The corner picker had this address before 0.9.0: links with a picture (?image=…), shared pictures and handed over
+       points (#transfer=…) still go there. No entry in the history, so Back does not lead here again. -->
+  <script>if (/[?&](image|share-target)\b/.test(location.search) || location.hash.startsWith('#transfer=')) location.replace('picker.html' + location.search + location.hash);</script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="ui/base.css">
+  <link rel="stylesheet" href="ui/components.css">
+  <link rel="stylesheet" href="home/home.css">
 </head>
-<body class="app">
-  <!-- ======================================================================
-       Toolbar
-       ====================================================================== -->
-  <header class="toolbar" data-role="toolbar">
-    <div class="toolbar__group">
-      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open-file" title="Open an image, or a corner JSON to restore its points (or drop / paste) (Ctrl+O)">Open…</button>
-      <div class="image-picker" data-role="images" data-combo="images" role="group" aria-label="Images from the backend" hidden></div>
-      <div class="combo-button" data-history="undo" role="group" aria-label="Undo"></div>
-      <div class="combo-button" data-history="redo" role="group" aria-label="Redo"></div>
-    </div>
+<body class="home">
+  <!-- The example card, an invented one; the pictures below use these drawings. -->
+  <svg width="0" height="0" class="home__drawings" aria-hidden="true">
+    <defs>
+      <g id="home-card">
+        <rect width="63" height="88" rx="2.6" fill="#f2c84b"/>
+        <rect x="3.4" y="3.4" width="56.2" height="81.2" fill="#f7efd8"/>
+        <rect x="6" y="6.5" width="28" height="4" fill="#6d6552"/>
+        <rect x="6" y="14" width="51" height="34" fill="#6cb6e8"/>
+        <path d="M6 48V38L20 24L31 33L38 29L57 44V48z" fill="#5fae62"/>
+        <circle cx="49" cy="21" r="4" fill="#ffd54f"/>
+        <path d="M31 25C36 30 42 35 42 41C42 46 37.5 48 31 48S20 46 20 41C20 35 26 30 31 25z" fill="#7b5bb5"/>
+        <path d="M31 25C31 20 34.5 17.5 40 18C39.5 23 36 25.5 31 25z" fill="#a6d65c"/>
+        <circle cx="27" cy="39" r="1.6" fill="#1c2430"/>
+        <circle cx="35" cy="39" r="1.6" fill="#1c2430"/>
+        <path d="M8 55H45M8 60H52M8 65H40M8 70H50M8 75H34" stroke="#6d6552" stroke-width="1.6"/>
+      </g>
+      <g id="home-bleed">
+        <rect x="-3.2" y="-3.2" width="69.4" height="94.4" fill="#f2c84b"/>
+        <use href="#home-card"/>
+        <rect width="63" height="88" rx="2.6" fill="none" stroke="var(--guide-cut)" stroke-width=".45"/>
+        <rect x="3.2" y="3.2" width="56.6" height="81.6" fill="none" stroke="var(--guide-safe)" stroke-width=".45" stroke-dasharray="1.8 1.2"/>
+      </g>
+      <g id="home-lines">
+        <rect width="63" height="88" fill="#fff"/>
+        <g fill="none" stroke="#111">
+          <rect x="3.4" y="3.4" width="56.2" height="81.2"/>
+          <rect x="6" y="14" width="51" height="34"/>
+          <path d="M6 38L20 24L27 29M39 30L57 44"/>
+          <circle cx="49" cy="21" r="4"/>
+        </g>
+        <g fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round">
+          <path d="M31 25C36 30 42 35 42 41C42 46 37.5 48 31 48S20 46 20 41C20 35 26 30 31 25z"/>
+          <path d="M31 25C31 20 34.5 17.5 40 18C39.5 23 36 25.5 31 25z" stroke-width="1.2"/>
+        </g>
+        <circle cx="27" cy="39" r="1.5"/>
+        <circle cx="35" cy="39" r="1.5"/>
+      </g>
+    </defs>
+  </svg>
 
-    <div class="toolbar__group" role="group" aria-label="View">
-      <button type="button" class="toolbar__button toolbar__button--icon" data-action="measure-panel-toggle" data-needs="image" aria-pressed="false" title="Show the measuring panel: pointer position, grid, measure, copy"><svg class="toolbar__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.5 7.5 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2M6 15l1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-      <div class="combo-button combo-button--eye" data-combo="show" role="group" aria-label="Points and lines"></div>
-    </div>
-
-    <div class="toolbar__group">
-      <div class="combo-button" data-combo="line-mode" role="group" aria-label="Help lines"></div>
-      <div class="combo-button" data-combo="aid" role="group" aria-label="Context aid"></div>
-    </div>
-
-    <!-- backend and detection; the underline shows the backend's connection, the label where the detection runs -->
-    <div class="toolbar__group backend-group backend-group--offline" role="group" aria-label="Backend">
-      <button type="button" class="backend-group__status" data-action="bridge-check">
-        <span class="backend-group__dot" aria-hidden="true"></span><span class="backend-group__label">offline</span>
-      </button>
-      <!-- the running detection: a ring around the dot (outside the button: a status inside one is not announced) -->
-      <span class="detect-busy" data-role="detect-busy" role="status" hidden></span>
-      <button type="button" class="backend-group__menu" data-role="detect-menu" aria-haspopup="menu" aria-expanded="false" title="Where the detection runs, loading it, optional models">▾</button>
-      <button type="button" class="toolbar__button" data-action="detect" data-detect data-needs="image" data-title="Detect the card (again) in this browser, with the current optional models and settings (D)" hidden>Detect</button>
-      <button type="button" class="toolbar__button" data-action="hint-toggle" data-detect data-needs="image" data-title="Show the detected outline as a hint (N)">Hint</button>
-      <div class="combo-button" data-combo="adopt" data-detect role="group" aria-label="Adopt the detection"></div>
-      <div class="combo-button" data-combo="annotate" data-bridge role="group" aria-label="Save as annotation"
-        data-title="Save the corners as annotation: data/annotations.jsonl, or for kept uploads the annotations.jsonl next to them (▾: with a note)"></div>
-    </div>
-
-    <div class="toolbar__group">
-      <div class="combo-button" data-combo="export" role="group" aria-label="Download"></div>
-      <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help and legend (?)" aria-label="Help and legend">?</button>
-      <button type="button" class="toolbar__button toolbar__button--icon" data-action="about" title="About: version, third-party parts and licenses" aria-label="About">i</button>
-    </div>
+  <header>
+    <h1 class="home__title">Card Straightener</h1>
+    <p class="home__question">What do you want to do with your card?</p>
   </header>
 
-  <main class="app__main">
-    <!-- ====================================================================
-         Viewer (canvas, minimap, loupe and trash zone are added by viewer.js)
-         ==================================================================== -->
-    <div class="viewer" data-role="viewer">
-      <button type="button" class="viewer__badge" data-role="hidden-badge" title="Show points and lines again (H)" hidden>Points and lines hidden · <kbd>H</kbd></button>
-      <div class="viewer__empty" data-role="empty">
-        <p class="viewer__empty-title">Open, drop or paste a photo of a card</p>
-        <p class="viewer__empty-text">Click on each edge of the card twice (top, right, bottom, left). The edge lines meet in the corners, even when the card's corners are rounded or hidden.</p>
-        <p class="viewer__empty-text">To restore points saved with <i>Save: JSON</i>, drop that file on the image (or together with it).</p>
-      </div>
-
-      <section class="edge-panel" data-role="edges" aria-label="Edges" hidden>
-        <span class="edge-panel__grip" data-role="grip" title="Drag to move the panel" aria-hidden="true">⠿</span>
-        <div class="combo-button edge-panel__combo" data-combo="place" role="group" aria-label="What a click adds"></div>
-        <!-- one slot per edge (Edge point, Bend guide) or per corner (Corner, Arc guide): label, count and colour follow Add -->
-        <button type="button" class="edge-panel__button edge-panel__button--top" data-action="slot" data-slot="0" data-edge="top" data-corner="TL" title="Top edge (1)"><span data-role="label">Top</span> <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--right" data-action="slot" data-slot="1" data-edge="right" data-corner="TR" title="Right edge (2)"><span data-role="label">Right</span> <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--bottom" data-action="slot" data-slot="2" data-edge="bottom" data-corner="BR" title="Bottom edge (3)"><span data-role="label">Bottom</span> <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--left" data-action="slot" data-slot="3" data-edge="left" data-corner="BL" title="Left edge (4)"><span data-role="label">Left</span> <span class="edge-panel__count" data-role="count">0</span></button>
-        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="image-edges" title="Put all four edges on the image border, 2 points each (for a scan that fills the image; replaces points, pins and guides) (E)">Image edges</button>
-        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="clear" title="Remove all points and pins">Clear</button>
-      </section>
-
-      <section class="measure-panel" data-role="measure" aria-label="Measuring" hidden>
-        <span class="measure-panel__grip" data-role="grip" title="Drag to move the panel" aria-hidden="true">⠿</span>
-        <output class="measure-panel__readout" data-role="readout" title="Photo pixel under the pointer (pixel centres at whole numbers) and its distance to the card outline, + = outward">Move over the photo</output>
-        <div class="combo-button" data-combo="grid" role="group" aria-label="Measuring grid"></div>
-        <span class="measure-panel__step" data-role="step"></span>
-        <div class="combo-button measure-panel__combo" data-combo="measure" role="group" aria-label="Measure"></div>
-        <button type="button" class="measure-panel__button" data-action="measure-remove-last" title="Remove the last measure point (right click, Backspace)" hidden>Remove last</button>
-        <button type="button" class="measure-panel__button" data-action="measure-clear" title="Remove all measure points (Esc)" hidden>Clear</button>
-        <button type="button" class="measure-panel__button" data-action="hover-loupe" aria-pressed="false" title="Loupe: a magnified view follows the mouse, for placing points precisely while zoomed out (Z)">Loupe</button>
-        <button type="button" class="measure-panel__button" data-action="cross-guides" aria-pressed="false" title="Guides: while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line points up with the photo (X)">Guides</button>
-        <div class="combo-button measure-panel__combo" data-combo="copy" role="group" aria-label="Copy the measurement" title="Copy the measurement, or the last pointer position (C copies the position under the pointer)"></div>
-      </section>
-
-      <section class="mini-preview" aria-label="Live preview">
-        <header class="mini-preview__header">
-          <span class="mini-preview__title">Preview</span>
-          <button type="button" class="mini-preview__toggle" data-action="mini-toggle" title="Collapse">▾</button>
-        </header>
-        <canvas class="mini-preview__canvas" data-role="mini"></canvas>
-        <p class="mini-preview__empty">needs 4 edges</p>
-      </section>
-    </div>
-
-    <!-- ====================================================================
-         Side panel: output, info, layers
-         ==================================================================== -->
-    <aside class="side-panel" data-role="side">
-      <nav class="side-panel__tabs" role="tablist">
-        <button type="button" class="side-panel__collapse" data-role="collapse" aria-expanded="true" title="Hide the side panel (P)"></button>
-        <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="output">Output</button>
-        <button type="button" class="side-panel__tab" data-tab-button="info">Info</button>
-        <button type="button" class="side-panel__tab" data-tab-button="layers">Layers</button>
-        <button type="button" class="side-panel__tab" data-tab-button="edges" title="Zoomed edges of the straightened card, numbered by the distance from the outline">Edges</button>
-      </nav>
-
-      <section class="side-panel__section preview-panel" data-tab="output">
-        <form class="preview-panel__options" onsubmit="return false">
-          <label class="preview-panel__field" title="Original: the card's own resolution in the photo (no upscaling). A dpi value sizes the card for printing at its real width of 63 mm.">Resolution <select class="preview-panel__select" name="resolution">
-            <option value="original" data-role="original">Original</option>
-            <option value="96">96 dpi</option>
-            <option value="150">150 dpi</option>
-            <option value="300">300 dpi</option>
-            <option value="600">600 dpi</option>
-            <option value="custom">Custom</option>
-          </select></label>
-          <label class="preview-panel__field" title="Width of the straightened card in px; the height follows the 63:88 card ratio. Scales the card, does not crop.">Card width <input class="preview-panel__input" name="width" type="number" min="50" max="6000" step="1" value="750"><button type="button" class="preview-panel__reset" data-reset="width" title="Back to the original resolution" aria-label="Reset the card width to the original resolution" hidden>↺</button></label>
-          <label class="preview-panel__field" title="Pixels of the photo around the card on every side. Negative values cut into the card.">Margin <input class="preview-panel__input" name="margin" type="number" min="-500" max="500" step="1" value="0"><button type="button" class="preview-panel__reset" data-reset="margin" title="Back to 0 px" aria-label="Reset the margin to 0 px" hidden>↺</button></label>
-          <label class="preview-panel__field preview-panel__field--check" data-role="debend-field" title="Bend guides say how far each edge curves away from its straight line. Straightened, the edges come out straight; without, only the perspective is corrected." hidden><input name="debend" type="checkbox" checked> Straighten bends <span class="preview-panel__hint" data-role="debend-info"></span></label>
-          <label class="preview-panel__field preview-panel__field--check"><input name="transparent" type="checkbox"> Transparent, rounded corners</label>
-          <label class="preview-panel__field" title="Corner rounding of the transparent output: 100 % is a standard card (about 3 mm), 0 % square corners.">Corner radius <input class="preview-panel__input preview-panel__input--short" name="radius" type="number" min="0" max="200" step="5" value="100" disabled> %<button type="button" class="preview-panel__reset" data-reset="radius" title="Back to 100 % (standard card)" aria-label="Reset the corner radius to 100 %" hidden>↺</button>
-            <span class="preview-panel__hint" data-role="radius-info"></span></label>
-          <p class="preview-panel__size" data-role="size"></p>
-          <p class="preview-panel__warning" data-role="upscale" hidden></p>
-        </form>
-        <div class="preview-panel__stage">
-          <canvas class="preview-panel__canvas" data-role="output" hidden></canvas>
-          <p class="preview-panel__empty" data-role="empty">Open an image to start.</p>
-        </div>
-      </section>
-
-      <section class="side-panel__section info-panel" data-tab="info" hidden></section>
-
-      <section class="side-panel__section layer-panel" data-tab="layers" hidden></section>
-
-      <section class="side-panel__section edge-grid-panel" data-tab="edges" hidden>
-        <!-- the head stays at the top while the tiles scroll, so the readout stays in view -->
-        <div class="edge-grid-panel__head">
-        <div class="edge-grid-panel__sides" role="group" aria-label="Side">
-          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--top" data-side="top" aria-pressed="true">Top</button>
-          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--right" data-side="right" aria-pressed="false">Right</button>
-          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--bottom" data-side="bottom" aria-pressed="false">Bottom</button>
-          <button type="button" class="edge-grid-panel__side edge-grid-panel__side--left" data-side="left" aria-pressed="false">Left</button>
-        </div>
-        <div class="edge-grid-panel__options">
-          <label class="edge-grid-panel__field" title="How much of the card a tile shows: this many output px out and in from the outline, and along the side. Corner tiles reach half of it further into the card.">Window <select class="preview-panel__select" name="window">
-            <option value="20">±20 px</option>
-            <option value="30">±30 px</option>
-            <option value="40" selected>±40 px</option>
-            <option value="60">±60 px</option>
-            <option value="80">±80 px</option>
-          </select></label>
-          <span class="edge-grid-panel__size" data-role="size" title="Output px: the card width of the Output tab"></span>
-        </div>
-        <div class="edge-grid-panel__readout-row">
-          <output class="edge-grid-panel__readout" data-role="readout"></output>
-          <button type="button" class="edge-grid-panel__copy" data-action="edge-copy" title="Copy the offsets under the pointer, else the clicked ones (C copies while pointing at a tile)" disabled>Copy</button>
-        </div>
-        </div>
-        <div class="edge-grid-panel__tiles" data-role="tiles">
-          <figure class="edge-grid-panel__tile" data-tile="0"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
-          <figure class="edge-grid-panel__tile" data-tile="1"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
-          <figure class="edge-grid-panel__tile" data-tile="2"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
-          <figure class="edge-grid-panel__tile" data-tile="3"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
-          <figure class="edge-grid-panel__tile" data-tile="4"><figcaption class="edge-grid-panel__caption" data-role="caption"></figcaption><canvas class="edge-grid-panel__canvas"></canvas></figure>
-          <p class="edge-grid-panel__legend"><span class="edge-grid-panel__key edge-grid-panel__key--across">Yellow</span>: distance from the outline, + = outward. White: px along the side, from the tile's centre. <span class="edge-grid-panel__key edge-grid-panel__key--outline">Red</span>: the output outline, <span class="edge-grid-panel__key edge-grid-panel__key--zero">cyan</span>: its straight sides.</p>
-        </div>
-        <p class="edge-grid-panel__empty" data-role="empty" hidden>Open an image to start.</p>
-      </section>
-    </aside>
+  <!-- One card per app: the names and icons are those of APPS in ui/components.js (checked by a test). -->
+  <main class="home__apps">
+    <a class="app-card" href="picker.html">
+      <span class="app-card__picture" aria-hidden="true">
+        <span class="app-card__photo"><svg class="app-card__tilted" viewBox="0 0 63 88"><use href="#home-card"/></svg></span>
+        <span class="app-card__arrow">→</span>
+        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+      </span>
+      <span class="app-card__text">
+        <strong class="app-card__name"><img class="app-card__icon" src="favicon.svg" alt="" width="28" height="28">Corner picker</strong>
+        <span>Mark the edges of a card in a photo, or let them be detected, and save it straight and flat.</span>
+        <small class="app-card__needs">Starts with a photo</small>
+      </span>
+    </a>
+    <a class="app-card" href="bleed.html">
+      <span class="app-card__picture" aria-hidden="true">
+        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+        <span class="app-card__arrow">→</span>
+        <svg class="app-card__card app-card__card--bleed" viewBox="-3.2 -3.2 69.4 94.4"><use href="#home-bleed"/></svg>
+      </span>
+      <span class="app-card__text">
+        <strong class="app-card__name"><img class="app-card__icon" src="favicon-bleed.svg" alt="" width="28" height="28">Print bleed</strong>
+        <span>Square the rounded corners of a flat card and add a margin around it, ready for a print shop.</span>
+        <small class="app-card__needs">Starts with a flat card</small>
+      </span>
+    </a>
+    <a class="app-card" href="lineart.html">
+      <span class="app-card__picture" aria-hidden="true">
+        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+        <span class="app-card__arrow">→</span>
+        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-lines"/></svg>
+      </span>
+      <span class="app-card__text">
+        <strong class="app-card__name"><img class="app-card__icon" src="favicon-lineart.svg" alt="" width="28" height="28">Line art</strong>
+        <span>Turn a flat card into a black-and-white drawing to print and colour in, also by numbers.</span>
+        <small class="app-card__needs">Starts with a flat card</small>
+      </span>
+    </a>
   </main>
-  <footer class="status-bar"><span class="status-bar__text" data-role="status"></span><span class="about-meta" data-role="about"></span></footer>
+
+  <footer class="home__footer">
+    <span class="about-meta" data-role="about"></span>
+    <button type="button" class="home__about" data-action="about" title="Version, third-party parts and licenses">About</button>
+  </footer>
 
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
-  <dialog class="dialog" data-role="dialog"></dialog>
-  <input type="file" accept="image/*,.avif,.webp,.json,.jsonl,application/json" data-role="file" multiple hidden>
 
-  <script type="module" src="picker/app.js"></script>
+  <script type="module" src="home/app.js"></script>
 </body>
 </html>

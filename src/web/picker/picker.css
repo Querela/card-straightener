@@ -1,0 +1,915 @@
+/* ==========================================================================
+   Block: image-picker — the backend's images (its list is a combo-button__menu)
+   ========================================================================== */
+
+.image-picker {
+  display: flex;
+  flex: none;
+  min-width: 0;
+}
+
+.image-picker[hidden] {
+  display: none;
+}
+
+.image-picker__button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 190px;
+  min-height: 34px;
+  padding: var(--space-1) 8px var(--space-1) 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+
+.image-picker__button:hover,
+.combo-button--open .image-picker__button {
+  border-color: var(--color-muted);
+}
+
+.image-picker__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-picker--empty .image-picker__name,
+.image-picker__arrow {
+  color: var(--color-muted);
+}
+
+/* Filters at the top of the image list (inside the combo-button__menu); they stay while it scrolls */
+.image-picker__filters {
+  position: sticky;
+  top: calc(-1 * var(--space-1));
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) var(--space-1);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.image-picker__filters[hidden] {
+  display: none;
+}
+
+.image-picker__filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.image-picker__filter {
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: var(--text-s);
+}
+
+.image-picker__filter:hover,
+.image-picker__filter:focus-visible {
+  color: var(--color-text);
+  border-color: var(--color-text);
+}
+
+.image-picker__filter--on {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 25%, transparent);
+  color: var(--color-text);
+}
+
+.image-picker__filter-count {
+  opacity: 0.7;
+}
+
+@media (min-width: 801px) and (max-width: 1500px) {
+  .image-picker {
+    font-size: 12.5px;
+  }
+
+  .image-picker__button {
+    max-width: 100px;
+    gap: 4px;
+    padding-inline: 7px 5px;
+  }
+}
+
+/* ==========================================================================
+   Block: edge-panel — Add, the active edge or corner (with counts), Image edges and Clear
+   ========================================================================== */
+
+.edge-panel {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: var(--space-2);
+  left: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-3));
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.6);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+  font-size: 12.5px;
+}
+
+.edge-panel[hidden] {
+  display: none;
+}
+
+.edge-panel__grip {
+  padding: 0 2px;
+  color: var(--color-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-size: 16px;
+}
+
+.edge-panel__grip:active {
+  cursor: grabbing;
+}
+
+.edge-panel__button {
+  min-height: 32px;
+  padding: var(--space-1) 8px;
+  border: 1px solid var(--color-border);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.edge-panel__button:hover {
+  border-color: var(--color-muted);
+}
+
+.edge-panel__button--top { border-left-color: var(--edge-top); }
+.edge-panel__button--right { border-left-color: var(--edge-right); }
+.edge-panel__button--bottom { border-left-color: var(--edge-bottom); }
+.edge-panel__button--left { border-left-color: var(--edge-left); }
+/* corners: each edge's colour on its own side; the right edge as an inset stripe, so the active
+   state (accent border on top, right, bottom) keeps it visible */
+.edge-panel__button--TL { border-left-color: var(--edge-left); box-shadow: inset 0 3px 0 var(--edge-top); }
+.edge-panel__button--TR { border-left-width: 1px; border-left-color: var(--color-border); padding-right: 11px; box-shadow: inset -4px 0 0 var(--edge-right), inset 0 3px 0 var(--edge-top); }
+.edge-panel__button--BR { border-left-width: 1px; border-left-color: var(--color-border); padding-right: 11px; box-shadow: inset -4px 0 0 var(--edge-right), inset 0 -3px 0 var(--edge-bottom); }
+.edge-panel__button--BL { border-left-color: var(--edge-left); box-shadow: inset 0 -3px 0 var(--edge-bottom); }
+
+.edge-panel__button--plain { /* Image edges, Clear: no edge colour */
+  border-left-width: 1px;
+}
+
+.edge-panel__button--active {
+  border-top-color: var(--color-accent);
+  border-right-color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 35%, var(--color-surface-2));
+}
+
+.edge-panel__combo {
+  font-size: inherit;
+}
+
+.edge-panel__combo--guide { /* a kind other than edge points (the default) is added: stands out */
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 25%, var(--color-surface-2));
+}
+
+.edge-panel__count {
+  display: inline-block;
+  min-width: 1.4em;
+  margin-left: 2px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--color-border);
+  font-size: var(--text-s);
+  text-align: center;
+}
+
+.edge-panel__button--done .edge-panel__count {
+  background: var(--color-ok);
+  color: #000;
+}
+
+/* ==========================================================================
+   Block: measure-panel — pointer readout, measuring grid, two-point measure
+   ========================================================================== */
+
+.measure-panel {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: var(--space-2);
+  left: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  max-width: calc(100% - 2 * var(--space-3));
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.6);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+  font-size: var(--text-s);
+}
+
+.measure-panel[hidden] {
+  display: none;
+}
+
+.measure-panel__grip {
+  padding: 0 2px;
+  color: var(--color-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-size: 16px;
+}
+
+.measure-panel__grip:active {
+  cursor: grabbing;
+}
+
+.measure-panel__readout {
+  min-width: 15em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.measure-panel__step {
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.measure-panel__button {
+  min-height: 32px;
+  padding: var(--space-1) 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.measure-panel__button:hover {
+  border-color: var(--color-muted);
+}
+
+.measure-panel__button--active {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
+}
+
+/* the measure combo while measuring: its main part looks pressed, like an active button */
+.measure-panel__combo--active {
+  border-color: var(--color-accent);
+}
+
+.measure-panel__combo--active .combo-button__main {
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
+}
+
+/* narrow viewers: below the centred "points hidden" badge */
+@media (max-width: 760px) {
+  .edge-panel {
+    max-width: calc(100% - 150px); /* room for the live preview at the top right */
+  }
+
+  .measure-panel {
+    top: 44px;
+    max-width: calc(100% - 150px); /* room for the live preview at the top right */
+  }
+
+  .measure-panel__readout {
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
+/* ==========================================================================
+   Block: loupe — magnified view while dragging
+   ========================================================================== */
+
+.loupe {
+  position: absolute;
+  z-index: var(--z-drag);
+  top: 0;
+  left: 0;
+  width: 140px;
+  height: 140px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.6);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.loupe--visible {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   Block: trash-zone — drop target to delete a dragged point
+   ========================================================================== */
+
+.trash-zone {
+  position: absolute;
+  z-index: var(--z-drag);
+  bottom: var(--space-4);
+  left: 50%;
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+  border: 2px dashed var(--color-muted);
+  border-radius: 28px;
+  background: rgb(0 0 0 / 0.7);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 20px);
+  transition: opacity 0.15s, transform 0.15s, background-color 0.15s;
+}
+
+.trash-zone--visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.trash-zone--hover {
+  border-color: var(--color-bad);
+  background: color-mix(in srgb, var(--color-bad) 45%, black);
+  transform: translate(-50%, 0) scale(1.12);
+}
+
+.trash-zone__icon {
+  font-size: 22px;
+}
+
+/* ==========================================================================
+   Block: radial-menu — floating actions around a point or corner
+   ========================================================================== */
+
+.radial-menu {
+  position: absolute;
+  z-index: var(--z-menu);
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.radial-menu__item {
+  position: absolute;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.6);
+  cursor: pointer;
+  font-weight: 600;
+  pointer-events: auto;
+  transform: translate(var(--x), var(--y));
+  animation: radial-menu-pop 0.14s ease-out;
+}
+
+.radial-menu__item:hover {
+  border-color: #fff;
+}
+
+.radial-menu__item--delete {
+  background: color-mix(in srgb, var(--color-bad) 55%, var(--color-surface));
+}
+
+.radial-menu__item--edge { color: #000; }
+.radial-menu__item--edge[data-edge="top"] { background: var(--edge-top); }
+.radial-menu__item--edge[data-edge="right"] { background: var(--edge-right); }
+.radial-menu__item--edge[data-edge="bottom"] { background: var(--edge-bottom); }
+.radial-menu__item--edge[data-edge="left"] { background: var(--edge-left); }
+
+.radial-menu__item--current {
+  outline: 3px solid #fff;
+}
+
+@keyframes radial-menu-pop {
+  from { opacity: 0; transform: translate(0, 0) scale(0.4); }
+}
+
+/* ==========================================================================
+   Block: mini-preview — small live rectified card
+   ========================================================================== */
+
+.mini-preview {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: var(--space-3);
+  right: var(--space-3);
+  display: none;
+  overflow: hidden;
+  width: 170px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.7);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+}
+
+.mini-preview--visible {
+  display: block;
+}
+
+.mini-preview__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 8px;
+  cursor: move;
+  font-size: var(--text-s);
+  touch-action: none;
+}
+
+.mini-preview__toggle {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mini-preview__canvas {
+  display: block;
+  width: 160px;
+  margin: 0 auto 5px;
+  background: repeating-conic-gradient(#555 0% 25%, #444 0% 50%) 0 0 / 12px 12px;
+}
+
+.mini-preview__empty {
+  display: none;
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-s);
+  text-align: center;
+}
+
+.mini-preview--empty .mini-preview__canvas { display: none; }
+.mini-preview--empty .mini-preview__empty { display: block; }
+.mini-preview--collapsed .mini-preview__canvas,
+.mini-preview--collapsed .mini-preview__empty { display: none; }
+
+@media (max-width: 800px) {
+  .mini-preview {
+    width: 116px;
+  }
+
+  .mini-preview__canvas {
+    width: 106px;
+  }
+}
+
+/* ==========================================================================
+   Block: preview-panel — full output and options
+   ========================================================================== */
+
+.preview-panel__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.preview-panel__field {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.preview-panel__field--check {
+  flex-basis: 100%;
+}
+
+.preview-panel__reset {
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.preview-panel__reset:hover {
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+.preview-panel__hint {
+  color: var(--color-muted);
+  font-size: var(--text-s);
+}
+
+.preview-panel__input--short {
+  width: 56px;
+}
+
+.preview-panel__input:disabled {
+  opacity: 0.5;
+}
+
+.preview-panel__input {
+  width: 72px;
+  padding: 2px 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
+}
+
+.preview-panel__stage {
+  border-radius: var(--radius);
+  background: repeating-conic-gradient(#3b3b3b 0% 25%, #303030 0% 50%) 0 0 / 16px 16px;
+}
+
+.preview-panel__canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.preview-panel__size {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-s);
+}
+
+.preview-panel__warning {
+  flex-basis: 100%;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-left: 3px solid var(--color-warn);
+  background: color-mix(in srgb, var(--color-warn) 12%, transparent);
+  font-size: var(--text-s);
+}
+
+.preview-panel__warning[hidden] {
+  display: none;
+}
+
+.preview-panel__select {
+  min-height: 26px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
+}
+
+.preview-panel__empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+/* ==========================================================================
+   Block: edge-grid-panel — zoomed edges of the straightened card (the Edges tab)
+   ========================================================================== */
+
+.edge-grid-panel__head {
+  position: sticky;
+  z-index: 1;
+  /* cover the section's top padding too, so no tile shows above the head while scrolling */
+  top: calc(-1 * var(--space-3));
+  margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) 0;
+  margin-bottom: var(--space-2);
+  padding: var(--space-3) var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border); /* where the tiles scroll in under it */
+  background: var(--color-surface);
+}
+
+.edge-grid-panel__sides {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+
+.edge-grid-panel__side {
+  min-height: 30px;
+  border: 1px solid var(--color-border);
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.edge-grid-panel__side--top { border-bottom-color: color-mix(in srgb, var(--edge-top) 45%, var(--color-border)); }
+.edge-grid-panel__side--right { border-bottom-color: color-mix(in srgb, var(--edge-right) 45%, var(--color-border)); }
+.edge-grid-panel__side--bottom { border-bottom-color: color-mix(in srgb, var(--edge-bottom) 45%, var(--color-border)); }
+.edge-grid-panel__side--left { border-bottom-color: color-mix(in srgb, var(--edge-left) 45%, var(--color-border)); }
+
+.edge-grid-panel__side[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface-2));
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.edge-grid-panel__side--top[aria-pressed="true"] { border-bottom-color: var(--edge-top); }
+.edge-grid-panel__side--right[aria-pressed="true"] { border-bottom-color: var(--edge-right); }
+.edge-grid-panel__side--bottom[aria-pressed="true"] { border-bottom-color: var(--edge-bottom); }
+.edge-grid-panel__side--left[aria-pressed="true"] { border-bottom-color: var(--edge-left); }
+
+.edge-grid-panel__options {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-bottom: var(--space-2);
+}
+
+.edge-grid-panel__field {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  white-space: nowrap;
+}
+
+.edge-grid-panel__size {
+  margin-left: auto;
+  color: var(--color-muted);
+  font-size: var(--text-s);
+}
+
+.edge-grid-panel__readout-row {
+  display: flex;
+  gap: var(--space-1);
+  align-items: stretch;
+  margin-bottom: var(--space-2);
+}
+
+.edge-grid-panel__copy {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  cursor: pointer;
+}
+
+.edge-grid-panel__copy:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.edge-grid-panel__readout.edge-grid-panel__readout--idle {
+  color: var(--color-muted);
+  font-family: inherit;
+  font-size: var(--text-xs);
+}
+
+.edge-grid-panel__readout.edge-grid-panel__readout--kept {
+  border-color: var(--color-accent);
+}
+
+.edge-grid-panel__readout {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  min-height: 2.6em;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-bg);
+  font-family: ui-monospace, "DejaVu Sans Mono", monospace;
+  font-size: var(--text-s);
+}
+
+.edge-grid-panel__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.edge-grid-panel__tiles[hidden] {
+  display: none;
+}
+
+.edge-grid-panel__tile {
+  margin: 0;
+  min-width: 0;
+}
+
+.edge-grid-panel__caption {
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.edge-grid-panel__canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  cursor: crosshair; /* a precise hotspot: the readout names the pixel under it */
+}
+
+.edge-grid-panel__legend {
+  margin: 0;
+  padding-top: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.edge-grid-panel__key--across { color: #ffd54f; }
+.edge-grid-panel__key--outline { color: #ff6b6b; }
+.edge-grid-panel__key--zero { color: #00e5ff; }
+
+.edge-grid-panel__empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-muted);
+  text-align: center;
+}
+
+/* ==========================================================================
+   Block: info-panel — picks, corners, detection details
+   ========================================================================== */
+
+.info-panel__title {
+  margin: 0;
+  font-size: 15px;
+  word-break: break-all;
+}
+
+.info-panel__meta {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-s);
+}
+
+.info-panel__link {
+  color: var(--color-accent);
+}
+
+.info-panel__heading {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--text-m);
+}
+
+.info-panel__table {
+  width: 100%;
+  margin-bottom: var(--space-3);
+  border-collapse: collapse;
+  font-size: var(--text-m);
+  font-variant-numeric: tabular-nums;
+}
+
+.info-panel__table th,
+.info-panel__table td {
+  padding: 2px var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.info-panel__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+}
+
+.info-panel__swatch--top { background: var(--edge-top); }
+.info-panel__swatch--right { background: var(--edge-right); }
+.info-panel__swatch--bottom { background: var(--edge-bottom); }
+.info-panel__swatch--left { background: var(--edge-left); }
+
+.info-panel__offset {
+  color: var(--color-muted);
+}
+
+.info-panel__offset--large {
+  color: var(--color-warn);
+}
+
+.info-panel__status {
+  margin: 0 0 var(--space-2);
+}
+
+.info-panel__warn {
+  color: var(--color-warn);
+}
+
+.info-panel__list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--text-s);
+}
+
+.info-panel__item {
+  margin: 2px 0;
+}
+
+.info-panel__dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 4px;
+  border-radius: 50%;
+}
+
+.info-panel__empty {
+  color: var(--color-muted);
+}
+
+/* the Cards row (plan 20): one button per card of the photo, the chosen one pressed */
+.info-panel__cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 var(--space-2);
+}
+
+.info-panel__card {
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-s);
+  cursor: pointer;
+}
+
+.info-panel__card--on {
+  border-color: var(--color-accent);
+  font-weight: 600;
+}
+
+.info-panel__check {
+  display: block;
+  font-size: var(--text-s);
+}
+
+.info-panel__saved-list {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-s);
+}
+
+.info-panel__saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 4px;
+  border-left: 2px solid transparent;
+}
+
+.info-panel__saved--on {
+  border-left-color: var(--color-accent);
+}
+
+.info-panel__saved-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* plan 24: the saved card of a detected card (Cards row) and the detected card of a saved one */
+.info-panel__match {
+  font-weight: 400;
+}
+
+.info-panel__match--none {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.info-panel__card:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.info-panel__help {
+  margin-top: var(--space-4);
+  color: var(--color-muted);
+}

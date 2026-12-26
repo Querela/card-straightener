@@ -4,7 +4,7 @@
  * remove them. The picker's detection and the line art page use it, each for its own models; the
  * downloaded files are shared. A missing model never blocks anything; the work only runs without it.
  */
-import { esc } from '../picker/ui.js';
+import { esc } from '../ui/components.js';
 import { download, megabytes, missingBytes, modelFiles, modelsFor, removeModel } from './offline.js';
 
 /** @typedef {import('./engine.js').OfflineModel} OfflineModel @typedef {import('./offline.js').FileState} FileState */

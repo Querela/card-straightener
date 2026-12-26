@@ -34,7 +34,7 @@ export function createMinimap(root, source) {
     <div class="minimap__bar">
       <button type="button" class="minimap__fit" data-action="fit" title="Fit the image (F)" aria-label="Fit the image"><svg class="minimap__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button type="button" class="minimap__zoom" data-action="zoom-preset" title="Zoom: fit / 100 % / 400 %">100 %</button>
-      <button type="button" class="minimap__toggle" data-action="minimap-toggle" title="Collapse the overview">▾</button>
+      <button type="button" class="minimap__toggle" data-action="minimap-toggle" title="Collapse the overview" aria-label="Overview" aria-expanded="true">▾</button>
     </div>`;
   root.appendChild(el);
   const canvas = /** @type {HTMLCanvasElement} */ (el.querySelector('canvas'));
@@ -107,6 +107,7 @@ export function createMinimap(root, source) {
   toggleBtn.addEventListener('click', () => {
     collapsed = !collapsed;
     toggleBtn.textContent = collapsed ? '▴' : '▾';
+    toggleBtn.setAttribute('aria-expanded', String(!collapsed));
     toggleBtn.title = collapsed ? 'Show the overview' : 'Collapse the overview';
     update();
   });

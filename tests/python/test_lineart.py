@@ -553,6 +553,23 @@ def test_every_area_has_its_number(card):
     assert Lineart(card).run(LineartOptions(colors=8), colors=True).numbers().places == n.places
 
 
+@pytest.mark.parametrize("pens", [False, True])
+def test_numbers_when_areas_lie_outside_of_the_window(monkeypatch, pens):
+    use_models(monkeypatch, "subject")
+    monkeypatch.setattr(subject_mask, "find", lambda img, names: np.zeros(img.shape[:2], np.uint8))
+    img = np.full((400, 400, 3), (200, 120, 40), np.uint8)
+    cv2.circle(img, (200, 200), 60, (90, 220, 250), -1)
+    for x, color in ((20, (0, 0, 220)), (380, (0, 200, 0))):  # these vanish with what is outside
+        cv2.circle(img, (x, 200), 15, color, -1)
+    r = Lineart(img).run(LineartOptions(window=(0.2, 0.2, 0.8, 0.8), overflow=True, pens=PENS if pens else (), pens_only=pens), colors=True)
+    assert set(np.unique(r.areas)) == set(range(r.areas.max() + 1))
+    n = r.numbers()
+    middle = tuple(v // 2 for v in n.areas.shape)
+    if not pens:  # the areas have the colours that they show
+        assert np.abs(n.palette[n.color[n.areas[middle]]].astype(int) - (90, 220, 250)).max() < 12
+    assert "<svg" in r.svg(colors=True)
+
+
 def test_numbers_as_svg_and_png(card):
     n = Lineart(card).run(LineartOptions(), colors=True).numbers()
     root = ElementTree.fromstring(numbers.svg(n))

@@ -33,7 +33,7 @@
       } catch {
         ok = false;
       }
-      return Response.redirect(new URL(ok ? './?share-target' : './?share-target=error', scope).href, 303);
+      return Response.redirect(new URL(ok ? './picker.html?share-target' : './picker.html?share-target=error', scope).href, 303);
     })());
   });
 })();

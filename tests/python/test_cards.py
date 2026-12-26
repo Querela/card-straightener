@@ -299,7 +299,7 @@ def test_flat_input_has_one_card():
 # --------------------------------------------------------------------------- picker: bridge and browser
 
 def test_bridge_chooses_cards_without_detecting_again(grid, tmp_path):
-    from test_picker_bridge import load_server_module
+    from test_webapp_bridge import load_server_module
 
     mod = load_server_module()
     img, quads = grid

@@ -7,7 +7,8 @@
  * to top in list order. Without a detection only the photo and the lines.
  */
 import { LINE_SCALE } from './picker.js';
-import { candidateNote, candidateTitle, esc } from './ui.js';
+import { esc } from '../ui/components.js';
+import { candidateNote, candidateTitle } from './ui.js';
 
 const PHOTO = { name: 'photo', info: 'the photo itself; lower its opacity to see the lines, guides and layers better' };
 /** @type {Record<string, string>} */

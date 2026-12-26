@@ -2,7 +2,7 @@
 /* Palettes of pens for colour by numbers (plan 31): those of the backend (data/pens/) or, on a
  * static page, of the build (palettes.json), and those loaded from a file, which this browser keeps. The file format and the matching are in lineart/pens.py.
  */
-import { esc } from '../picker/ui.js';
+import { esc } from '../ui/components.js';
 
 /** @typedef {{code: string, hex: string, name?: string}} Pen */
 /** @typedef {{id: string, name: string, brand?: string, series?: string, kind?: string, source?: string, url?: string, colors: Pen[]}} Palette */

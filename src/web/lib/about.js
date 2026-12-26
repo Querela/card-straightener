@@ -47,7 +47,7 @@ function metaHTML(a) {
   return html;
 }
 
-/** @param {About | null} a @param {any} tp third-party.json */
+/** @param {About | null} a @param {any} tp third-party.json; undefined: still loading, null: it could not be loaded */
 function dialogHTML(a, tp) {
   const rows = [];
   if (a) {
@@ -72,25 +72,31 @@ function dialogHTML(a, tp) {
     <table class="about-dialog__table about-dialog__table--parts"><thead><tr><th>Model</th><th>Used for</th><th>License</th></tr></thead><tbody>
     ${tp.models.map((/** @type {any} */ x) => `<tr><td>${link(x.homepage, esc(x.name))}<br><span class="about-dialog__links">${link(x.project, 'project')} · ${link(x.paper, 'paper')}</span></td>
       <td>${esc(x.role)}</td><td>${license(x)}</td></tr>`).join('')}
-    </tbody></table>` : '<p class="about-dialog__text">The list of third-party parts is not available offline yet.</p>';
+    </tbody></table>` : `<p class="about-dialog__text">${tp === undefined ? 'Loading the list of third-party parts…' : 'The list of third-party parts could not be loaded.'}</p>`;
   return build + parts;
 }
 
-/** Open the About dialog. @param {About | null} a */
-export async function openAbout(a) {
-  const tp = await getJSON('third-party.json');
+/** @type {any} */ let parts; // third-party.json, once it is there
+const loadParts = async () => (parts = parts || await getJSON('third-party.json'));
+
+/** Open the About dialog, at once: a dialog that waits for the network could open on top of another one that was
+ * opened meanwhile. The list is loaded with the page, so it is complete also after the backend was stopped;
+ * if it is missing, it is asked for again and filled in.
+ * @param {About | null} a */
+export function openAbout(a) {
   const el = document.createElement('dialog');
   el.className = 'dialog dialog--wide about-dialog';
   el.innerHTML = `<form method="dialog" class="dialog__form">
       <header class="dialog__header"><h2 class="dialog__title">About Card straightener</h2>
         <button class="dialog__close" value="close" title="Close (Esc)" aria-label="Close">✕</button></header>
-      <div class="dialog__content">${dialogHTML(a, tp)}</div>
+      <div class="dialog__content">${dialogHTML(a, parts)}</div>
     </form>`;
   document.body.append(el);
   el.addEventListener('click', (e) => { if (e.target === el) el.close(); });
   el.addEventListener('close', () => el.remove(), { once: true });
   el.showModal();
   /** @type {HTMLElement} */ (el.querySelector('.dialog__close')).focus({ preventScroll: true });
+  if (!parts) loadParts().then((tp) => { /** @type {HTMLElement} */ (el.querySelector('.dialog__content')).innerHTML = dialogHTML(a, tp); });
 }
 
 /**
@@ -100,6 +106,7 @@ export async function openAbout(a) {
  */
 export async function mountAbout(el) {
   const a = /** @type {About | null} */ (await getJSON('about.json'));
+  loadParts(); // for the dialog
   if (el && a) {
     el.innerHTML = metaHTML(a);
     el.addEventListener('click', (e) => {

@@ -1,8 +1,9 @@
 // @ts-check
 /* The settings of the line art page, without DOM (tested in Node): defaults and presets as in
  * src/card_straightener/lineart/options.py (tests/python/test_lineart_page.py compares them), the
- * sliders with their steps, which step the picture shows after a change, and the undo history.
+ * sliders with their steps, and which step the picture shows after a change.
  */
+import { same } from '../lib/history.js';
 
 /** @typedef {{kind: 'subject' | 'background' | 'remove', x: number, y: number, size?: string}} Mark x, y: shares of the card */
 /** @typedef {Record<string, any>} Settings names as in LineartOptions */
@@ -32,6 +33,9 @@ const PRESET_KEYS = ['detail_subject', 'detail_background', 'colors', 'min_area'
 /** Settings of one card, not kept for the next one. */
 export const PER_CARD = ['window', 'marks'];
 
+/** Settings of one visit: the page opens with the result, so colour by numbers must not be ticked already. Its palette is kept. */
+const PER_VISIT = ['numbers'];
+
 /** The part of the card for the next one: a frame set by hand belongs to one card, the choice of the art window does not. @param {Settings} s */
 export const keptWindow = (s) => (s.window === 'art' ? 'art' : null);
 
@@ -47,20 +51,9 @@ export const STEPS = [
 ];
 
 /**
- * @typedef {object} Field
- * @property {string} name
- * @property {number} step its group: 1 to 7, 0 for the quick sliders
- * @property {'range' | 'check' | 'select'} kind
- * @property {string} label
- * @property {string} title
- * @property {number} [min]
- * @property {number} [max]
- * @property {number} [by] step of the slider
- * @property {string} [unit]
- * @property {string} [model] without this model it has no effect
- * @property {[string, string][]} [options] key and label of a select
- * @property {Record<string, any>} [values] of a select: the setting's value by key, if it is not the key itself
- * @property {boolean} [pens] only with a palette of pens
+ * @typedef {import('../ui/components.js').SettingField & {step: number, model?: string, values?: Record<string, any>, pens?: boolean}} Field
+ *   step: its group, 1 to 7, 0 for the quick sliders; model: without it the setting has no effect;
+ *   values: of a select, the setting's value by key, if it is not the key itself; pens: only with a palette of pens
  */
 
 /** @type {Field[]} */
@@ -109,9 +102,6 @@ export const optionOf = (f, v) => (f.values ? Object.keys(f.values).find((k) => 
 /** @param {Settings} s */
 export const usesPens = (s) => s.numbers && !['', 'names'].includes(s.palette);
 
-/** @param {any} a @param {any} b */
-const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
-
 /** What to send: only what differs from the defaults, and nothing about pens if there are none.
  * @param {Settings} s @param {{code: string, hex: string, name?: string}[]} [pens] of the chosen palette @returns {Settings} */
 export function toOptions(s, pens = []) {
@@ -120,7 +110,7 @@ export function toOptions(s, pens = []) {
 }
 
 /** What to keep for the next visit. @param {Settings} s @returns {Settings} */
-export const toStored = (s) => Object.fromEntries(Object.entries(s).filter(([k, v]) => k in ALL && !same(v, ALL[k])));
+export const toStored = (s) => Object.fromEntries(Object.entries(s).filter(([k, v]) => k in ALL && !PER_VISIT.includes(k) && !same(v, ALL[k])));
 
 /** Settings from storage: known names only, wrong types and values outside the slider are dropped. @param {any} data @returns {Settings} */
 export function fromStored(data) {
@@ -129,7 +119,7 @@ export function fromStored(data) {
   else if (data && data.color_names === true) out.palette = 'names'; // before 0.8
   for (const f of FIELDS) {
     const v = data && typeof data === 'object' ? data[f.name] : undefined;
-    if (v === undefined) continue;
+    if (v === undefined || PER_VISIT.includes(f.name)) continue; // versions before 0.9 stored them
     if (f.kind === 'range' ? typeof v === 'number' && v >= Number(f.min) && v <= Number(f.max)
       : f.kind === 'check' ? typeof v === 'boolean' : (f.options || []).some(([o]) => o === optionOf(f, v))) out[f.name] = v;
   }
@@ -160,43 +150,4 @@ export function valueText(f, v) {
   if (f.kind === 'check') return v ? 'on' : 'off';
   if (f.kind === 'select') return (f.options || []).find(([o]) => o === optionOf(f, v))?.[1] || String(v);
   return v === null ? 'automatic' : `${v}${f.unit ? ` ${f.unit}` : ''}`;
-}
-
-/**
- * Undo history. A slider that moves is one step: `set` with the same `key` replaces the last one until `close`.
- * @template T @param {T} initial
- */
-export function createHistory(initial) {
-  /** @type {{label: string, state: T}[]} */ let past = [];
-  /** @type {{label: string, state: T}[]} */ let future = [];
-  let state = initial;
-  let open = ''; // key of the step that still takes changes
-  return {
-    get state() { return state; },
-    /** What each step did, the next one to undo or redo first. */
-    get pastLabels() { return past.map((e) => e.label).reverse(); },
-    get futureLabels() { return future.map((e) => e.label).reverse(); },
-    /** @param {T} next @param {string} label @param {string} [key] more changes with this key belong to the same step */
-    set(next, label, key = '') {
-      if (same(next, state)) return;
-      if (key && open === key) past[past.length - 1].label = label;
-      else past.push({ label, state });
-      open = key;
-      if (past.length > 200) past = past.slice(-200);
-      future = [];
-      state = next;
-    },
-    /** The slider was let go: the next change is a new step. */
-    close() { open = ''; },
-    undo(steps = 1) {
-      for (; steps > 0 && past.length; steps--) { const last = /** @type {{label: string, state: T}} */ (past.pop()); future.push({ label: last.label, state }); state = last.state; }
-      open = '';
-    },
-    redo(steps = 1) {
-      for (; steps > 0 && future.length; steps--) { const next = /** @type {{label: string, state: T}} */ (future.pop()); past.push({ label: next.label, state }); state = next.state; }
-      open = '';
-    },
-    /** @param {T} next */
-    reset(next) { past = []; future = []; state = next; open = ''; },
-  };
 }

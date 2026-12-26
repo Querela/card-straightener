@@ -140,10 +140,10 @@ def test_pictures(card):  # noqa: F811
 
 
 def test_route_of_the_backend(card, tmp_path):  # noqa: F811
-    from card_straightener.cli import picker
+    from card_straightener.cli import webapp
 
     cv2.imwrite(str(tmp_path / "card.png"), card)
-    bridge = picker.Bridge([tmp_path], tmp_path / "a.jsonl")
+    bridge = webapp.Bridge([tmp_path], tmp_path / "a.jsonl")
     ask = {"path": str(tmp_path / "card.png"), "options": {"colors": 6}}
     body, kind = bridge.lineart(ask)
     info = json.loads(body)
@@ -155,18 +155,18 @@ def test_route_of_the_backend(card, tmp_path):  # noqa: F811
     body, _ = bridge.lineart({**ask, "options": {"pens": [{"code": "A", "hex": "ff0000"}]}, "legend": True})
     assert {c["pen"] for c in json.loads(body)["colors"]} == {"A"}
     for bad in ({"options": {"colors": 1}}, {"options": {"pens": [{"code": "A"}]}}, {"options": [1]}, {"dpi": 0}, {"dpi": "x"}, {"picture": "nonsense"}, {"path": "/etc/passwd"}):
-        with pytest.raises(picker.BridgeError):
+        with pytest.raises(webapp.BridgeError):
             bridge.lineart(ask | bad)
     bridge.cleanup()
 
 
 def test_palettes_of_the_backend(tmp_path):
-    from card_straightener.cli import picker
+    from card_straightener.cli import webapp
 
     (tmp_path / "good.json").write_text(json.dumps({"name": "Good", "colors": [{"code": "A", "hex": "#FF0000"}]}), encoding="utf-8")
     (tmp_path / "bad.json").write_text("{", encoding="utf-8")
     (tmp_path / "empty.json").write_text(json.dumps({"name": "Empty", "colors": []}), encoding="utf-8")
-    bridge = picker.Bridge([tmp_path], tmp_path / "a.jsonl", palettes=tmp_path)
+    bridge = webapp.Bridge([tmp_path], tmp_path / "a.jsonl", palettes=tmp_path)
     answer = bridge.palettes()
     assert answer["palettes"] == [{"id": "good", "name": "Good", "colors": [{"code": "A", "hex": "ff0000"}]}]
     assert [e["file"] for e in answer["errors"]] == ["bad.json", "empty.json"]

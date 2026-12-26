@@ -3,16 +3,21 @@
  * SVG or colour by numbers. The drawing is computed in Python, on the backend or in this browser
  * (engine.js); settings.js has the settings, stage.js the picture, panel.js the side panel.
  */
-import { anyPopupOpen, createComboButton, createDialog, createHistoryButton, createPopupMenu, createSidePanel, createStatusBar, createToasts, esc } from '../picker/ui.js';
+import {
+  acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createComboButton, createDialog, createHistoryButton, createSidePanel, createStatusBar, createToasts, esc, updateBusyRing,
+} from '../ui/components.js';
 import { mountAbout, openAbout } from '../lib/about.js';
+import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
 import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
 import { downloadBlob, stem, withDpi } from '../lib/warp.js';
+import { menuIcon } from '../ui/icons.js';
+import './icons.js'; // registers them
 import { createEngine } from './engine.js';
 import { countText, createPalettes, paletteHTML } from './palettes.js';
 import { createPanel } from './panel.js';
-import { createHistory, DEFAULTS, FIELDS, fromStored, keptWindow, PER_CARD, stepAfterChange, STEPS, toOptions, toStored, usesPens, valueText, withPreset } from './settings.js';
+import { DEFAULTS, FIELDS, fromStored, keptWindow, PER_CARD, stepAfterChange, STEPS, toOptions, toStored, usesPens, valueText, withPreset } from './settings.js';
 import { createStage } from './stage.js';
 
 /** @typedef {import('./settings.js').Settings} Settings @typedef {import('./engine.js').Card} Card */
@@ -31,6 +36,7 @@ const CLICKS = [
   { value: 'subject', label: 'Subject', title: 'A click adds the object there to the subject, e.g. a second Pokémon' },
   { value: 'background', label: 'Background', title: 'A click puts the object there into the background' },
   { value: 'remove', label: 'Remove', title: 'A click takes the object there out of the picture, e.g. a stamp' },
+  { value: 'off', label: 'Off', title: 'A click does nothing. Marks stay.' },
 ];
 const SAVES = [
   { value: 'result.png', label: 'PNG', title: 'The drawing, black on white' },
@@ -88,13 +94,14 @@ let engineState = { status: 'offline', source: null, browser: 'unknown', progres
 try { stored = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* defaults */ }
 const history = createHistory(fromStored(stored.settings));
 if (VIEWS.some((v) => v.value === stored.view)) view = stored.view;
+if (CLICKS.some((c) => c.value === stored.clicks)) clicks = stored.clicks;
 if (typeof stored.strip === 'boolean') strip = stored.strip;
 
 function remember() {
   const settings = toStored(history.state);
   for (const k of PER_CARD) delete settings[k];
   if (keptWindow(history.state)) settings.window = 'art';
-  try { localStorage.setItem(KEY, JSON.stringify({ settings, view, strip, groups: panel.groups })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ settings, view, clicks, strip, groups: panel.groups })); } catch { /* private mode */ }
 }
 
 // ==========================================================================
@@ -106,13 +113,13 @@ const dialog = createDialog($('[data-role="dialog"]'));
 const statusBar = createStatusBar($('[data-role="status"]'));
 const stage = createStage($('[data-role="stage"]'), {
   onPoint: addMark,
-  onFrame: (box) => { history.set({ ...history.state, window: box }, 'frame moved'); draw(); },
+  onFrame: (box) => { history.set({ ...history.state, window: box }, 'frame moved', 'frame'); draw(); },
   onRemoveMark: removeMark,
   ignoreClick: anyPopupOpen,
 });
 const panel = createPanel($('[data-role="settings"]'), $('[data-role="layers"]'), {
   onSetting: change,
-  onPreset: (name) => { history.set(withPreset(history.state, name), `preset ${name}`); if (!byNumbers()) showFor(0); draw(); },
+  onPreset: (name) => { history.set(withPreset(history.state, name), `preset ${name}`, 'preset'); if (!byNumbers()) showFor(0); draw(); },
   onBelow: (v) => { below = v; if (shown !== 6 || ownLayers) { ownLayers = null; shown = 6; } if (view !== 'result') view = 'result'; compose(); refresh(); },
   onWindow: setWindow,
   onMarkSize: (i, size) => { setMarks(history.state.marks.map((/** @type {any} */ m, /** @type {number} */ k) => (k === i ? { ...m, size } : m)), 'size of a mark'); },
@@ -127,10 +134,11 @@ panel.groups = Array.isArray(stored.groups) ? stored.groups : [];
 const side = createSidePanel($('[data-role="side"]'), () => {});
 side.show('settings');
 const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'V', onSelect: setView });
-const clickCombo = createComboButton($('[data-combo="click"]'), { label: 'Click', options: CLICKS, key: 'C', onSelect: (/** @type {string} */ v) => { clicks = v; refresh(); } });
+const clickCombo = createComboButton($('[data-combo="click"]'), { label: 'Click', options: CLICKS, key: 'C', onSelect: (/** @type {string} */ v) => { clicks = v; remember(); refresh(); } });
 const saveCombo = createComboButton($('[data-combo="save"]'), { label: 'Save', options: SAVES, split: true, key: 'Ctrl+S', more: 'other files', onSelect: save });
-const undoButton = createHistoryButton($('[data-history="undo"]'), () => history.pastLabels.map((label) => ({ label })), (v) => step('undo', v));
-const redoButton = createHistoryButton($('[data-history="redo"]'), () => history.futureLabels.map((label) => ({ label })), (v) => step('redo', v));
+const drawnSteps = (/** @type {{label: string, icon: string}[]} */ steps) => steps.map(({ label, icon }) => ({ label, icon: menuIcon('steps', icon) }));
+const undoButton = createHistoryButton($('[data-history="undo"]'), () => drawnSteps(history.pastSteps), (v) => step('undo', v));
+const redoButton = createHistoryButton($('[data-history="redo"]'), () => drawnSteps(history.futureSteps), (v) => step('redo', v));
 const engine = createEngine({
   dialog, toasts,
   onState: (s) => {
@@ -148,7 +156,14 @@ function askPalettes() {
   if (!paletteList) paletteList = palettes.refresh().then(refresh);
   return paletteList;
 }
-const engineMenu = createPopupMenu($('.backend-group'), $('[data-role="engine-menu"]'), 'Where it is computed', onEngineMenu, engineItems);
+const chip = createBackendChip($('.backend-group'), $('[data-role="engine-menu"]'), {
+  label: 'Where it is computed', onCheck: () => { engine.check(); }, onMenu: onEngineMenu,
+  items: () => engineItems().map((o) => ({ ...o, icon: menuIcon('detect', { auto: 'source:auto', browser: 'source:browser' }[o.value] || o.value) })),
+});
+// The settings are kept for the next visit; marks and a frame set by hand belong to the open card.
+createAppSwitcher($('[data-role="apps"]'), 'lineart', async () => !card || !(history.state.marks.length || Array.isArray(history.state.window))
+  || await dialog.ask({ title: 'Leave the line art?', message: 'The marks and the frame of this card are not kept. The other settings are.',
+    buttons: [{ label: 'Leave', value: 'leave', primary: true }, { label: 'Stay here', value: '' }] }) === 'leave');
 
 for (const el of document.querySelectorAll('[data-role="steps"]')) {
   el.innerHTML = STEPS.map((s) => `<button type="button" class="step-strip__step" data-step="${s.n}" title="${esc(s.title)}">
@@ -176,7 +191,7 @@ function showFor(step) {
 /** @param {string} name @param {any} value @param {string} label @param {number} step @param {boolean} done */
 function change(name, value, label, step, done) {
   const field = FIELDS.find((f) => f.name === name);
-  history.set({ ...history.state, [name]: value }, `${label.toLowerCase()}: ${field ? valueText(field, value) : value}`, name);
+  history.set({ ...history.state, [name]: value }, `${label.toLowerCase()}: ${field ? valueText(field, value) : value}`, 'setting', name);
   if (done) history.close();
   if (step === 7) { shown = name === 'numbers' && !value ? 6 : 7; ownLayers = null; } // seen nowhere else
   else showFor(step);
@@ -188,7 +203,7 @@ function change(name, value, label, step, done) {
 function setPalette(id) {
   if (id === 'load') { refresh(); $('[data-role="palette-file"]').click(); return; } // refresh: the list shows the old choice again
   const label = id === '' ? 'numbers only' : id === 'names' ? 'colour names' : palettes.get(id)?.name || id;
-  history.set({ ...history.state, numbers: true, palette: id }, `legend: ${label}`);
+  history.set({ ...history.state, numbers: true, palette: id }, `legend: ${label}`, 'legend');
   shown = 7;
   ownLayers = null;
   draw();
@@ -237,20 +252,20 @@ async function showPalette() {
 /** @param {string} how */
 function setWindow(how) {
   const now = history.state.window ? info && info.art_window : info && info.layout_window; // by hand starts from what is there
-  history.set({ ...history.state, window: how === 'full' ? null : how === 'art' ? 'art' : [...(now || [0.1, 0.1, 0.9, 0.9])] }, `part of the card: ${{ full: 'all', art: 'art window', hand: 'by hand' }[how]}`);
+  history.set({ ...history.state, window: how === 'full' ? null : how === 'art' ? 'art' : [...(now || [0.1, 0.1, 0.9, 0.9])] }, `part of the card: ${{ full: 'all', art: 'art window', hand: 'by hand' }[how]}`, 'frame');
   if (how === 'hand') { shown = 1; ownLayers = null; toasts.show('Drag the frame in the picture.'); }
   draw();
 }
 
 /** @param {any[]} marks @param {string} label */
 function setMarks(marks, label) {
-  history.set({ ...history.state, marks }, label);
+  history.set({ ...history.state, marks }, label, 'mark');
   draw();
 }
 
 /** @param {number} x @param {number} y shares of the card */
 async function addMark(x, y) {
-  if (!card || !info) return;
+  if (!card || !info || clicks === 'off') return;
   if (!info.models.click) {
     if (!(await engine.offer('click', 'To find the object at a clicked point the line art needs the model SlimSAM.')) || !card) return;
     info.models.click = true;
@@ -290,6 +305,7 @@ function showStep(n) {
   shown = n;
   ownLayers = null;
   panel.openGroup(n);
+  $(`.step-strip [data-step="${n}"]`).scrollIntoView({ block: 'nearest' }); // chosen by key, it may be scrolled out
   compose();
   refresh();
 }
@@ -316,7 +332,8 @@ async function openFile(file) {
   working = false;
   history.reset({ ...history.state, window: keptWindow(history.state), marks: DEFAULTS.marks });
   stage.reset();
-  if (!byNumbers() && shown !== 6) { shown = 6; ownLayers = null; }
+  const first = history.state.numbers ? 7 : 6; // what is ticked is also shown
+  if (shown !== first) { shown = first; ownLayers = null; }
   clearThumbs();
   compose();
   refresh();
@@ -542,20 +559,19 @@ function render() {
   redoButton.update(history.futureLabels);
   viewCombo.set(view);
   clickCombo.set(clicks);
+  $('[data-role="marks"]').classList.toggle('lineart-stage__marks--off', clicks === 'off');
   for (const c of [viewCombo, clickCombo]) c.setDisabled(!card);
   saveCombo.setDisabled(!info || working);
 
   // where it is computed
-  const s = engineState, chip = $('.backend-group'), browser = s.source === 'browser', loading = browser && s.browser === 'loading';
-  for (const k of Object.keys(STATUS_TEXT)) chip.classList.toggle(`backend-group--${k}`, s.status === k);
-  chip.classList.toggle('backend-group--browser', browser);
-  $('.backend-group__label').textContent = browser ? 'in browser' : STATUS_TEXT[s.status] || s.status;
-  $('[data-action="check"]').title = browser ? `The line art is computed in this browser (${s.browser === 'ready' ? 'loaded' : loading ? 'loading' : 'loads on first use'}).`
-    : s.source ? `The line art is computed by the Python backend: ${s.status}. Click to check now.` : 'This copy cannot compute line art.';
-  const ring = $('[data-role="ring"]');
-  ring.hidden = !working && !fetching;
-  ring.classList.toggle('detect-busy--progress', loading && s.progress > 0 && s.progress < 1);
-  ring.style.setProperty('--busy-progress', `${Math.round(100 * s.progress)}%`);
+  const s = engineState, browser = s.source === 'browser', loading = browser && s.browser === 'loading';
+  chip.update({
+    status: s.status, browser, text: browser ? 'in browser' : STATUS_TEXT[s.status] || s.status,
+    title: browser ? `The line art is computed in this browser (${s.browser === 'ready' ? 'loaded' : loading ? 'loading' : 'loads on first use'}).`
+      : s.source ? `The line art is computed by the Python backend: ${s.status}. Click to check now.` : 'This copy cannot compute line art.',
+  });
+  const partly = loading && s.progress > 0 && s.progress < 1;
+  updateBusyRing($('[data-role="ring"]'), { busy: working || fetching, pct: partly ? Math.round(100 * s.progress) : null });
 
   // stage
   $('[data-role="empty"]').hidden = !!card;
@@ -567,7 +583,7 @@ function render() {
   // steps
   $('[data-role="strip"]').classList.toggle('step-strip--folded', !strip);
   $('[data-action="strip"]').setAttribute('aria-expanded', String(strip));
-  $('[data-action="strip"]').title = strip ? 'Fold the steps' : 'Unfold the steps';
+  $('[data-action="strip"]').title = strip ? 'Hide the pictures of the steps' : 'Show the pictures of the steps';
   for (const b of /** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll('.step-strip__step'))) {
     b.disabled = !info;
     const on = !ownLayers && Number(b.dataset.step) === shown;
@@ -580,17 +596,20 @@ function render() {
     palettes: palettes.all, pens: palettes.pens(history.state.palette).length, legend });
   statusBar.update(!card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
     : [[{ text: !ownLayers && shown === 1 && history.state.window ? 'Drag the frame to change the part that is drawn'
-      : `Click: ${clicks === 'subject' ? 'add an object to the subject' : clicks === 'background' ? 'put an object into the background' : 'remove an object'}` }],
+      : clicks === 'off' ? 'Click: off' : `Click: ${clicks === 'subject' ? 'add an object to the subject' : clicks === 'background' ? 'put an object into the background' : 'remove an object'}` }],
     [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: '1' }, { text: ' to ' }, { kbd: '7' }, { text: ' steps' }], [{ kbd: 'V' }, { text: ' view' }]]);
   hints.update();
 }
 
+/** The name of a menu entry with its icon. @param {string} menu @param {string} value @param {string} label */
+const entry = (menu, value, label) => `<span class="help__entry">${menuIcon(menu, value)}<i>${label}</i></span>`;
 const HELP = `<div class="help"><div class="help__column">
   <p class="help__intro">Turns a flat card into a drawing to print and colour in. It draws what the card shows; it does not complete what the text or the frame covers.</p>
   <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
   <li>Start with a preset and the sliders at the top. The steps below them are for more control.</li>
   <li>A click on a step's picture shows that step and opens its settings. Changing a setting shows its own step if the shown one does not depend on it.</li>
-  <li><i>Click: Subject</i> adds an object to the subject, <i>Background</i> takes it out, <i>Remove</i> deletes it from the picture. A click on a mark removes the mark.</li>
+  <li>Click: ${entry('click', 'subject', 'Subject')} adds an object to the subject, ${entry('click', 'background', 'Background')} takes it out, ${entry('click', 'remove', 'Remove')} deletes it from the picture. A click on a mark removes the mark. ${entry('click', 'off', 'Off')} switches all of this off.</li>
+  <li>View: ${entry('view', 'result', 'Result')} is the drawing, ${entry('view', 'side', 'Side by side')} has the art beside it, ${entry('view', 'colors', 'Colours and lines')} puts it on the flat colours.</li>
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
     With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.</li></ul></div>
@@ -607,7 +626,6 @@ const ACTIONS = {
   undo: () => step('undo'),
   redo: () => step('redo'),
   start: () => { draw(); },
-  check: () => { engine.check(); },
   strip: () => { strip = !strip; remember(); refresh(); },
   help: () => { dialog.info('Line art', HELP); },
   about: () => { openAbout(about); },
@@ -620,27 +638,11 @@ document.addEventListener('click', (e) => {
 });
 $('[data-role="settings"]').addEventListener('toggle', remember, true);
 
-$('[data-role="file"]').addEventListener('change', (/** @type {Event} */ e) => {
-  const input = /** @type {HTMLInputElement} */ (e.target);
-  if (input.files?.[0]) openFile(input.files[0]);
-  input.value = '';
-});
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => openFile(file));
 $('[data-role="palette-file"]').addEventListener('change', (/** @type {Event} */ e) => {
   const input = /** @type {HTMLInputElement} */ (e.target);
   if (input.files?.[0]) loadPalette(input.files[0]);
   input.value = '';
-});
-const drop = $('[data-role="stage"]');
-drop.addEventListener('dragover', (/** @type {DragEvent} */ e) => { e.preventDefault(); drop.classList.add('viewer--drop'); });
-drop.addEventListener('dragleave', () => drop.classList.remove('viewer--drop'));
-drop.addEventListener('drop', (/** @type {DragEvent} */ e) => {
-  e.preventDefault();
-  drop.classList.remove('viewer--drop');
-  if (e.dataTransfer?.files[0]) openFile(e.dataTransfer.files[0]);
-});
-addEventListener('paste', (e) => {
-  const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
-  if (f) openFile(f);
 });
 
 addEventListener('keydown', (e) => {
@@ -664,5 +666,5 @@ engine.start();
 refresh();
 
 /** For the end-to-end test and the console. */
-/** @type {any} */ (globalThis).CS = { lineart: { openFile, engine, stage, engineMenu, get info() { return info; }, get working() { return working || fetching; }, get settings() { return history.state; },
+/** @type {any} */ (globalThis).CS = { lineart: { openFile, engine, stage, engineMenu: chip.popup, get info() { return info; }, get working() { return working || fetching; }, get settings() { return history.state; },
   get shown() { return shown; }, get view() { return view; }, get legend() { return legend; }, palettes, get pictures() { return [...pictures.keys()]; } } };

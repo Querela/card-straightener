@@ -52,7 +52,7 @@ uv run card-straightener bleed card.png --bleed "2mm 3mm" --inset 2 --guides  # 
 uv run card-straightener bleed examples --grid                             # out/bleed/grid.jpg: one row per card, one column per method
 ```
 
-The page: open `bleed.html` on GitHub Pages, from `npm run preview`, or at `http://127.0.0.1:8765/bleed.html` when `card-straightener picker` runs, then open, drop or paste a card. *Compare methods* shows every method with the current settings; click one to use it. `G` toggles the guides, `C` switches between the result and the comparison. Settings are remembered in the browser. *Download PNG* saves `<name>-bleed.png` with its dpi.
+The page: open `bleed.html` on GitHub Pages, from `npm run preview`, or at `http://127.0.0.1:8765/bleed.html` when `card-straightener webapp` runs, then open, drop or paste a card. It works like the other two apps: the wheel or two fingers zoom, a drag moves, the minimap shows where you are, and `Alt` shows the keys on the buttons. *View: Compare methods* (`C`) shows every method with the current settings; click one to use it. *Guides* (`G`) shows the cut line and the safe area, never in the file. Every setting can be undone, and `↺` takes a single one back to its default. Settings are remembered in the browser. *Save: PNG* writes `<name>-bleed.png` with its dpi.
 
 ## Parity
 

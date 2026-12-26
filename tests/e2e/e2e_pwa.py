@@ -12,9 +12,11 @@ Run:          npm run build && uv run --group e2e tests/e2e/e2e_pwa.py
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
@@ -75,6 +77,25 @@ def share(page, images: list[tuple[str, int, int, str]], opened: str) -> bool:
         return False
 
 
+def home(page, url: str, name: str) -> None:
+    """The home screen (`./`, where installed apps start) leads to the apps; old links of the picker still arrive there."""
+    page.goto(url)
+    check(f"{name} shows a card for each app", page.locator(".app-card").count() == 3 and page.url == url, page.url)
+    page.wait_for_selector(".about-meta:not(:empty)")
+    page.click('[data-action="about"]')
+    page.wait_for_selector("dialog[open]")
+    page.keyboard.press("Escape")
+    page.click('.app-card[href="bleed.html"]')
+    page.wait_for_function("() => !!(window.CS && CS.bleedApp)", timeout=10000)
+    page.click(".app-switcher__button")
+    page.click('.combo-button__menu[data-combo="apps"] [data-value="home"]')
+    page.wait_for_selector(".app-card")
+    check(f"{name}: to an app and back", True)
+    page.goto(url + "index.html?share-target#y")  # a query that the service worker ignores, so that it works offline too
+    page.wait_for_function("() => location.pathname.endsWith('picker.html') && !!(window.CS && CS.app)", timeout=10000)
+    check(f"{name} forwards old links to the picker", True, page.url)
+
+
 def share_target(page, url: str, manifest: dict, ctx) -> None:
     """The share target: the manifest entry, and a shared picture opening in the picker (also offline)."""
     st = manifest.get("share_target") or {}
@@ -83,8 +104,9 @@ def share_target(page, url: str, manifest: dict, ctx) -> None:
           st.get("action") == "./share-target" and st.get("method") == "POST" and st.get("enctype") == "multipart/form-data"
           and len(files) == 1 and files[0].get("name") == "image" and files[0].get("accept") == ["image/*"], json.dumps(st))
 
-    page.goto(url + "index.html")
+    page.goto(url + "picker.html")
     page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
+    check("the build leaves the component gallery out", page.evaluate("(u) => fetch(u).then((r) => r.status)", url + "components.html") == 404)
     ok = share(page, [("shared-a.png", 63, 88, "image/png")], "shared-a.png")
     size = page.evaluate("() => { const i = CS.app.store.getState().image; return i && [i.width, i.height]; }")
     check("share target: the shared picture opens in the picker", ok and size == [63, 88], str(size))
@@ -128,12 +150,15 @@ def main() -> int:
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource:") else None)
             page.on("pageerror", lambda e: errors.append(str(e)))
 
-            page.goto(url + "index.html")
+            page.goto(url + "picker.html")
             manifest = json.loads((site / "manifest.webmanifest").read_text())
             check("manifest linked from the picker", page.locator('link[rel="manifest"]').count() == 1)
             icons = {i["src"]: (site / i["src"]).exists() for i in manifest["icons"]}
             check("manifest icons exist", all(icons.values()) and any(i.get("purpose") == "maskable" for i in manifest["icons"]), str(icons))
-            check("manifest: standalone, start and scope ./", manifest["display"] == "standalone" and manifest["start_url"] == "./" and manifest["scope"] == "./")
+            check("manifest: standalone, starts at the home screen, scope and id ./ (the id keeps installed apps the same app)",
+                  manifest["display"] == "standalone" and manifest["start_url"] == "./" and manifest["scope"] == "./" and manifest["id"] == "./")
+            check("manifest: the pages of the shortcuts exist", all((site / s["url"]).is_file() for s in manifest["shortcuts"]), str([s["url"] for s in manifest["shortcuts"]]))
+            home(page, url, "the home screen")
             page.evaluate("() => navigator.serviceWorker.ready")
             page.reload()  # the first load is not controlled (no clientsClaim): the reload is
             page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
@@ -146,7 +171,8 @@ def main() -> int:
             share_target(page, url, manifest, ctx)
 
             ctx.set_offline(True)
-            page.goto(url + "index.html")
+            home(page, url, "offline: the home screen")
+            page.goto(url + "picker.html")
             page.wait_for_function("() => !!(window.CS && CS.app)", timeout=10000)
             check("offline: the picker loads", page.locator(".toolbar").count() > 0)
             check("offline: static mode at once (controlled by the service worker)", page.locator(".backend-group--static").count() == 1,
@@ -160,7 +186,7 @@ def main() -> int:
             ctx.set_offline(False)
 
             # a new release: any change to sw.js makes the browser install it next to the running one
-            page.goto(url + "index.html")
+            page.goto(url + "picker.html")
             page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
             before = page.evaluate("() => navigator.serviceWorker.controller.scriptURL")
             about = json.loads((site / "about.json").read_text())
@@ -180,6 +206,12 @@ def main() -> int:
                 named = False
             check("the toast names the new version", named, page.text_content(".toast--update") or "" if offered else "")
             if offered:
+                # another release while the toast is open: it replaces the waiting worker, and Reload must reach the new one
+                (site / "sw.js").write_text((site / "sw.js").read_text() + "\n// the release after it\n")
+                later = time.time() + 60  # the server compares whole seconds
+                os.utime(site / "sw.js", (later, later))
+                page.evaluate("() => navigator.serviceWorker.getRegistration().then((r) => { window.firstWaiting = r.waiting; return r.update(); })")
+                page.wait_for_function("() => window.firstWaiting.state === 'redundant'", timeout=10000)
                 with page.expect_navigation(timeout=10000):
                     page.click('.toast--update [data-update="reload"]')
                 page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)

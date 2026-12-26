@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 
 import { createWheelReader } from '../../src/web/lib/wheel.js';
 import { legendNotes, paletteHTML, parsePalette } from '../../src/web/lineart/palettes.js';
-import { createHistory, DEFAULTS, defaultOf, FIELDS, fromStored, keptWindow, presetOf, PAGE_DEFAULTS, PRESETS, stepAfterChange, STEPS, toOptions, toStored, valueText, withPreset } from '../../src/web/lineart/settings.js';
+import { createHistory } from '../../src/web/lib/history.js';
+import { DEFAULTS, defaultOf, FIELDS, fromStored, keptWindow, presetOf, PAGE_DEFAULTS, PRESETS, stepAfterChange, STEPS, toOptions, toStored, valueText, withPreset } from '../../src/web/lineart/settings.js';
 
 test('only changed settings are sent', () => {
   assert.deepEqual(toOptions({ ...DEFAULTS, marks: [] }), {});
@@ -53,15 +54,16 @@ test('the picture shows a step that depends on the changed setting', () => {
 
 test('history: a moving slider is one step', () => {
   const h = createHistory({ a: 1 });
-  h.set({ a: 2 }, 'width: 2', 'width');
-  h.set({ a: 3 }, 'width: 3', 'width');
+  h.set({ a: 2 }, 'width: 2', 'setting', 'width');
+  h.set({ a: 3 }, 'width: 3', 'setting', 'width');
   h.close();
-  h.set({ a: 4 }, 'width: 4', 'width');
+  h.set({ a: 4 }, 'width: 4', 'setting', 'width');
   h.close();
   h.set({ a: 4 }, 'nothing changed');
   assert.deepEqual(h.pastLabels, ['width: 4', 'width: 3']);
   h.undo();
   assert.equal(h.state.a, 3);
+  assert.deepEqual(h.pastSteps, [{ label: 'width: 3', icon: 'setting' }]);
   h.undo();
   assert.equal(h.state.a, 1);
   assert.deepEqual(h.futureLabels, ['width: 3', 'width: 4']);
@@ -118,10 +120,11 @@ test('pens are sent only for colour by numbers with a palette', () => {
   assert.deepEqual(toOptions({ ...s, numbers: true, palette: 'names' }, []), { color_names: true });
 });
 
-test('the choice of the legend is kept, also that of older versions', () => {
+test('the choice of the legend is kept, also that of older versions, but not that it is on', () => {
   const s = { ...DEFAULTS, ...PAGE_DEFAULTS, numbers: true, palette: 'ohuhu', pens_only: true, mark_poor: false };
-  assert.deepEqual(toStored(s), { numbers: true, palette: 'ohuhu', pens_only: true, mark_poor: false });
-  assert.deepEqual(fromStored(toStored(s)), s);
+  assert.deepEqual(toStored(s), { palette: 'ohuhu', pens_only: true, mark_poor: false });
+  assert.deepEqual(fromStored(toStored(s)), { ...s, numbers: false });
+  assert.equal(fromStored({ numbers: true }).numbers, false); // stored before 0.9
   assert.equal(fromStored({ color_names: true }).palette, 'names');
   assert.equal(fromStored({ pens_only: 'x', palette: 3 }).palette, '');
 });

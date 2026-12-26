@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-25 (version 0.7.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-26 (version 0.9.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -27,9 +27,15 @@ The feedback comes from one person, the project owner, using the apps mostly wit
 
 Put a control next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work.
 
+## What every app has
+
+The picker is the baseline. In the toolbar from left to right: the app switcher, *Open…*, the file's name, undo and redo, the view, what a click does, where the work is done (if there is a choice), *Save:*, and at the right end `?` and `i` (after *Save:* if the toolbar has to scroll). Around the picture: the minimap at the bottom left, a side panel that folds (`P`), the status bar. Behaviour: drop and paste, wheel and pinch, `Ctrl+O`, `Ctrl+S`, `Ctrl+Z`, `F`, `?`, and the key hints on `Alt`. Only *Open…* is a primary button.
+
+The shared controls can be tried in the **component gallery**, `components.html` (only local: `card-straightener webapp` or `npm run dev`). Use one of them before drawing a new one.
+
 ## Look
 
-All values are custom properties at the top of [style.css](../src/web/style.css). The values below are a snapshot to start from; the file is authoritative. There is one theme, dark, so that the photo stands out.
+All values are custom properties in [ui/base.css](../src/web/ui/base.css). The values below are a snapshot to start from; the file is authoritative. There is one theme, dark, so that the photo stands out.
 
 | Role | Token | Value |
 | --- | --- | --- |
@@ -45,7 +51,7 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 - **Domain colours** (the four card edges) are tokens too, and mean the same thing everywhere: on the canvas, buttons, legends and the icon. They are never used for status.
 - **Drawing on photos:** give lines and text a dark outline so they stay visible on any background. Solid lines are the user's or the result, dashed lines are a reference or a hint, and hollow markers are secondary points.
 - **Icons on buttons** only where the meaning is common (undo, eye, ruler, `?`, `i`), always with a tooltip that names the action and its key.
-- **Icons in menus** (21 × 14 px, [icons.js](../src/web/picker/icons.js)) stand in front of an entry's name, never instead of it, and the description starts at the icon's left edge. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The help uses the same icons next to the names.
+- **Icons in menus** (21 × 14 px, [ui/icons.js](../src/web/ui/icons.js)) stand in front of an entry's name, never instead of it, and the description starts at the icon's left edge. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The help uses the same icons next to the names.
 - **In help texts** a box is a button, drawn as it looks in the app, a key cap is a key, and an icon with a name in italics is a menu entry. The boxes must not make a line higher. Boxes around menu entries, tabs and fields as well were too busy.
 
 ## Controls
@@ -56,11 +62,16 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 | Step through a few modes | Combo button: a click takes the next one, `▾` lists all | *Aid: Fade outside* |
 | An action with variants | Split button: a click runs the shown one, `▾` lists the others | *Save: PNG* |
 | Several independent switches | Button with a checklist. If several entries are usually changed together, the list stays open. | the eye, *Adopt* |
-| A number | Input with its unit. `↺` appears only when the value differs from the default. | *Margin* |
+| A number | Input with its unit, or a slider with its value. `↺` appears only when the value differs from the default. | *Margin*, *Smoothing* |
+| A choice in a side panel | List; with icons where a drawing explains the entries | *Corners*, *Fill* |
+| Go to another app | App switcher: the icon of this app, `▾` lists all and the home screen as real links. It asks first only if something would be lost. | first in every toolbar |
 | Actions on one object | Small menu at the object; it closes on an outside click and on arrow-key nudges | point menu |
 
 - **Combo labels** are `Label: Value`, with the label in the muted colour. Menu entries have a one-line explanation below the name.
+- **Names and focus:** a button with only an icon or `▾` has an `aria-label`, as a screen reader would read out the sign and not the tooltip ([e2e_gallery.py](../tests/e2e/e2e_gallery.py) checks this). The outline of the keyboard focus is in `base.css`; do not switch it off.
 - **Active and available:** active controls get the accent border and tint. A result that is missing or outdated gives its button the attention border.
+- **Explanations of settings** are behind a small `?` beside the label and open below the row, as a finger cannot reach a tooltip. Leave the `?` out where the label says it all. The right edges of lists, values and checkboxes are in line.
+- **Clicks that start work** on the picture can be switched off (*Click: Off* in line art).
 - **Unavailable:** hide what can never work in this mode. Grey out what could work, and say in the text or tooltip why not and what to do.
 
 ## Behaviour
@@ -116,10 +127,17 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 | The buttons after the spinner moved whenever it appeared, which could cause misclicks | The spinner is a ring around the connection dot; the dot stays visible and nothing moves | Lay temporary indicators over something that is always there, instead of inserting them or reserving empty space. |
 | Changed settings had no visible way to recompute | *Detect* button, highlighted while the result is outdated | Changed settings need a visible way to apply them. |
 | *Optional models* seemed to affect the backend too | Greyed out there, with the reason | Settings must show their scope. |
+| Explanations as tooltips could not be reached on a phone; of three mockups the `?` that opens the text below won over texts that are always there | `?` in the settings of line art and print bleed | What a tooltip says must be reachable by touch. |
+| "I accidentally clicked somewhere", and the drawing was made again | *Click: Off* in line art, kept for the next visit | A click that starts slow work needs a way to switch it off. |
+| The step pictures of line art became flat strips when a seventh step was added | They keep a minimum height, and the strip scrolls | A preview must stay large enough to show something; scroll before squashing. |
+| The steps of line art folded with another arrow (`⇥`) than the side panel beside them | The same `»` / `«` from one rule (`fold-arrow`), in a bar in line with the tabs | One action, one sign, everywhere; look at neighbours together. |
+| With the backend stopped, `i` and then `?` opened the help, and *About* later on top of it | *About* opens at once with what is known, its list is loaded with the page; a question that comes up later replaces an open dialog | A click opens its dialog at once; what is still loading is filled in. Never two dialogs on top of each other. |
+| *Colour by numbers* was already ticked at the next visit, but the page showed the normal result | The tick is not kept for the next visit, its palette is; a new card opens with what is ticked | What is restored must match what is shown. If it cannot, start without it. |
 | *About* inside *Help* flashed; a split help button looked wrong | Two buttons, `?` and `i` | Do not open a dialog from a dialog. |
 | Grid lines wobbled at 125 % display scale | The view offset is snapped to device pixels | Test canvas work at fractional scaling. |
 | "How does it work when I open a settings section? Would it switch when I change a slider?" (line art) | Opening a section changes nothing in the picture; a changed setting switches the preview only if the shown step does not depend on it | A change is always visible; looking around changes nothing. |
 | The line art page had its own *Undo* / *Redo* and *Fit* buttons, its picture was off centre with a scaled display, and two fingers zoomed | It uses the picker's undo buttons with their history, its minimap and its wheel handling (`lib/`); the checks run at 125 % | The pages share controls and gestures, as shared code, not as copies. |
+| "I fear too many small files and fragmentation" (splitting the components) | One shared script and one shared stylesheet with a section per component; only the basic definitions have a file of their own | Share without scattering: a page links three stylesheets and one script. |
 | Every change of the step moved the picture back | What the user moved or zoomed stays at the same place of the card | Only another card or *Fit* resets the view. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
@@ -162,9 +180,6 @@ All values are custom properties at the top of [style.css](../src/web/style.css)
 
 As of the date above; do not copy these, and remove an entry once it is fixed:
 
-- The side panel tabs have `role="tablist"`, but the tabs lack `role="tab"`, `aria-selected` and arrow keys.
-- Two icon buttons (ruler, panel toggle) have only a `title` as their accessible name, no `aria-label`.
-- Menu entries and filters replace the browser's focus outline with a slight colour change, which is hard to see.
 - `--color-off` and `--color-bad` as small text on `--color-surface-2` have a contrast of about 4.2 : 1, just below the 4.5 : 1 of WCAG AA. Text and muted text pass on all surfaces.
 - Only the busy indicator respects `prefers-reduced-motion`.
-- Font sizes are written as numbers, not tokens, and toasts can cover the edges panel for a moment.
+- Toasts can cover the edges panel for a moment.

@@ -4,7 +4,7 @@ Fingers, card stands and similar objects often cover part of the card in listing
 
 ```bash
 uv run card-straightener extract examples/image15.jpg --occlusion --depth --debug
-uv run card-straightener picker --occlusion --depth   # adds the "occlusion" layer on top of "fit"
+uv run card-straightener webapp --occlusion --depth   # adds the "occlusion" layer on top of "fit"
 ```
 
 Outputs:

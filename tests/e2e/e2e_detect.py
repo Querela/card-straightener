@@ -15,7 +15,7 @@ Static build (dist/web on a plain server, as on GitHub Pages or installed):
 - offline (service worker) the detection still works without asking again;
 - several cards (plan 20): the card list comes from the browser too, and Card 2 gives CPython's card 2
   without detecting again.
-Backend (card-straightener picker): the ▾ switches the source both ways; with the backend stopped,
+Backend (card-straightener webapp): the ▾ switches the source both ways; with the backend stopped,
 Hint offers *Detect in this browser*, which detects.
 """
 
@@ -164,7 +164,7 @@ def load_without_image(browser, url: str) -> None:
     ctx = browser.new_context(viewport={"width": 1300, "height": 850})
     page = ctx.new_page()
     watch(page)
-    page.goto(url + "index.html")
+    page.goto(url + "picker.html")
     page.wait_for_function("() => !!(window.CS && CS.app && CS.app.det) && CS.app.det.browserAvailable", timeout=20_000)
     page.click('[data-action="about"]')
     page.wait_for_selector("dialog.about-dialog[open]", timeout=10_000)
@@ -191,7 +191,7 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
         ctx = browser.new_context(viewport={"width": 1300, "height": 850})
         page = ctx.new_page()
         watch(page)
-        page.goto(url + "index.html")
+        page.goto(url + "picker.html")
         page.wait_for_function("() => !!(window.CS && CS.app && CS.app.det)", timeout=20_000)
         page.wait_for_selector(".backend-group--static", timeout=20_000)
         page.wait_for_function("() => CS.app.det.browserAvailable", timeout=20_000)
@@ -200,7 +200,7 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
         footer(page, "static", built["version"], built["commit"])
         page.goto(url + "bleed.html")
         footer(page, "bleed page", built["version"], built["commit"])
-        page.goto(url + "index.html")
+        page.goto(url + "picker.html")
         page.wait_for_function("() => !!(window.CS && CS.app && CS.app.det) && CS.app.det.browserAvailable", timeout=20_000)
         page.set_input_files('[data-role="file"]', str(image))
         page.wait_for_function("() => !!CS.app.store.getState().image", timeout=20_000)
@@ -399,7 +399,7 @@ def free_port() -> int:
 
 
 def start_bridge(port: int, annotations: Path) -> subprocess.Popen:
-    cmd = [sys.executable, "-m", "card_straightener", "picker", "examples", "--port", str(port), "--annotations", str(annotations)]
+    cmd = [sys.executable, "-m", "card_straightener", "webapp", "examples", "--port", str(port), "--annotations", str(annotations)]
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(300):
         try:
@@ -422,7 +422,7 @@ def bridge_mode(browser, image: Path, tmp: Path) -> None:
         ctx = browser.new_context(viewport={"width": 1300, "height": 850})
         page = ctx.new_page()
         watch(page)
-        page.goto(f"http://127.0.0.1:{port}/")
+        page.goto(f"http://127.0.0.1:{port}/picker.html")
         page.wait_for_selector(".backend-group--connected", timeout=20_000)
         page.wait_for_function("() => CS.app.det.browserAvailable", timeout=20_000)
         check("bridge: Pyodide is not loaded", page.evaluate("() => CS.app.det.local.state") == "idle")

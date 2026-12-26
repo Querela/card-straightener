@@ -2,7 +2,7 @@
 
 Not part of the pytest suite (slow, needs a browser). It uses the example photos, or with
 --synthetic photos made here (CI: the example photos are not in git). It starts
-its own bridge (card-straightener picker) on a free port with a temporary copy of
+its own bridge (card-straightener webapp) on a free port with a temporary copy of
 data/annotations.jsonl, so data/ is never written, and a static server without the bridge
 (static_server.py: src/web/, or E2E_WEB_ROOT=dist/web for the build) for the static mode sections.
 
@@ -60,7 +60,7 @@ def free_port() -> int:
 
 def start_server(port: int, annotations: Path) -> subprocess.Popen:
     # same environment as this check (uv run --group e2e): the project with numpy, OpenCV, ...
-    cmd = [sys.executable, "-m", "card_straightener", "picker", str(photos), "--port", str(port),
+    cmd = [sys.executable, "-m", "card_straightener", "webapp", str(photos), "--port", str(port),
            "--annotations", str(annotations)]
     proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(300):
@@ -171,7 +171,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     watch(page)
     shot = (lambda name: page.screenshot(path=str(shots / name))) if shots else (lambda name: None)
 
-    page.goto(f"{base}/?image={image}")
+    page.goto(f"{base}/picker.html?image={image}")
     page.wait_for_selector(".backend-group--connected", timeout=10000)
     check("status chip connected", True)
     page.set_viewport_size({"width": 1280, "height": 800})
@@ -691,7 +691,7 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     row = [json.loads(line) for line in ann.read_text().splitlines() if image in line][-1]
     check("Annotate without the dialog keeps the saved note", row["note"] == "corner hidden", str(row.get("note")))
 
-    page.goto(f"{base}/?image={image}")
+    page.goto(f"{base}/picker.html?image={image}")
     page.wait_for_selector("dialog[open]", timeout=15000)
     labels = page.locator("dialog .dialog__button").all_inner_texts()
     check("reload offers the saved picks once (autosave identical)", len(labels) == 2, " | ".join(labels))
@@ -705,7 +705,7 @@ def upload_mode(browser, base: str, image: Path) -> None:
     """A picture opened from disk while the backend runs is uploaded and detected on the server."""
     page = browser.new_page(viewport={"width": 1400, "height": 900})
     watch(page)
-    page.goto(base + "/")
+    page.goto(base + "/picker.html")
     page.wait_for_selector(".backend-group--connected", timeout=10000)
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -748,7 +748,7 @@ def static_mode(browser, image: Path, truth, tmp: Path, shots: Path | None) -> N
     ctx = browser.new_context(viewport={"width": 1300, "height": 850}, accept_downloads=True)
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
-    page.goto(static_url + "index.html")
+    page.goto(static_url + "picker.html")
     settle(page, ".backend-group--static")
     # a build with the browser bundle (scripts/build_offline.py) detects in the browser: tests/e2e/e2e_detect.py
     browser_detection = (web_root() / "offline.json").exists()
@@ -902,7 +902,7 @@ def corner_kinds(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 1300, "height": 850})
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
-    page.goto(static_url + "index.html")
+    page.goto(static_url + "picker.html")
     page.evaluate("() => localStorage.clear()")
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -1005,7 +1005,7 @@ def edge_grid(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 1300, "height": 850}, permissions=["clipboard-read", "clipboard-write"])
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # static mode, as corner_kinds
-    page.goto(static_url + "index.html")
+    page.goto(static_url + "picker.html")
     page.evaluate("() => localStorage.clear()")
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -1106,7 +1106,7 @@ def several_cards(browser, base: str, image: str) -> None:
     draws the other cards on request, and switches to single card mode and back."""
     page = browser.new_page(viewport={"width": 1400, "height": 900})
     watch(page)
-    page.goto(f"{base}/?image={image}")
+    page.goto(f"{base}/picker.html?image={image}")
     page.wait_for_selector(".backend-group--connected", timeout=10000)
     page.click('[data-tab-button="info"]')
     page.wait_for_selector(".info-panel__cards", timeout=60000)
@@ -1232,7 +1232,7 @@ def saved_cards(browser, base: str, ann: Path, image: str) -> None:
         page.click('[data-combo="adopt"] [data-role="main"]')
         page.wait_for_function("() => !!CS.picker.derive(CS.app.store.getState()).quad", timeout=5000)
 
-    page.goto(f"{base}/?image={image}")
+    page.goto(f"{base}/picker.html?image={image}")
     page.wait_for_selector(".backend-group--connected", timeout=10000)
     page.click('[data-tab-button="info"]')
     page.wait_for_selector(".info-panel__cards", timeout=90000)
@@ -1291,7 +1291,7 @@ def saved_cards(browser, base: str, ann: Path, image: str) -> None:
     page.click('.combo-button__menu[data-combo="annotate"] [data-value="new"]')
     wait_rows(3, "saved cards: Annotate as new card adds a card")
     check("saved cards: Annotate as new card adds card 4", sorted(r["card"] for r in rows()) == [1, 3, 4], str([r["card"] for r in rows()]))
-    page.goto(f"{base}/?image={image}")
+    page.goto(f"{base}/picker.html?image={image}")
     page.wait_for_selector("dialog[open]", timeout=15000)
     labels = page.locator("dialog[open] .dialog__button").all_inner_texts()
     check("saved cards: reopening offers every saved card", sum("Saved card" in t for t in labels) == 3, " | ".join(labels))
@@ -1311,7 +1311,7 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     ctx = browser.new_context(viewport={"width": 1300, "height": 850}, permissions=["clipboard-read", "clipboard-write"])
     page = ctx.new_page()
     watch(page)
-    page.goto(f"{base}/?image={image}")
+    page.goto(f"{base}/picker.html?image={image}")
     page.wait_for_selector("dialog[open]", timeout=15000)
     page.click("dialog .dialog__button--primary")  # the saved annotation: a quad to measure against
     page.wait_for_timeout(300)
@@ -1555,7 +1555,7 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
-    page.goto(static_url + "index.html")
+    page.goto(static_url + "picker.html")
     page.set_input_files('[data-role="file"]', str(image))
     page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
     page.wait_for_timeout(200)
@@ -1603,7 +1603,7 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
     ctx = browser.new_context(viewport={"width": 1280, "height": 760})
     page = ctx.new_page()
     watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
-    page.goto(static_url + "index.html")
+    page.goto(static_url + "picker.html")
     page.evaluate("() => localStorage.clear()")
     tb = page.evaluate("() => { const t = document.querySelector('.toolbar'); return [t.scrollWidth, t.clientWidth]; }")
     check("no toolbar scrollbar at 1280 px", tb[0] <= tb[1], f"scrollWidth {tb[0]}, clientWidth {tb[1]}")
@@ -1726,7 +1726,7 @@ def button_keys_in(name: str, browser, image: Path, truth, shots: Path | None) -
     ctx = browser.new_context(viewport={"width": 1280, "height": 760})
     page = ctx.new_page()
     watch(page, expect_network_errors=True)
-    page.goto(static_url + "index.html")
+    page.goto(static_url + "picker.html")
     page.evaluate("() => localStorage.clear()")
     key = page.keyboard
     hints = lambda: page.evaluate("() => [...document.querySelectorAll('.key-hints__key')].map(e => e.textContent)")  # noqa: E731
@@ -1838,7 +1838,7 @@ def navigation(browser, image: Path) -> None:
                                   has_touch=touch, is_mobile=touch)
         page = ctx.new_page()
         watch(page, expect_network_errors=True)  # static mode: /api/ping answers 404, then the default backend address is probed
-        page.goto(static_url + "index.html")
+        page.goto(static_url + "picker.html")
         page.evaluate("() => localStorage.clear()")
         page.set_input_files('[data-role="file"]', str(image))
         page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
@@ -1910,7 +1910,7 @@ def reconnect(browser, ann: Path) -> None:
         ctx = browser.new_context(viewport={"width": 1300, "height": 850})
         page = ctx.new_page()
         watch(page, expect_network_errors=True)  # the pings fail while the backend is down
-        page.goto(f"http://127.0.0.1:{port}/")
+        page.goto(f"http://127.0.0.1:{port}/picker.html")
         page.wait_for_selector(".backend-group--connected", timeout=10000)
         check("connected", True)
         srv.terminate()

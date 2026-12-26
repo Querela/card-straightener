@@ -3,17 +3,17 @@
  * restores and autosaves picks, and handles global keyboard shortcuts.
  */
 import {
-  bendRecord, cardOf, cornerRecord, CORNERS, createStore, derive, EDGES, findRecord, fromPicks, initialState, measureJSON, measureText,
+  adoptedState, bendRecord, cardOf, cornerRecord, CORNERS, createStore, derive, EDGES, findRecord, fromPicks, initialState, measureJSON, measureText,
   overlappingCard, parseCornerFile, picks as picksOf, placesCorner, quadIoU, statusHint,
 } from './picker.js';
 import {
   countPoints, createBridge, loadLocal, LOCAL_BRIDGE, localKey, probe, removeLocal, saveLocal, sha256,
 } from '../lib/storage.js';
 import { downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
+import { acceptFiles, anyPopupOpen, createAppSwitcher, createDialog, createSidePanel, createStatusBar, createToasts } from '../ui/components.js';
 import {
-  adoptedState, AIDS, aidValue, anyPopupOpen, createDialog, createEdgePanel, createInfoPanel, createMeasurePanel,
-  createMiniPreview, createPreviewPanel, createRadialMenu, createSidePanel, createStatusBar, createStatusChip,
-  createToasts, createToolbar, helpHTML,
+  AIDS, aidValue, createEdgePanel, createInfoPanel, createMeasurePanel, createMiniPreview, createPreviewPanel, createRadialMenu,
+  createStatusChip, createToolbar, helpHTML,
 } from './ui.js';
 import { createImageMinimap, createViewer } from './viewer.js';
 import { createLayerPanel } from './layers.js';
@@ -81,6 +81,7 @@ const dims = (img) => ('naturalWidth' in img ? { w: img.naturalWidth, h: img.nat
 
 const toasts = createToasts($('[data-role="toasts"]'));
 const dialog = createDialog($('[data-role="dialog"]'));
+createAppSwitcher($('[data-role="apps"]'), 'picker'); // the points are saved while they are placed: leaving loses nothing
 const viewerRoot = $('[data-role="viewer"]');
 const menu = createRadialMenu(viewerRoot, store);
 
@@ -141,7 +142,7 @@ const layerPanel = createLayerPanel($('.layer-panel'), store, {
   layerURL: async (/** @type {any} */ hint, /** @type {string} */ name) => (hint.source === 'browser'
     ? need(det).local.layerURL(hint.key.slice(4), name) : bridge.layerURL(hint.key, name, hint.choice)),
   emptyText: (/** @type {any} */ s) => (detecting ? 'Waiting for the detection…'
-    : s.detect.source === null ? 'Debug layers come with the detection, which needs the backend (card-straightener picker): this page is served without it.'
+    : s.detect.source === null ? 'Debug layers come with the detection, which needs the backend (card-straightener webapp): this page is served without it.'
       : 'Debug layers come with the detection: press Hint or Adopt.'),
 });
 det = createDetection({ store, bridge, dialog, toasts, onChange: () => scheduleUI(), onSettingsChanged: () => settingsChanged() });
@@ -606,7 +607,7 @@ async function checkBridge(verbose) {
 async function requireBridge() {
   if (bridge.connected) return true;
   const ok = await checkBridge(false);
-  if (!ok && bridge.available) toasts.show('Backend not reachable; this needs `card-straightener picker`.', 'error');
+  if (!ok && bridge.available) toasts.show('Backend not reachable; this needs `card-straightener webapp`.', 'error');
   return ok;
 }
 
@@ -705,7 +706,7 @@ async function staticModeHelp() {
     await dialog.ask({ title: 'No backend', buttons: [{ label: 'OK', value: '', primary: true }],
       message: `This page is served without the Python backend. Picking, the output and downloads work here`
         + (browser ? ', and the detection (hint, debug layers) runs in this browser. Saving annotations needs ' : '. The backend features (detection hint, debug layers, saving annotations) need ')
-        + `the picker served by the backend: run \`uv run card-straightener picker\` and open ${url}.` });
+        + `the picker served by the backend: run \`uv run card-straightener webapp\` and open ${url}.` });
     return;
   }
   const s = store.getState();
@@ -720,7 +721,7 @@ async function staticModeHelp() {
     const transfer = { sha256: s.image.sha256, name: s.image.name, picks: picksOf(s), savedAt: new Date().toISOString() };
     hash = `#transfer=${encodeURIComponent(JSON.stringify(transfer))}`;
   }
-  location.href = url + hash;
+  location.href = new URL('picker.html', url).href + hash;
 }
 
 /** Points handed over from a static page: store them like an autosave, so opening the picture offers them. */
@@ -754,7 +755,7 @@ function chipMenu(s) {
   if (!staticMode && d.browserAvailable) {
     const browser = d.preference === 'browser';
     items.push({ value: '', label: 'Detection runs', mod: 'heading' },
-      { value: 'source:auto', label: 'On the backend', text: 'the Python pipeline of card-straightener picker', mod: browser ? undefined : 'selected' },
+      { value: 'source:auto', label: 'On the backend', text: 'the Python pipeline of card-straightener webapp', mod: browser ? undefined : 'selected' },
       { value: 'source:browser', label: 'In this browser', text: d.browserReady ? 'the same pipeline, loaded' : 'the same pipeline; loads when chosen (asks before a download)', mod: browser ? 'selected' : undefined });
   }
   if (d.browserAvailable && !d.browserReady && s.detect.browser !== 'loading' && (staticMode || d.preference === 'browser')) {
@@ -915,7 +916,7 @@ async function onAction(action, el, value) {
     case 'measure-panel-toggle': store.dispatch({ type: 'setShowMeasure', show: !s.showMeasure }); break;
     case 'measure-copy': copyMeasure(measurePanel.lastPointer, false, value === 'json' ? 'json' : 'text'); break;
     case 'help': dialog.info('Help', helpHTML()); break;
-    case 'about': openAbout(await aboutInfo); break;
+    case 'about': openAbout(aboutInfo); break;
     case 'picks-toggle': togglePicks(); break;
     case 'place': store.dispatch({ type: 'setPlace', kind: value }); break;
     case 'show-group': {
@@ -1037,23 +1038,7 @@ async function onAction(action, el, value) {
 // Section: input — files, drag and drop, paste, keyboard
 // ==========================================================================
 
-const fileInput = $('[data-role="file"]');
-fileInput.addEventListener('change', () => {
-  if (fileInput.files) openFiles([...fileInput.files]);
-  fileInput.value = '';
-});
-
-viewerRoot.addEventListener('dragover', (/** @type {DragEvent} */ e) => { e.preventDefault(); viewerRoot.classList.add('viewer--drop'); });
-viewerRoot.addEventListener('dragleave', () => viewerRoot.classList.remove('viewer--drop'));
-viewerRoot.addEventListener('drop', (/** @type {DragEvent} */ e) => {
-  e.preventDefault();
-  viewerRoot.classList.remove('viewer--drop');
-  if (e.dataTransfer) openFiles([...e.dataTransfer.files]);
-});
-window.addEventListener('paste', (e) => {
-  const f = e.clipboardData && [...e.clipboardData.files].find((x) => x.type.startsWith('image/'));
-  if (f) openFile(f);
-});
+acceptFiles(viewerRoot, $('[data-role="file"]'), openFiles);
 
 /** Move the selection by (dx, dy) image px. @param {number} dx @param {number} dy */
 function nudge(dx, dy) {
@@ -1172,6 +1157,7 @@ openShared({ openFile: (f) => openFile(f), isImageFile, toast: (m, kind, ms) => 
 offerUpdates($('[data-role="toasts"]'));
 // The app and the pure modules on window.CS: handy in the console, and the end-to-end tests use them (CS.app.store, CS.picker.derive, …).
 /** Version and commit in the status bar's right end (lib/about.js); the i button opens the About dialog. */
-const aboutInfo = mountAbout(document.querySelector('[data-role="about"]'));
+/** @type {any} */ let aboutInfo = null;
+mountAbout(document.querySelector('[data-role="about"]')).then((a) => { aboutInfo = a; });
 
 /** @type {any} */ (globalThis).CS = { geometry, bend, picker, storage, warp, app: { store, viewer, bridge, det, edgeGrid, side, openFile, openFiles, importPicks, openBridgeImage } };

@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { menuIcon, stepIcon } from '../../src/web/picker/icons.js';
+import { menuIcon } from '../../src/web/ui/icons.js';
+import { stepIcon } from '../../src/web/picker/icons.js';
 import { createStore, PLACE_KINDS, SHOW_GROUPS } from '../../src/web/picker/picker.js';
 import { ADOPTS, AIDS, COPY_FORMATS, EXPORTS, GRIDS, LINE_MODES, MEASURES } from '../../src/web/picker/ui.js';
 

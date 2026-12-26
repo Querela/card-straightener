@@ -196,7 +196,7 @@ function createBridge(opts) {
    * @param {string} path @param {RequestInit} [init] @returns {Promise<Response>}
    */
   async function request(path, init) {
-    if (isStatic) throw new Error('no backend: open the picker via card-straightener picker');
+    if (isStatic) throw new Error('no backend: open the picker via card-straightener webapp');
     let res;
     try {
       res = await fetch(base + path, { cache: 'no-store', ...init });
@@ -290,7 +290,7 @@ function createBridge(opts) {
   };
 }
 
-/** Default address of card-straightener picker. */
+/** Default address of card-straightener webapp. */
 const LOCAL_BRIDGE = 'http://127.0.0.1:8765/';
 
 /**

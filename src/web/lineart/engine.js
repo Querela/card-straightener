@@ -81,14 +81,14 @@ export function createEngine(env) {
     const src = source();
     if (src === 'browser') return (await ensureBrowser(false)) ? 'browser' : null;
     if (src === null) {
-      toasts.show('This copy cannot draw: it has neither the backend (card-straightener picker) nor the browser files.', 'error', 9000);
+      toasts.show('This copy cannot draw: it has neither the backend (card-straightener webapp) nor the browser files.', 'error', 9000);
       return null;
     }
     while (!bridge.connected && !(await bridge.check())) {
       const m = await local.getManifest();
       const choice = await dialog.ask({
         title: 'Backend not reachable',
-        message: `The Python backend (card-straightener picker) does not answer. You can try again${m ? ', or draw here in the browser: the same code, a bit slower.' : '.'}`,
+        message: `The Python backend (card-straightener webapp) does not answer. You can try again${m ? ', or draw here in the browser: the same code, a bit slower.' : '.'}`,
         buttons: [{ label: 'Try again', value: 'retry', primary: true }, ...(m ? [{ label: 'Draw in this browser', value: 'browser' }] : []), { label: 'Cancel', value: '' }],
       });
       if (choice === 'browser') { settings.source = 'browser'; save(); report(); return (await ensureBrowser(true)) ? 'browser' : null; }

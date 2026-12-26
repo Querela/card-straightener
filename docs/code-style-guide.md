@@ -1,6 +1,6 @@
 # Code style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-25 (version 0.4.2). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-26 (version 0.9.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 >
 > The exception is the README's [code conventions](../README.md#code-conventions) (documented steps in long functions, unused code). They are agreed rules for this project: follow them unless the user says otherwise. They are kept only there, not repeated here.
 
@@ -8,7 +8,7 @@ How the code of this project is written, which feedback shaped that, and what to
 
 ## Principles
 
-1. **Few tools, and only when needed.** Plain JavaScript, one CSS file, no framework, no runtime dependencies in the page code. The build came when there was a reason for it (modules, offline app).
+1. **Few tools, and only when needed.** Plain JavaScript and CSS, no framework, no runtime dependencies in the page code. The build came when there was a reason for it (modules, offline app).
 2. **Logic is separate from the browser.** Everything that can be a pure function is one, and is tested without a DOM.
 3. **State lives in one place** and changes in one way.
 4. **Comments say why**: the reason, the unit, the case that broke before. How to document the steps of a long function: see the [conventions](../README.md#code-conventions).
@@ -19,17 +19,25 @@ How the code of this project is written, which feedback shaped that, and what to
 
 ```
 src/web/
-  index.html, …            static markup of each page
-  style.css                tokens, then one section per block
-  lib/                     shared by the pages, knows none of them
-  picker/                  one page: picker.js (model), ui.js and viewer.js (view), app.js (composition)
+  picker.html, …           static markup of each page; index.html is the home screen
+  ui/                      the look and the controls of all apps: base.css (tokens, reset, app shell),
+                           components.css and components.js (one section per component), icons.js, stage.js
+  lib/                     shared code, knows no page
+  picker/, bleed/, …       one app each: <app>.css, app.js (composition), icons.js, its model and view
+  gallery/                 components.html, for developers: the shared components to try out and copy from
   detect/                  heavy work in a worker: client, worker, engine, cache
   public/                  copied unchanged
 src/card_straightener/     Python library; cli/ has one module per subcommand
 tests/                     python/, web/, e2e/, and fixtures/ shared by both languages
 ```
 
-Dependencies point one way: `lib` ← model ← view ← `app.js`. `lib/` never imports from a page folder. Folders give the context, so it is `bleed/app.js`, not `bleed/bleed-app.js`.
+Dependencies point one way: `lib` ← `ui` ← `detect` ← app, and in an app: model ← view ← `app.js`. An app never imports from another app, and shared code never from an app ([structure.test.js](../tests/web/structure.test.js) checks both). Folders give the context, so it is `bleed/app.js`, not `bleed/bleed-app.js`.
+
+**Few files, not one per component.** The shared components are one script and one stylesheet with a section for each, so a page links exactly three stylesheets (`ui/base.css`, `ui/components.css`, its own) and one script. Split them only if the apps grow much more.
+
+**A new component** starts in the app that needs it. When a second app needs it, move it to `ui/components.js` and `ui/components.css` (section of the same name) and add a section to [gallery/sections.js](../src/web/gallery/sections.js); a test fails if it is missing there. It gets what is special about an app through its options.
+
+**A new app** is a page with the three stylesheets, a folder with `app.js`, `<app>.css` and `icons.js`, and entries in `vite.config.mjs` (input, shortcut). What every app has is listed in the [UI guide](ui-style-guide.md#what-every-app-has).
 
 ## JavaScript
 
@@ -70,7 +78,7 @@ store.subscribe((s, prev) => { if (s.points !== prev.points) scheduleUI(); });
 ## CSS
 
 - **BEM** with one block per component: `.combo-button`, `.combo-button__menu`, `.combo-button--open`. States are modifiers. Selectors stay flat, except where a block's state changes its elements.
-- **Tokens** in `:root` for colours, spacing, radius and stacking order. The canvas reads its colours from there too.
+- **Tokens** in `:root` ([ui/base.css](../src/web/ui/base.css)) for colours, font sizes, spacing, radius and stacking order. The canvas reads its colours from there too.
 - **Tints** use `color-mix()` on a token instead of a new colour.
 - **A comment** explains each value that looks odd, for example the fixed height of the status bar.
 
@@ -175,8 +183,8 @@ uv run --group e2e tests/e2e/e2e_picker.py --skip-reconnect
 
 As of the date above; do not copy these, and remove an entry once it is fixed:
 
-- `picker/ui.js` and `style.css` hold many components each and have become long. A new app can split them by component earlier.
+- `picker/ui.js` holds many panels and is still long.
 - State, store and actions are typed loosely in places (`any`). Give actions a union type from the start.
-- Some components in `app.js` are looked up by class, against the rule above, and a few colours in `style.css` are not tokens.
+- Some components in `app.js` are looked up by class, against the rule above, and a few colours in the stylesheets are not tokens.
 - No formatter runs, and `ruff`'s line length of 130 is not enforced. A new project should add a formatter from the first commit.
 - The browser checks use Chromium only.

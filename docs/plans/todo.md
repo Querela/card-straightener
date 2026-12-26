@@ -190,22 +190,12 @@ Seen in the new pictures, not looked into further:
 
 * copy the `~/privat/pkmn/cards-database-grouper` downloader and relevant documentation here. Adjust the code style to fit the code conventions and structure here.
 
-## Webapp cleanup
+## 32 — Web app cleanup and shared components ([32-webapp-cleanup.md](32-webapp-cleanup.md))
 
-- change command from `picker` to `webapp`
-- maybe a generic home screen with cards for each of the tools
-- adding some UI icons in "bleed" and `lineart` for dropdown menu entries
-- "bleed" also needs the Alt-key handling
-- check that all UI/apps use the same design principles and apply same styling, behaviour
-- "bleed" with same minimap as "picker"
-- menu to switch apps
-- put "picker"'s `index.html` to `picker.html`, maybe add a redirect to the picker by default. Or for PWA open `picker.html` by default. (For now until we have a landing page.)
-- see also plan 19
-- tooltips for "lineart" app is likely not really usable for mobile? Maybe add description like the layers sliders in the "picker" webapp?
-
-* refactoring of the codebase with shared functionality
-* maybe also splitting of styles and shared UI components; include a storybook style documentation to play around with the components. Similar to the mockups you created in the Claude artifacts...
-* those can then be conventions for future apps in this project
+- Hand a picture from one app to another, e.g. a straightened card from the picker to print bleed or line art. Several shared pictures and "Open with": see 19.
+- Sharing the picker's `viewer.js` with `ui/stage.js`: only if the picker's canvas is changed anyway.
+- A light theme. The colours are tokens in `ui/base.css`, but icons and canvas drawings have fixed ones.
+- The remaining *Known gaps* in [../ui-style-guide.md](../ui-style-guide.md#known-gaps): contrast of two status colours, reduced motion, toasts over the edges panel.
 
 ## 31 — Pen palettes ([31-pen-palettes.md](31-pen-palettes.md))
 

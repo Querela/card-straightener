@@ -1,4 +1,4 @@
-"""The detection as JSON for the picker: the same for the bridge (`cli/picker.py`, /api/detect and
+"""The detection as JSON for the picker: the same for the bridge (`cli/webapp.py`, /api/detect and
 /api/outline) and the browser (`browser.py`, Pyodide), so both sources give the page the same hint.
 """
 

@@ -88,7 +88,7 @@ const palettes = {
   generateBundle() { this.emitFile({ type: 'asset', fileName: 'palettes.json', source: palettesInfo() }); },
 };
 
-const background = '#16171b'; // --color-bg in style.css
+const background = '#16171b'; // --color-bg in ui/base.css
 
 /** The installable app (PWA): manifest, service worker, offline. Only the build gets them: the plugin adds
  * the manifest link and registerSW.js to the built pages, so the unbuilt source (the bridge on
@@ -102,7 +102,7 @@ const pwa = VitePWA({
     name: 'Card Straightener',
     short_name: 'Card Straightener',
     description: 'Straighten photos of trading cards by their corners and edges, add print bleed to flat card images, and turn them into line art to colour in.',
-    start_url: './',
+    start_url: './', // the home screen
     scope: './',
     display: 'standalone',
     background_color: background,
@@ -114,7 +114,7 @@ const pwa = VitePWA({
       { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
     shortcuts: [
-      { name: 'Corner picker', url: './', icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }] },
+      { name: 'Corner picker', url: './picker.html', icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Print bleed', url: './bleed.html', icons: [{ src: 'favicon-bleed.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Line art', url: './lineart.html', icons: [{ src: 'favicon-lineart.svg', sizes: 'any', type: 'image/svg+xml' }] },
     ],
@@ -134,7 +134,7 @@ const pwa = VitePWA({
     navigateFallback: null, // real pages, no single-page routing
     cleanupOutdatedCaches: true,
     importScripts: ['share-target-sw.js'], // the share target's POST handler, before Workbox's routes
-    // the share target redirects to ./?share-target: served from the precache too (offline); utm_, fbclid: Workbox's default
+    // the share target redirects to ./picker.html?share-target: served from the precache too (offline); utm_, fbclid: Workbox's default
     ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^share-target$/],
     // The detection in the browser (Pyodide, onnxruntime-web, models; tens of MB): downloaded only when the
     // user agrees, into this cache by detect/offline.js, which also removes old versions. The rule serves
@@ -154,15 +154,15 @@ export default defineConfig({
     sourcemap: true,
     modulePreload: { polyfill: false }, // every current browser has modulepreload
     rollupOptions: {
-      input: { picker: web('index.html'), bleed: web('bleed.html'), lineart: web('lineart.html') },
-      // the code both pages use (lib/, style.css) as one chunk named for what it is. Rolldown keeps its
+      input: { index: web('index.html'), picker: web('picker.html'), bleed: web('bleed.html'), lineart: web('lineart.html') },
+      // the code that the pages share (lib/, ui/ with its styles) as one chunk named for what it is. Rolldown keeps its
       // namespace helper (for the window.CS hook's `import * as`) in a tiny rolldown-runtime chunk of its own.
-      output: { manualChunks: (id) => (id.includes('/src/web/lib/') || id.endsWith('.css') ? 'shared' : undefined) },
+      output: { manualChunks: (id) => (/\/src\/web\/(lib|ui)\//.test(id) ? 'shared' : undefined) },
     },
   },
   plugins: [about, palettes, offlineBundle, pwa],
   // the detection worker: new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}) in detect/client.js
   worker: { format: 'es' },
-  // npm run dev: the API of a running `card-straightener picker` (default port 8765).
+  // npm run dev: the API of a running `card-straightener webapp` (default port 8765).
   server: { proxy: { '/api': 'http://127.0.0.1:8765' } },
 });

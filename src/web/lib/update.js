@@ -39,8 +39,8 @@ export function offerUpdates(stack) {
     if (asked && !reloading) { reloading = true; location.reload(); }
   });
 
-  /** @param {ServiceWorker} waiting */
-  function offer(waiting) {
+  /** @param {ServiceWorkerRegistration} reg */
+  function offer(reg) {
     if (asked || stack.querySelector('.toast--update')) return;
     const el = document.createElement('div');
     el.className = 'toast toast--update toast--actions';
@@ -53,7 +53,9 @@ export function offerUpdates(stack) {
       if (!action) return;
       if (action === 'reload') {
         asked = true;
-        waiting.postMessage({ type: 'SKIP_WAITING' }); // the new worker takes over, then controllerchange reloads
+        // The new worker takes over, then controllerchange reloads. Looked up now: a release after the one that
+        // opened the toast has replaced its worker.
+        reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
       }
       el.classList.remove('toast--visible');
       setTimeout(() => el.remove(), 300);
@@ -70,12 +72,12 @@ export function offerUpdates(stack) {
 
   sw.getRegistration().then((reg) => {
     if (!reg) return; // first visit (registered after load) or unbuilt: nothing to update
-    if (reg.waiting && sw.controller) offer(reg.waiting);
+    if (reg.waiting && sw.controller) offer(reg);
     reg.addEventListener('updatefound', () => {
       const w = reg.installing;
       if (!w) return;
       w.addEventListener('statechange', () => {
-        if (w.state === 'installed' && sw.controller) offer(w); // installed while an older version runs this page
+        if (w.state === 'installed' && sw.controller) offer(reg); // installed while an older version runs this page
       });
     });
   }).catch(() => { /* no service worker access (e.g. a sandboxed frame) */ });

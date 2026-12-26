@@ -111,7 +111,7 @@ export function createDetection(env) {
       const missing = m ? await missingBytes(local.base, [...m.runtime.files, m.runtime.package]) : 0;
       const choice = await dialog.ask({
         title: 'Backend not reachable',
-        message: 'The Python backend (card-straightener picker) does not answer. You can try again, or run the detection here in the browser: '
+        message: 'The Python backend (card-straightener webapp) does not answer. You can try again, or run the detection here in the browser: '
           + (m ? `the same pipeline, a bit slower (${missing ? `loads ${megabytes(missing)} first` : 'already downloaded'}). Annotations still need the backend.`
             : 'this copy has no browser detection (build it with `uv run scripts/build_offline.py`).'),
         buttons: [{ label: 'Try again', value: 'retry', primary: true },
@@ -140,7 +140,7 @@ export function createDetection(env) {
     const src = source();
     if (src === 'browser') return (await ensureBrowser()) ? 'browser' : null;
     if (src === null) {
-      toasts.show('Detection needs the backend (card-straightener picker); this copy has no detection in the browser.', 'info', 7000);
+      toasts.show('Detection needs the backend (card-straightener webapp); this copy has no detection in the browser.', 'info', 7000);
       return null;
     }
     if (bridge.connected || (await bridge.check())) return 'bridge';

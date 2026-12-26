@@ -1,7 +1,7 @@
 """The card-straightener command: one subcommand per tool.
 
   uv run card-straightener extract examples --debug
-  uv run card-straightener picker
+  uv run card-straightener webapp
   uv run card-straightener <command> --help
 
 Each subcommand is a module in this package with its own argparse main().
@@ -15,7 +15,7 @@ import sys
 # subcommand: (module, one-line help)
 COMMANDS = {
     "extract": ("extract", "detect cards in photos and write flat, rectified scans"),
-    "picker": ("picker", "serve the web corner picker with the bridge to the pipeline"),
+    "webapp": ("webapp", "serve the web apps (corner picker, print bleed, line art) with the bridge to the pipeline"),
     "bleed": ("bleed", "add a print bleed to flat card images"),
     "art": ("art", "cut the art out of flat card images"),
     "lineart": ("lineart", "turn flat card images into line art to colour in"),

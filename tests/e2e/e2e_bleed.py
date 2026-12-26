@@ -1,8 +1,9 @@
 """End-to-end check of the print bleed page (src/web/bleed.html, on a static server) in headless Chromium.
 
 Not part of the pytest suite (needs a browser and an example scan). Checks: opening a card, the
-bleed size per resolution and unit, per-side bleed, the compare view, the download (size and dpi),
-and that the page's result equals the Python implementation for the same settings.
+bleed size per resolution and unit, per-side bleed, the compare view, the saved file (size and dpi),
+that the page's result equals the Python implementation for the same settings, and what every app has:
+moving and zooming with the minimap, undo, keys, help, the app switcher, and the explanations by touch.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
 Run:          uv run --group e2e tests/e2e/e2e_bleed.py [--synthetic | --image examples/SM8_EN_149.png] [--shots DIR]
@@ -28,6 +29,8 @@ from card_straightener.imageio import load_image
 
 ROOT = Path(__file__).resolve().parents[2]
 
+NOT_HERE = ("/about.json", "/api/ping", "/offline.json", "/palettes.json")  # the pages ask for them; a static copy of the source has none
+
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -38,20 +41,156 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 
 def wait_result(page) -> dict:
-    page.wait_for_function("() => window.CS.bleedApp.result && !window.CS.bleedApp.busy", timeout=20000)
-    page.wait_for_timeout(50)
-    page.wait_for_function("() => !window.CS.bleedApp.busy", timeout=20000)
+    page.wait_for_function("() => window.CS.bleedApp.settled && window.CS.bleedApp.result", timeout=20000)
     return page.evaluate("() => { const r = window.CS.bleedApp.result; "
                          "return {w: r.image.width, h: r.image.height, pad: r.pad, dpi: r.dpi, method: r.method}; }")
 
 
+def choose(page, combo: str, value: str) -> None:
+    """Pick an entry of a ▾ list."""
+    page.locator(f'.combo-button[data-combo="{combo}"] [data-role="toggle"]').click()
+    page.locator(f'.combo-button__menu[data-combo="{combo}"] [data-value="{value}"]').click()
+
+
 def set_field(page, name: str, value: str) -> None:
     el = page.locator(f'[name="{name}"]')
-    if el.evaluate("e => e.tagName") == "SELECT":
+    if name == "method":
+        choose(page, "fill", value)
+    elif el.evaluate("e => e.tagName") == "SELECT":
         el.select_option(value)
     else:
         el.fill(value)
-    page.wait_for_timeout(400)  # debounce
+        el.dispatch_event("change")
+    page.wait_for_function("() => window.CS.bleedApp.settled", timeout=20000)
+
+
+def common(page, args) -> None:
+    """What every app has. Starts with a card open and its result shown."""
+    view = lambda: page.evaluate("() => ({...CS.bleedApp.stage.view, fitted: CS.bleedApp.stage.fitted})")  # noqa: E731
+    box = page.locator('[data-role="stage"]').bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    # moving and zooming
+    fit = view()
+    page.mouse.move(x, y)
+    page.mouse.wheel(0, -300)
+    page.wait_for_function("(s) => CS.bleedApp.stage.view.scale > s", arg=fit["scale"])
+    zoomed = view()
+    page.mouse.down()
+    page.mouse.move(x + 60, y + 40, steps=4)
+    page.mouse.up()
+    moved = view()
+    check("wheel zooms, drag moves", not zoomed["fitted"] and abs(moved["left"] - zoomed["left"] - 60) < 1 and abs(moved["top"] - zoomed["top"] - 40) < 1, f"{fit} {moved}")
+    # another bleed: the card itself stays in its place
+    corner = "() => { const { view } = CS.bleedApp.stage, p = CS.bleedApp.result.pad; return [view.left + p[3] * view.scale, view.top + p[0] * view.scale]; }"
+    before = page.evaluate(corner)
+    set_field(page, "all", "5")
+    wait_result(page)
+    after = page.evaluate(corner)
+    check("another bleed does not move the card", max(abs(a - b) for a, b in zip(before, after)) < 0.5, f"{before} {after}")
+    check("the minimap shows", page.locator(".minimap--hidden").count() == 0)
+    page.keyboard.press("Escape")
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("f")
+    page.wait_for_function("() => CS.bleedApp.stage.fitted")
+
+    # undo and redo, with icons in the list
+    set_field(page, "method", "smear")
+    wait_result(page)
+    page.keyboard.press("Control+z")
+    page.wait_for_function("() => CS.bleedApp.settings.method !== 'smear'")
+    page.keyboard.press("Control+y")
+    page.wait_for_function("() => CS.bleedApp.settings.method === 'smear'")
+    page.locator('[data-history="undo"] [data-role="toggle"]').click()
+    first = page.locator('.combo-button__menu:not([hidden]) .combo-button__option').first
+    check("undo and redo; the list names the steps with icons", "fill: smear" in first.inner_text() and first.locator("svg").count() == 1, first.inner_text())
+    page.keyboard.press("Escape")
+    page.locator('[data-reset="method"]').click()
+    page.wait_for_function("() => CS.bleedApp.settings.method === 'auto'")
+    check("the arrow brings the default back and hides", page.locator('[data-reset="method"]').is_hidden())
+    wait_result(page)
+
+    # guides: one off, all off with the key, back
+    choose(page, "guides", "safe")
+    one = page.evaluate("() => CS.bleedApp.guides")
+    page.keyboard.press("g")
+    none = page.evaluate("() => CS.bleedApp.guides")
+    page.keyboard.press("g")
+    check("guides on their own and with the key", (one, none, page.evaluate("() => CS.bleedApp.guides")) == (["cut"], [], ["cut"]), f"{one} {none}")
+    choose(page, "guides", "safe")
+
+    # saving from the compare view after a change: the file has the settings of now
+    page.keyboard.press("c")
+    page.wait_for_selector(".bleed-compare__tile")
+    set_field(page, "all", "7")
+    with page.expect_download() as dl:
+        page.keyboard.press("Control+s")
+    size = Image.open(dl.value.path()).size
+    check("Ctrl+S in the compare view saves the current settings", size == (74, 98), str(size))
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("c")
+    wait_result(page)
+
+    # key hints, help, side panel
+    page.keyboard.press("+")  # Fit has a key cap only when there is something to fit
+    page.wait_for_function("() => !CS.bleedApp.stage.fitted")
+    page.keyboard.press("Alt")
+    page.wait_for_selector(".key-hints:not([hidden])")
+    caps = page.locator(".key-hints").inner_text()
+    check("Alt shows the keys", all(k in caps for k in ("Ctrl+O", "Ctrl+S", "C", "G", "F", "P", "?")), caps.replace("\n", " "))
+    page.keyboard.press("Escape")
+    page.keyboard.press("?")
+    page.wait_for_selector("dialog[open]")
+    check("help opens, with the icons of the menus", page.locator("dialog[open] .menu-icon").count() == 8)
+    if args.shots:
+        page.screenshot(path=str(args.shots / "bleed-help.png"))
+    page.keyboard.press("Escape")
+    page.keyboard.press("p")
+    check("P folds the side panel", page.locator('[name="unit"]').is_hidden())
+    page.keyboard.press("p")
+
+    # the other apps
+    page.locator(".app-switcher__button").click()
+    links = page.locator('.combo-button__menu[data-combo="apps"] a')
+    check("the app switcher lists the apps and the home screen, this one marked", links.count() == 4 and page.locator('[aria-current="page"]').inner_text().startswith("Print bleed"))
+    if args.shots:
+        page.screenshot(path=str(args.shots / "bleed-apps.png"))
+    links.nth(2).click()
+    page.wait_for_url("**/lineart.html")
+    page.wait_for_function("() => !!(window.CS && CS.lineart)")
+    page.locator(".app-switcher__button").click()
+    page.locator('.combo-button__menu[data-combo="apps"] a').nth(0).click()
+    page.wait_for_url("**/picker.html")
+    page.locator(".app-switcher__button").click()
+    page.locator('.combo-button__menu[data-combo="apps"] a').nth(1).click()
+    page.wait_for_url("**/bleed.html")
+    page.wait_for_function("() => !!(window.CS && CS.bleedApp)")
+    check("the apps lead to each other, and the settings are kept", page.evaluate("() => CS.bleedApp.settings.all") == 7)
+
+
+def phone(browser, url: str, args) -> None:
+    """A narrow touch screen: the panel is below the picture and folds, and the ? opens the explanations."""
+    page = browser.new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url + "bleed.html")
+    page.locator('[data-role="file"]').set_input_files(str(args.image))
+    wait_result(page)
+    box, stage = page.locator(".side-panel").bounding_box(), page.locator('[data-role="stage"]').bounding_box()
+    check("phone: the panel is below the picture, nothing is wider than the screen", box["y"] >= stage["y"] + stage["height"] - 1
+          and page.evaluate("() => document.documentElement.scrollWidth") == 390, str(box))
+    help_ = page.locator("#field-band-help")
+    row = page.locator('.setting:has([name="band"])')
+    row.scroll_into_view_if_needed()
+    hidden = help_.is_hidden()
+    row.locator("[data-ask]").tap()
+    check("phone: ? opens the explanation, and a second tap closes it", hidden and help_.is_visible() and "2 %" in help_.inner_text())
+    if args.shots:
+        page.screenshot(path=str(args.shots / "bleed-phone.png"))
+    row.locator("[data-ask]").tap()
+    check("phone: closed again", help_.is_hidden())
+    page.locator('[data-role="collapse"]').tap()
+    check("phone: the panel folds", page.locator(".side-panel").bounding_box()["height"] < 60)
+    page.close()
 
 
 def main() -> int:
@@ -76,13 +215,13 @@ def main() -> int:
         page = browser.new_page(viewport={"width": 1400, "height": 900}, accept_downloads=True)
         # a failed resource is reported by its response below (the source has no about.json: the footer stays empty)
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource:") else None)
-        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith("/about.json") else None)
+        page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith(NOT_HERE) else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(static_url + "bleed.html")
         page.evaluate("() => localStorage.clear()")
         page.reload()
 
-        check("download disabled without an image", page.locator('[data-action="download"]').is_disabled())
+        check("nothing to save without a picture", page.locator('[data-action="save"]').is_disabled())
         page.locator('[data-role="file"]').set_input_files(str(args.image))
         r = wait_result(page)
         # default 1/8 in at the card's own resolution (63 mm wide)
@@ -109,7 +248,7 @@ def main() -> int:
         set_field(page, "unit", "mm")
         val = float(page.locator('[name="all"]').input_value())
         check("unit change converts the value", abs(val - 3.175) < 0.001, str(val))
-        page.locator('[data-preset="3 mm"]').click()
+        page.locator('[data-preset="1"]').click()
         r = wait_result(page)
         check("preset 3 mm", r["pad"] == [35] * 4, str(r))
 
@@ -131,7 +270,7 @@ def main() -> int:
             page.screenshot(path=str(args.shots / "bleed-single.png"))
 
         # compare view
-        page.locator('[data-view="compare"]').click()
+        page.keyboard.press("c")
         try:  # all tiles there and computed (a miss is reported by the check)
             page.wait_for_function("() => { const l = [...document.querySelectorAll('.bleed-compare__label')];"
                                    " return l.length >= 7 && l.every(e => !e.textContent.endsWith('…')); }", timeout=60000)
@@ -147,7 +286,7 @@ def main() -> int:
 
         # download
         with page.expect_download() as dl:
-            page.locator('[data-action="download"]').click()
+            page.locator('[data-action="save"]').click()
         path = dl.value.path()
         out = Image.open(path)
         dpi = out.info.get("dpi", (0, 0))[0]
@@ -164,21 +303,16 @@ def main() -> int:
         wait_result(page)
         page.locator('[data-role="file"]').set_input_files({"name": "small.png", "mimeType": "image/png", "buffer": small.getvalue()})
         page.wait_for_function("() => document.querySelector('[data-role=\"bleed-px\"]').textContent.includes('must be between')"
-                               " && !window.CS.bleedApp.busy")
+                               " && window.CS.bleedApp.settled")
         check("bleed too large for a new card: no old result", page.evaluate("() => window.CS.bleedApp.result === null")
-              and page.locator('[data-action="download"]').is_disabled() and page.locator('[data-role="canvas"]').is_hidden())
+              and page.locator('[data-action="save"]').is_disabled() and page.locator(".minimap--hidden").count() == 1)
         set_field(page, "all", "10")
         r = wait_result(page)
         check("a fitting bleed brings the result back", (r["w"], r["h"]) == (80, 104)
-              and page.locator('[data-action="download"]').is_enabled(), str(r))
+              and page.locator('[data-action="save"]').is_enabled(), str(r))
 
-        # phone width: the panel moves below
-        page.set_viewport_size({"width": 400, "height": 800})
-        page.wait_for_timeout(200)
-        box = page.locator(".bleed-panel").bounding_box()
-        check("phone layout: panel below the image", box is not None and box["y"] > 200, str(box))
-        if args.shots:
-            page.screenshot(path=str(args.shots / "bleed-phone.png"))
+        common(page, args)
+        phone(browser, static_url, args)
         browser.close()
 
     check("no console errors", not errors, "; ".join(errors[:3]))

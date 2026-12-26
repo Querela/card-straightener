@@ -2,7 +2,7 @@
 
 Not part of the pytest suite. Sections (all by default, the ones that can run):
 
-- backend: the page with `card-straightener picker`: opening a card, a moving slider, presets, undo, the
+- backend: the page with `card-straightener webapp`: opening a card, a moving slider, presets, undo, the
   steps, the frame of the art window, views, layers, saving (the PNG equals Python's drawing), a click on
   an object (only with the model SlimSAM in .models/), the phone width, the restored settings.
 - numbers: colour by numbers, also with the backend: palettes of pens from the backend and from a file, the window
@@ -123,7 +123,7 @@ def with_backend(browser, section: Callable[[Page, str, Path, Path | None], None
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "pens").mkdir()
         (Path(tmp) / "pens" / "test.json").write_text(json.dumps(PALETTE), encoding="utf-8")
-        server = subprocess.Popen([sys.executable, "-m", "card_straightener", "picker", tmp, "--port", str(port), "--annotations", f"{tmp}/a.jsonl", "--pens", f"{tmp}/pens"],
+        server = subprocess.Popen([sys.executable, "-m", "card_straightener", "webapp", tmp, "--port", str(port), "--annotations", f"{tmp}/a.jsonl", "--pens", f"{tmp}/pens"],
                                   cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(100):
@@ -274,8 +274,24 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: colour names", wait_drawn(page, "CS.lineart.settings.palette === 'names'") and page.locator("[data-show-palette]").is_hidden())
     names = [t for t in ElementTree.fromstring(saved(page, "numbers.svg")[1]).itertext() if any(c.isalpha() for c in t)]
     check("numbers: and the names are in the saved legend", len(names) >= 2, str(names))
+
+    # the next card and the next visit: a ticked box always shows its page
+    page.keyboard.press("1")
+    page.set_input_files('[data-role="file"]', str(image))
+    check("numbers: they show for the next card too", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend"))
+    page.keyboard.press("7")  # opens its settings again
     page.uncheck('[name="numbers"]')
     check("numbers: switched off, the result shows", wait_drawn(page, "!CS.lineart.settings.numbers") and state(page, "shown") == 6)
+    page.check('[name="numbers"]')
+    wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend")
+    page.reload()
+    page.wait_for_function("() => window.CS && CS.lineart", timeout=20_000)
+    check("numbers: off at the next visit, the palette is kept", not state(page, "settings.numbers") and not page.is_checked('[name="numbers"]') and state(page, "settings.palette") == "names")
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    page.keyboard.press("7")  # opens its settings
+    page.check('[name="numbers"]')
+    check("numbers: one tick shows the legend", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend"))
 
 
 def sent(page: Page) -> dict:
@@ -300,7 +316,9 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     check("backend: nothing can be saved before a card is open", page.locator('[data-combo="save"] [data-role="main"]').is_disabled())
     page.set_input_files('[data-role="file"]', str(image))
     check("backend: opening a card draws it without a question", wait_drawn(page), str(errors))
-    check("backend: every step has its picture", page.evaluate("() => [...document.querySelectorAll('.step-strip [data-thumb]')].filter((c) => c.width === 200 && c.height !== 200).length") == 6)  # the seventh, colour by numbers, is off
+    filled = page.evaluate("() => [...document.querySelectorAll('.step-strip [data-thumb]')].filter((c) => c.width === 200 && c.height !== 200).map((c) => Number(c.dataset.thumb))")
+    # the subject needs a model (CI has none); the seventh, colour by numbers, is off
+    check("backend: every step has its picture", filled == ([1, 2, 3, 4, 5, 6] if "subject" in state(page, "info.pictures") else [1, 2, 4, 5, 6]), str(filled))
     reference = Lineart(load_image(image).bgr)
 
     # saving
@@ -321,6 +339,7 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.click('[data-history="undo"] [data-role="toggle"]')
     listed = page.locator(".combo-button__menu:not([hidden]) [data-value]").all_inner_texts()
     check("backend: ▾ lists the steps with their values", "subject detail: 100 %" in listed[0] and "subject detail: 90 %" in listed[1], str(listed))
+    check("backend: every step has an icon", page.locator(".combo-button__menu:not([hidden]) [data-value] .menu-icon").count() == len(listed))
     page.click('.combo-button__menu:not([hidden]) [data-value="all"]')
     check("backend: back to the start", wait_drawn(page, "CS.lineart.settings.detail_subject === 50"))
     page.click('[data-history="redo"] [data-role="toggle"]')
@@ -382,8 +401,27 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     after = state(page, "info.art_window")
     check("backend: dragging the frame draws another part", after[2] < before[2] - 0.05 and after[:2] == [round(v, 4) for v in before[:2]], f"{before} {after}")
     check("backend: the art window is now set by hand", page.input_value('[data-role="window"]') == "hand")
+    # the frame would be lost in another app
+    page.click(".app-switcher__button")
+    page.click('.combo-button__menu[data-combo="apps"] [data-value="bleed"]')
+    page.wait_for_selector("dialog[open]")
+    page.click('dialog[open] .dialog__button:has-text("Stay here")')
+    check("backend: leaving for another app asks first", page.url.endswith("lineart.html") and isinstance(state(page, "settings.window"), list))
+    ask, text = page.locator('.setting:has([data-role="window"]) [data-ask]'), page.locator("#field-window-help")
+    ask.click()
+    shown = text.is_visible()
+    ask.click()
+    check("backend: ? opens and closes the explanation of a setting", shown and text.is_hidden())
     page.select_option('[data-role="window"]', "full")
     check("backend: back to the full card", wait_drawn(page, "!CS.lineart.settings.window") and state(page, "info.art_window") == [0, 0, 1, 1])
+
+    # clicks can be switched off, also for the next visit
+    choose(page, "click", "off")
+    page.locator('[data-role="canvas"]').click(position={"x": box["width"] / 2, "y": box["height"] / 2})
+    page.wait_for_timeout(300)  # nothing to wait for: nothing may happen
+    check("backend: Click: Off, a click does nothing", not state(page, "working") and not state(page, "settings.marks") and page.locator("dialog[open]").count() == 0
+          and page.evaluate("() => JSON.parse(localStorage.getItem('cs.lineart')).clicks") == "off")
+    choose(page, "click", "subject")
 
     # a click marks an object, a click on the mark removes it
     if models.available("click"):
@@ -391,6 +429,10 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
         choose(page, "click", "remove")
         page.locator('[data-role="canvas"]').click(position={"x": box["width"] / 2, "y": box["height"] / 2})
         check("backend: a click marks an object", wait_drawn(page, "CS.lineart.settings.marks.length === 1") and page.locator(".mark-chip").count() == 1)
+        choose(page, "click", "off")
+        page.wait_for_function("() => getComputedStyle(document.querySelector('.mark-chip')).pointerEvents === 'none'", timeout=5000)
+        check("backend: with Off the mark stays and cannot be clicked away", True)
+        choose(page, "click", "remove")
         page.click(".mark-chip")
         check("backend: a click on the mark removes it", wait_drawn(page, "CS.lineart.settings.marks.length === 0") and page.locator(".mark-chip").count() == 0)
     else:
@@ -410,6 +452,17 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.click('.step-strip [data-step="6"]')
     check("backend: a step sets the layers again", not page.is_checked('[data-layer="flat"] [data-role="on"]') or page.wait_for_function(
         "() => !document.querySelector('[data-layer=\"flat\"] [data-role=\"on\"]').checked", timeout=5000) is not None)
+
+    # the step pictures keep their height in a low window; the strip scrolls to the chosen one
+    size = page.viewport_size
+    page.set_viewport_size({"width": 1280, "height": 560})
+    page.keyboard.press("7")
+    page.wait_for_function("() => CS.lineart.shown === 7")
+    low = page.locator('.step-strip [data-thumb="1"]').bounding_box()["height"]
+    check("backend: in a low window the step pictures stay high enough, and the strip scrolls", low >= 72
+          and page.evaluate("() => { const l = document.querySelector('.step-strip .step-strip__list'), a = l.getBoundingClientRect(), b = l.lastElementChild.getBoundingClientRect(); return l.scrollTop > 0 && b.bottom <= a.bottom + 1; }"), str(low))
+    page.keyboard.press("6")
+    page.set_viewport_size(size)
 
     # laptop and phone width
     check("backend: the toolbar fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))

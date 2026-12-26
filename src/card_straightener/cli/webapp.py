@@ -1,8 +1,9 @@
-"""Serve the manual corner picker (src/web/) with the optional bridge to the Python pipeline.
+"""Serve the web apps (src/web/: corner picker, print bleed, line art) with the bridge to the Python pipeline.
 
-The picker also works without this server, in static mode (any static server, or the Pages
-build). The bridge adds: an image list, the detected quad as a hint, debug layers as map-style
-overlays, and saving corners (plus the picked edge points) to data/annotations.jsonl.
+The start page forwards to the corner picker. The apps also work without this server, in static mode (any static server, or the Pages
+build). For the picker the bridge adds: an image list, the detected quad as a hint, debug layers as map-style
+overlays, and saving corners (plus the picked edge points) to data/annotations.jsonl. For the line art page it draws with
+the Python code and offers the pen palettes of --pens.
 
 Pictures opened in the browser (file, drop, paste) are uploaded to the bridge for detection.
 They go to a temporary folder that is removed when the server stops, unless --uploads names
@@ -10,11 +11,11 @@ a folder to keep them in (then they can be annotated and appear in the image lis
 annotations are kept next to them, in <uploads>/annotations.jsonl, apart from the reference set.
 
 Examples:
-  uv run card-straightener picker                       # serves examples/ on http://127.0.0.1:8765
-  uv run card-straightener picker examples out/synthetic --port 9000
-  uv run card-straightener picker --host 0.0.0.0        # reachable from a phone in the same network
-  uv run card-straightener picker --uploads data/uploads  # keep uploaded pictures (and allow annotating them)
-  uv run card-straightener picker --occlusion --depth     # add the occlusion mask layer
+  uv run card-straightener webapp                       # serves examples/ on http://127.0.0.1:8765
+  uv run card-straightener webapp examples out/synthetic --port 9000
+  uv run card-straightener webapp --host 0.0.0.0        # reachable from a phone in the same network
+  uv run card-straightener webapp --uploads data/uploads  # keep uploaded pictures (and allow annotating them)
+  uv run card-straightener webapp --occlusion --depth     # add the occlusion mask layer
 """
 
 from __future__ import annotations
@@ -687,7 +688,7 @@ def main(argv: list[str] | None = None) -> int:
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))
     shown = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
-    print(f"Corner picker: http://{shown}:{server.server_address[1]}/  (folders: {', '.join(map(str, dirs))})")
+    print(f"Web apps: http://{shown}:{server.server_address[1]}/  (folders: {', '.join(map(str, dirs))})")
     uploads = (f"kept in {bridge.uploads} (annotations in {bridge.upload_annotations})" if bridge.keep_uploads
                else "temporary")
     print(f"Saving to {args.annotations}; uploads {uploads}. Ctrl+C to stop.")

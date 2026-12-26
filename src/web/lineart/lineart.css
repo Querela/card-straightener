@@ -1,0 +1,241 @@
+/* ==========================================================================
+   Page: lineart.html — line art (lineart-app, lineart-stage, step-strip, quick-settings, setting, mark)
+   ========================================================================== */
+
+.lineart-app__file {
+  max-width: 22ch;
+}
+
+.lineart-app__phone {
+  display: none;
+}
+
+.lineart-stage__marks {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-panel);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Click: Off */
+.lineart-stage__marks--off .mark-chip { pointer-events: none; }
+.lineart-stage__marks--off .mark-chip__remove { display: none; }
+
+.lineart-stage__start {
+  position: absolute;
+  bottom: var(--space-4);
+  left: 50%;
+  z-index: var(--z-panel);
+  transform: translateX(-50%);
+}
+
+.lineart-stage__start[hidden] {
+  display: none;
+}
+
+.mark-chip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--color-accent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-bg) 85%, transparent);
+  cursor: pointer;
+  font-size: var(--text-s);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.mark-chip[hidden] { display: none; }
+.mark-chip--background { border-color: var(--color-off); }
+.mark-chip--remove { border-color: var(--color-bad); }
+
+.mark-chip:hover {
+  background: var(--color-surface-2);
+}
+
+.mark-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 30px;
+  font-size: var(--text-m);
+}
+
+.mark-row__name { flex: 1; }
+.mark-row__size { color: var(--color-muted); }
+
+.step-strip {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 112px;
+  padding: var(--space-2) 6px;
+  border-left: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.step-strip--folded {
+  width: 42px;
+}
+
+/* a bar in line with the tabs of the side panel */
+.step-strip__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 39px;
+  margin: calc(-1 * var(--space-2)) -6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.step-strip__toggle:hover,
+.step-strip__toggle span { color: var(--color-text); }
+
+.step-strip__list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+/* the steps share the height, but scroll before their pictures get too flat to show anything */
+.step-strip__step {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding: 4px;
+  border: 2px solid var(--color-border);
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+  font-size: var(--text-s);
+  text-align: center;
+}
+
+.step-strip__step b { font-weight: inherit; }
+.step-strip__step:hover:not(:disabled) { border-color: var(--color-muted); }
+
+.step-strip__step:disabled {
+  color: var(--color-muted);
+  cursor: default;
+}
+
+.step-strip__step--off { color: var(--color-muted); }
+.step-strip__step--off .step-strip__picture { opacity: 0.4; }
+
+.step-strip__step--on,
+.step-strip__step--on:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.step-strip__picture {
+  flex: 1 0 auto;
+  width: 100%;
+  height: 72px;
+  max-height: 116px; /* the whole card */
+  margin-bottom: 3px;
+  background: var(--color-surface-2);
+  object-fit: cover;
+}
+
+.step-strip--folded .step-strip__step {
+  flex: none;
+  padding: 5px 0;
+}
+
+.step-strip--folded .step-strip__picture,
+.step-strip--folded .step-strip__step b,
+.step-strip--folded .step-strip__toggle span {
+  display: none;
+}
+
+.step-strip__list--grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.step-strip__list--grid .step-strip__picture { height: 116px; }
+
+.step-group {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.step-group__title {
+  padding: var(--space-1) 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.step-group .hint { margin: var(--space-1) 0; }
+
+/* the window with a palette of pens; its colours lie on white, like on paper */
+.palette__about {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.palette__about dt { color: var(--color-muted); }
+.palette__about dd { margin: 0; }
+.palette__about a { color: var(--color-accent); }
+.palette__hint { margin: 0 0 var(--space-2); color: var(--color-muted); font-size: var(--text-m); }
+
+.palette__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.palette__pens {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--space-3) var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: #fff;
+  color: #222;
+  color-scheme: light;
+}
+
+.pen { display: block; cursor: pointer; font-size: var(--text-s); }
+
+.pen__color {
+  display: flex;
+  align-items: end;
+  height: 40px;
+  margin-bottom: 2px;
+}
+
+.pen__number {
+  padding: 0 5px;
+  border-radius: 0 4px 0 0;
+  background: #fff;
+  font-size: var(--text-s);
+}
+
+.pen__code { display: flex; gap: 4px; align-items: center; }
+.pen__code input { margin: 0; }
+.pen__name { display: block; color: #555; font-size: var(--text-xs); }
+.pen:has(input:not(:checked)) .pen__color { opacity: 0.25; }
+
+@media (max-width: 800px) {
+  .step-strip { display: none; }
+  .lineart-app__phone { display: revert; }
+  .step-group__title { padding: var(--space-2) 0; }
+}
