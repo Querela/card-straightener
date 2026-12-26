@@ -1130,6 +1130,7 @@ def several_cards(browser, base: str, image: str) -> None:
     second = state()
     check("cards: Card 2 moves the hint to the other card", maxdist(second["quad"], first["quad"]) > 50,
           f"{maxdist(second['quad'], first['quad']):.0f} px")
+    settle(page, '.info-panel__card--on[data-value="2"]')
     check("cards: the chosen card's button is pressed", page.locator('.info-panel__card--on[data-value="2"]').count() == 1)
     check("cards: the other cards' outlines are off by default", second["cards"]["show"] is False)
     page.click('.info-panel [data-action="cards-show"]')

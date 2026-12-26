@@ -34,6 +34,7 @@ from xml.etree import ElementTree
 import cv2
 import numpy as np
 from PIL import Image
+from page_clock import follow_page
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import ROOT, StaticServer
 
@@ -111,6 +112,7 @@ def grey(data: bytes) -> tuple[np.ndarray, float]:
 
 
 def watch(page: Page) -> None:
+    follow_page(page)
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource:") else None)
     page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith(("/about.json", "/offline.json", "/api/ping")) else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -200,7 +202,7 @@ def position(page: Page) -> None:
     page.wait_for_timeout(100)
     check("backend: a click in the minimap goes there", near(middle(), centre, 6), f"{middle()} {centre}")
     page.click(".minimap__fit")
-    page.wait_for_timeout(100)
+    page.wait_for_selector(".minimap__fit[disabled]", timeout=5000)
     check("backend: its button fits the picture", abs(zoomed() - size) < 1 and page.is_disabled(".minimap__fit"))
 
 

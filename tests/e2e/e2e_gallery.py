@@ -11,6 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from page_clock import follow_page
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import StaticServer
 
@@ -39,6 +40,7 @@ def main() -> int:
     with StaticServer() as url, sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1280, "height": 900})
+        follow_page(page)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url + "components.html")
         page.wait_for_function("() => window.CS && CS.gallery")
@@ -75,9 +77,11 @@ def main() -> int:
         check("dialog: the answer arrives", says(page, "dialog", "Answer: yes"))
 
         apps = browser.new_page()
+        follow_page(apps)
         for name in ("picker", "bleed", "lineart", "index"):
             apps.goto(f"{url}{name}.html")
             apps.wait_for_selector('[role="tab"][aria-selected="true"], .app-card', state="attached")
+            apps.wait_for_function("() => ![...document.querySelectorAll('[data-history] [data-role=main]')].some((b) => !b.ariaLabel)")  # named with the first drawing
             silent = apps.evaluate("""() => [...document.querySelectorAll('button')].filter((b) => !b.ariaLabel && !/[a-z0-9]{2}/i.test(b.textContent)).map((b) => b.outerHTML.slice(0, 120))""")
             check(f"{name}: every button has a name for screen readers", not silent, str(silent))
             if name != "index":
@@ -91,6 +95,7 @@ def main() -> int:
 
         # a slow or missing server must not delay a dialog, or it opens on top of the next one
         slow = browser.new_page()
+        follow_page(slow)
         slow.route("**/third-party.json", lambda route: None)  # never answered
         slow.goto(url + "lineart.html")
         slow.wait_for_function("() => !!(window.CS && CS.lineart)")

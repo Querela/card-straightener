@@ -103,7 +103,7 @@ store.subscribe((s, prev) => { if (s.points !== prev.points) scheduleUI(); });
 | Regression | `scripts/regression.py` | Results that the user confirmed must not get worse |
 
 - A reported bug gets a check that would have found it.
-- End-to-end checks wait for a condition and never read right after an action, since the page redraws on the next frame. [page_clock.py](../tests/e2e/page_clock.py) makes actions wait for the drawing; requests, workers and images still need their own wait.
+- End-to-end checks wait for a condition and never read right after an action, since the page redraws on the next frame. [page_clock.py](../tests/e2e/page_clock.py) makes actions wait for the drawing (call `follow_page` for every new page); requests, workers and images still need their own wait. [slow_frames.py](../tests/e2e/slow_frames.py) runs a check with late frames: what reads too early then fails every time, not only now and then in CI. Run a new or changed check with it once.
 - A check that fails only sometimes is not automatically a test problem. Find the cause before adding a wait: one such failure was the lost click above, which users could hit too. Run a new check alone and in full, as CI does, since parallel runs can hide timing problems.
 - They run on a free port with a copy of the data, so they never change real files, and any error in the browser's console fails the run.
 

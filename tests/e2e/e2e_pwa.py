@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -75,6 +76,19 @@ def share(page, images: list[tuple[str, int, int, str]], opened: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def deploy(site: Path, version: str | None, later: int) -> None:
+    """Another sw.js, as after a release; with `version` a new build. `later`: seconds, as the server compares whole ones."""
+    sw = (site / "sw.js").read_text() + f"\n// {later}\n"
+    if version:
+        about = json.loads((site / "about.json").read_text())
+        (site / "about.json").write_text(json.dumps({**about, "version": version, "commit": "f" * 40, "date": f"2099-01-01T00:00:{later:02d}.000Z"}))
+        sw, n = re.subn(r'(url:"about\.json",revision:")[^"]*', rf"\g<1>{later}", sw)
+        assert n == 1, "about.json is not in the list of sw.js"
+    (site / "sw.js").write_text(sw)
+    for name in ("sw.js", "about.json"):
+        os.utime(site / name, (time.time() + later,) * 2)
 
 
 def home(page, url: str, name: str) -> None:
@@ -185,13 +199,18 @@ def main() -> int:
             check("offline: the line art page loads", page.locator("details[data-step]").count() == 7, str(page.locator("details[data-step]").count()))
             ctx.set_offline(False)
 
-            # a new release: any change to sw.js makes the browser install it next to the running one
+            # any change to sw.js makes the browser install it next to the running one
             page.goto(url + "picker.html")
             page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
             before = page.evaluate("() => navigator.serviceWorker.controller.scriptURL")
-            about = json.loads((site / "about.json").read_text())
-            (site / "about.json").write_text(json.dumps({**about, "version": "99.1.0", "commit": "f" * 40}))
-            (site / "sw.js").write_text((site / "sw.js").read_text() + "\n// next release\n")
+            # the same build once more, e.g. from a server that got a file of the release later: no message
+            deploy(site, None, 30)
+            page.evaluate("() => navigator.serviceWorker.getRegistration().then((r) => { window.taken = new Promise((ok) => r.addEventListener('updatefound', () => {"
+                          " const w = r.installing; w.addEventListener('statechange', () => w.state === 'activated' && ok(true)); })); return r.update(); })")
+            page.wait_for_function("() => window.taken", timeout=10000)
+            check("the same build again is taken without a message", page.locator(".toast--update").count() == 0)
+            # a new release
+            deploy(site, "99.1.0", 60)
             page.evaluate("() => navigator.serviceWorker.getRegistration().then((r) => r.update())")
             try:
                 page.wait_for_selector(".toast--update", timeout=10000)
@@ -199,7 +218,7 @@ def main() -> int:
             except Exception:
                 offered = False
             check("a new version is offered in a toast", offered)
-            try:  # the running page has the old about.json from its cache: the new one comes from the server
+            try:  # the new worker has put its about.json into the cache
                 page.wait_for_selector(".toast--update:has-text('A new version is available: v99.1.0.')", timeout=5000)
                 named = True
             except PlaywrightTimeout:
@@ -207,11 +226,11 @@ def main() -> int:
             check("the toast names the new version", named, page.text_content(".toast--update") or "" if offered else "")
             if offered:
                 # another release while the toast is open: it replaces the waiting worker, and Reload must reach the new one
-                (site / "sw.js").write_text((site / "sw.js").read_text() + "\n// the release after it\n")
-                later = time.time() + 60  # the server compares whole seconds
-                os.utime(site / "sw.js", (later, later))
+                deploy(site, "99.2.0", 90)
                 page.evaluate("() => navigator.serviceWorker.getRegistration().then((r) => { window.firstWaiting = r.waiting; return r.update(); })")
                 page.wait_for_function("() => window.firstWaiting.state === 'redundant'", timeout=10000)
+                page.wait_for_selector(".toast--update:has-text('v99.2.0.')", timeout=5000)
+                check("a release after it: the open toast names that one", page.locator(".toast--update").count() == 1)
                 with page.expect_navigation(timeout=10000):
                     page.click('.toast--update [data-update="reload"]')
                 page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)

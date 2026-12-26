@@ -73,6 +73,7 @@ jobs:
           enable-cache: true
 
       - name: Install
+        id: install
         run: |
           uv sync --locked --group e2e
           uv run --group e2e playwright install --with-deps --only-shell chromium
@@ -81,11 +82,14 @@ jobs:
         run: uv run --group e2e tests/e2e/e2e_gallery.py
 
       - name: Print bleed page
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }} # also after a failure above, so that one run shows all
         run: uv run --group e2e tests/e2e/e2e_bleed.py --synthetic
 
       # without the models in .models/: the drawing comes from OpenCV alone
       - name: Line art page
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections backend numbers
 
       - name: Corner picker
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run --group e2e tests/e2e/e2e_picker.py --synthetic

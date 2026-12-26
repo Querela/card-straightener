@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from page_clock import follow_page
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import StaticServer
 
@@ -107,7 +108,8 @@ def common(page, args) -> None:
     page.keyboard.press("Escape")
     page.locator('[data-reset="method"]').click()
     page.wait_for_function("() => CS.bleedApp.settings.method === 'auto'")
-    check("the arrow brings the default back and hides", page.locator('[data-reset="method"]').is_hidden())
+    page.wait_for_selector('[data-reset="method"]', state="hidden", timeout=5000)
+    check("the arrow brings the default back and hides", True)
     wait_result(page)
 
     # guides: one off, all off with the key, back
@@ -134,6 +136,7 @@ def common(page, args) -> None:
     # key hints, help, side panel
     page.keyboard.press("+")  # Fit has a key cap only when there is something to fit
     page.wait_for_function("() => !CS.bleedApp.stage.fitted")
+    page.wait_for_selector(".minimap__fit:not([disabled])", timeout=5000)
     page.keyboard.press("Alt")
     page.wait_for_selector(".key-hints:not([hidden])")
     caps = page.locator(".key-hints").inner_text()
@@ -171,6 +174,7 @@ def common(page, args) -> None:
 def phone(browser, url: str, args) -> None:
     """A narrow touch screen: the panel is below the picture and folds, and the ? opens the explanations."""
     page = browser.new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
+    follow_page(page)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url + "bleed.html")
     page.locator('[data-role="file"]').set_input_files(str(args.image))
@@ -213,6 +217,7 @@ def main() -> int:
     with StaticServer() as static_url, sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(viewport={"width": 1400, "height": 900}, accept_downloads=True)
+        follow_page(page)
         # a failed resource is reported by its response below (the source has no about.json: the footer stays empty)
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource:") else None)
         page.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 and not r.url.endswith(NOT_HERE) else None)

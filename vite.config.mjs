@@ -6,6 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath } from 'node:url';
 import { cpSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { extname, join, normalize } from 'node:path';
 
 const web = (p) => fileURLToPath(new URL(`src/web/${p}`, import.meta.url));
@@ -133,7 +134,9 @@ const pwa = VitePWA({
     globIgnores: ['pyodide/**', 'ort/**', 'models/**'],
     navigateFallback: null, // real pages, no single-page routing
     cleanupOutdatedCaches: true,
-    importScripts: ['share-target-sw.js'], // the share target's POST handler, before Workbox's routes
+    // The share target's POST handler, before Workbox's routes. With its hash in the address: otherwise a phone could
+    // get the new sw.js with an old copy of it, and later install the same release once more.
+    importScripts: [`share-target-sw.js?v=${createHash('sha256').update(readFileSync(web('public/share-target-sw.js'))).digest('hex').slice(0, 12)}`],
     // the share target redirects to ./picker.html?share-target: served from the precache too (offline); utm_, fbclid: Workbox's default
     ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^share-target$/],
     // The detection in the browser (Pyodide, onnxruntime-web, models; tens of MB): downloaded only when the
