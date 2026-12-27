@@ -215,7 +215,7 @@ Seen in the new pictures, not looked into further:
 ## 32 — Web app cleanup and shared components ([32-webapp-cleanup.md](32-webapp-cleanup.md))
 
 - Hand a picture from one app to another, e.g. a straightened card from the picker to print bleed or line art. Several shared pictures and "Open with": see 19.
-- Sharing the picker's `viewer.js` with `ui/stage.js`: only if the picker's canvas is changed anyway.
+- Align small differences between the picker's `viewer.js` and `ui/stage.js`: pinch threshold and refit on resize in the picker, drag distance per pointer type in the stage. The viewers stay separate: the picker's mouse buttons, pixel-centre coordinates and point editing differ too much.
 - A light theme. The colours are tokens in `ui/base.css`, but icons and canvas drawings have fixed ones.
 - The remaining *Known gaps* in [../ui-style-guide.md](../ui-style-guide.md#known-gaps): contrast of two status colours, reduced motion, toasts over the edges panel.
 
