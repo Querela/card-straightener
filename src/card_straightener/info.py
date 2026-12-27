@@ -16,7 +16,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from . import art, borders, fields, icons, stamps
+from . import art, borders, fields, icons, rarity, stamps
 from .debug import put_text
 
 COLORS = {"art": (0, 200, 0), "icon": (0, 0, 255), "stamp": (255, 0, 200), "border": (255, 140, 0), "field": (0, 130, 255)}  # BGR, of the drawn places
@@ -30,7 +30,7 @@ DRAWN = 600  # px, smallest width of the drawing
 class CardInfo:
     layout: art.CardLayout | None  # None: like no known card
     border: borders.Border | None  # None: no known border, e.g. the art runs to the edge
-    icons: dict[str, icons.Icon]  # type, stage, rule, trainer, leader, team, badge, edition, delta
+    icons: dict[str, icons.Icon]  # type, stage, rule, trainer, leader, team, badge, edition, delta, rarity
     stamps: list[stamps.Stamp]
     era: fields.Era | None = None  # of the design; None: not sure, then there are no fields
     fields: dict[str, fields.Field] = field(default_factory=dict)  # where name, HP, attacks … are printed
@@ -46,7 +46,7 @@ class CardInfo:
             "layout": a and {"kind": a.kind, "similarity": round(a.similarity, 3), "window": a.window and [round(v, 4) for v in a.window]},
             "border": b and {"kind": b.kind, "similarity": round(b.similarity, 3), "width": round(b.width, 4), "closed": b.closed,
                              "color": "#{2:02x}{1:02x}{0:02x}".format(*b.color)},
-            "icons": {kind: place(self.icons[kind]) if kind in self.icons else None for kind in icons.KINDS},
+            "icons": {kind: place(self.icons[kind]) if kind in self.icons else None for kind in icons.ALL},
             "stamps": [place(s) for s in self.stamps],
             "warnings": self.warnings,
             "era": self.era and self.era.name,
@@ -130,6 +130,15 @@ def inspect(card: np.ndarray) -> CardInfo:
         basic_, evolved = (fields.icon_place(prints, kind, n) for n in ("Basic", "Stage 1"))
         if era.category == "Pokemon" and kind not in found and basic_ and basic_ == evolved:
             texts[kind] = fields.Field(kind, *(top or lies).box(basic_))
+    # Printed right after the number, whose place holds both.
+    if symbol := rarity.find(card, era, lies):
+        if symbol.name:
+            found["rarity"] = symbol
+        else:
+            texts["rarity"] = fields.Field("rarity", symbol.x, symbol.y, symbol.w, symbol.h)
+        n = texts.get("number")
+        if n and n.x < symbol.x < n.x + n.w:
+            texts["number"] = replace(n, w=symbol.x - n.x)
     return CardInfo(layout, border, found, stamps.find(card), era, {n: f for n, f in texts.items() if n not in without})
 
 

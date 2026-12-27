@@ -11,6 +11,7 @@ Two rules apply to every part: *unknown* is a valid answer, and the package hold
 | [fields.py](../src/card_straightener/fields.py) | Which era, and Pokémon, Trainer or Energy? | linear model over edges | `eras.npz` |
 | [fields.py](../src/card_straightener/fields.py) | Where are name, HP, attacks …? | table of places per era, laid on the card, narrowed to the letters | `eras.npz`, table in the code |
 | [icons.py](../src/card_straightener/icons.py) | Which type, stage, rule mark, portrait, badge? | masked correlation with average edge maps | `icons.npz` |
+| [rarity.py](../src/card_straightener/rarity.py) | Which rarity symbol, and where? | masked correlation with drawn shapes; number and colour of the stars | table of places and sizes in the code |
 | [stamps.py](../src/card_straightener/stamps.py) | Which stamps are on the art? | see [Stamps](approach.md) | `stamps.npz` |
 
 ## Why edges
@@ -48,6 +49,41 @@ Nothing is read: these are places, not texts. Known limits: cards of XY *Evoluti
 
 Numbers per kind: [lab/icons/README.md](../lab/icons/README.md). Not recognised: the set, whose symbol is only 10 px wide on small images.
 
+## Rarity symbol
+
+- It stands right after the number, on the same line, so once the card is laid on its era the place is known to about 3 px of 600. A longer number (`SV122/SV122`) moves it to the right.
+- Circle, diamond and star are so plain that they are drawn by the code instead of averaged from cards. Only their sizes are measured, per era, by which size keeps the three apart best ([lab/icons/rarity.py](../lab/icons/rarity.py)). Wrong sizes cost more than anything else: a slightly large circle beats every diamond.
+- Each colour channel is compared by itself, and lighter counts like darker: a white star on a yellow card shows only in blue.
+- Before Scarlet & Violet a star says *Rare* for every kind of rare card, Holo, Ultra and Secret alike.
+- Since then there are signs of several parts: one to three stars, black, white, golden or in two colours, with a white line or hollow, and the symbols of *Mega Hyper Rare*, *Black White Rare* and the 30th anniversary set. Each is drawn and compared as a whole (`SIGNS`); three stars together are much clearer than each by itself. Two rules keep golden stars apart: with a white line (*Illustration rare*) the ink is darker than the line, and in a hollow star (*Shiny rare*) the line itself is gold. A single coloured star gets no name if a larger sign was nearly found.
+- What stays *unknown* or without a box: hollow golden stars on yellow cards in small images, which the eye does not see either, and white or golden stars on art of the same colour.
+- *Amazing Rare* is told by its many colours on a card that has one there.
+- Japanese cards since Sword & Shield print letters (C, U, RR …), 5 px to the left or 10 px to the right of where the symbols are. These places are left out, as a blurred R is like a circle.
+- The box of the number ends where the symbol starts.
+
+Results on random cards of all eras (`lab/icons/rarity.py test`): 600 px images are answered in 92 %, none of 218 wrong; 245 px images, where the symbol is 4 px wide, in 90 %, 1.7 % of these wrong. On the sharp images of malie.io (`rarity.py new`, up to 30 cards per symbol since Scarlet & Violet) every kind is right in all or nearly all cases, except *Illustration rare* (22 of 30 large, 26 of 30 small, the others without a name or not found) and *Mega Attack Rare* (5 of 7). The least agreements were set on part of these cards, and of some symbols only 2 to 12 cards exist. It takes about 20 ms.
+
 ## The page
 
 `src/web/info.html` runs the same Python code, on the backend (`POST /api/info`) or in the browser (`browser.info`, Pyodide, no model needed), and gives the same values; [e2e_info.py](../tests/e2e/e2e_info.py) compares them. A dot tells how clear a match is: green from a similarity of 0.7, amber below (`CLEAR` in [values.js](../src/web/info/values.js)); era and category have no such number. The border is the rim outside its box, every other entry is what lies in its box. *Line width* scales the lines of the drawing, as in the picker.
+
+### Correcting the boxes
+
+*Edit* changes what a click does: it selects a box, which can then be moved, resized or removed, and missing ones can be added. The page keeps only the corrections, as a list of boxes by name (`layout`, `border`, `type`, `stamp:2`, `text:hp` …; null for a removed one), and lays them over the record ([edits.js](../src/web/info/edits.js)). So the list, the labels and both saved files follow from one place, and the recognised box stays known. The undo history holds these lists; the browser keeps them for the last 50 pictures, by their SHA-256.
+
+The saved JSON has the corrected boxes where the recognised ones were, and `edited` with both: `{"layout": {"from": [...], "to": [...]}}`. `from` is null for an added box, `to` for a removed one. An added icon or stamp has the name null, as nothing is read.
+
+A small preview shows what is in the selected box, also while it is dragged. It takes the room beside the card at the top left, moves to the right if it would cover the box, and lets clicks through, so that every handle stays within reach. The shell is shared with the picker (`createMiniPreview`).
+
+### Test data
+
+*Keep as test data* sends all boxes of the card to the backend (`POST /api/info-boxes`), which writes one record per picture to `data/info-boxes.jsonl` ([boxes.py](../src/card_straightener/boxes.py)): the checked `boxes`, what was `recognised` at that time, version and commit, and the SHA-256 of the file instead of the picture. It says that all boxes are right, not only the corrected ones. The values (type, stage, names) are not confirmed.
+
+When a card is opened, the page first looks for corrections in this browser, and if there are none, for kept test data (`GET /api/info-boxes?sha256=`), so *Reset all* and opening the card again leads back to the kept boxes. A box that was not recognised when the card was kept, but is now, stays as it is: nobody has judged it yet.
+
+```bash
+# what is recognised now, compared with the kept boxes; about 0.4 s per card
+uv run scripts/info_boxes.py check
+```
+
+For each box it gives the largest difference of a side and the shared area, when it was kept and now, and a summary per kind. A box that a person had removed and that is found again is *wrong*. One that is found in addition is only *new*, as it may have been overlooked.

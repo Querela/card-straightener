@@ -3,7 +3,7 @@
  * code to copy. A new component in ui/components.js needs a section here (tests/web/structure.test.js).
  */
 import {
-  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createPopupMenu, createSettingHelp,
+  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMiniPreview, createPopupMenu, createSettingHelp,
   createSidePanel, createStatusBar, esc, settingRow, updateBusyRing,
 } from '../ui/components.js';
 import { iconNames, menuIcon } from '../ui/icons.js';
@@ -249,6 +249,45 @@ view.set('result');   view.setDisabled(true);`,
         },
         onClick: (p) => report(demo, `Click at ${Math.round(p.x)}, ${Math.round(p.y)}`),
       }).fit();
+    },
+  },
+  {
+    id: 'loupe', name: 'Magnifier',
+    when: 'While something is dragged that has to be placed exactly. It stays beside the mouse, and above a finger. The page paints what is around the place; the crosshair marks it.',
+    html: '<div class="viewer" style="height:190px" data-role="area"></div>',
+    code: "const loupe = createLoupe(viewer, (ctx, size, dpr, place) => {…});\nloupe.place(pointer, e.pointerType, { w, h });   loupe.draw(place);   loupe.show(true);",
+    run(demo) {
+      const area = $(demo, '[data-role="area"]');
+      const loupe = createLoupe(area, (ctx, size, _dpr, /** @type {{x: number, y: number}} */ p) => {
+        ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent');
+        ctx.lineWidth = 3;
+        for (let k = -4; k <= 4; k++) { const x = size / 2 + 40 * k - (4 * p.x) % 40; ctx.strokeRect(x, 40 - (4 * p.y) % 40, 40, size); }
+      });
+      area.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+        const r = area.getBoundingClientRect(), p = { x: e.clientX - r.left, y: e.clientY - r.top };
+        loupe.place(p, e.pointerType, { w: r.width, h: r.height });
+        loupe.draw(p);
+        loupe.show(true);
+      });
+      area.addEventListener('pointerleave', () => loupe.show(false));
+    },
+  },
+  {
+    id: 'preview', name: 'Small preview',
+    when: 'A small live picture of the result of what is done on the large one, such as the straightened card or the content of the selected box. It is moved by its header and folds. With <code>mini-preview--left</code> it is at the top left instead of the right, with <code>mini-preview--fitting</code> as wide as its picture, which lets clicks through.',
+    html: `<div class="viewer" style="height:190px"><section class="mini-preview mini-preview--fitting mini-preview--left" aria-label="Live preview"><header class="mini-preview__header"><span class="mini-preview__title">Preview</span>
+      <button type="button" class="mini-preview__toggle" title="Collapse" aria-label="Small preview" aria-expanded="true">▾</button></header>
+      <canvas class="mini-preview__canvas"></canvas><p class="mini-preview__empty">nothing selected</p></section></div>`,
+    code: 'const preview = createMiniPreview(root, (canvas) => {…; return true;});   // false: nothing to show, null: hidden\npreview.update();',
+    run(demo) {
+      createMiniPreview($(demo, '.mini-preview'), (canvas) => {
+        canvas.width = 160;
+        canvas.height = 90;
+        const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+        ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent');
+        ctx.fillRect(20, 20, 120, 50);
+        return true;
+      }).update();
     },
   },
   {

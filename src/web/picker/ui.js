@@ -5,7 +5,7 @@
  */
 import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
-  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createPopupMenu, esc, updateBusyRing,
+  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMiniPreview, createPopupMenu, draggable, esc, updateBusyRing,
 } from '../ui/components.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { stepIcon } from './icons.js';
@@ -870,33 +870,6 @@ function createPreviewPanel(root, store, getSource) {
   };
 }
 
-/**
- * Move a floating panel by dragging `handle` (not its buttons), kept inside its positioned parent.
- * Used by the mini preview (its header) and the measure panel (its grip).
- * @param {HTMLElement} root the panel (position: absolute) @param {HTMLElement} handle
- */
-function draggable(root, handle) {
-  /** @type {{x: number, y: number, left: number, top: number} | null} */
-  let drag = null;
-  handle.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
-    if (/** @type {HTMLElement} */ (e.target).closest('button')) return;
-    const r = root.getBoundingClientRect(), pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
-    drag = { x: e.clientX, y: e.clientY, left: r.left - pr.left, top: r.top - pr.top };
-    handle.setPointerCapture(e.pointerId);
-  });
-  handle.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
-    if (!drag) return;
-    const pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
-    const left = Math.min(Math.max(0, drag.left + e.clientX - drag.x), pr.width - root.offsetWidth);
-    const top = Math.min(Math.max(0, drag.top + e.clientY - drag.y), pr.height - root.offsetHeight);
-    Object.assign(root.style, { left: `${left}px`, top: `${top}px`, right: 'auto' });
-    root.dataset.moved = 'true'; // placed by hand: automatic placement leaves it alone
-  });
-  const stop = () => { drag = null; };
-  handle.addEventListener('pointerup', stop);
-  handle.addEventListener('pointercancel', stop);
-}
-
 // ==========================================================================
 // Section: mini-preview — small live rectified card while picking (block: mini-preview)
 // ==========================================================================
@@ -907,41 +880,15 @@ function draggable(root, handle) {
  * @param {() => any} getSource
  * @param {() => any} [getBend] the bend to straighten (the output panel's choice), or null
  */
-function createMiniPreview(root, store, getSource, getBend = () => null) {
-  const canvas = $(root, '[data-role="mini"]');
-  const header = $(root, '.mini-preview__header');
-  const toggle = $(root, '[data-action="mini-toggle"]');
-  let frame = 0;
-  let collapsed = false;
-
-  function render() {
-    frame = 0;
+function createCardPreview(root, store, getSource, getBend = () => null) {
+  return createMiniPreview(root, (canvas) => {
     const s = store.getState();
-    const on = s.preview;
-    const d = derive(s);
-    root.classList.toggle('mini-preview--visible', on && !!s.image);
-    root.classList.toggle('mini-preview--collapsed', collapsed);
-    if (!on || collapsed || !s.image) return;
-    const src = d.quad && d.convex ? getSource() : null;
+    if (!s.preview || !s.image) return null;
+    const d = derive(s), src = d.quad && d.convex ? getSource() : null;
     const img = src && d.quad ? rectify(src, d.quad, { width: 160, bend: getBend() }) : null;
-    root.classList.toggle('mini-preview--empty', !img);
     if (img) putImage(canvas, img);
-  }
-
-  function update() {
-    if (!frame) frame = requestAnimationFrame(render);
-  }
-
-  toggle.addEventListener('click', () => {
-    collapsed = !collapsed;
-    toggle.textContent = collapsed ? '▸' : '▾';
-    toggle.setAttribute('aria-expanded', String(!collapsed));
-    update();
+    return !!img;
   });
-
-  draggable(root, header); // drag the preview around by its header
-
-  return { update };
 }
 
 // ==========================================================================
@@ -1215,6 +1162,6 @@ function helpHTML() {
     </ul></div></div>`;
 }
 
-export { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createMiniPreview,
+export { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createCardPreview,
   createEdgePanel, createMeasurePanel, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote,
   BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, aidValue };

@@ -19,7 +19,7 @@ def test_an_unknown_picture_gives_no_guess():
     info = inspect(noise)
     record = info.record()
     assert record["layout"] is None and record["border"] is None and record["stamps"] == []
-    assert record["icons"] == dict.fromkeys(icons.KINDS)
+    assert record["icons"] == dict.fromkeys(icons.ALL)
     assert info.summary() == "unknown layout, no known border"
 
 

@@ -7,12 +7,16 @@
 /**
  * @typedef {object} Entry
  * @property {string} id also of the same thing on the next card, so that it stays hidden
+ * @property {string} key of this entry alone: the id, but `stamp:2` for the second stamp
  * @property {'card' | 'icons' | 'texts'} group
  * @property {string} label
  * @property {string | null} value null: unknown; '' for texts, which are located but not read
  * @property {number | null} similarity 0 to 1, null: not measured
  * @property {Box | null} box
  * @property {string} [color] of the border
+ * @property {boolean} [edited] corrected by hand (edits.js), with
+ * @property {boolean} [removed] box is null, as nothing is printed there
+ * @property {Box | null} [original] the recognised box, null: added by hand
  * @property {boolean} [around] it is what lies around the box (the border), not in it
  */
 
@@ -34,11 +38,11 @@ const ERAS = /** @type {Record<string, string>} */ ({
   bw: 'Black & White, XY', sm: 'Sun & Moon', swsh: 'Sword & Shield', sv: 'Scarlet & Violet, Mega Evolution',
 });
 const CATEGORIES = /** @type {Record<string, string>} */ ({ Pokemon: 'Pokémon', Sideways: 'Printed sideways' });
-const ICONS = /** @type {Record<string, string>} */ ({
-  type: 'Energy type', stage: 'Stage', rule: 'Rule mark', trainer: 'Trainer', leader: 'Gym leader', team: 'Team', badge: 'Badge', edition: 'Edition', delta: 'Species mark',
+export const ICONS = /** @type {Record<string, string>} */ ({
+  type: 'Energy type', stage: 'Stage', rule: 'Rule mark', trainer: 'Trainer', leader: 'Gym leader', team: 'Team', badge: 'Badge', edition: 'Edition', delta: 'Species mark', rarity: 'Rarity',
 });
 /** The texts from top to bottom. */
-const TEXTS = /** @type {Record<string, string>} */ ({
+export const PLACES = /** @type {Record<string, string>} */ ({
   name: 'Name', hp: 'HP', evolves: 'Evolves from', 'previous stage': 'Previous stage', species: 'Species', attacks: 'Attacks', text: 'Text', rule: 'Rule', weakness: 'Weakness',
   resistance: 'Resistance', retreat: 'Retreat', lore: 'Pokédex text', illustrator: 'Illustrator', regulation: 'Regulation mark', set: 'Set', number: 'Number', note: 'Note', copyright: 'Copyright',
 });
@@ -53,35 +57,38 @@ const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export function entries(record, ratio) {
   const { layout, border, icons, stamps, fields } = record;
   const pokemon = !record.category || record.category === 'Pokemon';
-  /** @type {Entry[]} */ const out = [
+  /** @type {(Omit<Entry, 'key'> & {key?: string})[]} */ const out = [
     { id: 'era', group: 'card', label: 'Era', value: record.era && (ERAS[record.era] || record.era), similarity: null, box: null },
     { id: 'category', group: 'card', label: 'Category', value: record.category && (CATEGORIES[record.category] || record.category), similarity: null, box: null },
     { id: 'layout', group: 'card', label: layout?.window ? 'Art window' : 'Layout', value: layout && (layout.window ? percent(layout.window) : capital(layout.kind)),
       similarity: layout && layout.similarity, box: layout?.window || null },
-    { id: 'border', group: 'card', label: 'Border', value: border && capital(border.kind), similarity: border && border.similarity, color: border?.color, around: true,
-      box: border ? [border.width, border.width * ratio, 1 - border.width, 1 - border.width * ratio] : null },
+    { id: 'border', group: 'card', label: 'Border', value: border && border.kind && capital(border.kind), similarity: border && border.similarity, color: border?.color || undefined, around: true,
+      box: border ? borderBox(border.width, ratio) : null },
   ];
   for (const [kind, label] of Object.entries(ICONS)) {
     const icon = icons[kind];
     if (icon) out.push({ id: kind, group: 'icons', label, value: icon.name, similarity: icon.similarity, box: icon.box });
     // Every Pokémon has these two; where the place is known but the icon is not, the place is among the texts.
-    else if (pokemon && (kind === 'type' || kind === 'stage')) out.push({ id: kind, group: 'icons', label, value: null, similarity: null, box: fields[kind] || null });
+    else if ((pokemon && (kind === 'type' || kind === 'stage')) || (kind === 'rarity' && fields.rarity)) out.push({ id: kind, group: 'icons', label, value: null, similarity: null, box: fields[kind] || null });
   }
-  for (const s of stamps) out.push({ id: 'stamp', group: 'icons', label: 'Stamp', value: s.name, similarity: s.similarity, box: s.box });
-  const at = (/** @type {string} */ n) => { const i = Object.keys(TEXTS).indexOf(n); return i < 0 ? 99 : i; };
+  for (const [i, s] of stamps.entries()) out.push({ id: 'stamp', key: s.key || (i ? `stamp:${i + 1}` : 'stamp'), group: 'icons', label: 'Stamp', value: s.name, similarity: s.similarity, box: s.box });
+  const at = (/** @type {string} */ n) => { const i = Object.keys(PLACES).indexOf(n); return i < 0 ? 99 : i; };
   for (const name of Object.keys(fields).sort((a, b) => at(a) - at(b))) {
     if (name in ICONS && name !== 'rule') continue; // listed above
-    out.push({ id: `text:${name}`, group: 'texts', label: TEXTS[name] || capital(name), value: '', similarity: null, box: fields[name] });
+    out.push({ id: `text:${name}`, group: 'texts', label: PLACES[name] || capital(name), value: '', similarity: null, box: fields[name] });
   }
-  return out;
+  return out.map((e) => ({ ...e, key: e.key || e.id }));
 }
+
+/** The inside of a border. @param {number} width share of the card's width @param {number} ratio @returns {Box} */
+export const borderBox = (width, ratio) => [width, width * ratio, 1 - width, 1 - width * ratio];
 
 /** The size of a window. @param {Box} b */
 const percent = (b) => `${Math.round(100 * (b[2] - b[0]))} × ${Math.round(100 * (b[3] - b[1]))} % of the card`;
 
 /** What is looked for but is not on this card, for one line of text. @param {any} record */
 export function notFound(record) {
-  const names = ['rule', 'team', 'badge', 'trainer', 'leader', 'edition', 'delta'].filter((k) => !record.icons[k]).map((k) => ICONS[k].toLowerCase());
+  const names = ['rule', 'team', 'badge', 'trainer', 'leader', 'edition', 'delta', 'rarity'].filter((k) => !record.icons[k] && !(k === 'rarity' && record.fields.rarity)).map((k) => ICONS[k].toLowerCase());
   return [...names, ...(record.stamps.length ? [] : ['stamp'])];
 }
 

@@ -242,8 +242,8 @@
   flex-direction: column;
   width: max-content;
   max-width: min(320px, 92vw);
-  max-height: calc(100vh - 80px); /* long lists (images, undo history) scroll */
-  overflow-y: auto;
+  overflow-y: auto; /* long lists scroll; the script sets the height that there is room for */
+  overscroll-behavior: contain;
   padding: var(--space-1);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
@@ -556,6 +556,94 @@
   border-radius: 12px;
   background: rgb(0 0 0 / 0.7);
   font-size: var(--text-s);
+}
+
+/* ==========================================================================
+   Block: mini-preview — small live picture of what is worked on
+   ========================================================================== */
+
+.mini-preview {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: var(--space-3);
+  right: var(--space-3);
+  display: none;
+  overflow: hidden;
+  width: 170px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.7);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+}
+
+/* at the top left */
+.mini-preview--left {
+  right: auto;
+  left: var(--space-3);
+}
+
+/* as wide as what it shows; clicks on it go to the picture below */
+.mini-preview--fitting {
+  width: auto;
+  pointer-events: none;
+}
+
+.mini-preview--fitting .mini-preview__header { pointer-events: auto; }
+
+.mini-preview--fitting .mini-preview__canvas {
+  width: auto;
+  margin: 0 5px 5px;
+}
+
+.mini-preview--visible {
+  display: block;
+}
+
+.mini-preview__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 8px;
+  cursor: move;
+  font-size: var(--text-s);
+  touch-action: none;
+}
+
+.mini-preview__toggle {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mini-preview__canvas {
+  display: block;
+  width: 160px;
+  margin: 0 auto 5px;
+  background: repeating-conic-gradient(#555 0% 25%, #444 0% 50%) 0 0 / 12px 12px;
+}
+
+.mini-preview__empty {
+  display: none;
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--color-muted);
+  font-size: var(--text-s);
+  text-align: center;
+}
+
+.mini-preview--empty .mini-preview__canvas { display: none; }
+.mini-preview--empty .mini-preview__empty { display: block; }
+.mini-preview--collapsed .mini-preview__canvas,
+.mini-preview--collapsed .mini-preview__empty { display: none; }
+
+@media (max-width: 800px) {
+  .mini-preview {
+    width: 116px;
+  }
+
+  .mini-preview__canvas {
+    width: 106px;
+  }
 }
 
 /* ==========================================================================
@@ -1635,4 +1723,28 @@
   width: 40px;
   height: 20px;
   overflow: visible;
+}
+
+/* ==========================================================================
+   Block: loupe — magnified view while dragging
+   ========================================================================== */
+
+.loupe {
+  position: absolute;
+  z-index: var(--z-drag);
+  top: 0;
+  left: 0;
+  width: 140px;
+  height: 140px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #000;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.6);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.loupe--visible {
+  opacity: 1;
 }

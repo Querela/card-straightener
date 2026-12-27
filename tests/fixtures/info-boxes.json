@@ -1,0 +1,408 @@
+[
+ {
+  "name": "everything, with a stage that is not recognised",
+  "ratio": 0.72,
+  "record": {
+   "layout": {
+    "kind": "art window",
+    "similarity": 0.6,
+    "window": [
+     0.1,
+     0.1,
+     0.9,
+     0.5
+    ]
+   },
+   "border": {
+    "kind": "yellow",
+    "similarity": 0.9,
+    "width": 0.05,
+    "closed": true,
+    "color": "#ffdd44"
+   },
+   "icons": {
+    "type": {
+     "name": "Fire",
+     "similarity": 0.8,
+     "box": [
+      0.88,
+      0.04,
+      0.94,
+      0.09
+     ]
+    },
+    "stage": null,
+    "rule": {
+     "name": "ex",
+     "similarity": 0.8,
+     "box": [
+      0.3,
+      0.9,
+      0.9,
+      0.95
+     ]
+    },
+    "trainer": null,
+    "leader": null,
+    "team": null,
+    "badge": null,
+    "edition": null,
+    "delta": null,
+    "rarity": {
+     "name": "Rare",
+     "similarity": 0.9,
+     "box": [
+      0.28,
+      0.944,
+      0.305,
+      0.965
+     ]
+    }
+   },
+   "stamps": [
+    {
+     "name": "A",
+     "similarity": 0.8,
+     "box": [
+      0.6,
+      0.4,
+      0.8,
+      0.5
+     ]
+    },
+    {
+     "name": "B",
+     "similarity": 0.8,
+     "box": [
+      0.2,
+      0.4,
+      0.3,
+      0.5
+     ]
+    }
+   ],
+   "warnings": [],
+   "era": "sv",
+   "category": "Pokemon",
+   "fields": {
+    "stage": [
+     0.03,
+     0.04,
+     0.17,
+     0.08
+    ],
+    "type": [
+     0.1,
+     0.1,
+     0.2,
+     0.2
+    ],
+    "name": [
+     0.2,
+     0.04,
+     0.5,
+     0.09
+    ],
+    "rule": [
+     0.1,
+     0.8,
+     0.5,
+     0.85
+    ],
+    "previous stage": [
+     0.1,
+     0.1,
+     0.2,
+     0.2
+    ]
+   }
+  },
+  "boxes": {
+   "layout": [
+    0.1,
+    0.1,
+    0.9,
+    0.5
+   ],
+   "border": [
+    0.05,
+    0.036,
+    0.95,
+    0.964
+   ],
+   "type": [
+    0.88,
+    0.04,
+    0.94,
+    0.09
+   ],
+   "stage": [
+    0.03,
+    0.04,
+    0.17,
+    0.08
+   ],
+   "rule": [
+    0.3,
+    0.9,
+    0.9,
+    0.95
+   ],
+   "stamp": [
+    0.6,
+    0.4,
+    0.8,
+    0.5
+   ],
+   "stamp:2": [
+    0.2,
+    0.4,
+    0.3,
+    0.5
+   ],
+   "text:name": [
+    0.2,
+    0.04,
+    0.5,
+    0.09
+   ],
+   "text:rule": [
+    0.1,
+    0.8,
+    0.5,
+    0.85
+   ],
+   "text:previous stage": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "rarity": [
+    0.28,
+    0.944,
+    0.305,
+    0.965
+   ]
+  }
+ },
+ {
+  "name": "full art of a trainer: no window, no type",
+  "ratio": 0.7,
+  "record": {
+   "layout": {
+    "kind": "full art",
+    "similarity": 0.6,
+    "window": null
+   },
+   "border": null,
+   "icons": {
+    "type": null,
+    "stage": null,
+    "rule": {
+     "name": "x",
+     "similarity": 0.8,
+     "box": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ]
+    },
+    "trainer": {
+     "name": "x",
+     "similarity": 0.8,
+     "box": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ]
+    },
+    "leader": {
+     "name": "x",
+     "similarity": 0.8,
+     "box": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ]
+    },
+    "team": {
+     "name": "x",
+     "similarity": 0.8,
+     "box": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ]
+    },
+    "badge": {
+     "name": "x",
+     "similarity": 0.8,
+     "box": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ]
+    },
+    "edition": {
+     "name": "x",
+     "similarity": 0.8,
+     "box": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ]
+    },
+    "delta": {
+     "name": "x",
+     "similarity": 0.8,
+     "box": [
+      0.1,
+      0.1,
+      0.2,
+      0.2
+     ]
+    }
+   },
+   "stamps": [],
+   "warnings": [],
+   "era": "sm",
+   "category": "Trainer",
+   "fields": {
+    "type": [
+     0.1,
+     0.1,
+     0.2,
+     0.2
+    ],
+    "text": [
+     0.1,
+     0.1,
+     0.2,
+     0.2
+    ]
+   }
+  },
+  "boxes": {
+   "rule": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "trainer": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "leader": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "team": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "badge": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "edition": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "delta": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ],
+   "text:text": [
+    0.1,
+    0.1,
+    0.2,
+    0.2
+   ]
+  }
+ },
+ {
+  "name": "unknown",
+  "ratio": 0.7,
+  "record": {
+   "layout": null,
+   "border": null,
+   "icons": {
+    "type": null,
+    "stage": null,
+    "rule": null,
+    "trainer": null,
+    "leader": null,
+    "team": null,
+    "badge": null,
+    "edition": null,
+    "delta": null
+   },
+   "stamps": [],
+   "warnings": [],
+   "era": null,
+   "category": null,
+   "fields": {}
+  },
+  "boxes": {}
+ },
+ {
+  "name": "a trainer card with a rarity that is not recognised",
+  "ratio": 0.72,
+  "record": {
+   "layout": null,
+   "border": null,
+   "icons": {
+    "type": null,
+    "stage": null,
+    "rule": null,
+    "trainer": null,
+    "leader": null,
+    "team": null,
+    "badge": null,
+    "edition": null,
+    "delta": null,
+    "rarity": null
+   },
+   "stamps": [],
+   "warnings": [],
+   "era": "sv",
+   "category": "Trainer",
+   "fields": {
+    "rarity": [
+     0.28,
+     0.944,
+     0.305,
+     0.965
+    ]
+   }
+  },
+  "boxes": {
+   "rarity": [
+    0.28,
+    0.944,
+    0.305,
+    0.965
+   ]
+  }
+ }
+]

@@ -1,13 +1,17 @@
 // The model of the card info page and the places of its labels (src/web/info/)
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import '../../src/web/info/icons.js';
 import '../../src/web/picker/icons.js';
+import {
+  applyEdits, dragBox, editedEntries, editedOf, keepEdits, keptEdits, missing, originals, startBox, usableEdits, withEdit, without,
+} from '../../src/web/info/edits.js';
 import { atBoxes, beside, spread } from '../../src/web/info/labels.js';
 import { entries, GROUPS, LABELS, labelText, notFound, shownOf, toggleGroup, toggleOne, withBox } from '../../src/web/info/values.js';
 import { menuIcon } from '../../src/web/ui/icons.js';
 
-const NONE = { type: null, stage: null, rule: null, trainer: null, leader: null, team: null, badge: null, edition: null, delta: null };
+const NONE = { type: null, stage: null, rule: null, trainer: null, leader: null, team: null, badge: null, edition: null, delta: null, rarity: null };
 const icon = (name, box, similarity = 0.8) => ({ name, similarity, box });
 const RECORD = {
   layout: { kind: 'art window', similarity: 0.6, window: [0.1, 0.1, 0.9, 0.5] },
@@ -30,7 +34,7 @@ test('card info: every part of the record becomes an entry, texts from top to bo
   assert.deepEqual([by.stage.value, by.stage.box], [null, RECORD.fields.stage]); // the place is known, the stage is not
   assert.deepEqual(labelText(by.stage), { name: 'Stage', value: 'unknown' });
   assert.equal(entries({ ...RECORD, fields: { set: [0, 0, 0.1, 0.1], regulation: [0.1, 0, 0.2, 0.1] } }, 0.72).filter((e) => e.group === 'texts').map((e) => e.label).join(), 'Regulation mark,Set');
-  assert.deepEqual(notFound(RECORD), ['team', 'badge', 'trainer', 'gym leader', 'edition', 'species mark']);
+  assert.deepEqual(notFound(RECORD), ['team', 'badge', 'trainer', 'gym leader', 'edition', 'species mark', 'rarity']);
 });
 
 test('card info: an unknown card has unknown values and no boxes', () => {
@@ -92,4 +96,116 @@ test('card info: every menu entry has its own icon', () => {
     assert.equal(new Set(icons).size, icons.length, menu);
   }
   assert.equal(menuIcon('save', 'values'), menuIcon('export', 'json'), 'JSON looks the same in all apps');
+});
+
+const near = (got, want) => got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 1e-4, `${got} instead of ${want}`));
+const RATIO = 0.72, FROM = originals(RECORD, RATIO);
+const by = (edits, record = RECORD) => Object.fromEntries(editedEntries(record, edits, RATIO).map((e) => [e.key, e]));
+
+test('edits: a corrected box is in the entries and in the record, the recognised one stays known', () => {
+  const box = [0.12, 0.1, 0.9, 0.5], edits = withEdit({}, FROM, 'layout', box), before = JSON.stringify(RECORD);
+  const { layout, border } = by(edits);
+  assert.deepEqual([layout.box, layout.edited, layout.original, layout.value], [box, true, RECORD.layout.window, '78 × 40 % of the card']);
+  assert.equal(border.edited, undefined);
+  assert.deepEqual(applyEdits(RECORD, edits).layout, { ...RECORD.layout, window: box });
+  assert.equal(JSON.stringify(RECORD), before);
+  assert.deepEqual(editedOf(edits, FROM), { layout: { from: RECORD.layout.window, to: box } });
+  assert.deepEqual(applyEdits(RECORD, {}), RECORD);
+  assert.deepEqual(withEdit(edits, FROM, 'layout', RECORD.layout.window), {}); // put back by hand
+  assert.deepEqual(without({ ...edits, border: null }, 'layout'), { border: null });
+});
+
+test('edits: every kind of entry goes to its place in the record', () => {
+  const box = [0.2, 0.2, 0.4, 0.3];
+  const out = applyEdits(RECORD, { type: box, stage: box, 'text:name': box, 'stamp:2': box, border: [0.05, 0.036, 0.95, 0.964], badge: box, 'text:lore': box });
+  assert.deepEqual([out.icons.type.name, out.icons.type.box, out.icons.stage, out.fields.stage, out.fields.name, out.fields.lore], ['Fire', box, null, box, box, box]);
+  assert.deepEqual(out.stamps.map((s) => s.box), [RECORD.stamps[0].box, box]);
+  assert.deepEqual([out.border.kind, out.border.width], ['yellow', 0.05]);
+  assert.deepEqual(out.icons.badge, { name: null, similarity: null, box });
+});
+
+test('edits: a removed box stays in the list and leaves the record; the other stamp keeps its key', () => {
+  const edits = { stamp: null, layout: null, stage: null }, list = by(edits), out = applyEdits(RECORD, edits);
+  assert.deepEqual([list.stamp.box, list.stamp.removed, list.stamp.original, list.stamp.value], [null, true, RECORD.stamps[0].box, 'Pikachu']);
+  assert.equal(list['stamp:2'].value, 'Lost Origin');
+  assert.deepEqual(out.stamps, [RECORD.stamps[1]]);
+  assert.deepEqual([out.layout.window, 'stage' in out.fields], [null, false]);
+  assert.deepEqual(editedOf(edits, FROM).stamp, { from: RECORD.stamps[0].box, to: null });
+  assert.deepEqual(withEdit({ badge: [0, 0, 1, 1] }, FROM, 'badge', null), {}); // was added by hand: just gone
+});
+
+test('edits: what is missing can be added, also on an unknown card and on full art', () => {
+  const keys = missing(editedEntries(RECORD, {}, RATIO)).map((m) => m.key);
+  assert.ok(['badge', 'stamp:3', 'text:hp'].every((k) => keys.includes(k)) && !['layout', 'type', 'stage', 'text:name', 'stamp'].some((k) => keys.includes(k)), String(keys));
+  const none = originals(EMPTY, RATIO), all = missing(editedEntries(EMPTY, {}, RATIO));
+  /** @type {any} */ let edits = {};
+  for (const { key } of all) edits = withEdit(edits, none, key, startBox(key, [0, 0, 1, 1], RATIO));
+  assert.equal(Object.keys(edits).length, all.length);
+  const list = editedEntries(EMPTY, edits, RATIO);
+  assert.ok(all.every(({ key }) => list.some((e) => e.key === key && e.box && e.edited && e.original === null)));
+  assert.deepEqual(missing(list).map((m) => m.key), ['stamp:2']);
+  assert.equal(by(edits, EMPTY).border.value, null);
+  const kept = by({ 'stamp:4': [0, 0, 0.1, 0.1] }); // the one added before it is gone again
+  assert.ok(kept['stamp:4'] && !kept['stamp:3']);
+  const full = { ...RECORD, layout: { kind: 'full art', similarity: 0.7, window: null } };
+  assert.deepEqual(applyEdits(full, { layout: [0, 0, 1, 0.5] }).layout, { kind: 'full art', similarity: 0.7, window: [0, 0, 1, 0.5] });
+});
+
+test('edits: a new box is in the middle of what is seen, inside the card', () => {
+  near(startBox('badge', [0.4, 0.4, 0.6, 0.6], RATIO), [0.44, 0.475, 0.56, 0.525]);
+  for (const key of ['layout', 'text:name', 'stamp']) for (const seen of [[-3, -3, -2, -2], [0.9, 0.9, 1.4, 1.4]]) assert.ok(startBox(key, seen, RATIO).every((v) => v >= 0 && v <= 1), key);
+});
+
+test('edits: dragging, with Shift and Ctrl', () => {
+  const box = [0.2, 0.2, 0.6, 0.4], all = { x: 0, y: 0 }, left = { x: -1, y: 0 }, corner = { x: 1, y: 1 };
+  const drag = (part, dx, dy, how) => dragBox(box, part, dx, dy, RATIO, how);
+  near(drag(all, 0.1, 0.05), [0.3, 0.25, 0.7, 0.45]);
+  near(drag(all, 0.1, 0.05, { lock: true }), [0.3, 0.2, 0.7, 0.4]);
+  near(drag(all, 0.1, 0.08, { lock: true }), [0.2, 0.28, 0.6, 0.48]); // further in px, as a card is higher than wide
+  near(drag(all, 0.9, -0.9), [0.6, 0, 1, 0.2]); // keeps its size at the edge
+  near(drag(left, 0.1, 0.3), [0.3, 0.2, 0.6, 0.4]);
+  near(drag(left, 0.1, 0.3, { lock: true }), [0.3, 0.2, 0.6, 0.4]); // Shift changes nothing at a side
+  near(drag(left, 0.1, 0, { mirror: true }), [0.3, 0.2, 0.5, 0.4]);
+  near(drag(left, -0.5, 0, { mirror: true }), [0, 0.2, 0.8, 0.4]); // both stop at the first edge
+  near(drag(corner, 0.1, 0.05), [0.2, 0.2, 0.7, 0.45]);
+  near(drag(corner, 0.1, 0.05, { lock: true }), [0.2, 0.2, 0.7, 0.4]);
+  near(drag(corner, 0.1, 0.05, { mirror: true }), [0.1, 0.15, 0.7, 0.45]);
+  near(drag(corner, 0.1, 0.05, { mirror: true, lock: true }), [0.1, 0.2, 0.7, 0.4]);
+  near(drag(corner, -0.9, -0.9), [0.2, 0.2, 0.205, 0.205]); // does not turn over
+  near(drag(corner, -0.9, -0.9, { mirror: true }), [0.3975, 0.2975, 0.4025, 0.3025]);
+  const odd = [-0.01, 0.2, 0.001, 0.202];
+  near(dragBox(odd, corner, 0, 0, RATIO), odd); // a strange box does not jump
+});
+
+test('edits: the border has one width, whatever is dragged', () => {
+  const box = FROM.border, drag = (x, y, dx, dy, how) => dragBox(box, { x, y }, dx, dy, RATIO, { border: true, ...how });
+  for (const got of [drag(-1, 0, 0.01, 0.3), drag(1, 0, -0.01, 0), drag(0, -1, 0, 0.0072), drag(1, 1, -0.01, -0.001), drag(-1, 0, 0.01, 0, { mirror: true, lock: true })]) near(got, [0.05, 0.036, 0.95, 0.964]);
+  assert.ok(drag(-1, 0, 5, 0)[0] === 0.2 && drag(-1, 0, -5, 0)[0] > 0);
+});
+
+test('edits: kept for the next visit, the newest pictures only', () => {
+  let store = keepEdits(null, 'a', { type: null });
+  assert.deepEqual(keepEdits(store, 'a', {}), {});
+  for (let i = 0; i < 60; i++) store = keepEdits(store, `p${i}`, { type: null });
+  assert.ok(Object.keys(store).length === 50 && !('a' in store) && 'p59' in store);
+  const box = [0.1, 0.1, 0.2, 0.2];
+  assert.deepEqual(usableEdits({ type: box, layout: RECORD.layout.window, nonsense: box, rule: [1, 2], badge: null, 'text:hp': [0.2, 0, 0.1, 1], 'text:lore': box }, FROM), { type: box, 'text:lore': box });
+  assert.deepEqual(usableEdits('x', FROM), {});
+});
+
+test('edits: kept test data becomes corrections again', () => {
+  const box = [0.1, 0.1, 0.2, 0.2], all = Object.fromEntries(Object.entries(FROM).filter(([, b]) => b));
+  assert.deepEqual(keptEdits(null, FROM), {});
+  assert.deepEqual(keptEdits({ boxes: all, recognised: all }, FROM), {});
+  const { type: _, stage: __, ...others } = all;
+  // The type was recognised then and removed by hand; the stage is only recognised since.
+  assert.deepEqual(keptEdits({ boxes: { ...others, 'text:name': box, 'text:hp': box }, recognised: { ...others, type: all.type } }, FROM), { type: null, 'text:name': box, 'text:hp': box });
+});
+
+test('edits: the boxes have the same names as in Python (boxes.py)', () => {
+  for (const c of JSON.parse(readFileSync(new URL('../fixtures/info-boxes.json', import.meta.url), 'utf8'))) {
+    const got = Object.fromEntries(Object.entries(originals(c.record, c.ratio)).filter(([, box]) => box));
+    assert.deepEqual(Object.keys(got).sort(), Object.keys(c.boxes).sort(), c.name);
+    for (const [key, box] of Object.entries(got)) near(box, c.boxes[key]);
+  }
 });

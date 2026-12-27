@@ -57,7 +57,7 @@ test('structure: the toolbars have the order of the style guide', () => {
     const at = (/** @type {string[]} */ ...names) => all.findIndex((n) => names.includes(n));
     const order = [at('apps'), at('open', 'open-file'), at('undo'), at('redo'), at('view', 'show', 'numbers', 'places'), at('backend-group'), at('save', 'export')];
     assert.ok(!['picker.html', 'lineart.html', 'info.html'].includes(file) || order[5] > 0, file);
-    const optional = file === 'info.html' ? [2, 3] : [5]; // nothing to undo in the card info; not every app has a choice where the work is done
+    const optional = [5]; // not every app has a choice where the work is done
     const found = order.filter((v, i) => !optional.includes(i) || v >= 0);
     assert.ok(found[0] === 0 && found[1] === 1, `${file}: ${all}`);
     assert.deepEqual(found, [...found].sort((a, b) => a - b), `${file}: ${all}`);

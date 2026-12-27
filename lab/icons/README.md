@@ -16,6 +16,7 @@ Measured on cards that the templates were not made from. "Wrong" is the share of
 
 "On others" counts only cards of eras that print this kind of icon. Until 2026-12-27 it counted all cards, and that hid a real error: *GX* was reported on half of the ordinary Sun & Moon cards (see the next point but one). The 1st edition stamp has no metadata; it is never found on sets that did not have it (Base Set 2, Legendary Collection, promos), and on nearly all cards of the others.
 
+- **Rarity symbol:** `rarity.py`, December 2026. Drawn shapes, no templates from cards; numbers and method in [docs/card-info.md](../../docs/card-info.md#rarity-symbol). First sizes set by eye gave 9 % right for the diamonds of Black & White, fitted ones all. The signs since Scarlet & Violet were measured on 104 sharp images loaded for this (`lab/collection/malie.py`): only there could one see that shiny stars are hollow. Most of what looked like misses are cards without a symbol (Southern Islands, Dragon Vault, promos) for which TCGdex names a rarity.
 - **Only the drawings of the card's era are compared** (`fields.py` recognises it), and an icon found exactly at its known place may be a little less clear.
 - **Wrong images in the collection.** 154 Japanese cards (SM10, SM12, SV10, neo4 and others) had the image of the English card with the same number, as the ids of the sets differ only in upper and lower case or not at all. They taught the templates wrong names, and are now left out by [common.py](../collection/common.py). The metadata has errors as well: 20 promos without *GX*, Japanese V without a suffix. There the name of the card decides.
 - **Most of the wrong answers are errors in the metadata.** TCGdex lists Japanese VSTAR cards as VMAX and a Darkness *Charizard ex* as Fire, and some Japanese V cards and promos have no type or suffix. The pictures show that the answer is right. `build.py test` writes the doubtful ones to `out/icons/doubtful-<kind>.json`.
@@ -47,6 +48,10 @@ uv run lab/icons/large.py
 uv run lab/icons/marks.py
 # rarity and energy symbols as vectors, from the card list PDFs in data/cardlists/ -> out/icons/cutouts/vector/
 uv run lab/icons/checklist.py
+# rarity symbols: how often they are right, on random cards (1.5 min); with `sizes` instead of `test`: the sizes of the shapes per era
+uv run lab/icons/rarity.py test
+# the same for every symbol since Scarlet & Violet, on the images of malie.io (1 min)
+uv run lab/icons/rarity.py new
 # transparent PNG files -> out/icons/cutouts/, overviews out/icons/cutouts-<kind>.png (about 20 s)
 uv run lab/icons/cutouts.py
 # badges, ability marks, rows, trainer bars, set codes, regulation marks -> the same folder (about 1.5 min; or name some kinds)

@@ -285,6 +285,8 @@ function createBridge(opts) {
     remove: (/** @type {string} */ path, /** @type {number} */ card) => postJSON('/api/remove', { path, card }),
     upload,
     info: (/** @type {string} */ path) => postJSON('/api/info', { path }),
+    keepBoxes: (/** @type {any} */ payload) => postJSON('/api/info-boxes', payload),
+    keptBoxes: (/** @type {string} */ sha) => getJSON(`/api/info-boxes?sha256=${q(sha)}`),
     lineart: (/** @type {any} */ payload) => postJSON('/api/lineart', payload),
     lineartFile,
     palettes: () => getJSON('/api/palettes'),

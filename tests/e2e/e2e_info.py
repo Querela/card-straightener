@@ -5,11 +5,12 @@ Not part of the pytest suite. Sections (all by default, the ones that can run):
 - backend: the page with `card-straightener webapp`: its values are Python's; then, with an invented record (what
   is recognised on a real card, as no such picture is in git): the list, one entry alone, the eyes, the labels,
   saving, the phone width, what is kept for the next visit.
+- edit: correcting the boxes (plan 35), with the same invented record.
 - static: the build on a plain server, computing in the browser: the question before the download, the same values
   as Python's. Needs `uv run scripts/build_offline.py && npm run build`.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
-Run:          uv run --group e2e tests/e2e/e2e_info.py [--synthetic | --image examples/SWSH9_EN_69.png] [--sections backend] [--shots DIR]
+Run:          uv run --group e2e tests/e2e/e2e_info.py [--synthetic | --image examples/SWSH9_EN_69.png] [--sections backend edit] [--shots DIR]
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ import sys
 import tempfile
 import time
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -49,7 +52,7 @@ def icon(name: str, *box: float, similarity: float = 0.9) -> dict:
 RECORD = {  # invented
     "layout": {"kind": "art window", "similarity": 0.6, "window": [0.1, 0.12, 0.9, 0.52]},
     "border": {"kind": "yellow", "similarity": 0.95, "width": 0.04, "closed": True, "color": "#ffdd44"},
-    "icons": {k: None for k in ("trainer", "leader", "team", "badge", "edition", "delta", "stage")}
+    "icons": {k: None for k in ("trainer", "leader", "team", "badge", "edition", "delta", "stage", "rarity")}
     | {"type": icon("Fire", 0.88, 0.04, 0.94, 0.08), "rule": icon("ex", 0.35, 0.9, 0.95, 0.95, similarity=0.65)},
     "stamps": [icon("Pikachu", 0.6, 0.4, 0.8, 0.5)], "warnings": ["a test"], "era": "sv", "category": "Pokemon",
     "fields": {"name": [0.2, 0.04, 0.5, 0.09], "hp": [0.7, 0.04, 0.86, 0.08], "attacks": [0.08, 0.58, 0.92, 0.8], "stage": [0.04, 0.04, 0.17, 0.07],
@@ -85,7 +88,9 @@ def watch(page: Page) -> None:
 def open_card(page: Page, image: Path) -> bool:
     before = state(page, "opened")
     page.set_input_files('[data-role="file"]', str(image))
-    return until(page, f"CS.info.opened > {before} && CS.info.record && !CS.info.working", LONG)
+    opened = until(page, f"CS.info.opened > {before} && CS.info.record && !CS.info.working", LONG)
+    page.wait_for_timeout(0)  # until it is drawn
+    return opened
 
 
 def index(page: Page, label: str, which: str = "id") -> int:
@@ -121,12 +126,14 @@ def saved(page: Page, value: str) -> tuple[str, bytes]:
     return d.value.suggested_filename, Path(d.value.path()).read_bytes()
 
 
-def backend(browser, image: Path, shots: Path | None) -> None:
+@contextmanager
+def served() -> Iterator[tuple[str, Path]]:
+    """The page with `card-straightener webapp` on a free port: its address, and the file for test data."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     with tempfile.TemporaryDirectory() as tmp:
-        server = subprocess.Popen([sys.executable, "-m", "card_straightener", "webapp", tmp, "--port", str(port), "--annotations", f"{tmp}/a.jsonl"],
+        server = subprocess.Popen([sys.executable, "-m", "card_straightener", "webapp", tmp, "--port", str(port), "--annotations", f"{tmp}/a.jsonl", "--info-boxes", f"{tmp}/boxes.jsonl"],
                                   cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             for _ in range(100):
@@ -135,30 +142,58 @@ def backend(browser, image: Path, shots: Path | None) -> None:
                     break
                 except OSError:
                     time.sleep(0.2)
-            page = browser.new_context(viewport={"width": 1280, "height": 760}, accept_downloads=True, device_scale_factor=1.25).new_page()  # as Windows scales laptops
-            watch(page)
-            page.goto(f"http://127.0.0.1:{port}/info.html")
-            page.wait_for_selector(".backend-group--connected", timeout=20_000)
-            check("backend: before a card is open, nothing to save and no boxes", page.is_disabled('[data-combo="save"] [data-role="main"]') and page.is_disabled('[data-combo="places"] [data-role="main"]'))
-            check("backend: a card is examined without a question", open_card(page, image), str(errors))
-            check("backend: the values are Python's", state(page, "record") == json.loads(json.dumps(inspect(load_image(image).bgr).record())))
-            page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
-            check("backend: the next card replaces the first", open_card(page, image) and until(page, "CS.info.record.era === 'sv'"))
-            the_list(page, shots)
-            one_alone(page, shots)
-            line_width(page)
-            eyes(page)
-            labels(page, shots)
-            files(page, image)
-            phone_and_next_visit(page, image, shots)
-            page.unroute("**/api/info")
-            page.route("**/api/info", lambda r: r.fulfill(status=200, json=RECORD | {"layout": {"kind": "full art", "similarity": 0.8, "window": None}}))
-            open_card(page, image)
-            choose(page, "save", "art")
-            check("backend: full art has no window to save, and says so", page.locator(".toast--error", has_text="full art").count() == 1)
+            yield f"http://127.0.0.1:{port}/info.html", Path(tmp) / "boxes.jsonl"
         finally:
             server.terminate()
             server.wait(timeout=20)
+
+
+def laptop(browser, url: str) -> Page:
+    page = browser.new_context(viewport={"width": 1280, "height": 760}, accept_downloads=True, device_scale_factor=1.25).new_page()  # as Windows scales laptops
+    watch(page)
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    return page
+
+
+FULL_ART = RECORD | {"layout": {"kind": "full art", "similarity": 0.8, "window": None}}
+
+
+def backend(browser, image: Path, shots: Path | None) -> None:
+    with served() as (url, _):
+        page = laptop(browser, url)
+        check("backend: before a card is open, nothing to save, to edit and no boxes", all(page.is_disabled(b) for b in ('[data-combo="save"] [data-role="main"]', '[data-combo="places"] [data-role="main"]', '[data-action="edit"]')))
+        check("backend: a card is examined without a question", open_card(page, image), str(errors))
+        check("backend: the values are Python's", state(page, "record") == json.loads(json.dumps(inspect(load_image(image).bgr).record())))
+        page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
+        check("backend: the next card replaces the first", open_card(page, image) and until(page, "CS.info.record.era === 'sv'"))
+        the_list(page, shots)
+        one_alone(page, shots)
+        line_width(page)
+        eyes(page)
+        labels(page, shots)
+        files(page, image)
+        phone_and_next_visit(page, image, shots)
+        page.unroute("**/api/info")
+        page.route("**/api/info", lambda r: r.fulfill(json=FULL_ART))
+        open_card(page, image)
+        choose(page, "save", "art")
+        check("backend: full art has no window to save, and says so", page.locator(".toast--error", has_text="full art").count() == 1)
+
+
+def edit(browser, image: Path, shots: Path | None) -> None:
+    with served() as (url, kept):
+        page = laptop(browser, url)
+        page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
+        open_card(page, image)
+        editing(page, image, shots)
+        adding(page, image, shots)
+        test_data(page, image, kept)
+        page.unroute("**/api/info")
+        page.route("**/api/info", lambda r: r.fulfill(json=FULL_ART))
+        open_card(page, image)
+        full_art(page, image)
+        touch(browser, url, image, shots)
 
 
 def the_list(page: Page, shots: Path | None) -> None:
@@ -286,6 +321,294 @@ def files(page: Page, image: Path) -> None:
     check("save: the art window in the resolution of the file", got.tobytes() == Image.open(image).convert("RGB").crop(box).tobytes() and name == f"{image.stem}-art.png", f"{got.size} {box}")
 
 
+def at(page: Page, key: str, x: float, y: float) -> tuple[float, float]:
+    """A place of an entry's box on the screen: 0, 0 is its upper left corner, 1, 1 the lower right one."""
+    r, area = page.evaluate("(i) => CS.info.stage.rect(i)", index(page, key, "key")), page.locator('[data-role="stage"]').bounding_box()
+    return area["x"] + r["x"] + r["w"] * x, area["y"] + r["y"] + r["h"] * y
+
+
+def box(page: Page, key: str) -> list[float] | None:
+    return page.evaluate("(k) => CS.info.entries.find((e) => e.key === k)?.box", key)
+
+
+def px(page: Page) -> tuple[float, float]:
+    """The size of the card on the screen."""
+    r = page.evaluate("() => { const i = CS.info.entries.findIndex((e) => e.box), r = CS.info.stage.rect(i), b = CS.info.entries[i].box; return [r.w / (b[2] - b[0]), r.h / (b[3] - b[1])]; }")
+    return r[0], r[1]
+
+
+def drag(page: Page, start: tuple[float, float], dx: float, dy: float, *keys: str, late: bool = False) -> None:
+    """With keys held; `late`: pressed after the way, while the mouse stands still."""
+    page.mouse.move(*start)
+    page.mouse.down()
+    for k in () if late else keys:
+        page.keyboard.down(k)
+    page.mouse.move(start[0] + dx / 2, start[1] + dy / 2)
+    page.mouse.move(start[0] + dx, start[1] + dy)
+    for k in keys if late else ():
+        page.keyboard.down(k)
+    page.mouse.up()
+    for k in keys:
+        page.keyboard.up(k)
+
+
+def moved(page: Page, key: str, before: list[float], *by: float) -> bool:
+    """The sides have moved by so many px of the screen (within 1.5)."""
+    w, h = px(page)
+    return all(abs((a - b) * size - d) < 1.5 for a, b, d, size in zip(box(page, key), before, by, (w, h, w, h)))
+
+
+def previewed(page: Page) -> float:
+    """Width by height of the preview at the top left, 0 if it is not there."""
+    return page.evaluate("() => { const r = document.querySelector('.mini-preview__canvas').getBoundingClientRect(); return r.height ? r.width / r.height : 0; }")
+
+
+def previews(page: Page, key: str) -> bool:
+    """The preview has the shape of an entry's box, as it is drawn now."""
+    return until(page, f"""(() => {{ const i = CS.info.entries.findIndex((e) => e.key === '{key}'), r = CS.info.stage.rect(i), c = document.querySelector('.mini-preview__canvas').getBoundingClientRect();
+        return c.height > 0 && Math.abs(c.width / c.height - r.w / r.h) < 0.03 * r.w / r.h; }})()""", 3000)
+
+
+def editing(page: Page, image: Path, shots: Path | None) -> None:
+    before = pixel(page, 0.5, 0.7)
+    page.keyboard.press("Control+z")
+    check("edit: nothing to undo at first", page.is_disabled('[data-action="undo"]') and page.locator('[data-role="corrections"]').is_hidden())
+    page.keyboard.press("e")
+    check("edit: E starts it, the button shows it", state(page, "editing") and page.get_attribute('[data-action="edit"]', "aria-pressed") == "true" and page.locator('[data-role="corrections"]').is_visible())
+    window = RECORD["layout"]["window"]
+    spot = at(page, "layout", 0.3, 0.3)
+    drag(page, spot, 30, 20)
+    check("edit: a drag on a box that is not selected moves the picture", box(page, "layout") == window and abs(at(page, "layout", 0.3, 0.3)[0] - spot[0] - 30) < 1)
+    page.keyboard.press("f")
+    page.mouse.click(*at(page, "layout", 0.3, 0.3))
+    page.mouse.move(5, 400)
+    check("edit: a click selects a box, nothing fades out", state(page, "chosen") == index(page, "layout") and abs(pixel(page, 0.5, 0.7) - before) < 3)
+
+    check("edit: a preview of what is in the box", previews(page, "layout") and page.inner_text('[data-role="preview-name"]') == "Art window", str(previewed(page)))
+    page.click(".mini-preview__toggle")
+    check("edit: the preview folds", until(page, "!document.querySelector('.mini-preview__canvas').getBoundingClientRect().height") and page.is_visible(".mini-preview__header"))
+    page.click(".mini-preview__toggle")
+
+    # Dragging, with the keys.
+    drag(page, at(page, "layout", 0.3, 0.3), 12, 9)
+    check("edit: inside, it moves", moved(page, "layout", window, 12, 9, 12, 9), str(box(page, "layout")))
+    check("edit: the step has a name", state(page, "steps")[0] == "move Art window", str(state(page, "steps")))
+    page.keyboard.press("Control+z")
+    check("edit: undo brings it back, without a trace", box(page, "layout") == window and state(page, "edits") == {} and page.locator(".info-row--edited").count() == 0)
+    page.keyboard.press("Control+y")
+    check("edit: redo", moved(page, "layout", window, 12, 9, 12, 9))
+    page.keyboard.press("Control+z")
+    for name, place, by, keys, want in (
+        ("a side", (1, 0.3), (-20, 15), (), (0, 0, -20, 0)), ("a corner", (0, 1), (15, 10), (), (15, 0, 0, 10)),
+        ("Shift at a corner", (1, 1), (6, 14), ("Shift",), (0, 0, 0, 14)), ("Shift inside", (0.3, 0.3), (14, 6), ("Shift",), (14, 0, 14, 0)),
+        ("Ctrl at a side", (0.3, 0), (0, 10), ("Control",), (0, 10, 0, -10)), ("Ctrl at a corner", (0, 0), (-10, -8), ("Control",), (-10, -8, 10, 8)),
+        ("Ctrl and Shift at a corner", (0, 0), (-10, -4), ("Control", "Shift"), (-10, 0, 10, 0)),
+    ):
+        for late in (False, True) if keys else (False,):
+            drag(page, at(page, "layout", *place), *by, *keys, late=late)
+            check(f"edit: {name}{', pressed late' if late else ''}", moved(page, "layout", window, *want), f"{box(page, 'layout')} {window}")
+            page.keyboard.press("Control+z")
+    drag(page, at(page, "layout", 0, 0.3), -400, 0, "Control")
+    got = box(page, "layout")
+    check("edit: mirrored, both sides stop at the edge of the card", got[0] == 0 and got[2] == 1, str(got))
+    page.keyboard.press("Control+z")
+    page.mouse.move(*at(page, "layout", 1, 0.3))
+    page.mouse.down()
+    page.mouse.move(at(page, "layout", 1, 0.3)[0] - 20, 300)
+    check("edit: a magnifier while dragging", page.locator(".loupe--visible").count() == 1)
+    check("edit: the preview follows the drag", previews(page, "layout"), str(previewed(page)))
+    if shots:
+        page.wait_for_timeout(200)
+        page.screenshot(path=str(shots / "info-edit.png"))
+    page.keyboard.press("Escape")
+    page.mouse.up()
+    check("edit: Esc during a drag does nothing else", page.locator(".loupe--visible").count() == 0 and state(page, "chosen") == index(page, "layout"))
+    page.keyboard.press("Control+z")
+
+    # Arrow keys.
+    w, h = Image.open(image).size
+    page.mouse.click(*at(page, "layout", 0.3, 0.3))
+    steps = len(state(page, "steps"))
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Shift+ArrowDown")
+    got = box(page, "layout")
+    check("edit: arrow keys move by 1 px, with Shift by 0.1", abs((got[0] - window[0]) * w - 2) < 0.02 and abs((got[1] - window[1]) * h - 0.1) < 0.02, str(got))
+    check("edit: together they are one step", len(state(page, "steps")) == steps + 1)
+    page.keyboard.press("Control+z")
+    page.mouse.click(*at(page, "layout", 1, 0.3))
+    page.keyboard.press("ArrowLeft")
+    check("edit: after a click on a side they move the side", state(page, "part") == {"x": 1, "y": 0} and abs((box(page, "layout")[2] - window[2]) * w + 1) < 0.02 and box(page, "layout")[0] == window[0])
+    page.keyboard.press("Control+ArrowLeft")
+    check("edit: with Ctrl the opposite one, too", abs((box(page, "layout")[0] - window[0]) * w - 1) < 0.02)
+
+    # The files, the list.
+    name, data = saved(page, "art")
+    got = box(page, "layout")
+    cut = tuple(int(v * s + 0.5) for v, s in zip(got, (w, h, w, h)))
+    check("edit: the art window is saved as corrected", Image.open(io.BytesIO(data)).convert("RGB").tobytes() == Image.open(image).convert("RGB").crop(cut).tobytes())
+    name, data = saved(page, "values")
+    saved_values = json.loads(data)
+    check("edit: the JSON has the corrected box in its place, and both in `edited`", saved_values["layout"] == RECORD["layout"] | {"window": got}
+          and saved_values["edited"] == {"layout": {"from": window, "to": got}} and saved_values["icons"] == RECORD["icons"])
+    layout = page.locator(f'[data-entry="{index(page, "layout")}"]')
+    check("edit: the row is marked", layout.locator(".info-row__edited").count() == 1 and page.locator(".info-row--edited").count() == 1 and "1 box corrected" in page.inner_text('[data-role="count"]'))
+
+    # Two stamps, the border, removing, resetting.
+    page.click(f'[data-choose="{index(page, "border")}"]')
+    drag(page, at(page, "border", 0, 0.6), 10, 0)
+    got = box(page, "border")
+    check("edit: the border has one width all around", moved(page, "border", [0.04, 0.04 * w / h, 0.96, 1 - 0.04 * w / h], 10, 10, -10, -10), str(got))
+    stamp = RECORD["stamps"][0]["box"]
+    page.mouse.click(*at(page, "stamp", 0.5, 0.5))
+    page.keyboard.press("Delete")
+    row = page.locator(f'[data-entry="{index(page, "stamp")}"]')
+    check("edit: Delete removes a box, its row stays", box(page, "stamp") is None and "removed" in row.inner_text() and state(page, "chosen") == -1 and row.locator("[data-choose]").is_disabled())
+    check("edit: the JSON has no such stamp", (v := json.loads(saved(page, "values")[1]))["stamps"] == [] and v["edited"]["stamp"] == {"from": stamp, "to": None})
+    if shots:
+        page.screenshot(path=str(shots / "info-edit-removed.png"))
+    page.click('[data-reset-box="stamp"]')
+    check("edit: ↺ brings it back", box(page, "stamp") == stamp and sorted(state(page, "edits")) == ["border", "layout"])
+    page.click('[data-role="reset-all"]')
+    check("edit: Reset all", state(page, "edits") == {} and box(page, "layout") == window)
+    page.click('[data-action="undo"]')
+    check("edit: and one undo", sorted(state(page, "edits")) == ["border", "layout"])
+    page.click(f'[data-choose="{index(page, "border")}"]')
+    page.click('[data-role="reset"]')
+    check("edit: Reset for the selected one", sorted(state(page, "edits")) == ["layout"])
+
+    # Hidden boxes, and out again.
+    page.keyboard.press("Escape")
+    check("edit: Esc first drops the selection", state(page, "editing") and state(page, "chosen") == -1)
+    page.keyboard.press("Escape")
+    check("edit: then ends it; the corrections stay in sight", not state(page, "editing") and page.locator('[data-role="corrections"]').is_visible() and page.locator(".info-row--edited").count() == 1)
+    click_box(page, index(page, "text:attacks"))
+    page.mouse.move(5, 400)
+    check("edit: a click shows one entry alone again", pixel(page, 0.05, 0.7) < 0.5 * 255 and state(page, "chosen") == index(page, "text:attacks"))
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Delete")
+    check("edit: keys change nothing while looking", list(state(page, "edits")) == ["layout"])
+    page.keyboard.press("Escape")
+
+
+def add(page: Page, key: str) -> None:
+    page.click('[data-role="add"]')
+    page.click(f'.combo-button__menu:not([hidden]) [data-value="{key}"]')
+
+
+def menu_fits(page: Page) -> bool:
+    """The open list is inside the window, and its last entry can be scrolled to."""
+    menu = page.locator(".combo-button__menu:not([hidden])")
+    r, size = menu.bounding_box(), page.viewport_size
+    menu.evaluate("(m) => m.scrollTo(0, m.scrollHeight)")
+    last = menu.locator("[data-value], .combo-button__note").last.bounding_box()
+    return r["y"] >= 0 and r["y"] + r["height"] <= size["height"] and last["y"] >= r["y"] and last["y"] + last["height"] <= r["y"] + r["height"] + 1
+
+
+def adding(page: Page, image: Path, shots: Path | None) -> None:
+    page.click('[data-action="edit"]')
+    page.click('[data-eye="stamp"]')
+    page.click('[data-role="add"]')
+    offered = page.evaluate("() => [...document.querySelectorAll('.combo-button__menu:not([hidden]) [data-value]')].map((e) => e.dataset.value)")
+    check("add: offers what has no box, and another stamp", {"badge", "stamp:2", "text:lore"} <= set(offered) and not {"layout", "border", "type", "stage", "text:hp"} & set(offered), str(offered))
+    if shots:
+        page.screenshot(path=str(shots / "info-add.png"))
+    notes = page.locator(".combo-button__menu:not([hidden]) .combo-button__note").all_inner_texts()
+    check("add: says what is not offered, as it has a box", any("Name, HP, Attacks" in n for n in notes) and any("Art window, Border" in n for n in notes), str(notes))
+    check("add: the last entry of the long list can be reached", menu_fits(page))
+    page.keyboard.press("Escape")
+    add(page, "stamp:2")
+    until(page, "document.querySelector('.info-row--on')")
+    check("add: the new box is selected, seen, and unknown", state(page, "chosen") == index(page, "stamp:2", "key") and state(page, "hidden") == [] and state(page, "steps")[0] == "add Stamp"
+          and "unknown" in page.locator(".info-row--on").inner_text())
+    new, first = box(page, "stamp:2"), box(page, "stamp")
+    drag(page, at(page, "stamp:2", 0.5, 0.5), 0, 25)
+    check("add: the stamps are moved one by one", moved(page, "stamp:2", new, 0, 25, 0, 25) and box(page, "stamp") == first)
+    page.click(f'[data-choose="{index(page, "stamp", "key")}"]')
+    page.click('[data-role="remove"]')
+    values = json.loads(saved(page, "values")[1])
+    check("add: without the first, the second stays the second", values["stamps"] == [{"name": None, "similarity": None, "box": box(page, "stamp:2")}] and values["edited"]["stamp:2"]["from"] is None, str(values["stamps"]))
+    add(page, "badge")
+    page.keyboard.press("Backspace")
+    check("add: an added box that is removed is gone", index(page, "badge") == -1 and "badge" not in state(page, "edits"))
+    corrections = state(page, "edits")
+    page.reload()
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    open_card(page, image)
+    check("next visit: the corrections are back, and it says so", state(page, "edits") == corrections and page.locator(".toast", has_text="3 corrections").count() == 1, f"{state(page, 'edits')} {corrections}")
+    page.keyboard.press("Control+z")
+    check("next visit: one undo takes them away", state(page, "edits") == {} and not state(page, "editing"))
+
+
+def test_data(page: Page, image: Path, kept: Path) -> None:
+    def keep() -> dict:
+        page.click('[data-role="keep"]')
+        until(page, "!document.querySelector('[data-role=\"keep\"]').disabled && document.querySelector('.toast--ok')")
+        page.evaluate("() => document.querySelectorAll('.toast').forEach((t) => t.remove())")
+        rows = [json.loads(line) for line in kept.read_text().splitlines()]
+        check("test data: one record for the card", len(rows) == 1 and rows[0]["file"] == image.name and rows[0]["size"] == list(Image.open(image).size))
+        return rows[0]["boxes"]
+
+    page.evaluate("() => document.querySelectorAll('.toast').forEach((t) => t.remove())")
+    page.click('[data-action="edit"]')
+    boxes = keep()
+    check("test data: also without a correction, all boxes", len(boxes) == 13 and boxes["layout"] == RECORD["layout"]["window"] and "stage" in boxes, str(boxes))
+    page.click(f'[data-choose="{index(page, "text:hp")}"]')
+    page.keyboard.press("Delete")
+    page.mouse.click(*at(page, "stamp", 0.5, 0.5))
+    page.keyboard.press("ArrowRight")
+    now = keep()
+    check("test data: corrected and without what was removed, in place of the first record", now["stamp"] == box(page, "stamp") != boxes["stamp"] and now.keys() == boxes.keys() - {"text:hp"}
+          and len(kept.with_name("boxes.history.jsonl").read_text().splitlines()) == 1)
+    corrections, row = state(page, "edits"), json.loads(kept.read_text())
+    row["recognised"]["text:hp"] = [0.7, 0.04, 0.85, 0.09]  # the page's record is made up, so the backend has not found it
+    kept.write_text(json.dumps(row) + "\n")
+    page.click('[data-role="reset-all"]')
+    until(page, "!Object.keys(CS.info.edits).length")
+    open_card(page, image)
+    check("test data: comes back with the card if the browser has no corrections", state(page, "edits") == corrections and page.locator(".toast", has_text="kept as test data").count() == 1,
+          f"{state(page, 'edits')} {corrections}")
+    page.keyboard.press("Control+z")
+    check("test data: one undo shows what is recognised", until(page, "!Object.keys(CS.info.edits).length"))
+    kept.unlink()  # the next checks open the same picture
+    page.click('[data-action="edit"]')
+
+
+def full_art(page: Page, image: Path) -> None:
+    page.click('[data-action="edit"]')
+    add(page, "layout")
+    got, (w, h) = box(page, "layout"), Image.open(image).size
+    name, data = saved(page, "art")
+    check("full art: an added window can be saved", Image.open(io.BytesIO(data)).size == (int(got[2] * w + 0.5) - int(got[0] * w + 0.5), int(got[3] * h + 0.5) - int(got[1] * h + 0.5)), str(got))
+    page.click('[data-role="reset-all"]')
+
+
+def touch(browser, url: str, image: Path, shots: Path | None) -> None:
+    page = browser.new_context(viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True, device_scale_factor=2).new_page()
+    watch(page)
+    page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    open_card(page, image)
+    page.click('[data-action="edit"]')
+    page.click('[data-role="add"]')
+    if shots:
+        page.screenshot(path=str(shots / "info-add-phone.png"))
+    check("touch: the last entry of Add can be reached", menu_fits(page))
+    page.keyboard.press("Escape")
+    page.click(f'[data-choose="{index(page, "layout")}"]')
+    before, (x, y) = box(page, "layout"), at(page, "layout", 0.5, 1)
+    cdp = page.context.new_cdp_session(page)
+    for kind, points in (("touchStart", [(x, y + 12)]), ("touchMove", [(x, y + 20)]), ("touchMove", [(x, y + 32)]), ("touchEnd", [])):
+        cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": a, "y": b} for a, b in points]})
+    until(page, "Object.keys(CS.info.edits).length === 1")
+    check("touch: a finger near a side drags it", moved(page, "layout", before, 0, 0, 0, 20), f"{before} {box(page, 'layout')}")
+    check("touch: the panel is not wider than the screen", page.evaluate("() => document.querySelector('[data-tab=\"values\"]').scrollWidth <= innerWidth"))
+    if shots:
+        page.screenshot(path=str(shots / "info-edit-phone.png"))
+    page.context.close()
+
+
 def phone_and_next_visit(page: Page, image: Path, shots: Path | None) -> None:
     page.click('[data-eye="border"]')
     page.set_viewport_size({"width": 390, "height": 780})
@@ -346,7 +669,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SWSH9_EN_69.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "static"), default=["backend", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "edit", "static"), default=["backend", "edit", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -360,6 +683,8 @@ def main() -> int:
         browser = pw.chromium.launch()
         if "backend" in args.sections:
             backend(browser, args.image, args.shots)
+        if "edit" in args.sections:
+            edit(browser, args.image, args.shots)
         if "static" in args.sections:
             if (ROOT / "dist" / "web" / "offline.json").exists() and (ROOT / "dist" / "web" / "info.html").exists():
                 static(browser, args.image, args.shots)

@@ -97,5 +97,15 @@ export function createEngine({ dialog, toasts, onState }) {
       if (src === 'browser') return local.info(card.bitmap);
       return bridge.info((await bridge.upload(card.file, card.name)).path);
     },
+    /** The record of a picture whose boxes were kept; null if there is none, or no backend. @param {string} sha @returns {Promise<any>} */
+    async keptBoxes(sha) {
+      if (status === 'static' || !bridge.connected) return null;
+      try { return (await bridge.keptBoxes(sha)).record; } catch { return null; } // e.g. an older backend: the card shows without them
+    },
+    /** Keep the checked boxes of a card as test data (plan 35), only with the backend. @param {Card} card @param {Record<string, number[]>} boxes @returns {Promise<{file: string}>} */
+    async keepBoxes(card, boxes) {
+      const { path } = await bridge.upload(card.file, card.name);
+      return bridge.keepBoxes({ path, name: card.name, boxes });
+    },
   };
 }

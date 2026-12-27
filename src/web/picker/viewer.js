@@ -6,6 +6,7 @@
 import { clipLine, gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import { createMinimap } from '../lib/minimap.js';
 import { createWheelReader } from '../lib/wheel.js';
+import { createLoupe } from '../ui/components.js';
 import {
   cardOf, constrainMeasure, CORNER_EDGES, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
   measureLive, offsetToOutline, placesCorner,
@@ -577,7 +578,7 @@ function createViewer(root, store, env) {
   canvas.className = 'viewer__canvas';
   root.appendChild(canvas);
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
-  const loupe = createLoupe(root);
+  const loupe = createLoupe(root, paintLoupe);
   const trash = createTrashZone(root);
   let colors = readColors();
   /** @type {View} */
@@ -960,47 +961,16 @@ function createViewer(root, store, env) {
 }
 
 // ==========================================================================
-// Section: loupe — magnified view while dragging a point, or following the mouse (hover loupe)
+// Section: loupe — what the magnifier shows (the shared one: ../ui/components.js)
 // ==========================================================================
 
-/** @param {HTMLElement} root */
-function createLoupe(root) {
-  const SIZE = 140;
-  const el = document.createElement('canvas');
-  el.className = 'loupe';
-  root.appendChild(el);
-  const ctx = /** @type {CanvasRenderingContext2D} */ (el.getContext('2d'));
-  const dpr = () => window.devicePixelRatio || 1;
-
-  return {
-    /** @param {boolean} on */
-    show(on) { el.classList.toggle('loupe--visible', on); },
-    /** Next to the cursor; above the finger on touch, so the finger does not hide it.
-     * @param {Point} p @param {string} type @param {{w: number, h: number}} box */
-    place(p, type, box) {
-      let x = type === 'touch' ? p.x - SIZE / 2 : p.x + 28;
-      let y = type === 'touch' ? p.y - SIZE - 70 : p.y - SIZE - 28;
-      if (x + SIZE > box.w - 4) x = p.x - SIZE - 28;
-      if (y < 4) y = type === 'touch' ? p.y + 70 : p.y + 28;
-      el.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
-    },
-    /** @param {View} v @param {any} sceneEnv @param {Point} center image point */
-    draw(v, sceneEnv, center) {
-      const r = dpr();
-      if (el.width !== SIZE * r) { el.width = SIZE * r; el.height = SIZE * r; }
-      const scale = Math.min(32, Math.max(2, v.scale * 4));
-      const lv = { scale, tx: SIZE / 2 - center.x * scale, ty: SIZE / 2 - center.y * scale };
-      drawScene(ctx, lv, { w: SIZE, h: SIZE, dpr: r }, { ...sceneEnv, photoAlpha: 1 }); // the loupe is for placing points: always the full photo
-      ctx.setTransform(r, 0, 0, r, 0, 0);
-      drawMeasure(ctx, lv, sceneEnv.state, sceneEnv.measurePointer || center);
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(SIZE / 2, 0); ctx.lineTo(SIZE / 2, SIZE / 2 - 8); ctx.moveTo(SIZE / 2, SIZE / 2 + 8); ctx.lineTo(SIZE / 2, SIZE);
-      ctx.moveTo(0, SIZE / 2); ctx.lineTo(SIZE / 2 - 8, SIZE / 2); ctx.moveTo(SIZE / 2 + 8, SIZE / 2); ctx.lineTo(SIZE, SIZE / 2);
-      ctx.stroke();
-    },
-  };
+/** @param {CanvasRenderingContext2D} ctx @param {number} size @param {number} dpr @param {View} v @param {any} sceneEnv @param {Point} center image point */
+function paintLoupe(ctx, size, dpr, v, sceneEnv, center) {
+  const scale = Math.min(32, Math.max(2, v.scale * 4));
+  const lv = { scale, tx: size / 2 - center.x * scale, ty: size / 2 - center.y * scale };
+  drawScene(ctx, lv, { w: size, h: size, dpr }, { ...sceneEnv, photoAlpha: 1 }); // the loupe is for placing points: always the full photo
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawMeasure(ctx, lv, sceneEnv.state, sceneEnv.measurePointer || center);
 }
 
 // ==========================================================================

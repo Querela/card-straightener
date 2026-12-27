@@ -10,6 +10,7 @@ const PINCH = 24; // px that the distance of two fingers has to change before it
 const MARGIN = 24; // px around a fitted picture
 
 /** @typedef {{x: number, y: number}} Point px in the stage */
+/** @typedef {{shift: boolean, ctrl: boolean}} Keys held during a drag; ctrl: or Cmd on a Mac */
 /** @typedef {{scale: number, left: number, top: number}} View screen = left + scale * unit */
 /**
  * @typedef {object} Picture what the page shows
@@ -19,8 +20,8 @@ const MARGIN = 24; // px around a fitted picture
  * @property {(ctx: CanvasRenderingContext2D, view: View) => void} [over] what lies on it, e.g. handles; not in the minimap
  * @property {() => number} [room] px to keep free on the left and right of a fitted picture, e.g. for labels
  * @property {(p: Point) => void} [onClick]
- * @property {(p: Point, pointer: string) => {move: (p: Point) => void, end: (done: boolean) => void} | null} [grab] something
- *   at this place that is dragged instead of the picture; `end(false)`: the drag was broken off
+ * @property {(p: Point, pointer: string) => {move: (p: Point, keys: Keys) => void, end: (done: boolean) => void} | null} [grab] something
+ *   at this place that is dragged instead of the picture; `move` comes again when a key is pressed or let go on the way; `end(false)`: the drag was broken off
  * @property {(p: Point) => string} [cursor] the CSS cursor over a place
  * @property {() => void} [onLeave] the mouse has left the picture
  * @property {() => boolean} [ignoreClick] a click that only closes a menu
@@ -130,7 +131,7 @@ export function createPanZoom(root, canvas, picture) {
     }
     if (!moved && start && Math.hypot(p.x - start.x, p.y - start.y) < 4) return;
     moved = true;
-    if (grip) { grip.move(p); draw(); } else pan(p.x - old.x, p.y - old.y);
+    if (grip) { grip.move(p, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }); draw(); } else pan(p.x - old.x, p.y - old.y);
     pointers.set(e.pointerId, p);
   });
   /** @param {PointerEvent} e */
@@ -141,6 +142,15 @@ export function createPanZoom(root, canvas, picture) {
     if (held) { held.end(moved && !cancelled); draw(); }
     if (!moved && !cancelled && picture.onClick) picture.onClick(at(e));
   };
+  /** Shift or Ctrl changes what a drag does, also while the mouse stands still. @param {KeyboardEvent} e */
+  const onKey = (e) => {
+    const [p] = pointers.values();
+    if (!grip || !moved || !p || !['Shift', 'Control', 'Meta'].includes(e.key)) return;
+    grip.move(p, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+    draw();
+  };
+  addEventListener('keydown', onKey);
+  addEventListener('keyup', onKey);
   canvas.addEventListener('pointerleave', () => { if (!pointers.size) picture.onLeave?.(); });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
@@ -182,6 +192,8 @@ export function createPanZoom(root, canvas, picture) {
     zoom,
     /** Where the picture is now. @type {Readonly<View>} */
     view,
+    /** Something in the picture is dragged now. */
+    get dragging() { return !!grip && moved; },
     /** The user has not moved or zoomed since the last fit. */
     get fitted() { return fitted; },
     /** Fit the next picture, for another card. */

@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-27 (version 0.10.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-27 (version 0.11.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -83,13 +83,12 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | App | Difference | Reason |
 | --- | --- | --- |
 | Corner picker | Moves the picture with the right or middle button, not the left one | A left click places points |
-| Corner picker | Has floating panels, and on request (*Aid: Preview*) a small live preview at the top right | It is the only app where the work is done on the picture itself |
+| Corner picker | Has floating panels, and on request (*Aid: Preview*) a small live preview at the top right. Card info has the same preview at the top left while a box is edited | It is the only app where the work is done on the picture itself |
 | Corner picker | Starts with the side panel folded on a phone | Placing points needs the space; the other apps are mostly settings |
 | Print bleed | No connection chip | Everything is computed in the browser, there is no choice |
 | Print bleed | *Save: PNG* without `▾` | There is only one kind of file |
 | Line art | The step bar | The result is made in steps that are worth looking at |
-| Card info | No undo and redo | Nothing is edited; what is hidden is a view setting, and the eyes bring it back |
-| Card info | A click shows one entry alone, and the side panel has only one tab | The app is for looking, not for working on the picture |
+| Card info | A click shows one entry alone, until *Edit* is switched on; the side panel has only one tab | The app is mostly for looking; the few controls for corrections stand above the values |
 | Home screen (`index.html`) | None of these areas: a normal page that scrolls, with *About* at the bottom | It has no picture to work on |
 
 ### A new app
@@ -134,6 +133,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Names and focus:** a button with only an icon or `▾` has an `aria-label`, as a screen reader would read out the sign and not the tooltip ([e2e_gallery.py](../tests/e2e/e2e_gallery.py) checks this). The outline of the keyboard focus is in `base.css`; do not switch it off.
 - **Active and available:** active controls get the accent border and tint. A result that is missing or outdated gives its button the attention border.
 - **Explanations of settings** are behind a small `?` beside the label and open below the row, as a finger cannot reach a tooltip. Leave the `?` out where the label says it all. The right edges of lists, values and checkboxes are in line.
+- **Looking and editing** in one app: one button in the toolbar with the accent while it is on, the status bar says what a click does now, and `Esc` leaves it.
 - **Clicks that start work** on the picture can be switched off (*Click: Off* in line art).
 - **Eyes:** where a list belongs to boxes on the picture, each row has an eye for its box and each heading one for the group: open, dashed strike (some hidden), solid strike. What is hidden stays hidden for the next picture.
 - **Unavailable:** hide what can never work in this mode. Grey out what could work, and say in the text or tooltip why not and what to do.
@@ -141,6 +141,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 ## Behaviour
 
 - **Pointer:** left click acts, right or middle drag pans, wheel zooms, a trackpad swipe pans and a pinch zooms. Touch: tap acts, drag pans, pinch zooms. The browser's context menu is off over the canvas.
+- **Dragging boxes:** only the selected one can be dragged, by its inside, sides and corners; a drag anywhere else moves the picture. As in drawing programs, `Shift` keeps to one direction and `Ctrl` mirrors to the opposite side, also when pressed on the way.
 - **Precision:** a magnifier while dragging, arrow keys for 1 px and `Shift` for 0.1 px, `Shift` to lock an axis. Use a crosshair where the exact position matters.
 - **Keys:** single letters for modes, the usual `Ctrl` combinations for undo, redo, open and save. Single letters are ignored in input fields, all keys in dialogs. A letter is the first one of the label where possible, and keys that are standard in other programs keep their meaning. Buttons that write data or remove everything (*Annotate*, *Clear*) have no key. Keys with `Alt` are left to the browser. `Esc` goes back one level at a time. Keys are listed in the help and in the tooltips, a tap on `Alt` shows them on the buttons (drawn by [lib/keyhints.js](../src/web/lib/keyhints.js); each page has its own list), and what a key does can also be done with the mouse.
 - **Undo:** the tooltip names the step (*Undo: add point (top)*), `▾` jumps several steps, and a drag or a held arrow key is one step.
@@ -206,6 +207,8 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Of three mockups of the card info (compact list, labels beside the card, list with pieces of the card) the last won, with the labels as an option while the side panel is closed, the compact list on a phone, and a click that shows one entry alone | Built like that; the eyes hide single entries or a group | Mockups can be combined: ask what is good in each, not only which one wins. |
 | The values of the card info had no lines between their groups, and *Save: PNG* looked different in each app | The same line as between the settings of the other apps; one icon per kind of file, the picker's | A new app looks at its neighbours first: headings, lines, icons, sliders. |
 | "Can we also put the general UI layout … into some note or `components.html` file as guideline?" | Both: the [Layout](#layout) section has the rules, the gallery a working example with the same numbers | Describe the whole as well as the parts. What the code can show is shown by the code, not by a screenshot. |
+| "Maybe we can use Shift/Ctrl to change how resizing works (similar in other editing programs)" (boxes of the card info) | `Shift` for one direction, `Ctrl` for the opposite side as well | What people know from other programs needs no learning; use the same keys for the same thing. |
+| A wrong box: "could be done by just deleting a box"; all boxes right: "implicit if I save as feedback" | No marks for *wrong* or *checked*: removing says one, keeping as test data the other | Use an action that exists before adding a state for it. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

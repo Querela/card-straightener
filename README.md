@@ -49,7 +49,7 @@ uv run card-straightener models upscale drawing
 | Command | Purpose |
 | --- | --- |
 | `extract` | Detect, rectify and export cards; warnings, `manifest.jsonl`, debug grids. |
-| `webapp` | Serve the web apps (`src/web/`: corner picker, print bleed, line art, card info), with detection hints, debug layers and saving to `data/annotations.jsonl` for the picker. Called `picker` before 0.9.0. |
+| `webapp` | Serve the web apps (`src/web/`: corner picker, print bleed, line art, card info), with detection hints, debug layers and saving to `data/annotations.jsonl` for the picker, and checked boxes of the card info page to `data/info-boxes.jsonl` (`--info-boxes`). Called `picker` before 0.9.0. |
 | `bleed` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
 | `art` | Cut the art out of flat card images; the art window comes from the recognised card layout ([lab/layouts](lab/layouts/README.md)). |
 | `lineart` | Turn flat card images into line art to colour in, with presets and single settings; also a picture in flat colours with the lines (`--colors-image`), colour by numbers with a legend (`--numbers`), and all of them as SVG (`--svg`). `--remove-stamps` fills the set logos and the anniversary Pikachu of promo cards; `--mark` adds a cameo to the subject or removes any other object. Details: [docs/lineart.md](docs/lineart.md). |
@@ -63,6 +63,7 @@ Developer scripts, run with `uv run scripts/<name>.py`:
 
 | Script | Purpose |
 | --- | --- |
+| `scripts/info_boxes.py` | Compare what `info` recognises with the boxes checked on the card info page (`check`). |
 | `scripts/regression.py` | Store the outline of results you confirmed as good (`record`) and fail when a code change moves any of them (`check`). |
 | `scripts/cards.py` | Card count per example photo against the tags in `examples/links.jsonl` (`multiple` + `number`, else 1): extra cards on single-card photos (must stay 0) and cards found on multi-card photos, compared with the previous run (`data/cards/`). |
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). Real photos are also scored per annotated card (every found card paired with an annotation by overlap; missed and extra cards counted, plan 23); `--recall` prints whether each annotated card's outline was among the candidates at all (best IoU, rank, score), `--recall-images DIR` draws it. |
@@ -224,7 +225,7 @@ uv run card-straightener bleed examples --grid
 
 ## Card info (`card-straightener info`)
 
-Tells what a flat card shows: art window, printed border, energy type, stage, rule mark (V, ex, GX …), portrait of the trainer, badges (TAG TEAM, Ancient, Future …), 1st edition and known stamps, the era of the design, and where name, HP, attacks, weakness, illustrator, number and the other texts are printed (their places; they are not read). What is not recognised is left out; the set is never told, as its symbol is too small. The page *Card info* (`src/web/info.html`) shows the same: each value beside the piece of the card it comes from, or as labels around the card; a click shows one value alone, the eyes hide single boxes or groups. It saves the art window as PNG and the values as JSON. How it works: [docs/card-info.md](docs/card-info.md). How often the answers are right: [borders](lab/borders/README.md), [icons](lab/icons/README.md).
+Tells what a flat card shows: art window, printed border, energy type, stage, rule mark (V, ex, GX …), portrait of the trainer, badges (TAG TEAM, Ancient, Future …), 1st edition and known stamps, rarity symbol, the era of the design, and where name, HP, attacks, weakness, illustrator, number and the other texts are printed (their places; they are not read). What is not recognised is left out; the set is never told, as its symbol is too small. The page *Card info* (`src/web/info.html`) shows the same: each value beside the piece of the card it comes from, or as labels around the card; a click shows one value alone, the eyes hide single boxes or groups. It saves the art window as PNG and the values as JSON. With *Edit*, wrong boxes can be moved, resized or removed and missing ones added, with undo and a preview of the selected box; both files then use the corrected boxes, and with the backend they can be kept as test data for the recognition. How it works: [docs/card-info.md](docs/card-info.md). How often the answers are right: [borders](lab/borders/README.md), [icons](lab/icons/README.md).
 
 ```bash
 # one line per image
@@ -271,6 +272,7 @@ Each result carries warnings (printed, and stored in `manifest.jsonl` and `analy
 - `data/feedback.jsonl`: your verdicts (`good`/`ok`/`bad` with notes), with a snapshot of the result and the git commit.
 - `data/benchmarks/*.json`: one file per benchmark run with a label; each run is compared image by image with the previous one.
 - `data/cards/*.json`: one file per `scripts/cards.py` run (card counts per photo).
+- `data/info-boxes.jsonl`: checked places on flat cards, from *Keep as test data* on the card info page, one record per picture, found again by its SHA-256 ([docs/card-info.md](docs/card-info.md#test-data)). Replaced records go to `data/info-boxes.history.jsonl`.
 - `data/regression.jsonl`: the final outlines of results confirmed as good (84 points along the output crop, in photo coordinates, plus quad, bend and corner radius). `regression.py check` exits with an error when any outline moves by more than 2 px or 0.15 % of the card diagonal.
 
 Record a result once you have checked it (add `--depth` if it needs the depth model; recording again replaces the entry):
@@ -335,7 +337,7 @@ src/web/                 web apps: home screen (index.html), corner picker (pick
   detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache), models (dialog)
   bleed/                 the print bleed page: app (composition), settings (model), panel, icons
   lineart/               the line art page: app (composition), settings (model), engine (backend or browser), stage, panel, icons
-  info/                  the card info page: app (composition), values (model), labels (their places), engine, stage, panel, icons
+  info/                  the card info page: app (composition), values and edits (model), labels (their places), engine, stage, panel, icons
   public/                favicons and app icons, third-party.json and licenses/, share-target-sw.js (served at the root, unchanged)
 tests/python/            pytest suite (synthetic scenes, no network)
 tests/web/               node tests of src/web/ (npm test)

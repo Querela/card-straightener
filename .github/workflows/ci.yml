@@ -92,7 +92,7 @@ jobs:
 
       - name: Card info page
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: uv run --group e2e tests/e2e/e2e_info.py --synthetic --sections backend
+        run: uv run --group e2e tests/e2e/e2e_info.py --synthetic --sections backend edit
 
       - name: Corner picker
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

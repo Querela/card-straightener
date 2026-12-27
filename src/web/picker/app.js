@@ -12,7 +12,7 @@ import {
 import { downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
 import { acceptFiles, anyPopupOpen, createAppSwitcher, createDialog, createSidePanel, createStatusBar, createToasts } from '../ui/components.js';
 import {
-  AIDS, aidValue, createEdgePanel, createInfoPanel, createMeasurePanel, createMiniPreview, createPreviewPanel, createRadialMenu,
+  AIDS, aidValue, createEdgePanel, createInfoPanel, createMeasurePanel, createCardPreview, createPreviewPanel, createRadialMenu,
   createStatusChip, createToolbar, helpHTML,
 } from './ui.js';
 import { createImageMinimap, createViewer } from './viewer.js';
@@ -127,7 +127,7 @@ const chip = createStatusChip($('.backend-group'), () => checkBridge(true), (v) 
 // the backend's list entry of the open image (by path, or by content for a file opened from disk): its source links
 const info = createInfoPanel($('.info-panel'), (/** @type {any} */ im) => bridgeImages.find((e) => (im.path && e.path === im.path) || e.sha256 === im.sha256) || null);
 const preview = createPreviewPanel($('.preview-panel'), store, getSource);
-const mini = createMiniPreview($('.mini-preview'), store, getSource, () => preview.bend());
+const mini = createCardPreview($('.mini-preview'), store, getSource, () => preview.bend());
 $('[name="debend"]').addEventListener('change', () => mini.update()); // the mini preview follows Straighten bends
 // the Edges tab: the straightened card's edges at the Output tab's width; a click shows the spot in the photo
 const edgeGrid = createEdgeGridPanel($('.edge-grid-panel'), store, {

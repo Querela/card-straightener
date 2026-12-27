@@ -74,7 +74,12 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     if (!on) return;
     const r = root.getBoundingClientRect();
     menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4))}px`;
-    menu.style.top = `${r.bottom + 4}px`;
+    // Below the button, or above it if the list does not fit below and there is more room. A longer list scrolls.
+    const GAP = 4, below = innerHeight - r.bottom - 2 * GAP, above = r.top - 2 * GAP;
+    menu.style.maxHeight = '';
+    const up = menu.scrollHeight + 2 > below && above > below; // 2: its border
+    menu.style.maxHeight = `${Math.max(80, up ? above : below)}px`;
+    menu.style.top = `${up ? r.top - GAP - menu.offsetHeight : r.bottom + GAP}px`;
     const sel = /** @type {HTMLElement | null} */ (menu.querySelector('.combo-button__option--selected') || menu.querySelector('[data-value]'));
     if (sel) sel.focus();
   }
@@ -690,6 +695,112 @@ function createDialog(el) {
   return { ask, info, prompt, form, panel };
 }
 
-export { $, $$, esc, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton,
-  createPopupMenu, createSidePanel, createStatusBar, createToasts, updateBusyRing,
+// ==========================================================================
+// Section: loupe — a magnified view while something on the picture is dragged, or at the mouse (block: loupe)
+// ==========================================================================
+
+/**
+ * @template {any[]} A
+ * @param {HTMLElement} root the .viewer
+ * @param {(ctx: CanvasRenderingContext2D, size: number, dpr: number, ...what: A) => void} paint what is around the exact place, with that
+ *   in the middle; size: of the loupe in px. The transform is set for these px and stays so.
+ */
+function createLoupe(root, paint) {
+  const SIZE = 140;
+  const el = document.createElement('canvas');
+  el.className = 'loupe';
+  root.appendChild(el);
+  const ctx = /** @type {CanvasRenderingContext2D} */ (el.getContext('2d'));
+
+  return {
+    /** @param {boolean} on */
+    show(on) { el.classList.toggle('loupe--visible', on); },
+    /** Next to the cursor; above the finger on touch, so the finger does not hide it.
+     * @param {{x: number, y: number}} p px in the viewer @param {string} type of the pointer @param {{w: number, h: number}} box size of the viewer */
+    place(p, type, box) {
+      let x = type === 'touch' ? p.x - SIZE / 2 : p.x + 28;
+      let y = type === 'touch' ? p.y - SIZE - 70 : p.y - SIZE - 28;
+      if (x + SIZE > box.w - 4) x = p.x - SIZE - 28;
+      if (y < 4) y = type === 'touch' ? p.y + 70 : p.y + 28;
+      el.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
+    },
+    /** @param {A} what for `paint` */
+    draw(...what) {
+      const r = window.devicePixelRatio || 1;
+      if (el.width !== Math.round(SIZE * r)) { el.width = Math.round(SIZE * r); el.height = Math.round(SIZE * r); }
+      ctx.setTransform(r, 0, 0, r, 0, 0);
+      ctx.clearRect(0, 0, SIZE, SIZE);
+      paint(ctx, SIZE, r, ...what);
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(SIZE / 2, 0); ctx.lineTo(SIZE / 2, SIZE / 2 - 8); ctx.moveTo(SIZE / 2, SIZE / 2 + 8); ctx.lineTo(SIZE / 2, SIZE);
+      ctx.moveTo(0, SIZE / 2); ctx.lineTo(SIZE / 2 - 8, SIZE / 2); ctx.moveTo(SIZE / 2 + 8, SIZE / 2); ctx.lineTo(SIZE, SIZE / 2);
+      ctx.stroke();
+    },
+  };
+}
+
+/**
+ * Move a floating panel by dragging `handle` (not its buttons), kept inside its positioned parent.
+ * @param {HTMLElement} root the panel (position: absolute) @param {HTMLElement} handle
+ */
+function draggable(root, handle) {
+  /** @type {{x: number, y: number, left: number, top: number} | null} */
+  let drag = null;
+  handle.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+    if (/** @type {HTMLElement} */ (e.target).closest('button')) return;
+    const r = root.getBoundingClientRect(), pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
+    drag = { x: e.clientX, y: e.clientY, left: r.left - pr.left, top: r.top - pr.top };
+    handle.setPointerCapture(e.pointerId);
+  });
+  handle.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => {
+    if (!drag) return;
+    const pr = /** @type {HTMLElement} */ (root.offsetParent || document.body).getBoundingClientRect();
+    const left = Math.min(Math.max(0, drag.left + e.clientX - drag.x), pr.width - root.offsetWidth);
+    const top = Math.min(Math.max(0, drag.top + e.clientY - drag.y), pr.height - root.offsetHeight);
+    Object.assign(root.style, { left: `${left}px`, top: `${top}px`, right: 'auto' });
+    root.dataset.moved = 'true'; // placed by hand: automatic placement leaves it alone
+  });
+  const stop = () => { drag = null; };
+  handle.addEventListener('pointerup', stop);
+  handle.addEventListener('pointercancel', stop);
+}
+
+/**
+ * A small picture of what is worked on, in a floating panel that can be moved by its header and folded (block: mini-preview).
+ * @param {HTMLElement} root the .mini-preview, inside the viewer; its markup: ../gallery/sections.js
+ * @param {(canvas: HTMLCanvasElement) => boolean | null} paint in the next frame after `update`; false: there is nothing to show now, null: the panel goes away
+ */
+function createMiniPreview(root, paint) {
+  const canvas = /** @type {HTMLCanvasElement} */ ($(root, '.mini-preview__canvas'));
+  const toggle = $(root, '.mini-preview__toggle');
+  let frame = 0;
+  let collapsed = false;
+
+  function render() {
+    frame = 0;
+    const shown = paint(canvas);
+    root.classList.toggle('mini-preview--visible', shown !== null);
+    root.classList.toggle('mini-preview--empty', shown === false);
+  }
+
+  function update() {
+    if (!frame) frame = requestAnimationFrame(render);
+  }
+
+  toggle.addEventListener('click', () => {
+    collapsed = !collapsed;
+    root.classList.toggle('mini-preview--collapsed', collapsed);
+    toggle.textContent = collapsed ? '▸' : '▾';
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    update();
+  });
+  draggable(root, $(root, '.mini-preview__header'));
+
+  return { update };
+}
+
+export { $, $$, esc, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
+  createMiniPreview, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
   createSettingHelp, settingHelp, settingName, settingRow };

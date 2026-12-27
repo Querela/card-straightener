@@ -45,7 +45,7 @@ uv run lab/collection/malie.py cards
 ```
 
 - **Rules contradict each other** (checked 2026-12-26): the site offers its data "for easier scraping" and asks for a credit, but the `robots.txt` of its image server excludes all automated access. Decision of the user: targeted loading is fine, not everything, at most 2 GB for now. The script stops at that limit. On 2026-12-27 the user raised the limit for all images that plan 34 loads, from both sources together, to 5 GB.
-- **Size:** all 5,317 English pictures would be about 3.2 GB (0.6 MB each). The selection is 1,663 pictures, about 1 GB: up to 5 cards per kind of frame (1 for full art), 8 per trainer, and all of 30th Celebration.
+- **Size:** all 5,317 English pictures would be about 3.2 GB (0.6 MB each). The selection is 1,767 pictures, about 1 GB: up to 5 cards per kind of frame (1 for full art), 8 per trainer, 24 per new rarity symbol, and all of 30th Celebration.
 - **Rate:** one connection, 1.5 s pause after each file, backing off as above; each file is loaded once.
 - **Where:** `out/collection/malie/`, not the shared collection, whose manifest only knows TCGdex.
 - **Credit:** malie.io, to be named in the About list if something made from its images is published.

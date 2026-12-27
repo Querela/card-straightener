@@ -67,6 +67,7 @@ KINDS = {
     "edition": Kind((4, 172, 40, 40), 0.6, 0.0, second=(32, 294, 40, 38)),
     "delta": Kind((102, 8, 60, 22), 0.6, 0.0),
 }
+ALL = (*KINDS, "rarity")  # with what rarity.py finds
 
 
 class Matcher:

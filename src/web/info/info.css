@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Page: info.html — card info (info-app, info-group, info-row, info-eye, info-dot, info-legend)
+   Page: info.html — card info (info-app, info-corrections, info-group, info-row, info-eye, info-dot, info-legend)
    ========================================================================== */
 
 .info-app__file {
@@ -25,6 +25,26 @@
 .info-drawing {
   margin-top: var(--space-3);
 }
+
+.info-corrections {
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.info-corrections[hidden] {
+  display: none;
+}
+
+.info-corrections__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: var(--space-2);
+}
+
+/* the notes in the list of Add wrap instead of making it wide */
+.combo-button__menu[data-combo="add-box"] { max-width: 240px; }
 
 /* the line between two groups, as between the settings of the other apps */
 .info-group + .info-group,
@@ -64,7 +84,7 @@
 
 .info-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 10px 30px;
+  grid-template-columns: minmax(0, 1fr) 12px 30px;
   align-items: center;
   gap: var(--space-1);
   border-radius: 4px;
@@ -98,6 +118,44 @@
   outline: 1px solid var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 25%, transparent);
 }
+
+.info-row__mark {
+  display: grid;
+  place-items: center;
+}
+
+.info-row__edited {
+  color: var(--color-accent);
+}
+
+.info-row--removed .info-row__label {
+  text-decoration: line-through;
+}
+
+.info-row--removed .info-row__value {
+  color: var(--color-muted);
+}
+
+/* ↺ has its own column while the boxes are edited */
+.info-row__reset {
+  display: none;
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.info-row__reset:hover { color: var(--color-text); }
+.info-values--editing .info-row { grid-template-columns: minmax(0, 1fr) 12px 26px 30px; }
+.info-values--editing .info-row__reset { display: block; visibility: hidden; }
+.info-values--editing .info-row--edited .info-row__reset { visibility: visible; }
+
+.info-row__piece canvas[hidden],
+.info-row__piece [hidden] { display: none; }
 
 .info-row__piece {
   display: grid;
@@ -166,6 +224,10 @@
   cursor: pointer;
 }
 
+.info-eye--none {
+  visibility: hidden;
+}
+
 .info-eye:hover {
   color: var(--color-text);
 }
@@ -200,7 +262,9 @@
 /* below the picture there is little height: one line per value, without the piece of the card */
 @media (max-width: 800px) {
   .info-row__piece { display: none; }
-  .info-row { grid-template-columns: minmax(0, 1fr) 10px 40px; }
+  .info-row { grid-template-columns: minmax(0, 1fr) 12px 40px; }
+  .info-values--editing .info-row { grid-template-columns: minmax(0, 1fr) 12px 36px 40px; }
+  .info-row__reset { width: 36px; height: 36px; }
 
   .info-row__main,
   .info-row--short .info-row__main { min-height: 36px; }

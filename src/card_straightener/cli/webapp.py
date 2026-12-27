@@ -43,7 +43,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from card_straightener import MODELS_DIR
+from card_straightener import MODELS_DIR, boxes
 from card_straightener import PROJECT_ROOT as ROOT
 from card_straightener.about import about
 from card_straightener.bundle import package_entry, package_zip
@@ -137,7 +137,7 @@ class Bridge:
 
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
                  cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False, edge_model: bool = False,
-                 masked_pass: str = "auto", palettes: Path = PALETTES_DIR):
+                 masked_pass: str = "auto", palettes: Path = PALETTES_DIR, info_boxes: Path = boxes.INFO_BOXES_FILE):
         self.dirs = [d.resolve() for d in dirs]
         # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
         self.keep_uploads = uploads is not None
@@ -149,6 +149,7 @@ class Bridge:
         else:
             self.uploads = Path(tempfile.mkdtemp(prefix="card-picker-uploads-")).resolve()
         self.annotations = annotations
+        self.info_boxes = info_boxes
         self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model, masked_pass=masked_pass)
         self.cache_size = cache_size
         self._detections: OrderedDict[tuple, Detection] = OrderedDict()  # per (path, single): steps 1-3, shared by its cards
@@ -419,6 +420,25 @@ class Bridge:
         """What a flat card shows and where (plan 34): `CardInfo.record`."""
         return inspect(load_image(self.resolve(payload.get("path"))).bgr).record()
 
+    def keep_boxes(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Keep the checked boxes of a flat card as test data (plan 35), with what is recognised now. Only its hash
+        tells which picture it is, so an upload may be a temporary one."""
+        p, name = self.resolve(payload.get("path")), payload.get("name")
+        if not isinstance(name, str) or not 0 < len(name) <= 255:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, "name must be the file name of the card")
+        try:
+            right = boxes.checked(payload.get("boxes"))
+        except ValueError as exc:
+            raise BridgeError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+        card = load_image(p).bgr
+        h, w = card.shape[:2]
+        record = boxes.keep(self.sha256(p), name, (w, h), right, boxes.boxes(inspect(card).record(), w / h), self.info_boxes)
+        return {"ok": True, "record": record, "file": rel_path(self.info_boxes)}
+
+    def kept_boxes(self, sha256: str) -> dict[str, Any]:
+        """The kept boxes of a flat card, for the page to go on with them; `record` is null if there are none."""
+        return {"record": boxes.kept(sha256, self.info_boxes)}
+
     def lineart(self, payload: dict[str, Any]) -> tuple[bytes, str]:
         """The line art of a flat card (plan 30): body and content type. `options`: the settings that
         differ from the defaults; `colors`: flat colours, too. Without `picture` the answer is
@@ -515,6 +535,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
       All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, and &single=1.
     * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
     * POST /api/info: {path}: what a flat card shows and where (plan 34).
+    * POST /api/info-boxes: {path, name, boxes}: keep the checked boxes of a flat card as test data (plan 35).
+    * GET /api/info-boxes?sha256=: the kept record of a picture, or null.
     * POST /api/lineart: {path, options, picture | svg, dpi}: line art of a flat card (plan 30).
     * POST /api/save: JSON annotation (quad, edge points, pins, guides, bend, note) of one card: `card`
       replaces that saved card, null adds a new card (plan 22); the old record goes to the history file.
@@ -601,6 +623,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._json(bridge.images())
                 if route == ("GET", "/api/picks"):
                     return self._json(bridge.picks(q.get("sha256", "")))
+                if route == ("GET", "/api/info-boxes"):
+                    return self._json(bridge.kept_boxes(q.get("sha256", "")))
                 if route == ("GET", "/api/palettes"):
                     return self._json(bridge.palettes())
                 if route == ("GET", "/api/image"):
@@ -622,6 +646,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._json(bridge.upload(self.rfile.read(length), name))
                 if route == ("POST", "/api/info"):
                     return self._json(bridge.info(self._json_body(10_000)))
+                if route == ("POST", "/api/info-boxes"):
+                    return self._json(bridge.keep_boxes(self._json_body(100_000)))
                 if route == ("POST", "/api/lineart"):
                     return self._send(HTTPStatus.OK, *bridge.lineart(self._json_body(200_000)))
                 if route == ("POST", "/api/save"):
@@ -682,6 +708,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="several cards: look again with the found cards masked out, as extract --masked-pass "
                         "(auto = when at least two cards were found)")
     p.add_argument("--annotations", type=Path, default=ANNOTATIONS_FILE, help="where saved corners go")
+    p.add_argument("--info-boxes", type=Path, default=boxes.INFO_BOXES_FILE, help="where the card info page keeps checked boxes as test data")
     p.add_argument("--uploads", type=Path, help="keep pictures uploaded from the browser in this folder "
                    "(default: a temporary folder, removed on exit; uploads cannot be annotated then)")
     p.add_argument("--pens", type=Path, default=PALETTES_DIR, help="folder with palettes of pens for colour by numbers (default data/pens)")
@@ -691,7 +718,7 @@ def main(argv: list[str] | None = None) -> int:
     if not dirs:
         p.error("no existing image folder given")
     bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion,
-                    edge_model=args.edge_model, masked_pass=args.masked_pass, palettes=args.pens)
+                    edge_model=args.edge_model, masked_pass=args.masked_pass, palettes=args.pens, info_boxes=args.info_boxes)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))

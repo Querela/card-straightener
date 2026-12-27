@@ -4,8 +4,8 @@
   uv run lab/collection/malie.py cards --dry-run    # what the selection holds and how much space it takes
   uv run lab/collection/malie.py cards              # load it -> out/collection/malie/, stops at the size limit
 
-A selection and never everything: a few cards of each kind of frame, all trainers' Pokémon up to a number, and
-the sets that TCGdex has no images of. Stop with Ctrl-C and start again at any time.
+A selection and never everything: a few cards of each kind of frame and of each new rarity symbol, all trainers'
+Pokémon up to a number, and the sets that TCGdex has no images of. Stop with Ctrl-C and start again at any time.
 """
 
 from __future__ import annotations
@@ -24,6 +24,8 @@ PAUSE = 1.5  # s after each file; never less
 PER_KIND = 5  # cards of one kind of frame
 FULL_ART = 1  # the same for full art, which has hardly any frame
 PER_TRAINER = 8
+PER_RARITY = 24  # cards of each rarity since Scarlet & Violet whose symbol is not one of the three old ones
+OLD_SYMBOLS = {"SOLID_CIRCLE", "SOLID_DIAMOND", "SOLID_STAR", "BLACK_STAR_PROMO", ""}
 WHOLE = {"me5-5"}  # 30th Celebration: new, with frames of its own
 LIMIT = 2000  # MB in FOLDER at most (user, 2026-12-26)
 SIZE = 0.6  # MB of an image, until enough are there to measure
@@ -63,7 +65,7 @@ def kind(name: str, card: dict) -> tuple:
 def selection(sets: dict[str, list[dict]]) -> dict[str, tuple[str, dict]]:
     """Path of each chosen picture -> (why, card). The foil variants of a card share its picture."""
     out: dict[str, tuple[str, dict]] = {}
-    kinds, trainers = defaultdict(dict), defaultdict(dict)
+    kinds, trainers, symbols = defaultdict(dict), defaultdict(dict), defaultdict(dict)
     for name, cards in sets.items():
         for c in cards:
             if not (path := image(c)):
@@ -73,10 +75,12 @@ def selection(sets: dict[str, list[dict]]) -> dict[str, tuple[str, dict]]:
             if c.get("card_type") == "POKEMON" and ("'s " in c["name"] or "’s " in c["name"]):
                 trainers[c["name"].replace("’", "'").split("'s ")[0]][path] = c
             kinds[kind(name, c)][path] = c
-    for why, groups in (("trainer", trainers), ("kind", kinds)):
+            if (symbol := (c.get("rarity") or {}).get("icon", "")) not in OLD_SYMBOLS:
+                symbols[symbol][path] = c
+    for why, groups in (("trainer", trainers), ("kind", kinds), ("rarity", symbols)):
         for key, paths in groups.items():
             names = sorted(paths)
-            most = PER_TRAINER if why == "trainer" else FULL_ART if key[-1] else PER_KIND
+            most = {"trainer": PER_TRAINER, "rarity": PER_RARITY}.get(why) or (FULL_ART if key[-1] else PER_KIND)
             # Spread over the sets.
             for i in np.unique(np.linspace(0, len(names) - 1, min(most, len(names))).astype(int)):
                 out.setdefault(names[i], (why, paths[names[i]]))

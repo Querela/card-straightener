@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,25 @@ def _to_history(path: Path, records: list[dict[str, Any]], reason: str) -> None:
         append_jsonl(history_path(path), r | {"replaced_at": now, "reason": reason})
 
 
+def replace_record(path: Path, same: Callable[[dict[str, Any]], bool], record: dict[str, Any]) -> None:
+    """Write `record` in place of the first one that is `same`, or at the end, keeping comment lines and the order of the
+    file. The replaced records go to the history file."""
+    with ANNOTATIONS_LOCK:
+        text = json.dumps(record, ensure_ascii=False, default=to_jsonable)
+        out, old = [], []
+        for ln, r in _read_lines(path):
+            if r is None or not same(r):
+                out.append(ln)
+                continue
+            if not old:  # duplicates are dropped
+                out.append(text)
+            old.append(r)
+        if not old:
+            out.append(text)
+        _to_history(path, old, "replaced")
+        _write_lines(path, out)
+
+
 def upsert_annotation(source: str | Path, quad: list[list[float]], note: str = "",
                       path: Path = ANNOTATIONS_FILE, checked_by: str = "user feedback",
                       extra: dict[str, Any] | None = None, card: int | None = 1) -> dict[str, Any]:
@@ -143,26 +163,12 @@ def upsert_annotation(source: str | Path, quad: list[list[float]], note: str = "
     """
     with ANNOTATIONS_LOCK:
         key = rel_path(source)
-        lines = _read_lines(path)
         if card is None:
-            seen = [card_of(r) for _, r in lines if r is not None and r.get("path") == key]
+            seen = [card_of(r) for _, r in _read_lines(path) if r is not None and r.get("path") == key]
             seen += [card_of(r) for r in read_jsonl(history_path(path)) if r.get("path") == key]
             card = max(seen, default=0) + 1
         record = {"path": key, "card": card, "quad": quad, "checked_by": checked_by, "note": note} | (extra or {})
-        text = json.dumps(record, ensure_ascii=False, default=to_jsonable)
-        out, old, placed = [], [], False
-        for ln, r in lines:
-            if r is not None and r.get("path") == key and card_of(r) == card:
-                old.append(r)
-                if not placed:  # in place of the first one (duplicates of the card are dropped)
-                    out.append(text)
-                    placed = True
-                continue
-            out.append(ln)
-        if not placed:
-            out.append(text)
-        _to_history(path, old, "replaced")
-        _write_lines(path, out)
+        replace_record(path, lambda r: r.get("path") == key and card_of(r) == card, record)
         return record
 
 

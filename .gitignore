@@ -28,6 +28,9 @@ data/tcgmikmoe
 # card lists (PDF) saved from pokemon.com (lab/icons/checklist.py)
 data/cardlists/
 
+# various miscellaneous informational webpages
+data/webpages/
+
 # examples (not included due to copyright)
 examples/*.png
 examples/*.jpg

@@ -19,6 +19,14 @@ registerIcons({
     on: WINDOW + label(5, 6) + label(13, 14),
     off: WINDOW,
   },
+  steps: { // of the undo list
+    move: rect(9, 5, 12, 10, 0, CARDS, 'none', 1.6) + path('M7 10H1M4 7L1 10L4 13M23 10H29M26 7L29 10L26 13', INK),
+    resize: `<rect x="4" y="5" width="14" height="10" fill="none" stroke="${PHOTO}" stroke-width="1.3" stroke-dasharray="2.4 1.8"/>` + rect(4, 2, 22, 15, 0, CARDS, 'none', 1.6) + rect(24, 15, 4, 4, 0, INK, DARK, 1.2),
+    add: rect(3, 4, 14, 12, 0, CARDS, 'none', 1.6) + path('M24 5V15M19 10H29', INK, 1.8),
+    remove: rect(3, 4, 14, 12, 0, PHOTO, 'none', 1.4) + path('M20.5 6.5L27.5 13.5M27.5 6.5L20.5 13.5', INK, 1.8),
+    reset: rect(3, 4, 14, 12, 0, PHOTO, 'none', 1.4) + path('M22 6L19.5 8.5L22 11M20 8.5H24Q28 8.5 28 12T24 15.5', INK, 1.6),
+    restore: rect(3, 4, 14, 12, 0, CARDS, 'none', 1.6) + path('M24 3V12M20.5 8.5L24 12L27.5 8.5M19 16H29', INK, 1.6),
+  },
   save: {
     art: PNG_FILE,
     values: JSON_FILE,
