@@ -64,6 +64,17 @@ const ICONS = {
     load: path('M15 2V12M10.5 8L15 12.5L19.5 8M5 13V17.5H25V13', INK, 1.7),
     models: path('M15 2L25 7L15 12L5 7zM5 11L15 16L25 11', INK),
   },
+  // the measuring panel
+  measure: {
+    point: cross(15, 10, 6, 1.8),
+    distance: path('M5 15L25 5', YELLOW, 1.4) + cross(5, 15) + cross(25, 5),
+    polygon: `<path d="M5 15L10 3.5L25 6L21 17z" fill="rgb(255 224 102 / 0.2)" stroke="${YELLOW}" stroke-width="1.4" stroke-linejoin="round"/>`
+      + dot(5, 15, YELLOW, 1.8) + dot(10, 3.5, YELLOW, 1.8) + dot(25, 6, YELLOW, 1.8) + dot(21, 17, YELLOW, 1.8),
+  },
+  copy: {
+    text: path('M8.5 1.5H18L22.5 6V18.5H8.5zM18 1.5V6h4.5', INK, 1.4) + path('M11.5 9.5h8M11.5 12.5h8M11.5 15.5h5', ACCENT, 1.3),
+    json: JSON_FILE,
+  },
 };
 
 /** The icons of an app's own menus, or more entries of a shared one. @param {Record<string, Record<string, string>>} icons */

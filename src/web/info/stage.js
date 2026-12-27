@@ -4,13 +4,16 @@
  * can be dragged, as a drag anywhere else moves the picture. Moving and zooming: ../ui/stage.js.
  */
 import { createLoupe } from '../ui/components.js';
+import { CORNER_RADIUS_RATIO } from '../lib/bend.js';
+import { boxOffset } from '../lib/measure.js';
+import { cardView, createMeasuring } from '../ui/measure.js';
 import { createPanZoom } from '../ui/stage.js';
 import { dragBox, sameBox } from './edits.js';
 import { atBoxes, beside } from './labels.js';
 import { GROUPS, labelText } from './values.js';
 
 /** @typedef {import('./values.js').Entry} Entry */
-/** @typedef {{image: ImageBitmap, entries: Entry[], hidden: Set<string>, chosen: number, labels: boolean, width: number, editing: boolean, part: Part}} Scene chosen: index of an entry, -1 for none; width: factor of the lines; part: of the chosen box, that the arrow keys move */
+/** @typedef {{name: string, image: ImageBitmap, entries: Entry[], hidden: Set<string>, chosen: number, labels: boolean, width: number, editing: boolean, part: Part}} Scene chosen: index of an entry, -1 for none; width: factor of the lines; part: of the chosen box, that the arrow keys move */
 /** @typedef {import('./edits.js').Part} Part */
 /** @typedef {import('./values.js').Box} Box */
 
@@ -22,12 +25,12 @@ const FONT = 12; // px
 export const WHOLE = /** @type {Part} */ ({ x: 0, y: 0 });
 
 /**
- * @param {HTMLElement} root the .viewer
- * @param {{onChoose: (i: number) => void, onPart: (part: Part) => void, onBox: (i: number, box: Box, part: Part) => void, onDraw: () => void, ignoreClick: () => boolean}} on
+ * @param {HTMLElement} root the .viewer @param {HTMLButtonElement} ruler the button of the measuring panel
+ * @param {{onChoose: (i: number) => void, onPart: (part: Part) => void, onBox: (i: number, box: Box, part: Part) => void, onDraw: () => void, onMeasure: () => void, toast: (text: string, kind: 'ok' | 'error' | 'info') => void, ignoreClick: () => boolean}} on
  *   onChoose: an entry was clicked, -1 for none; onPart: a handle of the chosen box, or the box itself; onBox: it was dragged;
- *   onDraw: the picture, its place or a box has changed
+ *   onDraw: the picture, its place or a box has changed; onMeasure: something of the measuring has changed
  */
-export function createStage(root, on) {
+export function createStage(root, ruler, on) {
   const canvas = /** @type {HTMLCanvasElement} */ (root.querySelector('canvas'));
   /** @type {Scene | null} */ let scene = null;
   let hovered = -1;
@@ -45,9 +48,9 @@ export function createStage(root, on) {
     return entries.flatMap((e, i) => (e.box && (chosen >= 0 && !editing ? i === chosen : i === chosen || !hidden.has(e.id)) ? [i] : []));
   }
 
-  /** The card in the stage. */
-  function card() {
-    const { image } = /** @type {Scene} */ (scene), { scale, left, top } = zoomer.view;
+  /** The card in the stage. @param {import('../ui/stage.js').View} [view] */
+  function card({ scale, left, top } = zoomer.view) {
+    const { image } = /** @type {Scene} */ (scene);
     return { x: left, y: top, w: image.width * scale, h: image.height * scale };
   }
 
@@ -59,9 +62,9 @@ export function createStage(root, on) {
     return place(boxOf(i));
   }
 
-  /** @param {Box} box in the stage */
-  function place([x0, y0, x1, y1]) {
-    const { x, y, w, h } = card();
+  /** @param {Box} box in the stage @param {import('../ui/stage.js').View} [view] */
+  function place([x0, y0, x1, y1], view) {
+    const { x, y, w, h } = card(view);
     return { x: x + x0 * w, y: y + y0 * h, w: (x1 - x0) * w, h: (y1 - y0) * h };
   }
 
@@ -239,7 +242,31 @@ export function createStage(root, on) {
     }
   }
 
-  const zoomer = createPanZoom(root, canvas, {
+  /** Distances are to the chosen box, else to the edge of the card. */
+  const measuring = createMeasuring(/** @type {HTMLElement} */ (root.querySelector('[data-role="measure"]')), ruler, {
+    ready: () => !!scene,
+    subject() {
+      if (!scene) return null;
+      const { name, image: { width: w, height: h }, entries, chosen } = scene, box = chosen >= 0 && entries[chosen].box ? boxOf(chosen) : null;
+      return { name, width: w, offset: (p) => (box ? boxOffset(p, [box[0] * w - 0.5, box[1] * h - 0.5, box[2] * w - 0.5, box[3] * h - 0.5], entries[chosen].label)
+        : boxOffset(p, [-0.5, -0.5, w - 0.5, h - 0.5], 'card', CORNER_RADIUS_RATIO * w)) };
+    },
+    sheets: (view) => (scene ? [{ view: cardView(view.left, view.top, view.scale), area: [-0.5, -0.5, scene.image.width - 0.5, scene.image.height - 0.5] }] : []),
+    marks(ctx, view) { // plain boxes, without labels and handles
+      for (const i of visible()) {
+        const r = place(boxOf(i), view);
+        ctx.strokeStyle = i === scene?.chosen ? ACCENT : colors[/** @type {Scene} */ (scene).entries[i].group];
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(r.x, r.y, r.w, r.h);
+      }
+    },
+    texts: { readout: 'Pixel of the picture under the pointer and its distance to the chosen box, else to the edge of the card, + = outward', off: 'clicks choose no box' },
+    draw: () => zoomer.draw(),
+    onChange() { if (measuring.on) hovered = -1; on.onMeasure(); },
+    toast: on.toast,
+  });
+
+  const zoomer = createPanZoom(root, canvas, measuring.wrap({
     get: () => (scene ? { key: scene.image, w: scene.image.width, h: scene.image.height, pixel: 1 } : null),
     paint(ctx, { scale, left, top }) {
       const { image } = /** @type {Scene} */ (scene);
@@ -285,7 +312,7 @@ export function createStage(root, on) {
     },
     onLeave() { if (hovered >= 0) { hovered = -1; zoomer.draw(); } },
     ignoreClick: on.ignoreClick,
-  });
+  }));
 
   return {
     /** @param {Scene | null} next */
@@ -300,7 +327,9 @@ export function createStage(root, on) {
     hover(i) { if (i !== hovered) { hovered = i; zoomer.draw(); } },
     fit: zoomer.fit,
     zoom: zoomer.zoom,
-    reset: zoomer.reset,
+    /** For another card. */
+    reset() { zoomer.reset(); measuring.reset(); },
+    measuring,
     boxOf,
     card,
     rect,

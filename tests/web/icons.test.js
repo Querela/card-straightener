@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { menuIcon } from '../../src/web/ui/icons.js';
 import { stepIcon } from '../../src/web/picker/icons.js';
 import { createStore, PLACE_KINDS, SHOW_GROUPS } from '../../src/web/picker/picker.js';
-import { ADOPTS, AIDS, COPY_FORMATS, EXPORTS, GRIDS, LINE_MODES, MEASURES } from '../../src/web/picker/ui.js';
+import { ADOPTS, AIDS, EXPORTS, LINE_MODES } from '../../src/web/picker/ui.js';
+import { COPY_FORMATS, GRIDS, MEASURES } from '../../src/web/lib/measure.js';
 import '../../src/web/lineart/icons.js'; // register theirs
 import '../../src/web/info/icons.js';
 

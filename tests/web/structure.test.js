@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPS as LISTED } from '../../src/web/ui/components.js';
+import { MEASURE_KEYS } from '../../src/web/ui/measure.js';
 
 const WEB = fileURLToPath(new URL('../../src/web', import.meta.url));
 const APPS = ['picker', 'bleed', 'lineart', 'info'];
@@ -63,6 +64,26 @@ test('structure: the toolbars have the order of the style guide', () => {
     assert.deepEqual(found, [...found].sort((a, b) => a - b), `${file}: ${all}`);
     assert.deepEqual(all.slice(-2), ['help', 'about'], file);
     assert.equal(all.length - 3, at('save', 'export'), `${file}: only help and about after Save`);
+  }
+});
+
+test('structure: every app has the ruler button and the measuring panel', () => {
+  for (const app of APPS) {
+    const html = readFileSync(join(WEB, `${app}.html`), 'utf8');
+    assert.equal(html.match(/data-action="measure-panel-toggle"/g)?.length, 1, app);
+    assert.match(html, /class="measure-panel[ "]/, app);
+  }
+});
+
+test('structure: no key is used twice within an app', () => {
+  for (const app of APPS) {
+    const file = app === 'picker' ? 'picker/keyhints.js' : `${app}/app.js`;
+    const list = /const \w*KEYS = \[\n(.+?)\n\];/s.exec(readFileSync(join(WEB, file), 'utf8'))?.[1] || '';
+    assert.match(list, /\.\.\.MEASURE_KEYS/, `${file} has the keys of measuring`);
+    const own = [...list.matchAll(/\bkey: '([^']+)'/g)].map((m) => m[1]).filter((k) => /^[A-Z]$/.test(k));
+    assert.ok(own.length > 1, file);
+    const all = [...own, ...MEASURE_KEYS.map((k) => k.key).filter((k) => k.length === 1)];
+    assert.equal(new Set(all).size, all.length, `${file}: ${all}`);
   }
 });
 

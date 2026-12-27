@@ -6,11 +6,12 @@ Not part of the pytest suite. Sections (all by default, the ones that can run):
   is recognised on a real card, as no such picture is in git): the list, one entry alone, the eyes, the labels,
   saving, the phone width, what is kept for the next visit.
 - edit: correcting the boxes (plan 35), with the same invented record.
+- measuring: the measuring tools (plan 36), with the same record: distances to the chosen box, no box is chosen or edited by a click.
 - static: the build on a plain server, computing in the browser: the question before the download, the same values
   as Python's. Needs `uv run scripts/build_offline.py && npm run build`.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
-Run:          uv run --group e2e tests/e2e/e2e_info.py [--synthetic | --image examples/SWSH9_EN_69.png] [--sections backend edit] [--shots DIR]
+Run:          uv run --group e2e tests/e2e/e2e_info.py [--synthetic | --image examples/SWSH9_EN_69.png] [--sections backend edit measuring] [--shots DIR]
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
+from measuring import CLIPBOARD, at as card_at, check_measuring, check_phone, overlaps, state as page_state
 from page_clock import follow_page
 from PIL import Image
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
@@ -609,6 +611,59 @@ def touch(browser, url: str, image: Path, shots: Path | None) -> None:
     page.context.close()
 
 
+def measuring(browser, image: Path, shots: Path | None) -> None:
+    app, readout = "CS.info", '.measure-panel [data-role="readout"]'
+    with Image.open(image) as im:
+        w, h = im.size
+    with served() as (url, _):
+        page = laptop(browser, url)
+        page.context.grant_permissions(CLIPBOARD)
+        page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
+        open_card(page, image)
+        check("measuring: the toolbar fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))
+        check_measuring(page, check, app, (w, h), "() => JSON.stringify([CS.info.chosen, CS.info.hidden, CS.info.editing, CS.info.edits])")
+
+        # distances to the chosen box, and no editing meanwhile
+        page.keyboard.press("e")
+        page.click(f'[data-choose="{index(page, "layout")}"]')
+        page.keyboard.press("m")
+        page.mouse.move(*card_at(page, app, 0.15 * w, 0.3 * h))
+        text = page.inner_text(readout).replace("\xa0", " ")
+        d = float(text.split(" left −")[1].split(" px")[0]) if "Art window left −" in text else 0
+        check("measuring: distances are to the chosen box", abs(d - 0.05 * w) < 1.5, text)
+        x, y = card_at(page, app, 0.2 * w, 0.3 * h)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 30, y, steps=3)
+        page.mouse.up()
+        page.mouse.move(*card_at(page, app, 0.3 * w, 0.3 * h))
+        page.mouse.click(*card_at(page, app, 0.3 * w, 0.3 * h))
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("Delete")
+        page.keyboard.press("Escape")  # there are no points left: ends measuring, the box stays selected
+        check("measuring: clicks, drags and keys leave the selected box alone", state(page, "edits") == {} and state(page, "chosen") == index(page, "layout") and not page_state(page, app)["on"])
+        page.keyboard.press("m")
+        page.keyboard.press("e")
+        page.keyboard.press("e")
+        check("measuring: Edit ends it", state(page, "editing") and not page_state(page, app)["on"])
+        page.keyboard.press("f")
+        if shots:
+            page.screenshot(path=str(shots / "info-measuring.png"))
+        check("measuring: the preview of the box is clear of the panel", not overlaps(page, ".measure-panel", ".mini-preview"))
+        page.context.close()
+
+        page = browser.new_context(viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True, device_scale_factor=2).new_page()
+        watch(page)
+        page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
+        page.goto(url)
+        page.wait_for_selector(".backend-group--connected", timeout=20_000)
+        open_card(page, image)
+        check_phone(page, check, app, (w, h))
+        if shots:
+            page.screenshot(path=str(shots / "info-measuring-phone.png"))
+        page.context.close()
+
+
 def phone_and_next_visit(page: Page, image: Path, shots: Path | None) -> None:
     page.click('[data-eye="border"]')
     page.set_viewport_size({"width": 390, "height": 780})
@@ -669,7 +724,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SWSH9_EN_69.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "edit", "static"), default=["backend", "edit", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "edit", "measuring", "static"), default=["backend", "edit", "measuring", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -685,6 +740,8 @@ def main() -> int:
             backend(browser, args.image, args.shots)
         if "edit" in args.sections:
             edit(browser, args.image, args.shots)
+        if "measuring" in args.sections:
+            measuring(browser, args.image, args.shots)
         if "static" in args.sections:
             if (ROOT / "dist" / "web" / "offline.json").exists() and (ROOT / "dist" / "web" / "info.html").exists():
                 static(browser, args.image, args.shots)

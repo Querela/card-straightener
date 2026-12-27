@@ -12,7 +12,7 @@ import {
 import { downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
 import { acceptFiles, anyPopupOpen, createAppSwitcher, createDialog, createSidePanel, createStatusBar, createToasts } from '../ui/components.js';
 import {
-  AIDS, aidValue, createEdgePanel, createInfoPanel, createMeasurePanel, createCardPreview, createPreviewPanel, createRadialMenu,
+  AIDS, aidValue, createEdgePanel, createInfoPanel, createPhotoMeasurePanel, createCardPreview, createPreviewPanel, createRadialMenu,
   createStatusChip, createToolbar, helpHTML,
 } from './ui.js';
 import { createImageMinimap, createViewer } from './viewer.js';
@@ -120,7 +120,7 @@ const viewer = createViewer(viewerRoot, store, {
 minimap = createImageMinimap(viewerRoot, store, viewer, getImage);
 
 const edgePanel = createEdgePanel($('[data-role="edges"]'), store, onAction);
-measurePanel = createMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
+measurePanel = createPhotoMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
 statusBar = createStatusBar($('[data-role="status"]'));
 const toolbar = createToolbar($('[data-role="toolbar"]'), store, onAction);
 const chip = createStatusChip($('.backend-group'), () => checkBridge(true), (v) => onChipMenu(v), chipMenu);

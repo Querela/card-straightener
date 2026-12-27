@@ -6,11 +6,13 @@ import {
   acceptFiles, anyPopupOpen, createAppSwitcher, createCheckButton, createComboButton, createDialog, createHistoryButton, createSidePanel, createStatusBar, createToasts,
 } from '../ui/components.js';
 import { menuIcon } from '../ui/icons.js';
+import { cardView, createMeasuring, measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import { createPanZoom } from '../ui/stage.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { addBleed, CARD_W_MM, cardDpi, formatPad, MM_PER_INCH, parseLengths } from '../lib/bleed.js';
 import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { boxOffset } from '../lib/measure.js';
 import { offerUpdates } from '../lib/update.js';
 import { CORNER_RADIUS_RATIO, downloadBlob, stem, withDpi } from '../lib/warp.js';
 import './icons.js'; // registers them
@@ -42,8 +44,9 @@ const KEYS = [
   { button: '[data-action="open"]', key: 'Ctrl+O', press: 'o' },
   { button: '[data-history="undo"]', key: 'Ctrl+Z', joined: { button: '[data-history="redo"]', key: 'Ctrl+Z / Y' } },
   { button: '[data-history="redo"]', key: 'Ctrl+Y' },
-  { button: '[data-combo="view"]', key: 'C', press: 'c' },
-  { button: '[data-combo="guides"]', key: 'G', press: 'g' },
+  { button: '[data-combo="view"]', key: 'V', press: 'v' },
+  { button: '[data-combo="guides"]', key: 'L', press: 'l' },
+  ...MEASURE_KEYS,
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-action="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
@@ -100,7 +103,24 @@ function measure() {
 const toasts = createToasts($('[data-role="toasts"]'));
 const dialog = createDialog($('[data-role="dialog"]'));
 const statusBar = createStatusBar($('[data-role="status"]'));
-const stage = createPanZoom($('[data-role="stage"]'), $('[data-role="canvas"]'), {
+/** The card is measured, not the file: its corner is at 0, and the bleed around it is negative. */
+const measuring = createMeasuring($('[data-role="measure"]'), $('[data-action="measure-panel-toggle"]'), {
+  ready: () => !!source && view === 'single',
+  subject() {
+    if (!source || !result) return null;
+    const [t, r, b, l] = result.pad, w = result.image.width - l - r, h = result.image.height - t - b;
+    return { name: source.name, width: w, offset: (p) => boxOffset(p, [-0.5, -0.5, w - 0.5, h - 0.5], 'cut line', CORNER_RADIUS_RATIO * w) };
+  },
+  sheets({ scale, left, top }) {
+    if (!result) return [];
+    const [t, , , l] = result.pad, { width, height } = result.image;
+    return [{ view: cardView(left + l * scale, top + t * scale, scale), area: [-l - 0.5, -t - 0.5, width - l - 0.5, height - t - 0.5] }];
+  },
+  marks: (ctx, { scale, left, top }) => { if (result) drawGuides(ctx, result, scale, left, top); },
+  texts: { readout: 'Pixel of the result under the pointer, counted from the corner of the card, and its distance to the cut line, + = into the bleed', off: 'clicks set points on the card' },
+  draw: () => stage.draw(), onChange: () => refresh(), toast: (text, kind) => toasts.show(text, kind),
+});
+const stage = createPanZoom($('[data-role="stage"]'), $('[data-role="canvas"]'), measuring.wrap({
   get: () => (view === 'single' && result ? { key: result, w: result.image.width, h: result.image.height, pixel: 1 } : null),
   paint(ctx, { scale, left, top }) {
     ctx.imageSmoothingEnabled = scale < 1; // enlarged, the pixels are shown as they are
@@ -109,7 +129,7 @@ const stage = createPanZoom($('[data-role="stage"]'), $('[data-role="canvas"]'),
   },
   over(ctx, { scale, left, top }) { if (view === 'single' && result) drawGuides(ctx, result, scale, left, top); },
   ignoreClick: anyPopupOpen,
-});
+}));
 const panel = createPanel($('[data-role="settings"]'), {
   onSetting: change,
   onReset: (name) => change(name, defaultFor(history.state, name, measure()), true),
@@ -118,9 +138,9 @@ const panel = createPanel($('[data-role="settings"]'), {
 createSidePanel($('[data-role="side"]'), () => {}).show('settings');
 // The settings are kept for the next visit, and the card is unchanged on the disk: leaving loses nothing.
 createAppSwitcher($('[data-role="apps"]'), 'bleed');
-const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'C', onSelect: setView });
+const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'V', onSelect: setView });
 const guidesCheck = createCheckButton($('[data-combo="guides"]'), {
-  label: 'Guides', title: 'Lines on the picture, not in the file: switch them all off or on (G)', options: GUIDE_ENTRIES, showValue: true,
+  label: 'Guides', title: 'Lines on the picture, not in the file: switch them all off or on (L)', options: GUIDE_ENTRIES, showValue: true,
   isChecked: (v) => guides.includes(v),
   onMain: () => setGuides(guides.length ? [] : guidesBefore),
   onToggle: (v) => setGuides(GUIDES.filter((g) => guides.includes(g) !== (g === v))),
@@ -190,6 +210,7 @@ async function openFile(file) {
   card = null;
   result = null; // of the card before: must not be shown or saved as this one
   problem = '';
+  measuring.reset();
   stage.reset();
   stage.draw();
   schedule();
@@ -430,13 +451,14 @@ function render() {
   viewCombo.set(view);
   viewCombo.setDisabled(!source);
   guidesCheck.update();
+  measuring.update();
   $('[data-action="save"]').disabled = !source || !!problem || (!result && view === 'single');
   $('[data-role="empty"]').hidden = !!source;
   $('[data-role="busy"]').hidden = !busy;
   panel.update(history.state, notes());
   statusBar.update(!source ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
-    : view === 'compare' ? [[{ text: 'Click a method to use it' }], [{ kbd: 'C' }, { text: ' back to the result' }], [{ kbd: 'G' }, { text: ' guides' }]]
-      : [[{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: 'F' }, { text: ' fit' }], [{ kbd: 'C' }, { text: ' compare methods' }], [{ kbd: 'G' }, { text: ' guides' }]]);
+    : view === 'compare' ? [[{ text: 'Click a method to use it' }], [{ kbd: 'V' }, { text: ' back to the result' }], [{ kbd: 'L' }, { text: ' guides' }]]
+      : measuring.hints || [[{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: 'F' }, { text: ' fit' }], [{ kbd: 'V' }, { text: ' compare methods' }], [{ kbd: 'L' }, { text: ' guides' }], [{ kbd: 'M' }, { text: ' measure' }]]);
   hints.update();
 }
 
@@ -452,11 +474,12 @@ function helpHTML() {
     <li>Not sure about the method? <i>View: Compare methods</i> shows all of them; a click on one uses it.</li>
     <li>If a white or dark line remains between card and bleed, raise <i>Ignore edge</i>.</li>
     <li>The guides are only on the screen, not in the file. The file records its dpi, so it prints in the right size.</li></ul>
-    <h3 class="help__heading">Guides</h3><ul class="help__list help__list--plain">${entries('guides', GUIDE_ENTRIES)}</ul></div>
+    <h3 class="help__heading">Guides</h3><ul class="help__list help__list--plain">${entries('guides', GUIDE_ENTRIES)}</ul>
+    ${measureHelp(' of the result from the corner of the card (negative in the bleed), and how far from the cut line.')}</div>
     <div class="help__column"><h3 class="help__heading">Fill</h3><ul class="help__list help__list--plain">${entries('fill', METHODS)}</ul>
     <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
     <li>Drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
-    <li><kbd>C</kbd> compare methods · <kbd>G</kbd> guides · <kbd>P</kbd> side panel</li>
+    <li><kbd>V</kbd> compare methods · <kbd>L</kbd> guides · <kbd>P</kbd> side panel</li>
     <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
     <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 }
@@ -481,6 +504,7 @@ addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (document.querySelector('dialog[open]') || (keysTaken(e.target) && !mod)) return;
   if (mod && (k === 'z' || k === 'y')) { e.preventDefault(); step(k === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
+  if (measuring.onKey(e)) return;
   if (e.key === '?') { ACTIONS.help(); return; }
   if (!mod && !e.altKey && (k === '+' || k === '-')) { stage.zoom(k === '+' ? 1.25 : 0.8); return; }
   const button = buttonForKey(e, KEYS);
@@ -495,6 +519,6 @@ mountAbout($('[data-role="about"]')).then((a) => { about = a; });
 refresh();
 
 /** For the end-to-end test and the console. */
-/** @type {any} */ (globalThis).CS = { bleed, warp, bleedApp: { openFile, stage, options: () => toOptions(history.state), get result() { return result; }, 
+/** @type {any} */ (globalThis).CS = { bleed, warp, bleedApp: { openFile, stage, measuring, options: () => toOptions(history.state), get result() { return result; }, 
   get settled() { return done === generation && !queued; },
   get view() { return view; }, get guides() { return guides; }, get settings() { return history.state; } } };

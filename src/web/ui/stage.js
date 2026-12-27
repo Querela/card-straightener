@@ -19,7 +19,9 @@ const MARGIN = 24; // px around a fitted picture
  * @property {(ctx: CanvasRenderingContext2D, view: View) => void} paint the picture, also into the minimap
  * @property {(ctx: CanvasRenderingContext2D, view: View) => void} [over] what lies on it, e.g. handles; not in the minimap
  * @property {() => number} [room] px to keep free on the left and right of a fitted picture, e.g. for labels
- * @property {(p: Point) => void} [onClick]
+ * @property {(p: Point, keys: Keys) => void} [onClick]
+ * @property {(p: Point) => void} [onRightClick] without a drag, which moves the picture
+ * @property {(p: Point, now: Keys & {held: boolean}) => void} [onHover] the mouse is at this place; held: with a button down
  * @property {(p: Point, pointer: string) => {move: (p: Point, keys: Keys) => void, end: (done: boolean) => void} | null} [grab] something
  *   at this place that is dragged instead of the picture; `move` comes again when a key is pressed or let go on the way; `end(false)`: the drag was broken off
  * @property {(p: Point) => string} [cursor] the CSS cursor over a place
@@ -91,6 +93,7 @@ export function createPanZoom(root, canvas, picture) {
   /** @type {Map<number, Point>} */ const pointers = new Map();
   let pinch = { from: 0, zooms: false }; // from: distance of the two fingers at the start
   let moved = false;
+  let button = 0; // of the press
   /** @type {Point | null} */ let start = null;
   /** @type {ReturnType<NonNullable<Picture['grab']>>} */ let grip = null;
 
@@ -104,7 +107,8 @@ export function createPanZoom(root, canvas, picture) {
     pointers.set(e.pointerId, p);
     if (pointers.size === 1) {
       start = p;
-      moved = e.button !== 0 || !!picture.ignoreClick?.(); // the other buttons only move the picture
+      button = e.button;
+      moved = button === 1 || !!picture.ignoreClick?.(); // the middle button only moves the picture
       grip = e.button === 0 && picture.grab ? picture.grab(p, e.pointerType) : null;
     } else {
       const [a, b] = [...pointers.values()];
@@ -114,8 +118,11 @@ export function createPanZoom(root, canvas, picture) {
       grip = null;
     }
   });
+  /** @param {MouseEvent | KeyboardEvent} e @returns {Keys} */
+  const keysOf = (e) => ({ shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
   canvas.addEventListener('pointermove', (e) => {
     const p = at(e), old = pointers.get(e.pointerId);
+    if (e.pointerType === 'mouse') picture.onHover?.(p, { ...keysOf(e), held: !!old });
     if (!old) {
       canvas.style.cursor = picture.cursor ? picture.cursor(p) : '';
       return;
@@ -131,7 +138,7 @@ export function createPanZoom(root, canvas, picture) {
     }
     if (!moved && start && Math.hypot(p.x - start.x, p.y - start.y) < 4) return;
     moved = true;
-    if (grip) { grip.move(p, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }); draw(); } else pan(p.x - old.x, p.y - old.y);
+    if (grip) { grip.move(p, keysOf(e)); draw(); } else pan(p.x - old.x, p.y - old.y);
     pointers.set(e.pointerId, p);
   });
   /** @param {PointerEvent} e */
@@ -140,13 +147,15 @@ export function createPanZoom(root, canvas, picture) {
     const held = grip, cancelled = e.type === 'pointercancel';
     grip = null;
     if (held) { held.end(moved && !cancelled); draw(); }
-    if (!moved && !cancelled && picture.onClick) picture.onClick(at(e));
+    if (e.pointerType === 'mouse') picture.onHover?.(at(e), { ...keysOf(e), held: false });
+    if (moved || cancelled) return;
+    if (button === 2) picture.onRightClick?.(at(e)); else picture.onClick?.(at(e), keysOf(e));
   };
   /** Shift or Ctrl changes what a drag does, also while the mouse stands still. @param {KeyboardEvent} e */
   const onKey = (e) => {
     const [p] = pointers.values();
     if (!grip || !moved || !p || !['Shift', 'Control', 'Meta'].includes(e.key)) return;
-    grip.move(p, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey });
+    grip.move(p, keysOf(e));
     draw();
   };
   addEventListener('keydown', onKey);

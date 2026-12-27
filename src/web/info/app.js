@@ -14,6 +14,7 @@ import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
 import { downloadBlob, stem } from '../lib/warp.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
+import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import './icons.js'; // registers them
 import { createEngine } from './engine.js';
 import { applyEdits, dragBox, editedEntries, editedOf, keepEdits, keptEdits, originals, startBox, usableEdits, withEdit, without } from './edits.js';
@@ -35,6 +36,7 @@ const KEYS = [
   { button: '[data-combo="places"]', key: 'H', press: 'h' },
   { button: '[data-combo="labels"]', key: 'L', press: 'l' },
   { button: '[data-action="edit"]', key: 'E', press: 'e' },
+  ...MEASURE_KEYS,
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
@@ -91,11 +93,13 @@ const dialog = createDialog($('[data-role="dialog"]'));
 const statusBar = createStatusBar($('[data-role="status"]'));
 createAppSwitcher($('[data-role="apps"]'), 'info');
 const side = createSidePanel($('[data-role="side"]'), () => refresh());
-const stage = createStage($('[data-role="stage"]'), {
+const stage = createStage($('[data-role="stage"]'), $('[data-action="measure-panel-toggle"]'), {
   onChoose: (i) => { choose(i); if (chosen) panel.reveal(chosenAt()); },
   onPart: (p) => { part = p; refresh(); },
   onBox: (i, box, p) => { part = p; correct(entries[i], box, p.x || p.y ? 'resize' : 'move'); },
   onDraw: () => preview.update(),
+  onMeasure: () => refresh(),
+  toast: (text, kind) => toasts.show(text, kind),
   ignoreClick: anyPopupOpen,
 });
 const preview = createMiniPreview($('.mini-preview'), (canvas) => {
@@ -106,7 +110,9 @@ const preview = createMiniPreview($('.mini-preview'), (canvas) => {
   if (!stage.dragging) {
     const area = $('[data-role="stage"]'), most = area.clientWidth <= NARROW ? PREVIEW.narrow : PREVIEW.wide, box = stage.rect(at);
     room = { w: Math.max(PREVIEW.least, Math.min(most.w, stage.card().x - PREVIEW.around)), h: most.h };
-    const covers = (/** @type {boolean} */ right) => box.y < room.h + PREVIEW.around && (right ? box.x + box.w > area.clientWidth - room.w - PREVIEW.around : box.x < room.w + PREVIEW.around);
+    const under = $('[data-role="measure"]'), top = under.hidden ? 0 : under.offsetTop + under.offsetHeight; // below the measuring panel, which starts at the same place
+    if (!root.dataset.moved) root.style.top = top && !under.dataset.moved ? `${top + 6}px` : '';
+    const covers = (/** @type {boolean} */ right) => box.y < room.h + PREVIEW.around + (under.dataset.moved ? 0 : top) && (right ? box.x + box.w > area.clientWidth - room.w - PREVIEW.around : box.x < room.w + PREVIEW.around);
     root.classList.toggle('mini-preview--left', !covers(false) || covers(true));
   }
   paintPiece(canvas, card.bitmap, stage.boxOf(at), room);
@@ -188,6 +194,7 @@ function setHidden(next) {
 /** @param {boolean} on */
 function setEditing(on) {
   editing = on && !!record;
+  if (editing) stage.measuring.stop(); // clicks choose boxes again
   part = WHOLE;
   if (editing) boxes = true; // what is edited must be seen
   refresh();
@@ -425,16 +432,17 @@ function render() {
   busy.hidden = !working;
   busy.textContent = loading ? (s.progress < 1 ? `Loading: ${Math.round(100 * s.progress)} %` : 'Starting…') : 'Examining…';
   const at = chosenAt();
-  stage.show(card && { image: card.bitmap, entries, chosen: at, editing: editing && !!record, part, labels: labelsShow() && !!record, width, hidden: boxes ? hidden : new Set(entries.map((e) => e.id)) });
+  stage.show(card && { name: card.name, image: card.bitmap, entries, chosen: at, editing: editing && !!record, part, labels: labelsShow() && !!record, width, hidden: boxes ? hidden : new Set(entries.map((e) => e.id)) });
 
   // list
   panel.update(card && record ? { image: card.bitmap, record: applyEdits(record, history.state, true), entries, hidden: boxes ? hidden : new Set(entries.map((e) => e.id)), chosen: at, editing } : null);
   corrections.update(card && record ? { entries, chosen: at, editing, keeping, backend: s.status === 'static' ? 'none' : s.status === 'connected' ? 'connected' : 'offline' } : null);
   $('[data-role="drawing"]').hidden = !record;
   drawing.update(width);
-  statusBar.update(record && editing ? editHints(entries[at]) : !card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
+  stage.measuring.update();
+  statusBar.update(stage.measuring.hints || (record && editing ? editHints(entries[at]) : !card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
     : [[{ text: at >= 0 ? `Only ${entries[at].label}: click again to show all` : 'Click a box or a value: show it alone' }], ...(at >= 0 ? [[{ kbd: 'Esc' }, { text: ' show all' }]] : []),
-      [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: 'H' }, { text: ' boxes' }], [{ kbd: 'L' }, { text: ' labels' }], [{ kbd: 'E' }, { text: ' edit' }]]);
+      [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: 'H' }, { text: ' boxes' }], [{ kbd: 'L' }, { text: ' labels' }], [{ kbd: 'E' }, { text: ' edit' }], [{ kbd: 'M' }, { text: ' measure' }]]));
   hints.update();
 }
 
@@ -468,6 +476,7 @@ const HELP = `<div class="help"><div class="help__column">
   <li>In the side panel: <b class="help__button">Add ▾</b> for what was not found, and ↺ to bring a box back. The corrections of a card are kept in this browser; without any, those kept as test data are used.</li>
   <li>Both saved files use the corrected boxes; the JSON lists them under <i>edited</i>.</li>
   <li><b class="help__button">Keep as test data</b> (with the backend) says that <em>all</em> boxes of the card are right. They are used to check the recognition; the picture is not kept.</li></ul>
+  ${measureHelp(' of the file, and how far from the chosen box, or without one from the edge of the card.')}
   <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click shows a value alone · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
   <li><kbd>H</kbd> boxes · <kbd>L</kbd> labels · <kbd>E</kbd> edit · <kbd>P</kbd> side panel · <kbd>Esc</kbd> show all</li>
@@ -495,6 +504,7 @@ addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (keysTaken(e.target) && !mod || document.querySelector('dialog[open]')) return;
   if (stage.dragging) return; // Shift and Ctrl belong to the drag
+  if (stage.measuring.onKey(e)) return;
   if (e.key === 'Escape') { if (!anyPopupOpen()) { if (chosen) choose(-1); else if (editing) setEditing(false); } return; }
   if (mod && (k === 'z' || k === 'y')) { e.preventDefault(); step(k === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
   if (editing && chosen && !e.altKey && !anyPopupOpen() && !keysTaken(e.target)) {
@@ -517,5 +527,5 @@ engine.start();
 refresh();
 
 /** For the end-to-end test and the console. */
-/** @type {any} */ (globalThis).CS = { info: { openFile, engine, stage, get record() { return record; }, get entries() { return entries; }, get working() { return working; }, get opened() { return serial; },
+/** @type {any} */ (globalThis).CS = { info: { openFile, engine, stage, measuring: stage.measuring, get record() { return record; }, get entries() { return entries; }, get working() { return working; }, get opened() { return serial; },
   get chosen() { return chosenAt(); }, get editing() { return editing; }, get edits() { return history.state; }, get steps() { return history.pastLabels; }, get part() { return part; }, get hidden() { return [...hidden]; }, get boxes() { return boxes; }, get labels() { return labelsShow(); }, get width() { return width; } } };

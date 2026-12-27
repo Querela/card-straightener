@@ -552,8 +552,8 @@ test('statusHint: no image, drag, measure kinds, hidden points, hover, editing; 
   const m = (mode, n) => ({ ...s, measure: { on: true, mode, points: Array.from({ length: n }, (_, i) => pt(i, i)) } });
   assert.match(flat(statusHint(m('distance', 0))), /^Click the first point · \[C\] copies .* · \[Esc\] or \[M\] ends measuring/);
   assert.match(flat(statusHint(m('distance', 1))), /^Click the second point · \[Shift\] keeps it horizontal or vertical · Right click or \[Backspace\] removes the last point · \[Esc\] clears all/);
-  assert.match(flat(statusHint(m('distance', 0))), /\[X\] shows guide lines through the pointer/);
-  assert.match(flat(statusHint({ ...m('distance', 0), crossGuides: true })), /\[X\] hides the guide lines/);
+  assert.match(flat(statusHint(m('distance', 0))), /\[X\] shows a crosshair at the pointer/);
+  assert.match(flat(statusHint({ ...m('distance', 0), crossGuides: true })), /\[X\] hides the crosshair/);
   assert.doesNotMatch(flat(statusHint(m('distance', 0), { touch: true })), /\[X\]/);
   assert.doesNotMatch(flat(statusHint(m('distance', 2))), /Shift/); // the next click starts over: nothing to align to
   assert.match(flat(statusHint(m('distance', 2))), /^A third click starts over/);
@@ -957,7 +957,7 @@ test('corner pie: only for a corner with an arc guide, while it or its arc guide
 });
 
 test('grid lines snap to device pixels: a pan moves them all alike, no wobble', async () => {
-  const { crispLine, snapView } = await import('../../src/web/picker/viewer.js');
+  const { crispLine, snapView } = await import('../../src/web/ui/measure.js');
   for (const dpr of [1, 1.25, 1.5, 2, 3]) {
     const scale = 3.7, xs = Array.from({ length: 12 }, (_, i) => i * 5);
     const at = (tx) => { // device px of each line, drawn as drawScene does (snapped view)

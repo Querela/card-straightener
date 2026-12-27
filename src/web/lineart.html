@@ -25,6 +25,7 @@
     </div>
 
     <div class="toolbar__group" role="group" aria-label="View">
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="measure-panel-toggle" aria-pressed="false" disabled aria-label="Measuring panel" title="Show the measuring panel: pointer position, grid, measure, copy"><svg class="toolbar__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.5 7.5 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2M6 15l1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       <div class="combo-button" data-combo="view" role="group" aria-label="View"></div>
       <div class="combo-button" data-combo="click" role="group" aria-label="What a click marks"></div>
     </div>
@@ -50,6 +51,7 @@
   <main class="app__main">
     <div class="viewer lineart-stage" data-role="stage">
       <canvas class="viewer__canvas" data-role="canvas"></canvas>
+      <section class="measure-panel measure-panel--card" data-role="measure" aria-label="Measuring" hidden></section>
       <div class="lineart-stage__marks" data-role="marks"></div>
       <div class="viewer__empty" data-role="empty">
         <p class="viewer__empty-title">Open, drop or paste a card image</p>

@@ -2,6 +2,12 @@
 
 Collected from the plans, which now link here. Each section names the plan the items came from. Raw ideas that are not planned yet stay in [02-ideas.md](02-ideas.md).
 
+## 36 — Measuring in all apps ([36-measure-all.md](36-measure-all.md))
+
+- Measuring in print bleed's *Compare methods* view.
+- mm in the picker, from the straightened position on the card.
+- Keep measurements for a card, or draw them into a saved picture.
+
 ## 01 — Detection pipeline ([01-pipeline.md](01-pipeline.md))
 
 - A learned card segmenter. The pipeline accepts extra candidate sources, so one can be added without touching scoring. A general model is no substitute: Mirage was tried in [lab/mirage-eval](../../lab/mirage-eval/README.md) and changed no result.

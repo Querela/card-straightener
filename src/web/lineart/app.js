@@ -13,6 +13,7 @@ import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
 import { downloadBlob, stem, withDpi } from '../lib/warp.js';
 import { menuIcon } from '../ui/icons.js';
+import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import './icons.js'; // registers them
 import { createEngine } from './engine.js';
 import { countText, createPalettes, paletteHTML } from './palettes.js';
@@ -58,7 +59,8 @@ const KEYS = [
   { button: '[data-history="undo"]', key: 'Ctrl+Z', joined: { button: '[data-history="redo"]', key: 'Ctrl+Z / Y' } },
   { button: '[data-history="redo"]', key: 'Ctrl+Y' },
   { button: '[data-combo="view"]', key: 'V', press: 'v' },
-  { button: '[data-combo="click"]', key: 'C', press: 'c' },
+  { button: '[data-combo="click"]', key: 'K', press: 'k' },
+  ...MEASURE_KEYS,
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
@@ -111,10 +113,13 @@ function remember() {
 const toasts = createToasts($('[data-role="toasts"]'));
 const dialog = createDialog($('[data-role="dialog"]'));
 const statusBar = createStatusBar($('[data-role="status"]'));
-const stage = createStage($('[data-role="stage"]'), {
+const stage = createStage($('[data-role="stage"]'), $('[data-action="measure-panel-toggle"]'), {
   onPoint: addMark,
   onFrame: (box) => { history.set({ ...history.state, window: box }, 'frame moved', 'frame'); draw(); },
   onRemoveMark: removeMark,
+  card: () => card,
+  onMeasure: () => refresh(),
+  toast: (text, kind) => toasts.show(text, kind),
   ignoreClick: anyPopupOpen,
 });
 const panel = createPanel($('[data-role="settings"]'), $('[data-role="layers"]'), {
@@ -134,7 +139,7 @@ panel.groups = Array.isArray(stored.groups) ? stored.groups : [];
 const side = createSidePanel($('[data-role="side"]'), () => {});
 side.show('settings');
 const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'V', onSelect: setView });
-const clickCombo = createComboButton($('[data-combo="click"]'), { label: 'Click', options: CLICKS, key: 'C', onSelect: (/** @type {string} */ v) => { clicks = v; remember(); refresh(); } });
+const clickCombo = createComboButton($('[data-combo="click"]'), { label: 'Click', options: CLICKS, key: 'K', onSelect: (/** @type {string} */ v) => { clicks = v; remember(); refresh(); } });
 const saveCombo = createComboButton($('[data-combo="save"]'), { label: 'Save', options: SAVES, split: true, key: 'Ctrl+S', more: 'other files', onSelect: save });
 const drawnSteps = (/** @type {{label: string, icon: string}[]} */ steps) => steps.map(({ label, icon }) => ({ label, icon: menuIcon('steps', icon) }));
 const undoButton = createHistoryButton($('[data-history="undo"]'), () => drawnSteps(history.pastSteps), (v) => step('undo', v));
@@ -559,7 +564,7 @@ function render() {
   redoButton.update(history.futureLabels);
   viewCombo.set(view);
   clickCombo.set(clicks);
-  $('[data-role="marks"]').classList.toggle('lineart-stage__marks--off', clicks === 'off');
+  $('[data-role="marks"]').classList.toggle('lineart-stage__marks--off', clicks === 'off' || stage.measuring.on);
   for (const c of [viewCombo, clickCombo]) c.setDisabled(!card);
   saveCombo.setDisabled(!info || working);
 
@@ -594,10 +599,11 @@ function render() {
 
   panel.update({ settings: history.state, below, info, layers: currentLayers(), canModels: true,
     palettes: palettes.all, pens: palettes.pens(history.state.palette).length, legend });
-  statusBar.update(!card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
+  stage.measuring.update();
+  statusBar.update(stage.measuring.hints || (!card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
     : [[{ text: !ownLayers && shown === 1 && history.state.window ? 'Drag the frame to change the part that is drawn'
       : clicks === 'off' ? 'Click: off' : `Click: ${clicks === 'subject' ? 'add an object to the subject' : clicks === 'background' ? 'put an object into the background' : 'remove an object'}` }],
-    [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: '1' }, { text: ' to ' }, { kbd: '7' }, { text: ' steps' }], [{ kbd: 'V' }, { text: ' view' }]]);
+    [{ text: 'drag: move' }], [{ text: 'wheel: zoom' }], [{ kbd: '1' }, { text: ' to ' }, { kbd: '7' }, { text: ' steps' }], [{ kbd: 'V' }, { text: ' view' }], [{ kbd: 'M' }, { text: ' measure' }]]));
   hints.update();
 }
 
@@ -613,9 +619,10 @@ const HELP = `<div class="help"><div class="help__column">
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
     With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.</li></ul></div>
-  <div class="help__column"><h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
+  <div class="help__column">${measureHelp(' of the opened card (also when the drawing is larger, and in both pictures of <i>Side by side</i>), and how far from the edge of the card.')}
+  <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click marks an object · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
-  <li><kbd>1</kbd> to <kbd>7</kbd> steps · <kbd>V</kbd> view · <kbd>C</kbd> what a click does · <kbd>P</kbd> side panel</li>
+  <li><kbd>1</kbd> to <kbd>7</kbd> steps · <kbd>V</kbd> view · <kbd>K</kbd> what a click does · <kbd>P</kbd> side panel</li>
   <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
   <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 
@@ -651,6 +658,7 @@ addEventListener('keydown', (e) => {
   const inSlider = e.target instanceof HTMLInputElement && e.target.type !== 'text'; // sliders and boxes use no letters
   if (keysTaken(e.target) && !inSlider && !mod) return;
   if (mod && (k === 'z' || k === 'y')) { e.preventDefault(); step(k === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
+  if (stage.measuring.onKey(e)) return;
   if (e.key === '?') { ACTIONS.help(); return; }
   if (!mod && !e.altKey && (k === '+' || k === '-')) { stage.zoom(k === '+' ? 1.25 : 0.8); return; }
   const button = buttonForKey(e, KEYS);
@@ -666,5 +674,5 @@ engine.start();
 refresh();
 
 /** For the end-to-end test and the console. */
-/** @type {any} */ (globalThis).CS = { lineart: { openFile, engine, stage, engineMenu: chip.popup, get info() { return info; }, get working() { return working || fetching; }, get settings() { return history.state; },
+/** @type {any} */ (globalThis).CS = { lineart: { openFile, engine, stage, measuring: stage.measuring, engineMenu: chip.popup, get info() { return info; }, get working() { return working || fetching; }, get settings() { return history.state; },
   get shown() { return shown; }, get view() { return view; }, get legend() { return legend; }, palettes, get pictures() { return [...pictures.keys()]; } } };

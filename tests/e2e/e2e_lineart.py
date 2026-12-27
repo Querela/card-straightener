@@ -7,6 +7,7 @@ Not part of the pytest suite. Sections (all by default, the ones that can run):
   an object (only with the model SlimSAM in .models/), the phone width, the restored settings.
 - numbers: colour by numbers, also with the backend: palettes of pens from the backend and from a file, the window
   with a palette, pens that somebody does not own, poor matches, the saved page.
+- measuring: the measuring tools (plan 36): both pictures of Side by side, a part of the card, no marks while measuring.
 - static: the build on a plain server, computing in the browser. The question before the download, the
   drawing (compared with Python and the same models), SVG, the models dialog. Needs
   `uv run scripts/build_offline.py && npm run build`.
@@ -34,6 +35,7 @@ from xml.etree import ElementTree
 import cv2
 import numpy as np
 from PIL import Image
+from measuring import CLIPBOARD, at, check_measuring, check_phone, pixels, state as page_state
 from page_clock import follow_page
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import ROOT, StaticServer
@@ -204,6 +206,78 @@ def position(page: Page) -> None:
     page.click(".minimap__fit")
     page.wait_for_selector(".minimap__fit[disabled]", timeout=5000)
     check("backend: its button fits the picture", abs(zoomed() - size) < 1 and page.is_disabled(".minimap__fit"))
+
+
+def measuring(page: Page, url: str, image: Path, shots: Path | None) -> None:
+    """The measuring tools (plan 36): px of the opened card in every view, and no marks while measuring."""
+    app, untouched = "CS.lineart", "() => JSON.stringify([CS.lineart.settings, CS.lineart.shown])"
+    with Image.open(image) as im:
+        w, h = im.size
+    page.context.grant_permissions(CLIPBOARD)
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    check("measuring: the toolbar fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))
+    check_measuring(page, check, app, (w, h), untouched)
+    page.keyboard.press("k")
+    until_click = page.locator('.toolbar [data-combo="click"]').inner_text()
+    check("measuring: K changes what a click does", "Background" in until_click, until_click)
+
+    # both pictures of Side by side: the same place of the card, by a click in either
+    choose(page, "view", "side")
+    wait_drawn(page, "CS.lineart.measuring.state.sheets.length === 2")
+    page.keyboard.press("m")
+    plain = pixels(page)
+    page.mouse.click(*at(page, app, 0.3 * w, 0.6 * h, 0))
+    page.mouse.click(*at(page, app, 0.6 * w, 0.6 * h, 1))
+    (a, b), tol = page_state(page, app)["points"], 1.5 / page_state(page, app)["sheets"][0]["view"]["scale"]
+    check("measuring: side by side, both pictures count from the same corner", abs(b["x"] - a["x"] - 0.3 * w) < tol and abs(b["y"] - a["y"]) < tol, f"{a} {b}")
+    page.mouse.move(700, 5)
+    drawn = page.evaluate("""async (src) => { const c = document.querySelector('[data-role="canvas"]'), r = c.getBoundingClientRect(), k = c.width / r.width, img = new Image();
+        img.src = src; await img.decode(); const old = new OffscreenCanvas(c.width, c.height).getContext('2d'); old.drawImage(img, 0, 0);
+        const { sheets, points } = CS.lineart.measuring.state;
+        return sheets.map(({ view: v }) => { const box = [Math.round((v.tx + points[0].x * v.scale) * k) - 6, Math.round((v.ty + points[0].y * v.scale) * k) - 6, 12, 12];
+          const now = c.getContext('2d').getImageData(...box).data, was = old.getImageData(...box).data; return now.some((x, i) => Math.abs(x - was[i]) > 60); }); }""", plain)
+    check("measuring: side by side, the points are drawn on both", drawn == [True, True], str(drawn))
+    if shots:
+        page.keyboard.press("g")
+        page.screenshot(path=str(shots / "lineart-measuring.png"))
+        for _ in range(7):
+            page.keyboard.press("g")
+    choose(page, "view", "result")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+
+    # a part of the card, and a mark
+    page.evaluate("() => CS.lineart.stage.zoom(1.5)")  # not fitted: the place stays under the mouse
+    page.wait_for_function("() => CS.lineart.measuring.state.sheets.length === 1")
+    before = at(page, app, 0.5 * w, 0.5 * h)
+    page.click('.step-strip [data-step="1"]')
+    page.select_option('[data-role="window"]', "art")
+    page.keyboard.press("6")
+    wait_drawn(page, "CS.lineart.shown === 6 && CS.lineart.info.window[0] > 0")
+    page.wait_for_function("() => CS.lineart.measuring.state.sheets[0].area[0] > 0")
+    after, corner = at(page, app, 0.5 * w, 0.5 * h), state(page, "stage.place(0, 0.5, 0.5)")
+    canvas = page.locator('[data-role="canvas"]').bounding_box()
+    check("measuring: a part of the card has the px of the card", max(abs(p - q) for p, q in zip(before, after)) < 2
+          and abs(corner["x"] + canvas["x"] - after[0]) < 2 and abs(corner["y"] + canvas["y"] - after[1]) < 2, f"{before} {after} {corner}")
+    measuring_phone(page.context.browser, url, image, shots)
+
+
+def measuring_phone(browser, url: str, image: Path, shots: Path | None) -> None:
+    """The same on a touch screen."""
+    page = browser.new_context(viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True, device_scale_factor=2).new_page()
+    watch(page)
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    with Image.open(image) as im:
+        check_phone(page, check, "CS.lineart", im.size)
+    if shots:
+        page.screenshot(path=str(shots / "lineart-measuring-phone.png"))
+    page.context.close()
 
 
 def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> None:
@@ -546,7 +620,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SM9_EN_53.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "numbers", "static"), default=["backend", "numbers", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "numbers", "measuring", "static"), default=["backend", "numbers", "measuring", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -562,6 +636,8 @@ def main() -> int:
             with_backend(browser, backend, args.image, args.shots)
         if "numbers" in args.sections:
             with_backend(browser, numbers_and_pens, args.image, args.shots)
+        if "measuring" in args.sections:
+            with_backend(browser, measuring, args.image, args.shots)
         if "static" in args.sections:
             if (ROOT / "dist" / "web" / "offline.json").exists() and (ROOT / "dist" / "web" / "lineart.html").exists():
                 static(browser, args.image, args.shots)

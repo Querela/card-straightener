@@ -1748,3 +1748,100 @@
 .loupe--visible {
   opacity: 1;
 }
+
+/* ==========================================================================
+   Block: measure-panel — pointer readout, measuring grid, two-point measure
+   ========================================================================== */
+
+.measure-panel {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: var(--space-2);
+  left: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: calc(100% - 2 * var(--space-3));
+  padding: var(--space-1) var(--space-1) var(--space-1) 24px; /* left: the grip, so that every line starts below the first button */
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.6);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.5);
+  font-size: var(--text-s);
+}
+
+.measure-panel[hidden] {
+  display: none;
+}
+
+.measure-panel__grip {
+  width: 16px;
+  margin-left: -20px; /* and the gap: the first button is at the padding edge */
+  text-align: center;
+  color: var(--color-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-size: 16px;
+}
+
+.measure-panel__grip:active {
+  cursor: grabbing;
+}
+
+/* last, so that the buttons stay in place; its width is fixed, so that new numbers never move it to another line */
+.measure-panel__readout {
+  flex: 1 0 auto;
+  width: 17em;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px; /* two lines are as high as a button */
+}
+
+.measure-panel__step {
+  padding: 0 var(--space-1);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.measure-panel__step:empty {
+  display: none;
+}
+
+.measure-panel [data-combo="copy"] {
+  margin-right: var(--space-1); /* before the readout */
+}
+
+.measure-panel__button {
+  min-height: 34px; /* like the combos, for even gaps between the lines */
+  padding: var(--space-1) 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.measure-panel__button:hover {
+  border-color: var(--color-muted);
+}
+
+.measure-panel__button--active {
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
+}
+
+/* the measure combo while measuring: its main part looks pressed, like an active button */
+.measure-panel__combo--active {
+  border-color: var(--color-accent);
+}
+
+.measure-panel__combo--active .combo-button__main {
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
+}
+
+/* flat cards: the lengths have mm, too */
+.measure-panel--card .measure-panel__readout {
+  width: 26em;
+}

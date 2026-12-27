@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-27 (version 0.11.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-27 (version 0.12.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -48,7 +48,7 @@ wide (from 801 px)                                        phone (up to 800 px)
 | --- | --- | --- | --- | --- |
 | 1 | Toolbar | Top, full width, 48 px | Actions for the whole app, in groups (order below) | One row. If it does not fit, it scrolls sideways; it never wraps. Only *Open…* is a primary button. |
 | 2 | Picture | Centre, all remaining space | The content. While there is none: what to open, and what the app does with it, in two or three sentences | It opens fitted and centred. Only another picture or *Fit* resets the view. |
-| 3 | Floating panel (optional) | Over the picture, top left | Tools for direct work on the picture (edges, measuring) | Movable by a grip (`⠿`). It disappears when its tool has nothing to act on. |
+| 3 | Floating panel (optional) | Over the picture, top left | Tools for direct work on the picture: measuring in every app, edges in the picker | Movable by a grip (`⠿`). It disappears when its tool has nothing to act on, and other things at the top left move below it. |
 | 4 | Minimap | Over the picture, bottom left | The zoom factor, *Fit*, and an overview while not everything is visible | It hides while there is no picture. |
 | 5 | Side panel | Right, 340 px | Settings, layers, information and output, as tabs | It folds down to its tabs (`P`). Its content scrolls up and down; the page never does. |
 | 6 | Status bar | Bottom, full width, 25 px | What a click and the keys do right now; the version on the right | Fixed height, one line. |
@@ -59,14 +59,14 @@ wide (from 801 px)                                        phone (up to 800 px)
 **Order of the toolbar**, from left to right (a test checks it for every app):
 
 1. The app switcher, *Open…*, the name of the file (in the picker the list of images), undo and redo
-2. The view, and what a click does
+2. The view, with the ruler button for measuring first or beside the eye, and what a click does
 3. Where the work is done, if there is a choice, with the buttons that start it
 4. *Save:*
 5. `?` and `i`, at the right end; if the toolbar has to scroll, directly after *Save:*
 
 **Where does a control go?** Next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work. What changes the result is a setting in the side panel; what changes only the view is in the toolbar.
 
-**Every app also has** drop and paste, wheel and pinch, the keys `Ctrl+O`, `Ctrl+S`, `Ctrl+Z`, `F`, `P` and `?`, and the key hints on `Alt`. See [Behaviour](#behaviour).
+**Every app also has** drop and paste, wheel and pinch, the measuring panel, the keys `Ctrl+O`, `Ctrl+S`, `Ctrl+Z`, `F`, `P` and `?`, those of measuring (`G`, `M`, `Z`, `X`, `C`), and the key hints on `Alt`. A new function gets a letter that is not among these; a test checks that no app uses one twice. See [Behaviour](#behaviour).
 
 ### Widths
 
@@ -83,7 +83,9 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | App | Difference | Reason |
 | --- | --- | --- |
 | Corner picker | Moves the picture with the right or middle button, not the left one | A left click places points |
-| Corner picker | Has floating panels, and on request (*Aid: Preview*) a small live preview at the top right. Card info has the same preview at the top left while a box is edited | It is the only app where the work is done on the picture itself |
+| Corner picker | Has a second floating panel, for the edges, and on request (*Aid: Preview*) a small live preview at the top right. Card info has the same preview at the top left while a box is edited | It is the app where most of the work is done on the picture itself |
+| Corner picker | Measures in px only; the other apps also in mm | In a photo the card is tilted, so a px has no fixed size |
+| Print bleed | No measuring in *Compare methods* | There is no single picture |
 | Corner picker | Starts with the side panel folded on a phone | Placing points needs the space; the other apps are mostly settings |
 | Print bleed | No connection chip | Everything is computed in the browser, there is no choice |
 | Print bleed | *Save: PNG* without `▾` | There is only one kind of file |
@@ -134,6 +136,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Active and available:** active controls get the accent border and tint. A result that is missing or outdated gives its button the attention border.
 - **Explanations of settings** are behind a small `?` beside the label and open below the row, as a finger cannot reach a tooltip. Leave the `?` out where the label says it all. The right edges of lists, values and checkboxes are in line.
 - **Looking and editing** in one app: one button in the toolbar with the accent while it is on, the status bar says what a click does now, and `Esc` leaves it.
+- **Measuring** takes over the click while it is on: nothing else is marked, chosen or moved, the cursor is a crosshair, and `Esc` first clears the points, then ends it. A left drag still moves the picture where it does so normally. Lengths have a mm value where the scale is known.
 - **Clicks that start work** on the picture can be switched off (*Click: Off* in line art).
 - **Eyes:** where a list belongs to boxes on the picture, each row has an eye for its box and each heading one for the group: open, dashed strike (some hidden), solid strike. What is hidden stays hidden for the next picture.
 - **Unavailable:** hide what can never work in this mode. Grey out what could work, and say in the text or tooltip why not and what to do.
@@ -209,6 +212,8 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | "Can we also put the general UI layout … into some note or `components.html` file as guideline?" | Both: the [Layout](#layout) section has the rules, the gallery a working example with the same numbers | Describe the whole as well as the parts. What the code can show is shown by the code, not by a screenshot. |
 | "Maybe we can use Shift/Ctrl to change how resizing works (similar in other editing programs)" (boxes of the card info) | `Shift` for one direction, `Ctrl` for the opposite side as well | What people know from other programs needs no learning; use the same keys for the same thing. |
 | A wrong box: "could be done by just deleting a box"; all boxes right: "implicit if I save as feedback" | No marks for *wrong* or *checked*: removing says one, keeping as test data the other | Use an action that exists before adding a state for it. |
+| "I think the picker's measurement tools are quite useful also for the other apps" | The same button, panel and keys in all apps, from one shared file; other functions gave up their letters (print bleed: *View* `V`, *Guides* `L`; line art: *Click* `K`), and the panel's *Guides* became *Crosshair* | A tool that helps in one app is offered in all, and its keys are the same everywhere. One name per concept, also across apps. |
+| "The buttons all wrap […] onto a new line. Maybe it would be better to add the buttons first" (measuring panel) | Buttons first, the readout last and with a fixed width; wrapped lines start below the first button, not below the grip, and a number stays with its unit. The edges panel has the same indent, button height (34 px) and gaps (4 px) | In a bar, what changes comes after what is clicked. Lines break between values, never inside one. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 
@@ -253,4 +258,3 @@ As of the date above; do not copy these, and remove an entry once it is fixed:
 - `--color-off` and `--color-bad` as small text on `--color-surface-2` have a contrast of about 4.2 : 1, just below the 4.5 : 1 of WCAG AA. Text and muted text pass on all surfaces.
 - Only the busy indicator respects `prefers-reduced-motion`.
 - Toasts can cover the floating panel for a moment, on a phone always.
-- The key for the view is `V` in line art and `C` (*Compare*) in print bleed; the picker has none, as it has several view menus.

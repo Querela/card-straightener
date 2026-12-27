@@ -4,6 +4,8 @@
  * the outside, and reports what the user does through callbacks. It knows no app: what belongs to one
  * page only is in that page's folder.
  */
+import { gridSteps } from '../lib/geometry.js';
+import { COPY_FORMATS, GRIDS, MEASURES, readoutText } from '../lib/measure.js';
 import { menuIcon } from './icons.js';
 
 /** @param {ParentNode} root @param {string} sel @returns {any} */
@@ -801,6 +803,76 @@ function createMiniPreview(root, paint) {
   return { update };
 }
 
+// ==========================================================================
+// Section: measure-panel — grid, measuring, loupe, copying, pointer readout (block: measure-panel)
+// ==========================================================================
+
+/**
+ * The floating panel of the measuring tools; it writes its own content into the empty element. What measuring
+ * does is in ../lib/measure.js, its drawing in measure.js.
+ * @param {HTMLElement} root the .measure-panel, inside the viewer
+ * @param {(action: string, el: HTMLElement, value?: string) => void} onAction grid, measure (▾, with a kind), measure-toggle,
+ *   measure-remove-last, measure-clear, hover-loupe, cross-guides, measure-copy (with a format)
+ * @param {{readout: string, off: string}} texts readout: tooltip of the position; off: what clicks do not do while measuring
+ */
+function createMeasurePanel(root, onAction, texts) {
+  root.innerHTML = `<span class="measure-panel__grip" data-role="grip" title="Drag to move the panel" aria-hidden="true">⠿</span>
+    <div class="combo-button" data-combo="grid" role="group" aria-label="Measuring grid"></div>
+    <span class="measure-panel__step" data-role="step"></span>
+    <div class="combo-button measure-panel__combo" data-combo="measure" role="group" aria-label="Measure"></div>
+    <button type="button" class="measure-panel__button" data-action="measure-remove-last" title="Remove the last measure point (right click, Backspace)" hidden>Remove last</button>
+    <button type="button" class="measure-panel__button" data-action="measure-clear" title="Remove all measure points (Esc)" hidden>Clear</button>
+    <button type="button" class="measure-panel__button" data-action="hover-loupe" aria-pressed="false" title="Loupe: a magnified view follows the mouse, for placing points precisely while zoomed out (Z)">Loupe</button>
+    <button type="button" class="measure-panel__button" data-action="cross-guides" aria-pressed="false" title="Crosshair: while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line points up with the picture (X)">Crosshair</button>
+    <div class="combo-button measure-panel__combo" data-combo="copy" role="group" aria-label="Copy the measurement" title="Copy the measurement, or the last pointer position (C copies the position under the pointer)"></div>
+    <output class="measure-panel__readout" data-role="readout" title="${esc(texts.readout)}"></output>`;
+  const readout = $(root, '[data-role="readout"]'), stepEl = $(root, '[data-role="step"]');
+  const removeLast = $(root, '[data-action="measure-remove-last"]'), clear = $(root, '[data-action="measure-clear"]');
+  const gridEl = $(root, '[data-combo="grid"]'), measureEl = $(root, '[data-combo="measure"]'), copyEl = $(root, '[data-combo="copy"]');
+  const grid = createComboButton(gridEl, { label: 'Grid', key: 'G', options: GRIDS, onSelect: (v) => onAction('grid', gridEl, v) });
+  const measure = createComboButton(measureEl, {
+    label: 'Measure', split: true, more: 'the other kinds', options: MEASURES,
+    onSelect: (v) => onAction('measure', measureEl, v), onMain: () => onAction('measure-toggle', measureEl),
+  });
+  createComboButton(copyEl, { label: 'Copy', split: true, more: 'the other format', options: COPY_FORMATS, onSelect: (v) => onAction('measure-copy', copyEl, v) });
+  root.addEventListener('click', (e) => {
+    const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button[data-action]'));
+    if (el) onAction(/** @type {string} */ (el.dataset.action), el);
+  });
+  draggable(root, $(root, '[data-role="grip"]'));
+  /** @param {string} action @param {boolean} on */
+  const press = (action, on) => {
+    const el = $(root, `[data-action="${action}"]`);
+    el.classList.toggle('measure-panel__button--active', on);
+    el.setAttribute('aria-pressed', String(on));
+  };
+
+  return {
+    /**
+     * @param {{measure: import('../lib/measure.js').Measurement, grid: string, loupe: boolean, cross: boolean,
+     *   reference: import('../lib/measure.js').Reference, pointer: {x: number, y: number} | null, scale: number} | null} s
+     *   scale: screen px per px of the picture; null hides the panel
+     */
+    update(s) {
+      root.hidden = !s;
+      if (!s) return;
+      const { on, mode, points } = s.measure;
+      readout.textContent = readoutText(s.measure, s.reference, s.pointer).replace(/ (?=[−+]?\d|px|mm)/g, '\u00a0'); // a number stays with its name and unit
+      grid.set(s.grid);
+      const st = s.grid === 'off' ? null : gridSteps(s.scale, s.grid === 'auto' || s.grid === 'fine' ? s.grid : Number(s.grid));
+      stepEl.textContent = !st ? '' : st.visible ? `${st.minor} px` : 'zoom in';
+      measure.set(mode);
+      measureEl.classList.toggle('measure-panel__combo--active', on);
+      const main = $(measureEl, '[data-role="main"]');
+      main.setAttribute('aria-pressed', String(on));
+      main.title = on ? `Measuring (${mode}): click to stop (M). ▾ for the other kinds.` : `Measure a ${mode}: ${texts.off} (M). ▾ for the other kinds.`;
+      removeLast.hidden = clear.hidden = !on || !points.length;
+      press('hover-loupe', s.loupe);
+      press('cross-guides', s.cross);
+    },
+  };
+}
+
 export { $, $$, esc, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
-  createMiniPreview, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
+  createMeasurePanel, createMiniPreview, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
   createSettingHelp, settingHelp, settingName, settingRow };

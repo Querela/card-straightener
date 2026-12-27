@@ -35,6 +35,7 @@ import zlib
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+from measuring import check_lines
 from page_clock import follow_page
 from static_server import StaticServer, web_root
 
@@ -1382,11 +1383,11 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
     s_in = to_screen(cx, (truth[2][1] + truth[3][1]) / 2 - 20)  # 20 px above the bottom side
     page.mouse.move(box["x"] + s_in["x"], box["y"] + s_in["y"])
     page.wait_for_timeout(100)
-    r_in = page.text_content('.measure-panel [data-role="readout"]') or ""
+    r_in = (page.text_content('.measure-panel [data-role="readout"]') or "").replace("\xa0", " ")
     s_out = to_screen(cx, (truth[2][1] + truth[3][1]) / 2 + 20)
     page.mouse.move(box["x"] + s_out["x"], box["y"] + s_out["y"])
     page.wait_for_timeout(100)
-    r_out = page.text_content('.measure-panel [data-role="readout"]') or ""
+    r_out = (page.text_content('.measure-panel [data-role="readout"]') or "").replace("\xa0", " ")
     check("the readout gives the offset to the outline: − inside, + outside", "bottom −" in r_in and "bottom +" in r_out, f"{r_in} | {r_out}")
     page.keyboard.press("c")
     page.wait_for_timeout(200)
@@ -1471,7 +1472,7 @@ def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None
         page.wait_for_timeout(50)
     page.mouse.move(5, 5)  # off the canvas: the readout shows the measurement
     page.wait_for_timeout(100)
-    r = page.text_content('.measure-panel [data-role="readout"]') or ""
+    r = (page.text_content('.measure-panel [data-role="readout"]') or "").replace("\xa0", " ")
     area = re.search(r"area (\d+) px²", r)
     per = re.search(r"perimeter ([\d.]+) px", r)
     check("polygon: the readout gives the area and perimeter, no edge point is added",
@@ -1577,6 +1578,8 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
           page.locator(".measure-panel").is_visible() and page.locator(".edge-panel").is_visible()
           and not boxes_overlap(page, ".measure-panel", ".edge-panel")
           and not any(boxes_overlap(page, a, o) for a in (".measure-panel", ".edge-panel") for o in (".minimap", ".mini-preview", ".toolbar")))
+    for panel in (".edge-panel", ".measure-panel"):
+        check_lines(page, check, panel)
     if shots:
         page.screenshot(path=str(shots / "11_phone.png"))
     # measuring by tap: Remove last and Clear stand in for the right click and Esc

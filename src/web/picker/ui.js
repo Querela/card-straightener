@@ -3,14 +3,13 @@
  * ../picker.html; components find their elements via data-* hooks, re-render from the store state, and report user intent through callbacks.
  * Pattern: create(root, store, ...) -> {update(state), ...}.
  */
-import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
-  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMiniPreview, createPopupMenu, draggable, esc, updateBusyRing,
+  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMeasurePanel, createMiniPreview, createPopupMenu, draggable, esc, updateBusyRing,
 } from '../ui/components.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { stepIcon } from './icons.js';
 import {
-  adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, MIN_POINTS, offsetToOutline,
+  adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, measureReference, MIN_POINTS,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
 } from './picker.js';
 import { CORNER_RADIUS_RATIO, dpiWidth, nativeWidth, outputSize, putImage, rectify, widthDpi } from '../lib/warp.js';
@@ -679,7 +678,7 @@ function createInfoPanel(root, getEntry = () => null) {
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
       <li>Drag a corner to pin it; drag a point onto the trash to delete it; tap a point for its menu.</li>
       <li><kbd>H</kbd> hide / show points and lines · <kbd>P</kbd> side panel · <kbd>?</kbd> help and legend</li>
-      <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> guide lines while measuring · <kbd>C</kbd> copy the pointer position</li>
+      <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> crosshair while measuring · <kbd>C</kbd> copy the pointer position</li>
     </ul></details>`;
   }
 
@@ -944,36 +943,8 @@ function createEdgePanel(root, store, onAction) {
 }
 
 // ==========================================================================
-// Section: measure-panel — pointer readout, grid, two-point measure (block: measure-panel)
+// Section: measure-panel — the shared one (../ui/components.js) with the store
 // ==========================================================================
-
-/** Measuring grid settings (G steps through them; Auto follows the zoom). */
-const GRIDS = [
-  { value: 'off', label: 'Off', title: 'No grid' },
-  { value: 'auto', label: 'Auto', title: 'Spacing follows the zoom (at least 8 screen px)' },
-  { value: 'fine', label: 'Auto (fine)', title: 'Spacing follows the zoom, twice as dense' },
-  { value: '1', label: '1 px', title: 'Every photo pixel (shown when zoomed in far enough)' },
-  { value: '5', label: '5 px', title: 'Every 5 photo pixels' },
-  { value: '10', label: '10 px', title: 'Every 10 photo pixels' },
-  { value: '50', label: '50 px', title: 'Every 50 photo pixels' },
-  { value: '100', label: '100 px', title: 'Every 100 photo pixels' },
-];
-
-/** Measure kinds (the measure combo's list). */
-const MEASURES = [
-  { value: 'point', label: 'Point', title: 'one point: its coordinate and its distance to the outline' },
-  { value: 'distance', label: 'Distance', title: 'two points: their distance (a third click starts over)' },
-  { value: 'polygon', label: 'Polygon', title: 'any number of points, closed: perimeter and area' },
-];
-
-/** Copy formats (the copy combo's list). */
-const COPY_FORMATS = [
-  { value: 'text', label: 'Text', title: 'readable: points with their offsets, distance or perimeter and area' },
-  { value: 'json', label: 'JSON', title: 'only the points, as [[x, y], …]' },
-];
-
-/** @param {number} v */
-const signedPx = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)} px`;
 
 /**
  * @param {HTMLElement} root the .measure-panel element (inside the viewer)
@@ -981,97 +952,22 @@ const signedPx = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1)} px`;
  * @param {(action: string, el: HTMLElement, value?: string) => void} onAction
  * @param {() => number} getScale the viewer's current scale (screen px per photo px)
  */
-function createMeasurePanel(root, store, onAction, getScale) {
-  const readout = $(root, '[data-role="readout"]');
-  const stepEl = $(root, '[data-role="step"]');
-  const removeLast = $(root, '[data-action="measure-remove-last"]');
-  const clear = $(root, '[data-action="measure-clear"]');
-  const gridEl = $(root, '[data-combo="grid"]');
-  const measureEl = $(root, '[data-combo="measure"]');
-  const copyEl = $(root, '[data-combo="copy"]');
-  const grid = createComboButton(gridEl, { label: 'Grid', key: 'G', options: GRIDS, onSelect: (v) => onAction('grid', gridEl, v) });
-  const measure = createComboButton(measureEl, {
-    label: 'Measure', split: true, more: 'the other kinds', options: MEASURES,
-    onSelect: (v) => onAction('measure', measureEl, v), onMain: () => onAction('measure-toggle', measureEl),
-  });
-  const copy = createComboButton(copyEl, {
-    label: 'Copy', split: true, more: 'the other format', options: COPY_FORMATS,
-    onSelect: (v) => onAction('measure-copy', copyEl, v),
-  });
-  const combos = [gridEl, measureEl, copyEl];
-  root.addEventListener('click', (e) => {
-    const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
-    if (el && root.contains(el) && !combos.some((c) => c.contains(el))) onAction(/** @type {string} */ (el.dataset.action), el);
-  });
+function createPhotoMeasurePanel(root, store, onAction, getScale) {
+  const panel = createMeasurePanel(root, onAction, { readout: 'Photo pixel under the pointer (pixel centres at whole numbers) and its distance to the card outline, + = outward', off: 'clicks add no edge points' });
   /** @type {{x: number, y: number} | null} */
   let pointer = null;
   /** @type {{x: number, y: number} | null} */
   let lastPointer = null;
-  draggable(root, $(root, '[data-role="grip"]'));
-
-  /** @param {any} s */
-  function measurementText(s) {
-    const { mode, points, on } = s.measure;
-    const n = points.length;
-    if (mode === 'polygon' && n) {
-      return `${n} point${n === 1 ? '' : 's'} · perimeter ${pathLength(points, n > 2).toFixed(1)} px`
-        + (n > 2 ? ` · area ${polygonArea(points).toFixed(0)} px²` : '');
-    }
-    if (mode === 'distance' && n === 2) {
-      const [a, b] = points;
-      const dx = b.x - a.x, dy = b.y - a.y;
-      return `A→B ${Math.hypot(dx, dy).toFixed(1)} px (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)})`;
-    }
-    if (n) {
-      const p = points[0], o = offsetToOutline(s, p);
-      return `${mode === 'distance' ? 'A ' : ''}x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)}` + (o ? ` · ${o.side} ${signedPx(o.d)}` : '');
-    }
-    if (!on) return 'Move over the photo';
-    return mode === 'point' ? 'Click a point' : mode === 'distance' ? 'Click the first point' : 'Click to add points';
-  }
-
-  function render() {
+  function update() {
     const s = store.getState();
-    root.hidden = !s.image || !s.showMeasure;
-    if (root.hidden) return;
-    const p = pointer;
-    let text;
-    if (p) {
-      const o = offsetToOutline(s, p);
-      text = `x ${p.x.toFixed(1)} · y ${p.y.toFixed(1)}` + (o ? ` · ${o.side} ${signedPx(o.d)}` : '');
-    } else text = measurementText(s);
-    readout.textContent = text;
-    grid.set(s.grid);
-    if (s.grid === 'off') stepEl.textContent = '';
-    else {
-      const st = gridSteps(getScale(), s.grid === 'auto' || s.grid === 'fine' ? s.grid : Number(s.grid));
-      stepEl.textContent = st.visible ? `${st.minor} px` : 'zoom in';
-    }
-    measure.set(s.measure.mode);
-    measureEl.classList.toggle('measure-panel__combo--active', s.measure.on);
-    const main = $(measureEl, '[data-role="main"]');
-    main.setAttribute('aria-pressed', String(s.measure.on));
-    main.title = s.measure.on ? `Measuring (${s.measure.mode}): click to stop (M). ▾ for the other kinds.`
-      : `Measure ${s.measure.mode === 'point' ? 'a point' : s.measure.mode === 'distance' ? 'a distance' : 'a polygon'}: clicks add no edge points (M). ▾ for the other kinds.`;
-    const hasPoints = s.measure.on && s.measure.points.length > 0;
-    removeLast.hidden = !hasPoints;
-    clear.hidden = !hasPoints;
-    const loupe = $(root, '[data-action="hover-loupe"]');
-    loupe.classList.toggle('measure-panel__button--active', s.hoverLoupe);
-    loupe.setAttribute('aria-pressed', String(s.hoverLoupe));
-    const guides = $(root, '[data-action="cross-guides"]');
-    guides.classList.toggle('measure-panel__button--active', s.crossGuides);
-    guides.setAttribute('aria-pressed', String(s.crossGuides));
+    panel.update(s.image && s.showMeasure ? { measure: s.measure, grid: s.grid, loupe: s.hoverLoupe, cross: s.crossGuides, reference: measureReference(s), pointer, scale: getScale() } : null);
   }
-
   return {
-    update: render,
+    update,
     /** Pointer over the photo (null: left the canvas). @param {{x: number, y: number} | null} p */
-    setPointer(p) { pointer = p; if (p) lastPointer = p; render(); },
+    setPointer(p) { pointer = p; if (p) lastPointer = p; update(); },
     /** The pointer position Copy uses without a measurement. */
     get lastPointer() { return lastPointer; },
-    /** The chosen copy format. */
-    get copyFormat() { return copy.value; },
   };
 }
 
@@ -1146,7 +1042,7 @@ function helpHTML() {
       <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
       <li><b>Share</b> a photo from another app (gallery, camera) to <i>Card straightener</i>: it opens here. Only in the installed app on Android (Chrome, Edge, Samsung Internet), not on iPhone or iPad. Of several shared photos the first opens. HEIC photos do not open (the browser cannot decode them): set the camera to JPEG.</li>
       <li>Drop or open a JSON from ${drawCombo('Save', 'JSON')} to restore its points (replace or add); one of another picture is flagged.</li>
-      <li>Measuring (ruler button ${drawIconButton('measure-panel-toggle')}; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). ${drawCombo('Grid')} lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. ${drawCombo('Measure')} (▾ chooses the kind): ${entry('measure', 'point', '<i>Point</i>')} gives one point's coordinate, ${entry('measure', 'distance', '<i>Distance</i>')} two points' distance, ${entry('measure', 'polygon', '<i>Polygon</i>')} any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use ${drawButton('Remove last')} and ${drawButton('Clear')}. ${drawCombo('Copy')}: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. ${drawButton('Loupe')} (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. ${drawButton('Guides')} (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
+      <li>Measuring (ruler button ${drawIconButton('measure-panel-toggle')}; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). ${drawCombo('Grid')} lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. ${drawCombo('Measure')} (▾ chooses the kind): ${entry('measure', 'point', '<i>Point</i>')} gives one point's coordinate, ${entry('measure', 'distance', '<i>Distance</i>')} two points' distance, ${entry('measure', 'polygon', '<i>Polygon</i>')} any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use ${drawButton('Remove last')} and ${drawButton('Clear')}. ${drawCombo('Copy')}: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. ${drawButton('Loupe')} (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. ${drawButton('Crosshair')} (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
       <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       <li><b>Detection in this browser</b>: without the backend (e.g. the installed app), ${drawButton('Hint')} and ${drawCombo('Adopt')} run the same Python pipeline here, after a one-time download (asked first; it then works offline). The status ${CHIP} › ${entry('detect', 'models', '<i>Optional models…</i>')} adds or removes the optional models (depth, text detection, edge detector), each with what it does and its license.</li>
     </ul></div>
@@ -1158,10 +1054,10 @@ function helpHTML() {
       <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
       <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
-      <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> guide lines while measuring · <kbd>C</kbd> copy the pointer position</li>
+      <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> crosshair while measuring · <kbd>C</kbd> copy the pointer position</li>
     </ul></div></div>`;
 }
 
 export { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createCardPreview,
-  createEdgePanel, createMeasurePanel, GRIDS, MEASURES, COPY_FORMATS, helpHTML, candidateTitle, candidateNote,
+  createEdgePanel, createPhotoMeasurePanel, helpHTML, candidateTitle, candidateNote,
   BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, aidValue };

@@ -54,3 +54,6 @@ __pycache__/
 
 # js environment
 node_modules/
+
+# funny stuff
+data/clauding/pklineart-measuring.png

@@ -3,6 +3,9 @@
  * art window with its handles, and the marks. Moving and zooming: ../ui/stage.js. Everything outside talks
  * in shares of the card.
  */
+import { CORNER_RADIUS_RATIO } from '../lib/bend.js';
+import { boxOffset } from '../lib/measure.js';
+import { cardView, createMeasuring } from '../ui/measure.js';
 import { createPanZoom } from '../ui/stage.js';
 
 /** @typedef {[number, number, number, number]} Box x0, y0, x1, y1 as shares of the card */
@@ -23,10 +26,10 @@ const MIN = 0.05; // smallest frame, share of the card
 export const MARK_NAMES = /** @type {Record<string, string>} */ ({ subject: 'Subject', background: 'Background', remove: 'Removed' });
 
 /**
- * @param {HTMLElement} root the .viewer
- * @param {{onPoint: (x: number, y: number) => void, onFrame: (box: Box) => void, onRemoveMark: (i: number) => void, ignoreClick: () => boolean}} on
+ * @param {HTMLElement} root the .viewer @param {HTMLButtonElement} ruler the button of the measuring panel
+ * @param {{onPoint: (x: number, y: number) => void, onFrame: (box: Box) => void, onRemoveMark: (i: number) => void, card: () => {name: string, bitmap: ImageBitmap} | null, onMeasure: () => void, toast: (text: string, kind: 'ok' | 'error' | 'info') => void, ignoreClick: () => boolean}} on
  */
-export function createStage(root, on) {
+export function createStage(root, ruler, on) {
   const canvas = /** @type {HTMLCanvasElement} */ (root.querySelector('canvas'));
   const chips = /** @type {HTMLElement} */ (root.querySelector('[data-role="marks"]'));
   /** @type {Scene | null} */ let scene = null;
@@ -160,7 +163,31 @@ export function createStage(root, on) {
     };
   }
 
-  const zoomer = createPanZoom(root, canvas, {
+  /** The px are those of the opened card, however large the drawing is, so that a place is the same in every step. */
+  const measuring = createMeasuring(/** @type {HTMLElement} */ (root.querySelector('[data-role="measure"]')), ruler, {
+    ready: () => !!scene,
+    subject() {
+      const card = on.card();
+      if (!card) return null;
+      const { width: w, height: h } = card.bitmap;
+      return { name: card.name, width: w, offset: (p) => boxOffset(p, [-0.5, -0.5, w - 0.5, h - 0.5], 'card', CORNER_RADIUS_RATIO * w) };
+    },
+    sheets({ scale, left, top }) { // each picture is one
+      const card = on.card();
+      if (!scene || !card) return [];
+      const { width: w, height: h } = card.bitmap;
+      return scene.panes.map(({ box: [x0, y0, x1, y1] }, i) => {
+        const k = scale * WIDE / ((x1 - x0) * w); // px of the stage per px of the card
+        return { view: cardView(left + scale * offset(i) - x0 * w * k, top - y0 * h * k, k), area: [x0 * w - 0.5, y0 * h - 0.5, x1 * w - 0.5, y1 * h - 0.5] };
+      });
+    },
+    texts: { readout: 'Pixel of the opened card under the pointer, also when the drawing is larger, and its distance to the edge of the card, + = outward', off: 'clicks make no marks' },
+    draw: () => zoomer.draw(),
+    onChange: on.onMeasure,
+    toast: on.toast,
+  });
+
+  const zoomer = createPanZoom(root, canvas, measuring.wrap({
     // the zoom factor counts the px of the drawing (the largest layer), as in the picker
     get: () => (scene ? { key: scene, ...extent(), pixel: WIDE / Math.max(...scene.panes[0].layers.map((l) => l.image.width)) } : null),
     paint(ctx, v) { if (scene) paintPanes(ctx, scene, v.left, v.top, v.scale); },
@@ -178,7 +205,7 @@ export function createStage(root, on) {
       return !s ? '' : s.x && s.y ? ((s.x === 'left') === (s.y === 'top') ? 'nwse-resize' : 'nesw-resize') : s.x ? 'ew-resize' : 'ns-resize';
     },
     ignoreClick: on.ignoreClick,
-  });
+  }));
 
   return {
     /** @param {Scene | null} next */
@@ -194,7 +221,8 @@ export function createStage(root, on) {
       zoomer.place({ left: left + (u0 - x0) * wide, top: top + (v0 - y0) * high, scale: wide * (u1 - u0) / WIDE });
     },
     /** Fit the next picture, for another card. */
-    reset: zoomer.reset,
+    reset() { zoomer.reset(); measuring.reset(); },
+    measuring,
     zoom: zoomer.zoom,
     place,
   };

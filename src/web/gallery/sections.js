@@ -3,7 +3,7 @@
  * code to copy. A new component in ui/components.js needs a section here (tests/web/structure.test.js).
  */
 import {
-  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMiniPreview, createPopupMenu, createSettingHelp,
+  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMeasurePanel, createMiniPreview, createPopupMenu, createSettingHelp,
   createSidePanel, createStatusBar, esc, settingRow, updateBusyRing,
 } from '../ui/components.js';
 import { iconNames, menuIcon } from '../ui/icons.js';
@@ -270,6 +270,16 @@ view.set('result');   view.setDisabled(true);`,
         loupe.show(true);
       });
       area.addEventListener('pointerleave', () => loupe.show(false));
+    },
+  },
+  {
+    id: 'measure', name: 'Measuring panel',
+    when: 'The floating panel of the measuring tools, over the picture at the top left, shown and hidden by the ruler button of the toolbar. It writes its own content. The keys are the same in every app: <kbd>G</kbd>, <kbd>M</kbd>, <kbd>Z</kbd>, <kbd>X</kbd>, <kbd>C</kbd>. An app does not create it itself: <code>createMeasuring</code> in <code>ui/measure.js</code> does, with the drawing, the magnifier and the keys. Flat cards also have mm.',
+    html: '<div class="viewer" style="height:190px"><section class="measure-panel" aria-label="Measuring"></section></div>' + REPORT,
+    code: 'const measuring = createMeasuring(section, button, {…});\ncreatePanZoom(viewer, canvas, measuring.wrap({ get, paint, … }));',
+    run(demo) {
+      const panel = createMeasurePanel($(demo, '.measure-panel'), (action, _el, value) => report(demo, `${action}${value ? `: ${value}` : ''}`), { readout: 'Position under the pointer', off: 'clicks do nothing else' });
+      panel.update({ measure: { on: true, mode: 'distance', points: [{ x: 10, y: 20 }, { x: 118, y: 65 }] }, grid: 'auto', loupe: false, cross: true, reference: { mmPerPx: 63 / 750 }, pointer: null, scale: 1 });
     },
   },
   {

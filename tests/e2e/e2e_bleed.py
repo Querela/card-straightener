@@ -3,7 +3,7 @@
 Not part of the pytest suite (needs a browser and an example scan). Checks: opening a card, the
 bleed size per resolution and unit, per-side bleed, the compare view, the saved file (size and dpi),
 that the page's result equals the Python implementation for the same settings, and what every app has:
-moving and zooming with the minimap, undo, keys, help, the app switcher, and the explanations by touch.
+moving and zooming with the minimap, undo, keys, help, measuring, the app switcher, and the explanations by touch.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
 Run:          uv run --group e2e tests/e2e/e2e_bleed.py [--synthetic | --image examples/SM8_EN_149.png] [--shots DIR]
@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from measuring import CLIPBOARD, at, check_measuring, check_phone, state
 from page_clock import follow_page
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import StaticServer
@@ -115,14 +116,14 @@ def common(page, args) -> None:
     # guides: one off, all off with the key, back
     choose(page, "guides", "safe")
     one = page.evaluate("() => CS.bleedApp.guides")
-    page.keyboard.press("g")
+    page.keyboard.press("l")
     none = page.evaluate("() => CS.bleedApp.guides")
-    page.keyboard.press("g")
+    page.keyboard.press("l")
     check("guides on their own and with the key", (one, none, page.evaluate("() => CS.bleedApp.guides")) == (["cut"], [], ["cut"]), f"{one} {none}")
     choose(page, "guides", "safe")
 
     # saving from the compare view after a change: the file has the settings of now
-    page.keyboard.press("c")
+    page.keyboard.press("v")
     page.wait_for_selector(".bleed-compare__tile")
     set_field(page, "all", "7")
     with page.expect_download() as dl:
@@ -130,7 +131,7 @@ def common(page, args) -> None:
     size = Image.open(dl.value.path()).size
     check("Ctrl+S in the compare view saves the current settings", size == (74, 98), str(size))
     page.evaluate("() => document.activeElement.blur()")
-    page.keyboard.press("c")
+    page.keyboard.press("v")
     wait_result(page)
 
     # key hints, help, side panel
@@ -140,11 +141,11 @@ def common(page, args) -> None:
     page.keyboard.press("Alt")
     page.wait_for_selector(".key-hints:not([hidden])")
     caps = page.locator(".key-hints").inner_text()
-    check("Alt shows the keys", all(k in caps for k in ("Ctrl+O", "Ctrl+S", "C", "G", "F", "P", "?")), caps.replace("\n", " "))
+    check("Alt shows the keys", all(k in caps for k in ("Ctrl+O", "Ctrl+S", "V", "L", "F", "P", "?")), caps.replace("\n", " "))
     page.keyboard.press("Escape")
     page.keyboard.press("?")
     page.wait_for_selector("dialog[open]")
-    check("help opens, with the icons of the menus", page.locator("dialog[open] .menu-icon").count() == 8)
+    check("help opens, with the icons of the menus", page.locator("dialog[open] .menu-icon").count() == 11)
     if args.shots:
         page.screenshot(path=str(args.shots / "bleed-help.png"))
     page.keyboard.press("Escape")
@@ -171,6 +172,51 @@ def common(page, args) -> None:
     check("the apps lead to each other, and the settings are kept", page.evaluate("() => CS.bleedApp.settings.all") == 7)
 
 
+def measuring(browser, url: str, args, w: int, h: int) -> None:
+    """The measuring tools, and that points stay on the card when the bleed or the resolution changes."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, permissions=CLIPBOARD)
+    page = context.new_page()
+    follow_page(page)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url + "bleed.html")
+    check("measuring: nothing to measure without a picture", page.locator('[data-action="measure-panel-toggle"]').is_disabled())
+    page.locator('[data-role="file"]').set_input_files(str(args.image))
+    wait_result(page)
+    app = "CS.bleedApp"
+    check("the toolbar fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))
+    check_measuring(page, check, app, (w, h), "() => JSON.stringify(CS.bleedApp.settings)")
+
+    page.keyboard.press("m")
+    page.mouse.click(*at(page, app, 0.3 * w, 0.4 * h))
+    page.mouse.click(*at(page, app, 0.6 * w, 0.4 * h))
+    page.mouse.move(*at(page, app, -2, 0.5 * h))
+    text = page.locator('.measure-panel [data-role="readout"]').inner_text().replace("\xa0", " ")
+    check("measuring: the bleed is negative and outside of the cut line", "x −2" in text.replace("-", "−") and "cut line left +" in text, text)
+    points = state(page, app)["points"]
+    if args.shots:
+        page.keyboard.press("g")
+        page.keyboard.press("x")
+        page.mouse.move(*at(page, app, 0.5 * w, 0.55 * h))
+        page.screenshot(path=str(args.shots / "bleed-measuring.png"))
+    set_field(page, "all", "0.25")
+    wait_result(page)
+    check("measuring: another bleed leaves the points where they are", state(page, app)["points"] == points)
+    set_field(page, "resolution", "600")
+    page.wait_for_function("() => CS.bleedApp.settled && CS.bleedApp.result.dpi === 600")
+    page.wait_for_function("(x) => CS.bleedApp.measuring.state.points[0].x !== x", arg=points[0]["x"])
+    f, now = 1488 / w, state(page, app)["points"]
+    check("measuring: with another resolution they get its px", all(abs((p["x"] + 0.5) * f - 0.5 - q["x"]) < 0.01 for p, q in zip(points, now)), f"{points} {now}")
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("v")
+    page.wait_for_selector(".bleed-compare__tile")
+    check("measuring: not in the compare view", page.locator(".measure-panel").is_hidden() and page.locator('[data-action="measure-panel-toggle"]').is_disabled())
+    page.keyboard.press("v")
+    wait_result(page)
+    page.wait_for_selector(".measure-panel")
+    check("measuring: and back with the result", state(page, app)["points"] == now)
+    context.close()
+
+
 def phone(browser, url: str, args) -> None:
     """A narrow touch screen: the panel is below the picture and folds, and the ? opens the explanations."""
     page = browser.new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
@@ -192,6 +238,10 @@ def phone(browser, url: str, args) -> None:
         page.screenshot(path=str(args.shots / "bleed-phone.png"))
     row.locator("[data-ask]").tap()
     check("phone: closed again", help_.is_hidden())
+    with Image.open(args.image) as im:
+        check_phone(page, check, "CS.bleedApp", im.size)
+    if args.shots:
+        page.screenshot(path=str(args.shots / "bleed-phone-measuring.png"))
     page.locator('[data-role="collapse"]').tap()
     check("phone: the panel folds", page.locator(".side-panel").bounding_box()["height"] < 60)
     page.close()
@@ -275,7 +325,7 @@ def main() -> int:
             page.screenshot(path=str(args.shots / "bleed-single.png"))
 
         # compare view
-        page.keyboard.press("c")
+        page.keyboard.press("v")
         try:  # all tiles there and computed (a miss is reported by the check)
             page.wait_for_function("() => { const l = [...document.querySelectorAll('.bleed-compare__label')];"
                                    " return l.length >= 7 && l.every(e => !e.textContent.endsWith('…')); }", timeout=60000)
@@ -317,6 +367,7 @@ def main() -> int:
               and page.locator('[data-action="save"]').is_enabled(), str(r))
 
         common(page, args)
+        measuring(browser, static_url, args, w, img.bgr.shape[0])
         phone(browser, static_url, args)
         browser.close()
 

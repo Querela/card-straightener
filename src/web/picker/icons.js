@@ -3,7 +3,7 @@
  * Edge colours for what belongs to one edge.
  */
 import {
-  T, R, B, L, WHITE, INK, GREY, DARK, YELLOW, ACCENT, OK, PHOTO, CARD, FADED, PNG_FILE, JSON_FILE, path, rect, dot, ring, square, cross, svg, menuIcon, registerIcons,
+  T, R, B, L, WHITE, INK, GREY, DARK, ACCENT, OK, PHOTO, CARD, FADED, PNG_FILE, JSON_FILE, path, rect, dot, ring, square, svg, menuIcon, registerIcons,
 } from '../ui/icons.js';
 
 /** The card's four edge lines, crossing in the corners, and 2 points on each. */
@@ -57,18 +57,8 @@ registerIcons({
     corner: path('M10 20V1M5 6H29', GREY, 1.2) + `<path d="M10 1l5 5-5 5-5-5z" fill="#5a5d64" stroke="${WHITE}" stroke-width="1.4"/>`,
     arc: path('M5 20V16A13 13 0 0 1 18 3H29', GREY) + square(8.8, 6.8, 2.6),
   },
-  measure: {
-    point: cross(15, 10, 6, 1.8),
-    distance: path('M5 15L25 5', YELLOW, 1.4) + cross(5, 15) + cross(25, 5),
-    polygon: `<path d="M5 15L10 3.5L25 6L21 17z" fill="rgb(255 224 102 / 0.2)" stroke="${YELLOW}" stroke-width="1.4" stroke-linejoin="round"/>`
-      + dot(5, 15, YELLOW, 1.8) + dot(10, 3.5, YELLOW, 1.8) + dot(25, 6, YELLOW, 1.8) + dot(21, 17, YELLOW, 1.8),
-  },
   export: {
     png: PNG_FILE,
-    json: JSON_FILE,
-  },
-  copy: {
-    text: path('M8.5 1.5H18L22.5 6V18.5H8.5zM18 1.5V6h4.5', INK, 1.4) + path('M11.5 9.5h8M11.5 12.5h8M11.5 15.5h5', ACCENT, 1.3),
     json: JSON_FILE,
   },
   annotate: {

@@ -3,13 +3,14 @@
  * Image coordinates follow the pipeline (OpenCV): pixel i has its centre at coordinate i,
  * so the bitmap is drawn at (-0.5, -0.5).
  */
-import { clipLine, gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
+import { clipLine } from '../lib/geometry.js';
 import { createMinimap } from '../lib/minimap.js';
 import { createWheelReader } from '../lib/wheel.js';
 import { createLoupe } from '../ui/components.js';
+import { drawCrossGuides, drawGrid, drawMeasure, outlinedText, snapView, toImage, toScreen } from '../ui/measure.js';
 import {
   cardOf, constrainMeasure, CORNER_EDGES, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
-  measureLive, offsetToOutline, placesCorner,
+  measureLive, measureReference, placesCorner,
 } from './picker.js';
 
 /** @typedef {{x: number, y: number}} Point */
@@ -23,11 +24,6 @@ const HIT_RADIUS = { mouse: 10, pen: 14, touch: 22 };
 // ==========================================================================
 // Section: view math
 // ==========================================================================
-
-/** @param {View} v @param {Point} p @returns {Point} */
-const toScreen = (v, p) => ({ x: p.x * v.scale + v.tx, y: p.y * v.scale + v.ty });
-/** @param {View} v @param {Point} s @returns {Point} */
-const toImage = (v, s) => ({ x: (s.x - v.tx) / v.scale, y: (s.y - v.ty) / v.scale });
 
 /** View that fits the image into a box with some padding. @returns {View} */
 function fitView(/** @type {number} */ iw, /** @type {number} */ ih, /** @type {number} */ bw, /** @type {number} */ bh, pad = 16) {
@@ -89,7 +85,7 @@ function drawScene(ctx, v, box, env) {
     ctx.drawImage(o.img, -0.5, -0.5, W, H);
   }
   ctx.restore();
-  if (s.grid && s.grid !== 'off') drawGrid(ctx, v, box, W, H, s.grid);
+  if (s.grid && s.grid !== 'off') drawGrid(ctx, v, box, [-0.5, -0.5, W - 0.5, H - 0.5], s.grid);
 
   // visible part of the image plane, for clipping infinite lines
   const a = toImage(v, { x: -20, y: -20 }), b = toImage(v, { x: box.w + 20, y: box.h + 20 });
@@ -374,186 +370,6 @@ function drawScene(ctx, v, box, env) {
   }
 }
 
-/** Text with the dark outline used for all canvas labels. @param {CanvasRenderingContext2D} ctx */
-function outlinedText(ctx, /** @type {string} */ text, /** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ color) {
-  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(text, x, y);
-  ctx.fillStyle = color; ctx.fillText(text, x, y);
-}
-
-/**
- * The view with its offset on whole device pixels. Pointer positions are fractional (125 % gives
- * steps of 0.8 CSS px, and Chrome reports sub-pixel positions), so a pan leaves the offset anywhere;
- * then each grid line rounds to the device grid at its own moment and the lines wobble against
- * each other. With the offset snapped, a pan moves the photo and every line by the same whole
- * number of device pixels. Drawing only: hit tests keep the exact view (at most half a device
- * pixel apart).
- * @param {View} v @param {number} dpr devicePixelRatio @returns {View}
- */
-function snapView(v, dpr) {
-  return { scale: v.scale, tx: Math.round(v.tx * dpr) / dpr, ty: Math.round(v.ty * dpr) / dpr };
-}
-
-/**
- * A crisp grid line: width in whole device pixels (about 1 CSS px) and its position snapped to the
- * device-pixel grid, not the CSS one (with a fractional display scale, 125 % or 150 %, CSS pixels
- * do not fall on device pixels). Together with snapView, a pan moves all lines alike.
- * @param {number} pos position in CSS px @param {number} dpr devicePixelRatio
- * @returns {{at: number, width: number}} position and line width in CSS px
- */
-function crispLine(pos, dpr) {
-  const w = Math.max(1, Math.round(dpr)); // device px
-  const off = w % 2 ? 0.5 : 0; // odd widths sit on pixel centres, even ones on pixel edges
-  return { at: (Math.round(pos * dpr - off) + off) / dpr, width: w / dpr };
-}
-
-/**
- * Measuring grid along the photo axes, over the image only. Lines run through pixel centres
- * (integer coordinates, the picker's and the pipeline's convention); major lines are numbered
- * along the top and left edges of the canvas.
- * @param {CanvasRenderingContext2D} ctx @param {View} v @param {{w: number, h: number, dpr: number}} box
- * @param {number} W @param {number} H image size @param {string} mode GridMode
- */
-function drawGrid(ctx, v, box, W, H, mode) {
-  const st = gridSteps(v.scale, mode === 'auto' || mode === 'fine' ? mode : Number(mode));
-  if (!st.visible) return;
-  const a = toImage(v, { x: 0, y: 0 }), b = toImage(v, { x: box.w, y: box.h });
-  const x0 = Math.max(-0.5, a.x), x1 = Math.min(W - 0.5, b.x), y0 = Math.max(-0.5, a.y), y1 = Math.min(H - 0.5, b.y);
-  if (x0 >= x1 || y0 >= y1) return;
-  const sx0 = toScreen(v, { x: x0, y: y0 }), sx1 = toScreen(v, { x: x1, y: y1 });
-  ctx.save();
-  ctx.lineWidth = crispLine(0, box.dpr).width;
-  for (const major of [false, true]) {
-    ctx.beginPath();
-    for (let x = Math.ceil(x0 / st.minor) * st.minor; x <= x1; x += st.minor) {
-      if ((Math.abs(x % st.major) < 1e-6) !== major) continue;
-      const sx = crispLine(x * v.scale + v.tx, box.dpr).at;
-      ctx.moveTo(sx, sx0.y); ctx.lineTo(sx, sx1.y);
-    }
-    for (let y = Math.ceil(y0 / st.minor) * st.minor; y <= y1; y += st.minor) {
-      if ((Math.abs(y % st.major) < 1e-6) !== major) continue;
-      const sy = crispLine(y * v.scale + v.ty, box.dpr).at;
-      ctx.moveTo(sx0.x, sy); ctx.lineTo(sx1.x, sy);
-    }
-    ctx.strokeStyle = major ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.22)';
-    ctx.stroke();
-  }
-  // numbers of the major lines along the top and the left edge of the visible image
-  ctx.font = '10px system-ui, sans-serif';
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'center';
-  for (let x = Math.ceil(x0 / st.major) * st.major; x <= x1; x += st.major) {
-    outlinedText(ctx, String(x), x * v.scale + v.tx, Math.max(sx0.y, 0) + 3, '#ffe066');
-  }
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  for (let y = Math.ceil(y0 / st.major) * st.major; y <= y1; y += st.major) {
-    outlinedText(ctx, String(y), Math.max(sx0.x, 0) + 3, y * v.scale + v.ty, '#ffe066');
-  }
-  ctx.restore();
-}
-
-/**
- * Measure overlay, by mode. Point: a crosshair with its offset to the outline. Distance: A and B
- * with the line between them, its length and each point's offset; while only A is set, a live
- * line to the pointer. Polygon: the closed shape (light fill), points numbered 1…n, perimeter and
- * area at the centroid; while measuring, live lines from the last point to the pointer and back to
- * the first.
- * @param {CanvasRenderingContext2D} ctx @param {View} v @param {any} s State @param {Point | null} pointer
- */
-function drawMeasure(ctx, v, s, pointer) {
-  const m = s.measure;
-  if (!m || !m.points.length) return;
-  const pts = /** @type {Point[]} */ (m.points);
-  const live = measureLive(s) ? pointer : null;
-  const yellow = '#ffe066';
-  ctx.save();
-  ctx.font = '11px system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
-  /** @param {Point[]} path screen points @param {boolean} dashed @param {boolean} closed */
-  const stroke = (path, dashed, closed = false) => {
-    ctx.beginPath();
-    path.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-    if (closed) ctx.closePath();
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = yellow; ctx.setLineDash(dashed ? [5, 4] : []); ctx.stroke(); ctx.setLineDash([]);
-  };
-  /** @param {Point} q screen point */
-  const cross = (q) => {
-    ctx.beginPath();
-    ctx.moveTo(q.x - 7, q.y); ctx.lineTo(q.x + 7, q.y); ctx.moveTo(q.x, q.y - 7); ctx.lineTo(q.x, q.y + 7);
-    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.stroke();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = yellow; ctx.stroke();
-  };
-  /** @param {Point} p image point */
-  const offset = (p) => {
-    const o = offsetToOutline(s, p);
-    return o ? ` ${o.side} ${o.d < 0 ? '−' : '+'}${Math.abs(o.d).toFixed(1)}` : '';
-  };
-  const S = pts.map((p) => toScreen(v, p));
-
-  if (m.mode === 'polygon') {
-    if (pts.length > 2) {
-      ctx.beginPath();
-      S.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-      ctx.closePath();
-      ctx.fillStyle = 'rgba(255,224,102,0.12)';
-      ctx.fill();
-    }
-    if (pts.length > 1) stroke(S, false, pts.length > 2 && !live);
-    if (live) {
-      const L = toScreen(v, live);
-      stroke([S[S.length - 1], L], true);
-      if (pts.length > 1) stroke([L, S[0]], true);
-    }
-    ctx.textAlign = 'left';
-    S.forEach((q, i) => { cross(q); outlinedText(ctx, String(i + 1), q.x + 9, q.y + 10, yellow); });
-    if (pts.length > 2) {
-      const c = S.reduce((acc, q) => ({ x: acc.x + q.x / S.length, y: acc.y + q.y / S.length }), { x: 0, y: 0 });
-      ctx.textAlign = 'center';
-      outlinedText(ctx, `${polygonArea(pts).toFixed(0)} px²`, c.x, c.y - 7, yellow);
-      outlinedText(ctx, `perimeter ${pathLength(pts, true).toFixed(1)} px`, c.x, c.y + 7, yellow);
-    }
-    ctx.restore();
-    return;
-  }
-
-  const a = pts[0], b = m.mode === 'distance' ? pts[1] || null : null;
-  const end = b || live;
-  if (end) {
-    const A = S[0], B = toScreen(v, end);
-    stroke([A, B], !b);
-    const dx = end.x - a.x, dy = end.y - a.y;
-    ctx.textAlign = 'center';
-    outlinedText(ctx, `${Math.hypot(dx, dy).toFixed(1)} px`, (A.x + B.x) / 2, (A.y + B.y) / 2 - 12, yellow);
-  }
-  ctx.textAlign = 'left';
-  const named = /** @type {[Point | null, string][]} */ (m.mode === 'point' ? [[a, '']] : [[a, 'A'], [b, 'B']]);
-  for (const [p, name] of named) {
-    if (!p) continue;
-    const q = toScreen(v, p);
-    cross(q);
-    const label = m.mode === 'point' ? `(${p.x.toFixed(1)}, ${p.y.toFixed(1)})${offset(p)}` : `${name}${offset(p)}`;
-    outlinedText(ctx, label, q.x + 9, q.y + 10, yellow);
-  }
-  ctx.restore();
-}
-
-/**
- * Measure mode: dashed lines through the pointer, horizontal and vertical, across the whole view,
- * to line up the next point with landmarks of the photo (or the edges beyond it).
- * @param {CanvasRenderingContext2D} ctx @param {View} v @param {{w: number, h: number}} box @param {Point} p image point
- */
-function drawCrossGuides(ctx, v, box, p) {
-  const q = toScreen(v, p);
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(0, q.y); ctx.lineTo(box.w, q.y);
-  ctx.moveTo(q.x, 0); ctx.lineTo(q.x, box.h);
-  ctx.lineWidth = 2.5; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.stroke();
-  ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,224,102,0.9)'; ctx.setLineDash([6, 4]); ctx.stroke();
-  ctx.restore();
-}
-
 // ==========================================================================
 // Section: viewer — canvas, render loop, gestures
 // ==========================================================================
@@ -642,7 +458,7 @@ function createViewer(root, store, env) {
       if (env.onPointer && !gesture) env.onPointer(measured(pointer));
     }
     if (env_.state.measure.on && env_.state.crossGuides && pointer && hoverScreen && !gesture) drawCrossGuides(ctx, view, box, /** @type {Point} */ (measured(pointer)));
-    drawMeasure(ctx, view, env_.state, measured(pointer));
+    drawMeasure(ctx, view, env_.state.measure, measureReference(env_.state), measured(pointer));
     if (gesture && gesture.mode === 'drag') loupe.draw(view, sceneEnv({ loupe: true }), gesture.target);
     else if (hoverLoupeOn() && pointer) {
       loupe.place(/** @type {Point} */ (hoverScreen), 'mouse', box);
@@ -970,7 +786,7 @@ function paintLoupe(ctx, size, dpr, v, sceneEnv, center) {
   const lv = { scale, tx: size / 2 - center.x * scale, ty: size / 2 - center.y * scale };
   drawScene(ctx, lv, { w: size, h: size, dpr }, { ...sceneEnv, photoAlpha: 1 }); // the loupe is for placing points: always the full photo
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawMeasure(ctx, lv, sceneEnv.state, sceneEnv.measurePointer || center);
+  drawMeasure(ctx, lv, sceneEnv.state.measure, measureReference(sceneEnv.state), sceneEnv.measurePointer || center);
 }
 
 // ==========================================================================
@@ -1041,4 +857,4 @@ function createImageMinimap(root, store, viewer, getImage) {
   });
 }
 
-export { createViewer, createImageMinimap, crispLine, drawScene, snapView, fitView, zoomAt, toScreen, toImage };
+export { createViewer, createImageMinimap, drawScene, fitView, zoomAt };
