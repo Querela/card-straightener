@@ -1,4 +1,4 @@
-"""Serve the web apps (src/web/: corner picker, print bleed, line art) with the bridge to the Python pipeline.
+"""Serve the web apps (src/web/: corner picker, print bleed, line art, card info) with the bridge to the Python pipeline.
 
 The start page forwards to the corner picker. The apps also work without this server, in static mode (any static server, or the Pages
 build). For the picker the bridge adds: an image list, the detected quad as a hint, debug layers as map-style
@@ -51,6 +51,7 @@ from card_straightener.feedback import (ANNOTATIONS_FILE, ANNOTATIONS_LOCK, anno
                                         upsert_annotation)
 from card_straightener.imageio import IMAGE_SUFFIXES, file_sha256, iter_images, load_image, read_jsonl, to_jsonable
 from card_straightener.hints import EDGES, detect_json, outline_json
+from card_straightener.info import inspect
 from card_straightener.layers import render_layer
 from card_straightener.lineart import Lineart, pens, pictures
 from card_straightener.lineart.options import from_json
@@ -414,6 +415,10 @@ class Bridge:
         except KeyError:
             raise BridgeError(HTTPStatus.NOT_FOUND, f"layer not available: {name}") from None
 
+    def info(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """What a flat card shows and where (plan 34): `CardInfo.record`."""
+        return inspect(load_image(self.resolve(payload.get("path"))).bgr).record()
+
     def lineart(self, payload: dict[str, Any]) -> tuple[bytes, str]:
         """The line art of a flat card (plan 30): body and content type. `options`: the settings that
         differ from the defaults; `colors`: flat colours, too. Without `picture` the answer is
@@ -509,6 +514,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     * GET /api/layer?path=&name=: one debug layer as PNG.
       All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, and &single=1.
     * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
+    * POST /api/info: {path}: what a flat card shows and where (plan 34).
     * POST /api/lineart: {path, options, picture | svg, dpi}: line art of a flat card (plan 30).
     * POST /api/save: JSON annotation (quad, edge points, pins, guides, bend, note) of one card: `card`
       replaces that saved card, null adds a new card (plan 22); the old record goes to the history file.
@@ -614,6 +620,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     length = self._length(MAX_UPLOAD, "image too large")
                     name = unquote(self.headers.get("X-Filename") or "")
                     return self._json(bridge.upload(self.rfile.read(length), name))
+                if route == ("POST", "/api/info"):
+                    return self._json(bridge.info(self._json_body(10_000)))
                 if route == ("POST", "/api/lineart"):
                     return self._send(HTTPStatus.OK, *bridge.lineart(self._json_body(200_000)))
                 if route == ("POST", "/api/save"):

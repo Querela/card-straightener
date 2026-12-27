@@ -3,7 +3,7 @@
  * Edge colours for what belongs to one edge.
  */
 import {
-  T, R, B, L, WHITE, INK, GREY, DARK, YELLOW, ACCENT, OK, PHOTO, CARD, FADED, path, rect, dot, ring, square, disc, cross, svg, menuIcon, registerIcons,
+  T, R, B, L, WHITE, INK, GREY, DARK, YELLOW, ACCENT, OK, PHOTO, CARD, FADED, PNG_FILE, JSON_FILE, path, rect, dot, ring, square, cross, svg, menuIcon, registerIcons,
 } from '../ui/icons.js';
 
 /** The card's four edge lines, crossing in the corners, and 2 points on each. */
@@ -13,8 +13,6 @@ const EDGE_POINTS = [10.5, 19.5].map((x) => dot(x, 3.5, T, 2.2) + dot(x, 16.5, B
 const OUTLINE = `<rect x="4" y="2.5" width="22" height="15" rx="4" fill="none" stroke="${WHITE}" stroke-width="1.3" stroke-dasharray="2.6 1.8"/>`;
 /** A card on the left, with room for a sign on the right. */
 const CARD_LEFT = rect(5, 2, 12, 16, 1.5, INK);
-const JSON_FILE = path('M9 5.5q-2 0-2 2v1q0 1.5-1.5 1.5q1.5 0 1.5 1.5v1q0 2 2 2M21 5.5q2 0 2 2v1q0 1.5 1.5 1.5q-1.5 0-1.5 1.5v1q0 2-2 2', ACCENT)
-  + [11.5, 15, 18.5].map((x) => disc(x, 13, 1.1, INK)).join('');
 
 /** A card on a photo. @param {'off' | 'outside' | 'inside'} faded the darkened part @param {boolean} preview with the live preview in the corner */
 function aid(faded, preview) {
@@ -66,7 +64,7 @@ registerIcons({
       + dot(5, 15, YELLOW, 1.8) + dot(10, 3.5, YELLOW, 1.8) + dot(25, 6, YELLOW, 1.8) + dot(21, 17, YELLOW, 1.8),
   },
   export: {
-    png: rect(3, 2, 24, 16, 2, INK) + disc(9, 7, 2, B) + path('M4 16L12 9.5L17 14L20.5 11L26 16', ACCENT, 1.6),
+    png: PNG_FILE,
     json: JSON_FILE,
   },
   copy: {

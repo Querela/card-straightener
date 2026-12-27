@@ -17,10 +17,12 @@ const MARGIN = 24; // px around a fitted picture
  *   overview; w, h: its size in units; pixel: units per px of the picture, for the zoom factor
  * @property {(ctx: CanvasRenderingContext2D, view: View) => void} paint the picture, also into the minimap
  * @property {(ctx: CanvasRenderingContext2D, view: View) => void} [over] what lies on it, e.g. handles; not in the minimap
+ * @property {() => number} [room] px to keep free on the left and right of a fitted picture, e.g. for labels
  * @property {(p: Point) => void} [onClick]
  * @property {(p: Point, pointer: string) => {move: (p: Point) => void, end: (done: boolean) => void} | null} [grab] something
  *   at this place that is dragged instead of the picture; `end(false)`: the drag was broken off
  * @property {(p: Point) => string} [cursor] the CSS cursor over a place
+ * @property {() => void} [onLeave] the mouse has left the picture
  * @property {() => boolean} [ignoreClick] a click that only closes a menu
  */
 
@@ -36,7 +38,7 @@ export function createPanZoom(root, canvas, picture) {
   // ---------------------------------------------------------------- view
 
   /** @param {{w: number, h: number}} size */
-  const fitScale = ({ w, h }) => Math.max(0.01, Math.min((root.clientWidth - MARGIN) / w, (root.clientHeight - MARGIN) / h));
+  const fitScale = ({ w, h }) => Math.max(0.01, Math.min((root.clientWidth - MARGIN - 2 * (picture.room?.() || 0)) / w, (root.clientHeight - MARGIN) / h));
 
   function fit() {
     const p = picture.get();
@@ -139,6 +141,7 @@ export function createPanZoom(root, canvas, picture) {
     if (held) { held.end(moved && !cancelled); draw(); }
     if (!moved && !cancelled && picture.onClick) picture.onClick(at(e));
   };
+  canvas.addEventListener('pointerleave', () => { if (!pointers.size) picture.onLeave?.(); });
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());

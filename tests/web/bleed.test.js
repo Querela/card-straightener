@@ -81,3 +81,17 @@ test('addBleed: rejects bad options', () => {
   assert.throws(() => addBleed(input, { bleed: '100px' }));
   assert.throws(() => addBleed(input, { inset: 40 }));
 });
+
+test('auto finds a border narrower than the default band (same card as in test_bleed.py)', () => {
+  const w = 200, h = 280, data = new Uint8Array(4 * w * h).fill(255);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const inner = x >= 3 && x < 197 && y >= 3 && y < 277, v = (x * 37 + y * 11) % 256;
+      data.set(inner ? [v, v, v] : [250, 210, 40], 4 * (y * w + x));
+    }
+  }
+  const auto = addBleed({ width: w, height: h, data }, { bleed: '8px', corners: 'none' });
+  assert.equal(auto.method, 'color');
+  assert.deepEqual([...auto.image.data.slice(0, 4)], [250, 210, 40, 255]);
+  assert.equal(addBleed({ width: w, height: h, data }, { bleed: '8px', corners: 'none', band: 4 }).method, 'mirror');
+});

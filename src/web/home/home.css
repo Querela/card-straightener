@@ -26,13 +26,22 @@
   gap: 18px;
 }
 
+/* the version on the left, the line in the middle of the page: the empty third column keeps it there */
 .home__footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   gap: var(--space-3);
   align-items: center;
   margin-top: 24px;
+  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
   color: var(--color-muted);
   font-size: var(--text-m);
+}
+
+.home__build {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
 }
 
 .home__about {
@@ -124,6 +133,14 @@
   .home__apps {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
+  }
+
+  /* no room side by side: one line below the other, both in the middle */
+  .home__footer {
+    grid-template-columns: auto;
+    gap: 0;
+    justify-content: center;
+    justify-items: center;
   }
 
   .app-card { flex-direction: row; }

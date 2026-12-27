@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16171b">
+  <title>Card info</title>
+  <link rel="icon" href="favicon-info.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png">
+  <link rel="stylesheet" href="ui/base.css">
+  <link rel="stylesheet" href="ui/components.css">
+  <link rel="stylesheet" href="info/info.css">
+</head>
+<body class="app info-app">
+  <!-- ======================================================================
+       Toolbar
+       ====================================================================== -->
+  <header class="toolbar">
+    <div class="toolbar__group">
+      <div class="app-switcher" data-role="apps" data-combo="apps"></div>
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="open" title="Open a flat card image, or drop / paste one (Ctrl+O)">Open…</button>
+      <span class="toolbar__file info-app__file" data-role="file-name"></span>
+    </div>
+
+    <div class="toolbar__group" role="group" aria-label="View">
+      <div class="combo-button combo-button--eye" data-combo="places" role="group" aria-label="Boxes"></div>
+      <div class="combo-button" data-combo="labels" role="group" aria-label="Labels"></div>
+    </div>
+
+    <!-- where the card is examined; the underline shows the backend's connection -->
+    <div class="toolbar__group backend-group backend-group--offline" role="group" aria-label="Where it is computed">
+      <button type="button" class="backend-group__status" data-action="check">
+        <span class="backend-group__dot" aria-hidden="true"></span><span class="backend-group__label">offline</span>
+      </button>
+      <span class="detect-busy" data-role="ring" hidden></span>
+      <button type="button" class="backend-group__menu" data-role="engine-menu" aria-haspopup="menu" aria-expanded="false" title="Where the card is examined" aria-label="Where the card is examined">▾</button>
+    </div>
+
+    <div class="toolbar__group">
+      <div class="combo-button" data-combo="save" role="group" aria-label="Save"></div>
+    </div>
+    <div class="toolbar__group toolbar__group--end">
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help (?)" aria-label="Help">?</button>
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="about" title="About: version, third-party parts and licenses" aria-label="About">i</button>
+    </div>
+  </header>
+
+  <main class="app__main">
+    <div class="viewer" data-role="stage">
+      <canvas class="viewer__canvas" data-role="canvas"></canvas>
+      <div class="viewer__empty" data-role="empty">
+        <p class="viewer__empty-title">Open, drop or paste a card image</p>
+        <p class="viewer__empty-text">A flat card: an official scan, or a card straightened with the corner picker or <code>card-straightener extract</code>. The page shows what it recognises, such as era, type, stage and stamps, and where everything is printed.</p>
+      </div>
+      <button type="button" class="toolbar__button toolbar__button--primary info-app__start" data-action="start" hidden>Examine the card…</button>
+      <p class="viewer__busy" data-role="busy" hidden></p>
+    </div>
+
+    <aside class="side-panel" data-role="side">
+      <div class="side-panel__tabs">
+        <button type="button" class="side-panel__collapse" data-role="collapse" aria-expanded="true" title="Hide the side panel (P)" aria-label="Hide the side panel"></button>
+        <div class="side-panel__tab-list" role="tablist" aria-label="Side panel">
+          <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="values">Values</button>
+        </div>
+      </div>
+      <section class="side-panel__section" data-tab="values">
+        <div data-role="values"></div>
+        <div class="info-drawing" data-role="drawing" hidden></div>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="status-bar"><span class="status-bar__text" data-role="status"></span><span class="about-meta" data-role="about"></span></footer>
+
+  <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
+  <dialog class="dialog" data-role="dialog"></dialog>
+  <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
+
+  <script type="module" src="info/app.js"></script>
+</body>
+</html>

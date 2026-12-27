@@ -20,6 +20,11 @@
   --guide-cut: #ff3df5;
   --guide-safe: #3df5ff;
 
+  /* what was found on a card: also read by the canvas (info/stage.js) */
+  --info-card: #4caf50;
+  --info-icons: #ff5a5a;
+  --info-texts: #ffb300;
+
   --color-bg: #16171b;
   --color-surface: #212329;
   --color-surface-2: #2b2e36;

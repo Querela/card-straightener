@@ -85,6 +85,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--subject-only", action="store_true", default=None, help="leave the background out")
     p.add_argument("--no-subject", dest="find_subject", action="store_false", default=None, help="do not tell the subject from the background")
     p.add_argument("--remove-stamps", action="store_true", default=None, help="fill printed stamps: the set logo on promo cards, the anniversary Pikachu")
+    p.add_argument("--remove-icons", action="store_true", default=None,
+                   help="fill icons and labels on the art, for full art cards: stage, energy types and costs, weakness row, rule box, set")
     p.add_argument("--overflow", action="store_true", default=None, help="draw the subject also where it leaves the art window")
     p.add_argument("--upscale", action=argparse.BooleanOptionalAction, default=None, help="enlarge with the model `upscale` (default: only small scans)")
     p.add_argument("--mark", dest="marks", type=parse_mark, action="append", default=None, metavar="KIND:X,Y[:SIZE]",
@@ -133,7 +135,7 @@ def steps_row(card: Lineart, options, r: LineartResult) -> np.ndarray:
 
 def main() -> int:
     args = parse_args()
-    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "overflow", "upscale", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
+    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
     changes["marks"] = tuple(args.marks) if args.marks else None
     try:
         changes["pens"] = pens.load(args.pens).pens if args.pens else None

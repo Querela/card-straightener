@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 import cv2
 import numpy as np
-from common import COLLECTION, OUT, H, W, load
 
 from card_straightener import layout
 from card_straightener.debug import titled
 from card_straightener.art import STRONG
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection"))
+from common import COLLECTION, OUT, H, W, load
 
 GRID = (21, 30)  # text zones: columns, rows
 CARDS = 60

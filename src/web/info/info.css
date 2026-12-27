@@ -1,0 +1,220 @@
+/* ==========================================================================
+   Page: info.html — card info (info-app, info-group, info-row, info-eye, info-dot, info-legend)
+   ========================================================================== */
+
+.info-app__file {
+  max-width: 22ch;
+}
+
+.info-app__start {
+  position: absolute;
+  bottom: var(--space-4);
+  left: 50%;
+  z-index: var(--z-panel);
+  transform: translateX(-50%);
+}
+
+.info-app__start[hidden] {
+  display: none;
+}
+
+.info-group {
+  margin-bottom: var(--space-3);
+}
+
+.info-drawing {
+  margin-top: var(--space-3);
+}
+
+/* the line between two groups, as between the settings of the other apps */
+.info-group + .info-group,
+.info-drawing {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+
+.info-group__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--space-1);
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.info-group__title .info-eye {
+  margin-left: auto;
+}
+
+/* the colour of the group's boxes on the card */
+.info-group__key {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--group);
+}
+
+.info-group__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.info-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10px 30px;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: 4px;
+}
+
+.info-row__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 48px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.info-row__main:disabled {
+  cursor: default;
+}
+
+.info-row:hover {
+  background: var(--color-surface-2);
+}
+
+/* the only one on the card now */
+.info-row--on,
+.info-row--on:hover {
+  outline: 1px solid var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+
+.info-row__piece {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 126px;
+  height: 42px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-bg);
+  color: var(--color-off);
+}
+
+.info-row--off .info-row__piece canvas {
+  opacity: 0.45;
+}
+
+.info-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.info-row__label {
+  color: var(--color-muted);
+  font-size: var(--text-s);
+}
+
+.info-row__unknown {
+  color: var(--color-muted);
+}
+
+.info-row__color {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+
+.info-row--short .info-row__main {
+  min-height: 28px;
+}
+
+.info-row--short .info-row__text {
+  flex-direction: row;
+  align-items: baseline;
+}
+
+.info-row--short .info-row__label {
+  flex: none;
+  width: 84px;
+}
+
+.info-eye {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.info-eye:hover {
+  color: var(--color-text);
+}
+
+.info-eye[aria-pressed="true"] {
+  color: var(--color-off);
+}
+
+.info-eye--some > .toolbar__icon--shown {
+  display: none;
+}
+
+.info-eye--some > .toolbar__icon--partial {
+  display: block;
+}
+
+.info-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.info-dot--clear { background: var(--color-ok); }
+.info-dot--weak { background: var(--color-warn); }
+.info-dot--none { border: 1px solid var(--color-off); }
+
+.info-legend .info-dot:not(:first-child) {
+  margin-left: var(--space-2);
+}
+
+/* below the picture there is little height: one line per value, without the piece of the card */
+@media (max-width: 800px) {
+  .info-row__piece { display: none; }
+  .info-row { grid-template-columns: minmax(0, 1fr) 10px 40px; }
+
+  .info-row__main,
+  .info-row--short .info-row__main { min-height: 36px; }
+
+  .info-row__text {
+    flex-direction: row;
+    align-items: baseline;
+  }
+
+  .info-row__label,
+  .info-row--short .info-row__label {
+    flex: none;
+    width: 100px;
+  }
+
+  .info-eye { width: 40px; height: 36px; }
+}

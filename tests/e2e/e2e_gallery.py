@@ -136,7 +136,7 @@ def main() -> int:
 
         apps = browser.new_page()
         follow_page(apps)
-        for name in ("picker", "bleed", "lineart", "index"):
+        for name in ("picker", "bleed", "lineart", "info", "index"):
             apps.goto(f"{url}{name}.html")
             apps.wait_for_selector('[role="tab"][aria-selected="true"], .app-card', state="attached")
             apps.wait_for_function("() => ![...document.querySelectorAll('[data-history] [data-role=main]')].some((b) => !b.ariaLabel)")  # named with the first drawing

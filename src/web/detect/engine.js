@@ -294,6 +294,8 @@ export function createEngine(opts) {
     async lineartLegend(key) { return JSON.parse(lineart.legend(key)); },
     /** @param {string} key @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
     async lineartSVG(key, name, dpi) { return lineart.svg(key, name, dpi); },
+    /** What a flat card shows and where (plan 34, `CardInfo.record`). @param {Uint8Array} rgba @param {number} width @param {number} height */
+    async info(rgba, width, height) { await load(); return JSON.parse(browser.info(rgba, width, height)); },
     /** @param {string} key */
     async outline(key) { await load(); return JSON.parse(browser.outline(key)); },
     /** A debug layer as RGBA pixels. @param {string} key @param {string} name */

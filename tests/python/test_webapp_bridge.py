@@ -527,5 +527,5 @@ def test_package_zip_has_the_subpackages_but_not_the_commands():
 
     names = zipfile.ZipFile(io.BytesIO(package_zip())).namelist()
     assert {"card_straightener/pipeline.py", "card_straightener/lineart/__init__.py", "card_straightener/lineart/steps.py",
-            "card_straightener/layouts.npz", "card_straightener/stamps.npz"} <= set(names)
+            "card_straightener/layouts.npz", "card_straightener/stamps.npz", "card_straightener/info.py", "card_straightener/icons.npz"} <= set(names)
     assert not [n for n in names if n.startswith("card_straightener/cli/")]

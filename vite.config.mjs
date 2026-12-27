@@ -102,7 +102,7 @@ const pwa = VitePWA({
     id: './',
     name: 'Card Straightener',
     short_name: 'Card Straightener',
-    description: 'Straighten photos of trading cards by their corners and edges, add print bleed to flat card images, and turn them into line art to colour in.',
+    description: 'Straighten photos of trading cards by their corners and edges, add print bleed to flat card images, turn them into line art to colour in, and see what a card shows.',
     start_url: './', // the home screen
     scope: './',
     display: 'standalone',
@@ -118,6 +118,7 @@ const pwa = VitePWA({
       { name: 'Corner picker', url: './picker.html', icons: [{ src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Print bleed', url: './bleed.html', icons: [{ src: 'favicon-bleed.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Line art', url: './lineart.html', icons: [{ src: 'favicon-lineart.svg', sizes: 'any', type: 'image/svg+xml' }] },
+      { name: 'Card info', url: './info.html', icons: [{ src: 'favicon-info.svg', sizes: 'any', type: 'image/svg+xml' }] },
     ],
     // The Android share sheet (installed app): shared pictures go to the picker, received by public/share-target-sw.js
     // (docs/plans/19-share-target.md). One share_target per manifest, so the bleed page has none.
@@ -157,7 +158,7 @@ export default defineConfig({
     sourcemap: true,
     modulePreload: { polyfill: false }, // every current browser has modulepreload
     rollupOptions: {
-      input: { index: web('index.html'), picker: web('picker.html'), bleed: web('bleed.html'), lineart: web('lineart.html') },
+      input: { index: web('index.html'), picker: web('picker.html'), bleed: web('bleed.html'), lineart: web('lineart.html'), info: web('info.html') },
       // the code that the pages share (lib/, ui/ with its styles) as one chunk named for what it is. Rolldown keeps its
       // namespace helper (for the window.CS hook's `import * as`) in a tiny rolldown-runtime chunk of its own.
       output: { manualChunks: (id) => (/\/src\/web\/(lib|ui)\//.test(id) ? 'shared' : undefined) },

@@ -12,6 +12,7 @@ import { createKeyHints } from '../lib/keyhints.js';
 import '../picker/icons.js'; // the apps register their icons
 import '../bleed/icons.js';
 import '../lineart/icons.js';
+import '../info/icons.js';
 
 /**
  * @typedef {object} Section

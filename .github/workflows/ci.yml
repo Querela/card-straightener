@@ -61,7 +61,7 @@ jobs:
       - name: Unused code (recommendation, never fails)
         run: python3 scripts/unused.py web
 
-  # the corner picker (with its backend and without) the print bleed page and the line art page in a browser
+  # the corner picker (with its backend and without) the print bleed page, the line art page and the card info page in a browser
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -89,6 +89,10 @@ jobs:
       - name: Line art page
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections backend numbers
+
+      - name: Card info page
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: uv run --group e2e tests/e2e/e2e_info.py --synthetic --sections backend
 
       - name: Corner picker
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

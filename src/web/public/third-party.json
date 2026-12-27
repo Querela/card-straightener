@@ -19,5 +19,9 @@
     {"model": "drawing", "name": "Informative Drawings, anime style (ONNX)", "role": "optional, line art: clean drawn lines", "homepage": "https://huggingface.co/ipsilondev/informative-drawings-onnx", "project": "https://github.com/carolineec/informative-drawings", "paper": "https://arxiv.org/abs/2203.12691", "license": "MIT", "license_url": "https://github.com/carolineec/informative-drawings/blob/main/LICENSE", "license_file": "licenses/informative-drawings-MIT.txt"},
     {"model": "upscale", "name": "Real-ESRGAN animevideov3 (ONNX)", "role": "optional, line art: enlarges small scans", "homepage": "https://huggingface.co/Tomoali/realesr-animevideov3-onnx", "project": "https://github.com/xinntao/Real-ESRGAN", "paper": "https://arxiv.org/abs/2107.10833", "license": "BSD-3-Clause", "license_url": "https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE", "license_file": "licenses/Real-ESRGAN-BSD-3-Clause.txt"},
     {"model": "figure", "name": "Anime segmentation, ISNet (ONNX)", "role": "optional, line art on the command line: finds drawn figures", "homepage": "https://huggingface.co/skytnt/anime-seg", "project": "https://github.com/SkyTNT/anime-segmentation", "paper": "https://arxiv.org/abs/2203.03041", "license": "Apache-2.0", "license_url": "https://github.com/SkyTNT/anime-segmentation/blob/main/LICENSE", "license_file": "licenses/Apache-2.0.txt"}
+  ],
+  "sources": [
+    {"name": "TCGdex", "role": "card data and card images, from which the averages for layouts, eras, borders, icons and stamps were computed; the site contains no card images", "homepage": "https://tcgdex.dev"},
+    {"name": "malie.io", "role": "sharper card images of recent sets, used in the same way for the icons", "homepage": "https://malie.io"}
   ]
 }

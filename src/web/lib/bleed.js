@@ -527,6 +527,9 @@ function inpaintTelea(rgb, known, w, h, range) {
 /** @param {number} w */
 const defaultBand = (w) => Math.max(2, Math.floor(0.02 * w + 0.5));
 
+/** For borders that are not much wider than the default band (see bleed.py thin_band). @param {number} w */
+const thinBand = (w) => Math.max(2, Math.floor(0.01 * w + 0.5));
+
 /**
  * The card plus generated bleed, opaque RGBA with squared corners.
  * @param {Pixels} img RGBA @param {BleedOptions} [options]
@@ -542,10 +545,14 @@ function addBleed(img, options = {}) {
   const [t, r, b, l] = pad;
   const W = w + l + r, H = h + t + b;
   const known = knownMask(img, o.corners, o.inset);
-  const band = o.band || defaultBand(w);
+  let band = o.band || defaultBand(w);
   const rgb = toRGB(img);
   let method = o.method;
-  if (method === 'auto') method = isUniform(rgb, known, w, h, band) ? 'color' : 'mirror';
+  if (method === 'auto') {
+    const plain = (o.band ? [band] : [band, thinBand(w)]).find((b_) => isUniform(rgb, known, w, h, b_));
+    method = plain ? 'color' : 'mirror';
+    band = plain || band;
+  }
 
   const canvasKnown = new Uint8Array(W * H);
   for (let y = 0; y < h; y++) canvasKnown.set(known.subarray(y * w, (y + 1) * w), (y + t) * W + l);

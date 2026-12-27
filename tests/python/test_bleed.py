@@ -186,6 +186,16 @@ def test_auto_picks_color_for_plain_border_and_mirror_for_art():
     assert add_bleed(noisy, alpha, BleedOptions(bleed="4px")).method == "mirror"
 
 
+def test_auto_finds_a_border_narrower_than_the_default_band():
+    # The same card as in tests/web/bleed.test.js.
+    ys, xs = np.mgrid[0:280, 0:200]
+    inner = (xs >= 3) & (xs < 197) & (ys >= 3) & (ys < 277)
+    bgr = np.where(inner[..., None], np.stack([(xs * 37 + ys * 11) % 256] * 3, -1), (40, 210, 250)).astype(np.uint8)
+    auto = add_bleed(bgr, None, BleedOptions(bleed="8px", corners="none"))
+    assert auto.method == "color" and (auto.image[:8] == (40, 210, 250)).all()
+    assert add_bleed(bgr, None, BleedOptions(bleed="8px", corners="none", band=4)).method == "mirror"  # set by hand: only this one
+
+
 def test_bad_options():
     bgr, alpha = synthetic_card()
     with pytest.raises(ValueError):

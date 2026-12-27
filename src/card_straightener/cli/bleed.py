@@ -47,7 +47,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--color-mode", choices=COLOR_MODES, default="along",
                    help="for color: one colour, one per side, or following the edge (default along)")
     p.add_argument("--inset", type=int, default=0, help="px of the card edge to regenerate (white scan edge, cut line)")
-    p.add_argument("--band", type=int, default=None, help="px of border sampled for colours (default 2%% of the width)")
+    p.add_argument("--band", type=int, default=None, help="px of border sampled for colours (default 2%% of the width, or 1%% for a narrow border)")
     p.add_argument("--corners", choices=CORNER_MODES, default="auto",
                    help="what to square: transparent pixels (alpha), the standard rounded shape (round), "
                         "nothing (none); auto: alpha if the image has transparency, else round")

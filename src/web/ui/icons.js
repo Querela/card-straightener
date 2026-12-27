@@ -30,6 +30,15 @@ const square = (x, y, h = 2.2) => rect(x - h, y - h, 2 * h, 2 * h, 0, WHITE, DAR
 const disc = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
 /** A measure point. @param {number} x @param {number} y @param {number} [h] half its size @param {number} [width] */
 const cross = (x, y, h = 3.2, width = 1.5) => path(`M${x - h} ${y}h${2 * h}M${x} ${y - h}v${2 * h}`, YELLOW, width);
+// What a file holds, for every menu that saves or copies: the frame or the ends in grey, the content in the accent colour.
+/** A picture as a PNG file. */
+const PNG_FILE = rect(3, 2, 24, 16, 2, INK) + disc(9, 7, 2, B) + path('M4 16L12 9.5L17 14L20.5 11L26 16', ACCENT, 1.6);
+/** A drawing as an SVG file: a curve with its handles. */
+const SVG_FILE = path('M4 15L9.5 5M26 5L20.5 15', INK, 1.1) + path('M4 15C8 2 20 18 26 5', ACCENT, 1.7)
+  + rect(2.2, 13.2, 3.6, 3.6, 0, INK, DARK, 1.2) + rect(24.2, 3.2, 3.6, 3.6, 0, INK, DARK, 1.2) + disc(9.5, 5, 1.6, INK) + disc(20.5, 15, 1.6, INK);
+/** Data as a JSON file. */
+const JSON_FILE = path('M9 5.5q-2 0-2 2v1q0 1.5-1.5 1.5q1.5 0 1.5 1.5v1q0 2 2 2M21 5.5q2 0 2 2v1q0 1.5 1.5 1.5q-1.5 0-1.5 1.5v1q0 2-2 2', ACCENT)
+  + [11.5, 15, 18.5].map((x) => disc(x, 13, 1.1, INK)).join('');
 
 // ==========================================================================
 // Section: icons — by menu (its data-combo) and entry value
@@ -65,6 +74,9 @@ function registerIcons(icons) {
 /** Menus and entries that have an icon, for the gallery. @returns {[string, string[]][]} */
 const iconNames = () => Object.entries(ICONS).map(([menu, icons]) => [menu, Object.keys(icons)]);
 
+/** The eye of a button that shows and hides: open, struck through while hidden, dashed strike while some groups are hidden (CSS picks). */
+const EYE_ICONS = '<svg class="toolbar__icon toolbar__icon--shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--partial" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3"/></svg>';
+
 /** @param {string} body */
 const svg = (body) => `<svg class="menu-icon" viewBox="0 0 30 20" aria-hidden="true">${body}</svg>`;
 
@@ -76,5 +88,5 @@ function menuIcon(menu, value) {
 
 export {
   T, R, B, L, WHITE, INK, GREY, DARK, YELLOW, ACCENT, OK, PHOTO, CARD, FADED,
-  path, rect, dot, ring, square, disc, cross, svg, iconNames, menuIcon, registerIcons,
+  PNG_FILE, SVG_FILE, JSON_FILE, path, rect, dot, ring, square, disc, cross, svg, EYE_ICONS, iconNames, menuIcon, registerIcons,
 };

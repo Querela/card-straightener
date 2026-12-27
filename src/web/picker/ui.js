@@ -7,7 +7,7 @@ import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
   $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createPopupMenu, esc, updateBusyRing,
 } from '../ui/components.js';
-import { menuIcon } from '../ui/icons.js';
+import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { stepIcon } from './icons.js';
 import {
   adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, MIN_POINTS, offsetToOutline,
@@ -39,8 +39,6 @@ const AIDS = [
 /** @param {{mask: string, preview: boolean}} s */
 const aidValue = (s) => (AIDS.find((a) => a.mask === s.mask && a.preview === s.preview) || AIDS[0]).value;
 
-/** The eye of the points-and-lines button: open, struck through while hidden, dashed strike while some groups are hidden (CSS picks). */
-const EYE_ICONS = '<svg class="toolbar__icon toolbar__icon--shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2"/></svg><svg class="toolbar__icon toolbar__icon--partial" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-dasharray="3 3"/></svg>';
 
 /** Downloads offered by the save split button. */
 /** Adopt checklist: what is taken over from the detection; each can be switched on and off. */

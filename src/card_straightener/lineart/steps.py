@@ -16,8 +16,9 @@ import numpy as np
 
 from .. import layout, models, stamps
 from ..art import FULL_ART, LARGEST_TEXT, CardLayout, cut, recognise
+from ..info import inspect
 from ..models import ModelFailed
-from . import click, color_names, numbers, vector
+from . import click, color_names, icons, numbers, vector
 from . import lines as ln
 from . import pens as pn
 from . import subject as sj
@@ -51,6 +52,7 @@ class LineartResult:
     layout: CardLayout | None = None  # None: unknown layout
     subject: np.ndarray | None = None  # mask (0/1) of the subject; None: not told apart
     stamps: list[str] = field(default_factory=list)  # names of the stamps that were removed
+    icons: list[str] = field(default_factory=list)  # and of the icons and labels
 
     # For `svg` and `numbers`.
     areas: np.ndarray | None = None  # number of the flat area per pixel
@@ -104,7 +106,7 @@ class LineartResult:
         h, w = self.image.shape[:2]
         known = self.layout
         return {"window": [round(v, 4) for v in self.window],
-                "layout": known.kind if known else "unknown", "size": [w, h], "sources": self.sources, "stamps": self.stamps,
+                "layout": known.kind if known else "unknown", "size": [w, h], "sources": self.sources, "stamps": self.stamps, "icons": self.icons,
                 "subject_share": None if self.subject is None else round(float(self.subject.mean()), 3),
                 "ink_share": round(float((self.image < 128).mean()), 4)}
 
@@ -264,7 +266,7 @@ class Lineart:
 
         Flow:
           1. Recognise the layout, cut out the art, bring it to the working size, fill the printed text
-             and, if asked for, known stamps and the objects marked for removal.
+             and, if asked for, known stamps, icons and the objects marked for removal.
           2. Learned lines (edges, drawing). Without them the two classic sources are switched on, unless set by hand.
           3. The subject. Without a model the whole picture counts as subject.
              It is searched on the plainly enlarged picture. Marks add objects to it or take them away. With `overflow`: what is drawn outside the window.
@@ -295,8 +297,11 @@ class Lineart:
         found_stamps = self._step("stamps", (), lambda: stamps.find(self.bgr)) if o.remove_stamps else []
         if found_stamps:
             removed.append(stamps.draw(found_stamps, art.shape[:2], window))
+        card_info = self._step("icons", (), lambda: inspect(self.bgr)) if o.remove_icons else None
+        if card_info:
+            removed.append(icons.mask(self.bgr, card_info, art.shape[:2], window))
         if removed:
-            base += (marks_key, o.remove_stamps)
+            base += (marks_key, o.remove_stamps, o.remove_icons)
             hole = cv2.dilate(np.maximum.reduce(removed), ln.ellipse(o.px(REMOVE_HALO)))
             holes = holes | hole
             art = self._step("removed", base, lambda: fill(art, hole))
@@ -395,5 +400,5 @@ class Lineart:
         if colors:
             colored = self._step("colors", (key, tuple(widths), flat_key), lambda: over_colors(flat, image))
         return LineartResult(image, art, whole, lines, list(strengths), flat, colored, strengths, window, self.layout(), subject, [s.name for s in found_stamps],
-                             areas, parts, widths, o,
+                             icons.names(card_info) if card_info else [], areas, parts, widths, o,
                              partial(self._step, "numbers", (flat_key, subject_key, o.window, o.overflow, o.pens_only and o.pens)))

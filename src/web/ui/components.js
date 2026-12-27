@@ -267,6 +267,7 @@ const APPS = [
   { id: 'picker', page: 'picker.html', icon: 'favicon.svg', name: 'Corner picker', text: 'Straighten a photo of a card' },
   { id: 'bleed', page: 'bleed.html', icon: 'favicon-bleed.svg', name: 'Print bleed', text: 'Add a margin for printing and cutting' },
   { id: 'lineart', page: 'lineart.html', icon: 'favicon-lineart.svg', name: 'Line art', text: 'Turn a card into a drawing to colour in' },
+  { id: 'info', page: 'info.html', icon: 'favicon-info.svg', name: 'Card info', text: 'See what a card shows, and where' },
 ];
 const HOME_ICON = '<svg class="app-switcher__icon" viewBox="0 0 30 30" aria-hidden="true"><path d="M6 15L15 7L24 15M9 13V23H21V13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 

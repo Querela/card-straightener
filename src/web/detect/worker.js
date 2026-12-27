@@ -34,6 +34,7 @@ async function handle(msg) {
     case 'lineartPicture': return need().lineartPicture(msg.key, msg.name);
     case 'lineartLegend': return need().lineartLegend(msg.key);
     case 'lineartSVG': return need().lineartSVG(msg.key, msg.name, msg.dpi);
+    case 'info': return need().info(new Uint8Array(msg.pixels), msg.width, msg.height);
     case 'layer': return need().layer(msg.key, msg.name);
     default: throw new Error(`unknown message ${msg.type}`);
   }

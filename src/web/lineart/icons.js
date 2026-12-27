@@ -1,6 +1,6 @@
 // @ts-check
 /* The icons of the line art page: its menus and the steps in the undo list. How they are drawn: ../ui/icons.js. */
-import { ACCENT, CARD, DARK, disc, INK, OK, path, PHOTO, rect, registerIcons } from '../ui/icons.js';
+import { ACCENT, CARD, DARK, disc, INK, OK, path, PHOTO, PNG_FILE, rect, registerIcons, SVG_FILE } from '../ui/icons.js';
 
 const BLACK = '#111', PAPER = '#fff', BAD = 'var(--color-bad)';
 const YELLOW = '#ffd54f', RED = '#ff6b6b', BLUE = '#4fc3f7', GREEN = '#81c784'; // areas of a drawing
@@ -13,8 +13,6 @@ const HILLS = 'M10 14.5L14 8.5L16.5 12L18 10.3L20.3 14.5z';
 const SHEET = rect(8, 1, 14, 18, 1, 'none', PAPER);
 const BODY = 'M9 18.5C9 12 12 11 15 11S21 12 21 18.5';
 const GROUND = rect(1.5, 1.5, 27, 17, 1.5, 'none', '#3c414b');
-const MOUNTAINS = 'M4 16.5L12 9.5L17 14L20.5 11L26 16.5';
-const NODES = rect(2.2, 13.2, 3.6, 3.6, 0, INK, DARK, 1.2) + rect(24.2, 3.2, 3.6, 3.6, 0, INK, DARK, 1.2);
 const NUMBERS = rect(3, 2, 24, 16, 1, 'none', PAPER) + path('M3 11L12 7L17 18M12 7L15 2M12 7L27 11', BLACK, 1.2)
   + disc(8, 5, 1.6, RED) + disc(8.5, 13.5, 1.6, YELLOW) + disc(21, 14.5, 1.6, BLUE) + disc(21, 5.5, 1.6, GREEN);
 
@@ -32,10 +30,11 @@ registerIcons({
     off: fill('M10.5 2L19.5 11H15.4L17.6 16L15.4 17L13.2 12L10.5 14.6z', INK) + path('M4 17.5L26 2.5', DARK, 4) + path('M4 17.5L26 2.5', BAD, 1.8),
   },
   save: {
-    'result.png': rect(3, 2, 24, 16, 2, INK) + circle(9, 7, 2, INK, 1.3) + path('M4 16L12 9.5L17 14L20.5 11L26 16', INK, 1.6),
-    'result.svg': path('M4 15C8 2 20 18 26 5', INK, 1.7) + path('M4 15L9.5 5M26 5L20.5 15', ACCENT, 1.1) + NODES + disc(9.5, 5, 1.6, ACCENT) + disc(20.5, 15, 1.6, ACCENT),
-    'colors.png': rect(3, 2, 24, 16, 2, 'none', '#8fd0ef') + fill('M4 17.5L12 9.5L17 14L20.5 11L26.5 17.5z', GREEN) + disc(9, 7, 2, YELLOW) + rect(3, 2, 24, 16, 2, INK) + path(MOUNTAINS, DARK, 1.3),
-    'colors.svg': fill('M4 15C8 2 20 18 26 5V18H4z', ACCENT, 'opacity=".55"') + path('M4 15C8 2 20 18 26 5', INK, 1.7) + NODES,
+    'result.png': PNG_FILE,
+    'result.svg': SVG_FILE,
+    // the same two files, filled
+    'colors.png': fill('M4 16L12 9.5L17 14L20.5 11L26 16V17.5H4z', GREEN) + PNG_FILE + disc(9, 7, 2.4, YELLOW),
+    'colors.svg': fill('M4 15C8 2 20 18 26 5V18H4z', GREEN) + SVG_FILE,
     'numbers.png': NUMBERS,
     'numbers.svg': NUMBERS + path('M3 11L12 7L17 18', ACCENT, 1.6) + rect(10.4, 5.4, 3.2, 3.2, 0, ACCENT, PAPER, 1.2),
   },

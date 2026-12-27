@@ -2,7 +2,7 @@
 /* Which copy this is and what it is made of (plan 17): the status bar's right end shows the version and
  * the commit (from about.json: written by the build, served live by the bridge; a plain static server of
  * src/web/ has none, and the bar stays empty there) and a GitHub link when a repository is set. The
- * version opens the About dialog: the build, and the third-party parts with their licenses
+ * version opens the About dialog: the build, whose the cards are, and the third-party parts with their licenses
  * (third-party.json, licenses/*.txt). Shared by both pages, so it brings its own <dialog>.
  */
 
@@ -47,6 +47,11 @@ function metaHTML(a) {
   return html;
 }
 
+/** Who owns what the site is about; in the code, so that it is there also without third-party.json. */
+const NOTICE = `<h3 class="about-dialog__heading">Unofficial fan project</h3>
+    <p class="about-dialog__text about-dialog__notice">This is an unofficial, non-commercial fan project. It is not produced, endorsed or supported by, or affiliated with, The Pokémon Company, Nintendo, Creatures Inc., GAME FREAK inc. or Wizards of the Coast. Pokémon, the Pokémon Trading Card Game and its cards, including their text, pictures, symbols and logos, are trademarks and copyright of their respective owners.</p>
+    <p class="about-dialog__text">This site contains no card pictures. What it recognises on a card is an estimate, without any guarantee.</p>`;
+
 /** @param {About | null} a @param {any} tp third-party.json; undefined: still loading, null: it could not be loaded */
 function dialogHTML(a, tp) {
   const rows = [];
@@ -72,8 +77,12 @@ function dialogHTML(a, tp) {
     <table class="about-dialog__table about-dialog__table--parts"><thead><tr><th>Model</th><th>Used for</th><th>License</th></tr></thead><tbody>
     ${tp.models.map((/** @type {any} */ x) => `<tr><td>${link(x.homepage, esc(x.name))}<br><span class="about-dialog__links">${link(x.project, 'project')} · ${link(x.paper, 'paper')}</span></td>
       <td>${esc(x.role)}</td><td>${license(x)}</td></tr>`).join('')}
+    </tbody></table>
+    <h3 class="about-dialog__heading">Data sources (recognising cards)</h3>
+    <table class="about-dialog__table about-dialog__table--parts"><thead><tr><th>Source</th><th>Used for</th></tr></thead><tbody>
+    ${(tp.sources || []).map((/** @type {any} */ x) => `<tr><td>${link(x.homepage, esc(x.name))}</td><td>${esc(x.role)}</td></tr>`).join('')}
     </tbody></table>` : `<p class="about-dialog__text">${tp === undefined ? 'Loading the list of third-party parts…' : 'The list of third-party parts could not be loaded.'}</p>`;
-  return build + parts;
+  return build + NOTICE + parts;
 }
 
 /** @type {any} */ let parts; // third-party.json, once it is there

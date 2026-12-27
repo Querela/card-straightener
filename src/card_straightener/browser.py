@@ -14,6 +14,8 @@ TEED is called inside the occlusion step, so it can only run through `pyodide.ff
 (JavaScript Promise Integration). Where that is missing, the occlusion runs without it and the
 usual note says so. Every model is optional; a failure is noted (`model_failed`), never fatal.
 
+`info` tells what a flat card shows (the card info page, plan 34); it needs no model and keeps nothing.
+
 Arrays cross as (bytes, shape) pairs: float32 for model tensors, uint8 RGBA for layers.
 """
 
@@ -30,6 +32,7 @@ from . import layout as layout_mod
 from . import models
 from .hints import detect_json, outline_json
 from .imageio import LoadedImage, from_pixels
+from .info import inspect
 from .layers import render_layer
 from .layout import Layout
 from .pipeline import DetectionError, Options, Result, apply_layout as pipeline_apply_layout, note_model_failures
@@ -211,4 +214,9 @@ def layer(key: str, name: str) -> tuple[bytes, list[int]]:
     return _out(np.ascontiguousarray(rgba, dtype=np.uint8))
 
 
-__all__ = ["set_models", "mark_failed", "prepare", "depth_input", "run", "select", "layout_input", "apply_layout", "outline", "layer"]
+def info(pixels: Any, width: int, height: int) -> str:
+    """What a flat card (RGBA pixels) shows and where: `CardInfo.record` as JSON."""
+    return json.dumps(inspect(from_pixels(_array(pixels, (height, width, 4), np.uint8)).bgr).record())
+
+
+__all__ = ["set_models", "mark_failed", "prepare", "depth_input", "run", "select", "layout_input", "apply_layout", "outline", "layer", "info"]

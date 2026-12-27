@@ -11,15 +11,19 @@ Flow:
 from __future__ import annotations
 
 import json
+import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import cv2
 import numpy as np
-from common import COLLECTION, OUT, groups, load, named
 
 from card_straightener.debug import titled
 from card_straightener.art import SIZE, edge_vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection"))
+from common import COLLECTION, OUT, groups, load, named
 
 PER_GROUP = 40
 SAME = 0.86  # cosine similarity above which two means are one layout

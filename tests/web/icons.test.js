@@ -1,4 +1,4 @@
-// Tests for the menu icons of the picker: every entry of the menus that have icons gets one
+// Tests for the menu icons: every entry of the picker's menus that have icons gets one, and all apps share the file icons
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -6,6 +6,8 @@ import { menuIcon } from '../../src/web/ui/icons.js';
 import { stepIcon } from '../../src/web/picker/icons.js';
 import { createStore, PLACE_KINDS, SHOW_GROUPS } from '../../src/web/picker/picker.js';
 import { ADOPTS, AIDS, COPY_FORMATS, EXPORTS, GRIDS, LINE_MODES, MEASURES } from '../../src/web/picker/ui.js';
+import '../../src/web/lineart/icons.js'; // register theirs
+import '../../src/web/info/icons.js';
 
 test('menu icons: one for each entry, all different within a menu', () => {
   const menus = { aid: AIDS, 'line-mode': LINE_MODES, show: SHOW_GROUPS, adopt: ADOPTS, place: PLACE_KINDS, measure: MEASURES, export: EXPORTS, copy: COPY_FORMATS };
@@ -60,4 +62,18 @@ test('undo steps: what each one did, also for drags, and an icon for each', () =
   for (const whole of ['adopt', 'guides', 'unadopt', 'unguide', 'clear', 'border', 'import']) steps.push({ label: whole, step: { act: whole } });
   for (const { label, step } of steps) assert.match(stepIcon(step), /^<svg class="menu-icon" /, label);
   assert.equal(new Set(steps.map(({ step }) => stepIcon(step))).size, steps.length, 'all different');
+});
+
+test('menu icons: PNG and JSON files have the picker\'s icon in every app', () => {
+  const png = menuIcon('export', 'png'), json = menuIcon('export', 'json');
+  assert.ok(png && json && png !== json);
+  assert.equal(menuIcon('save', 'result.png'), png);
+  assert.equal(menuIcon('save', 'art'), png);
+  assert.equal(menuIcon('save', 'values'), json);
+  assert.equal(menuIcon('copy', 'json'), json);
+});
+
+test('menu icons: the files of the line art page can be told apart', () => {
+  const names = ['result', 'colors', 'numbers'].flatMap((n) => [`${n}.png`, `${n}.svg`]);
+  assert.equal(new Set(names.map((n) => menuIcon('save', n))).size, names.length);
 });

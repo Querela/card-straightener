@@ -180,15 +180,22 @@ Seen in the new pictures, not looked into further:
 - Filling the gaps under printed text, unless simple inpainting turns out good enough (phase 1).
 - Naming the Pokémon. Photos as input: straighten them first.
 - Art window as a layer of the picker and as a download (*Save: art only*), with correction by hand; collect the corrected windows to improve the layout templates (`art.py`, [lab/layouts](../../lab/layouts/README.md)).
-- A plan of its own for **card frames and icons** from the local collection (first version: [lab/layouts/frame.py](../../lab/layouts/frame.py), empty frames with your own artwork):
-  - Clean up the rest: ghosts of HP numbers and damage, small print; own name and text on the frame.
-  - Border styles by themselves (yellow, silver, grey, gold of the anniversary reprints, none), shared by many sets and series, so far fewer than frames and made from many more cards; group them by colour profile and width of the outer few percent. Where art runs over the border the pixels differ between cards: leave these cards out, or mark the layout as one without a closed border. Also useful for the bleed (known border colour) and the full-art window.
-  - Icons as cut-outs: set symbols, energy symbols, stamps, V / VMAX / ex / Prism Star marks. Same idea as the frames: what stays the same at one place over many cards. Energy symbols and marks have fixed places; set symbols need the cards of one set; stamps: done for 21 set logos and the anniversary Pikachu ([lab/stamps](../../lab/stamps/README.md)); more need pictures of stamped cards. TCGdex has logos and symbols of most sets as files with transparency.
-  - Download large images only of the most typical cards (`frame.py --best 30`), with the fetcher of the grouping project and its rate limits.
-  - A card minus its empty frame shows its printed text exactly: test it for whole cards with an art window. Icons as templates could remove stamps in the line art.
+- Card frames, border styles and icons from the local collection: plan 34 ([34-frames-icons.md](34-frames-icons.md)).
 - Use the layout templates or a classifier trained on the local card collection in the picker as well (era, kind of card, right way up, is it a card at all); see [lab/layouts](../../lab/layouts/README.md).
 
-* copy the `~/privat/pkmn/cards-database-grouper` downloader and relevant documentation here. Adjust the code style to fit the code conventions and structure here.
+- The downloader of `~/privat/pkmn/cards-database-grouper`, copied here with its rules: plan 34, phase 1.
+
+## 34 — Card frames, borders and icons ([34-frames-icons.md](34-frames-icons.md))
+
+- XY *Evolutions* (`xy12`) imitates the first sets but is recognised as XY, so the places of its texts are wrong (`xy12/52`, `xy12/104`; `xy12/2` has no HP box). It needs an era of its own: an average print, a table of places, and templates of its icons.
+- HP on full art, where a digit is joined with a line of the artwork: the box is too small or covers the lower half (`sm10/222`, `sm11/152`, `smp/SM69`; on `sm9/162` it starts a few px too far right).
+- `sma/SV58`: the row with the name is placed about 4 px too low, as the place of the energy type is found that much too low.
+- Set codes: larger samples of T, K, W, R and 3, which still come from a similar free font. The user may take a few sharper pictures of real cards (idea of 2026-12-27): most useful are close-ups of codes with C, G, T, K, W, R and 3 (SCR, CRI, MEG, TWM, OBF, DRI), to check the letters drawn by hand and to replace those of the free font in `lab/icons/codes.py`.
+- Set codes in the other languages ("SVP DE"; the Simplified Chinese ones are in `data/cardlists/` as pictures of 126 x 72 px): `lab/icons/codes.py` can set any letters, but measures width and place on cut-outs, and those are only in English so far.
+- *Play! Pokémon Prize Packs*: cut-outs of their coloured stamps. No source with pictures so far; a scan or photo of a few of these cards would do.
+- Empty frames: small leftovers in the header, such as white spots beside the type on *Darkness* (Mega Evolution, white HP on black) and grey specks beside the type of Sword & Shield (*Fire*, *Darkness*); a white piece of the line below the HP on Sun & Moon. *Base* and *e-Card* have few cards and show smears: around the header, the line below the window and the bottom edge, most on *Water*.
+- LEGEND and BREAK cards: the places of the texts. For now they only give a warning.
+- Wrong images in the collection: 154 Japanese cards have the image of an English card, as the ids of their sets differ only in upper and lower case. Left out here ([common.py](../../lab/collection/common.py)); the grouping project uses the same images and should know.
 
 ## 33 — Layout guideline ([33-layout-guideline.md](33-layout-guideline.md))
 
@@ -220,9 +227,18 @@ Seen in the new pictures, not looked into further:
 
 ## card info webapp
 
+In plan 34 ([34-frames-icons.md](34-frames-icons.md)), phases 4 and 7.
+
 - the border, stamp, set logo stuff as its own web app
 - Input is a card image, and it uses the known features to show where the art window is (also for extraction) and information which set/stamp it is
 - Outputs: card art window/...; set/logo location; border type; card type; ...
+- **Official identity of a card** (idea of 2026-12-27): match the picture (image hash), narrowed down by the recognised era, type and stage, against the known card images of TCGdex, or malie.io where those are sharper. Then show set, number and name, and link to TCGdex and maybe other websites. To clarify first: what may be published (hashes, no pictures), the size of the index for the static page, reprints with the same art (only the set symbol and number differ), cards in other languages.
+- **Read the values** (idea of 2026-12-27): turn each piece of the card into text or a value, such as *Fighting ×2* for the weakness, *2* for the retreat cost, *050/185* and *Amazing Rare* for the number. In steps, from easy to hard: (1) energy symbols in weakness, resistance and retreat, with the templates that `icons.py` has for the type, and how many there are; the regulation letter and the rarity symbol, from the cut-outs. (2) Digits: HP, number, damage, ×2, −30, with digit templates per era or the optional OCR model of the detection. (3) Free text: name, attacks, illustrator, Pokédex text; needs an OCR model for all languages, as an optional download. TCGdex metadata is the ground truth for all of it, and number with set code also gives the official identity.
+- **Art beyond the window** (idea of 2026-12-27): an extended art window for cards whose picture reaches over the frame (e.g. SWSH Raikou *Amazing Rare*, ex and V cards), as a mask instead of a rectangle. To try: compare the card with the empty frame of its kind, as what differs outside the window and touches it belongs to the art (the frames are only local, so the page would need edge averages of them); or the subject separation of the line art page. Texts and icons over the art have to be left out, their places are known. Output: a transparent PNG.
+- **Simplified Chinese cards** (`data/tcgmikmoe`, a local copy with images and data of 105 sets, made by the user; may have a few errors): not used yet. Places of the texts, set symbols and codes in that language, and names for the metadata check. The website itself excludes Claude in its robots.txt, so only this copy is used.
+- **Edit mode for the boxes** (idea of 2026-12-27): move a box and drag its sides and corners, on the art window first (then *Save: Art window* uses it), then on every other entry; reset one or all. Changed boxes are marked, and are in the saved JSON. The page needs undo and redo for it (the shared buttons exist) and a clear switch between looking and editing, as a click now shows one entry alone. Corrected boxes could also be collected as test data for the recognition.
+- **Catalogue as a page of the site** (idea of 2026-12-27, not planned yet): the cut-outs of `out/catalogue/`, which is only local so far. Proposal: a local script exports the small cut-outs (at most 256 px, WebP, about 1.2 MB) with an index of their sources to `src/web/public/catalogue/`, committed to git as the Pages build has no collection; loaded as needed, not for offline use. Without empty frames (closest to a template for fake cards) and vector files (partly from the official PDFs). Other sites (pkmncards, Limitless, TCG Collector, tcg.mik.moe) show pictures with a notice like the one in *About*; that is transparency, not a permission. To change then: *About* says that the site contains no card pictures, and the notice should name the sources and exclude the pictures from any code licence. Deleted pictures stay in the git history; a repository of their own would avoid that.
+- **Quality check of the metadata** (idea of 2026-12-27): run the extraction over all TCGdex cards and compare it with their metadata (type, stage, rule mark, era or series, trainer, stamps). A report of the differences for manual review: the card with the places in question highlighted, beside it a table with both values. A difference can be a mistake of the metadata, of the image (see the 154 wrong ones in [lab/collection/README.md](../../lab/collection/README.md)) or of the recognition, so sort by similarity and leave out what is known. About 24,000 small images at 0.1 s are about 40 min in one process.
 
 ## other project ideas - likely out of scope here?
 

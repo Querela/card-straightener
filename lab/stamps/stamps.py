@@ -17,7 +17,7 @@ import numpy as np
 from card_straightener.debug import put_text
 from card_straightener.stamps import edge_map
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "layouts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection"))
 from common import COLLECTION, ROOT, H, W, load
 from logos import outline
 

@@ -1,6 +1,6 @@
 # Code style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-26 (version 0.9.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-27 (version 0.10.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 >
 > The exception is the README's [code conventions](../README.md#code-conventions) (documented steps in long functions, unused code). They are agreed rules for this project: follow them unless the user says otherwise. They are kept only there, not repeated here.
 
@@ -23,7 +23,7 @@ src/web/
   ui/                      the look and the controls of all apps: base.css (tokens, reset, app shell),
                            components.css and components.js (one section per component), icons.js, stage.js
   lib/                     shared code, knows no page
-  picker/, bleed/, …       one app each: <app>.css, app.js (composition), icons.js, its model and view
+  picker/, bleed/, info/ … one app each: <app>.css, app.js (composition), icons.js, its model and view
   gallery/                 components.html, for developers: the shared components to try out and copy from;
                            layout.html, the template of a new app
   detect/                  heavy work in a worker: client, worker, engine, cache

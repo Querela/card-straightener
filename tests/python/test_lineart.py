@@ -13,8 +13,11 @@ import pytest
 
 from card_straightener import art, edge_model, layout, models, stamps
 from card_straightener.art import CardLayout
+from card_straightener.fields import Field
+from card_straightener.icons import Icon
+from card_straightener.info import CardInfo
 from card_straightener.layout import TextBox
-from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, numbers, pens, pictures, preset, upscale, vector
+from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, icons, numbers, pens, pictures, preset, steps, upscale, vector
 from card_straightener.lineart import lines as ln
 from card_straightener.lineart import subject as subject_mask
 from card_straightener.lineart.flatten import flatten
@@ -397,6 +400,29 @@ def test_stamps_are_removed_only_on_request(card, monkeypatch):
     assert not np.array_equal(plain.art, gone.art)
     outside = stamps.draw(stamps.find(card), (100, 100), (0.7, 0.7, 1, 1))
     assert not outside.any()
+
+
+def test_icons_are_removed_only_on_request(card, monkeypatch):
+    known = CardInfo(None, None, {"type": Icon("Fire", 0.4, 0.4, 0.2, 0.1, 1.0)}, [], fields={"set": Field("set", 0.1, 0.8, 0.1, 0.05), "name": Field("name", 0.1, 0.1, 0.5, 0.05)})
+    monkeypatch.setattr(steps, "inspect", lambda bgr: known)
+    art_ = Lineart(card)
+    plain, gone = art_.run(LineartOptions()), art_.run(LineartOptions(remove_icons=True))
+    assert plain.icons == [] and gone.icons == gone.to_json()["icons"] == ["Fire", "set"]
+    assert not np.array_equal(plain.art, gone.art)
+    filled = icons.mask(card, known, (200, 100), (0, 0, 1, 1))
+    assert filled[90, 50] and filled[165, 15] and not filled[25, 30]  # not the name, which is text
+    assert not icons.mask(card, known, (100, 100), (0.7, 0, 1, 0.3)).any()  # outside of the picture
+
+
+def test_costs_are_the_discs_beside_the_attacks():
+    card_ = np.full((825, 600, 3), 150, np.uint8)
+    known = CardInfo(None, None, {}, [], fields={"attacks": Field("attacks", 0.06, 0.5, 0.88, 0.3)})
+    assert icons.costs(card_, known) == []
+    for x, y in ((55, 470), (89, 470), (55, 600), (400, 470)):  # the last one is no cost
+        cv2.circle(card_, (x, y), 15, (40, 40, 220), -1, cv2.LINE_AA)
+    found = sorted((round(y * 838 / 100), round(x * 600)) for x, y, _ in icons.costs(card_, known))
+    assert len(found) == 3 and max(x for _, x in found) < 95
+    assert icons.costs(card_, CardInfo(None, None, {}, [])) == []
 
 
 # ---------------------------------------------------------------------------- upscaler, drawing, overflow

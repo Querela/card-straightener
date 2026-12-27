@@ -10,7 +10,7 @@ import { same } from '../lib/history.js';
 
 export const DEFAULTS = Object.freeze(/** @type {Settings} */ ({
   size: 1024, window: null, subject_only: false, upscale: null, overflow: false, text_fill: 100, artwork_text: false,
-  find_subject: true, remove_stamps: false, marks: [], detail_subject: 50, detail_background: 50,
+  find_subject: true, remove_stamps: false, remove_icons: false, marks: [], detail_subject: 50, detail_background: 50,
   edges: 100, drawing: 0, ink: null, borders: null, shortest: 100, gap: 6,
   colors: 14, smoothing: 4, min_area: 800, small_details: 50, color_names: false, pens: [], pens_only: false, compare_pens: true, poor_match: 9,
   width: 100, width_outline: 5, width_inner: 3, width_background: 2,
@@ -69,6 +69,7 @@ export const FIELDS = [
   { name: 'text_fill', step: 2, kind: 'range', label: 'Remove printed text', min: 0, max: 100, by: 10, unit: '%', title: '100: the text gives way to the colours around it, 0: it is drawn like the rest', model: 'ocr' },
   { name: 'artwork_text', step: 2, kind: 'check', label: 'Also lettering in the art', title: 'Large lettering that belongs to the art, e.g. attack names of Mega Attack Rares', model: 'ocr' },
   { name: 'remove_stamps', step: 2, kind: 'check', label: 'Remove known stamps', title: 'Set logos on promo cards and the anniversary Pikachu. Others: choose Click: Remove and click on them.' },
+  { name: 'remove_icons', step: 2, kind: 'check', label: 'Remove icons and labels', title: 'For full art cards: stage, energy types and costs, the row with weakness, the rule box and the set' },
 
   { name: 'find_subject', step: 3, kind: 'check', label: 'Find the subject', title: 'The subject gets the outline and its own detail. Off: the whole picture is drawn alike.', model: 'subject' },
 

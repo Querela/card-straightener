@@ -18,6 +18,7 @@ COMMANDS = {
     "webapp": ("webapp", "serve the web apps (corner picker, print bleed, line art) with the bridge to the pipeline"),
     "bleed": ("bleed", "add a print bleed to flat card images"),
     "art": ("art", "cut the art out of flat card images"),
+    "info": ("info", "tell what flat card images show: art window, border, icons, stamps"),
     "lineart": ("lineart", "turn flat card images into line art to colour in"),
     "title": ("title", "read title, HP, number and illustrator (needs the ocr extra and models)"),
     "models": ("models", "list or download the optional on-device models"),

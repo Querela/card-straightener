@@ -150,8 +150,10 @@ def footer(page, where: str, version: str, commit: str | None) -> None:
     tp = json.loads((ROOT / "src" / "web" / "public" / "third-party.json").read_text())
     rows = page.locator("dialog.about-dialog[open] .about-dialog__table--parts tbody tr").count()
     text = page.text_content("dialog.about-dialog[open]") or ""
-    names = [x["name"] for x in tp["components"] + tp["models"]]
-    check(f"{where}: About lists every third-party part with its license", rows == len(names) and all(n in text for n in names), f"{rows} rows")
+    names = [x["name"] for x in tp["components"] + tp["models"] + tp["sources"]]
+    check(f"{where}: About lists every third-party part and data source", rows == len(names) and all(n in text for n in names), f"{rows} rows")
+    notice = page.text_content("dialog.about-dialog[open] .about-dialog__notice") or ""
+    check(f"{where}: About says that the project is unofficial and names the rights holders", "unofficial" in notice and all(n in notice for n in ("The Pokémon Company", "Nintendo", "Creatures", "GAME FREAK")), notice[:60])
     lic = page.locator('dialog.about-dialog[open] a[href="licenses/MPL-2.0.txt"]').first.get_attribute("href")
     status = page.evaluate("(u) => fetch(u).then((r) => r.status)", lic)
     check(f"{where}: the license texts are served", status == 200, str(status))

@@ -23,7 +23,7 @@ Common approaches in proxy tools (for example mpc-scryfall-upscayl, bleedy) and 
 | `inpaint` | OpenCV's Telea fast-marching inpainting of the bleed area. | Art with structure that should continue. | Slow on large cards (about 1 s at 300 dpi in the browser), smudgy at large bleed. |
 | `auto` (default) | `color` (along the edge) when every side's border band is plain, else `mirror`. | Mixed batches. | A heuristic; check the grid or the compare view. |
 
-`auto` calls a border plain when at least 90 % of the pixels in the sampled band of every side lie within 24 levels (per channel) of the along-the-edge colour profile at their position. This accepts the slowly changing yellow of EX-era cards and rejects textured or ornamented borders. mpc-scryfall-upscayl uses the same split: colour bleed for uniform edges, mirror otherwise.
+`auto` calls a border plain when at least 90 % of the pixels in the sampled band of every side lie within 24 levels (per channel) of the along-the-edge colour profile at their position. If a band of 2 % of the width is not plain, one of 1 % is tried: the borders from EX to Platinum are hardly wider than 2 %, and mirrored bleed repeated a piece of the card there (plan 34: 91 of 612 cards tested changed; the metal pattern of HeartGold & SoulSilver still counts as not plain). A band set by hand is the only one tried. This accepts the slowly changing yellow of EX-era cards and rejects textured or ornamented borders. mpc-scryfall-upscayl uses the same split: colour bleed for uniform edges, mirror otherwise.
 
 Learning-based outpainting would continue the art best, but needs a model and is out of scope.
 
@@ -32,7 +32,7 @@ Learning-based outpainting would continue the art best, but needs a model and is
 1. **Known pixels**: the card's content. With transparency (`--corners alpha`) these are the pixels with alpha ≥ 250 (anti-aliased edge pixels are regenerated). Opaque images (`round`) use the standard rounded card outline: a pixel counts when its whole square lies inside the outline, with a corner radius of 4.7 % of the width. `none` keeps every pixel. `auto` picks alpha when the image has any transparency, else round.
 2. **Inset** (`--inset`, *Ignore edge*): shrink the known area by this many px, to regenerate a white scan edge or a dark cut line instead of extending it. It also helps with cards straightened from photos whose corners are rounder than the standard outline: the background left in the corners would otherwise be mirrored into small star shapes at the bleed corners.
 3. **Output**: the card plus bleed per side. Every unknown pixel (bleed, rounded corners, inset band) is generated; known pixels never change. The result is opaque with square corners.
-4. **Band** (`--band`, *Sampled border*): how deep the border is sampled for colours and for the plain-border test (default 2 % of the card width).
+4. **Band** (`--band`, *Sampled border*): how deep the border is sampled for colours and for the plain-border test (default 2 % of the card width; `auto` also tries 1 %).
 5. For `replicate` and `mirror` the corners are squared first with the smear fill (radius 1), then the image is padded.
 
 ## Units and resolution

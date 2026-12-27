@@ -310,6 +310,11 @@ def default_band(w: int) -> int:
     return max(2, int(np.floor(0.02 * w + 0.5)))
 
 
+def thin_band(w: int) -> int:
+    """For borders that are not much wider than the default band, as from EX to Platinum."""
+    return max(2, int(np.floor(0.01 * w + 0.5)))
+
+
 def add_bleed(bgr: np.ndarray, alpha: np.ndarray | None, opts: BleedOptions) -> BleedResult:
     """The card plus generated bleed (BGR; the corners are squared, nothing is transparent)."""
     h, w = bgr.shape[:2]
@@ -324,7 +329,8 @@ def add_bleed(bgr: np.ndarray, alpha: np.ndarray | None, opts: BleedOptions) -> 
     band = opts.band or default_band(w)
     method = opts.method
     if method == "auto":
-        method = "color" if is_uniform(bgr, known, band) else "mirror"
+        plain = next((b_ for b_ in ([band] if opts.band else [band, thin_band(w)]) if is_uniform(bgr, known, b_)), None)
+        method, band = ("color", plain) if plain else ("mirror", band)
 
     canvas_known = np.zeros((h + t + b, w + l + r), bool)
     canvas_known[t:t + h, l:l + w] = known

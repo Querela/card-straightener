@@ -10,13 +10,16 @@ import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import cv2
 import numpy as np
-from common import COLLECTION, OUT, H, W, groups, load
 
 from card_straightener.debug import titled
 from card_straightener.art import DATA, FULL_ART, edge_vector, recognise
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection"))
+from common import COLLECTION, OUT, H, W, groups, load
 
 
 def build() -> None:

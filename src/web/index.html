@@ -52,6 +52,19 @@
         <circle cx="27" cy="39" r="1.5"/>
         <circle cx="35" cy="39" r="1.5"/>
       </g>
+      <g id="home-info">
+        <use href="#home-card"/>
+        <rect width="63" height="88" rx="2.6" fill="#16171b" opacity=".35"/>
+        <g fill="none" stroke-width="1.3">
+          <rect x="6" y="14" width="51" height="34" stroke="var(--info-card)"/>
+          <rect x="4.8" y="5.3" width="30.4" height="6.4" stroke="var(--info-icons)"/>
+          <rect x="6" y="52.5" width="48" height="25" stroke="var(--info-texts)"/>
+        </g>
+        <!-- their labels, as beside a box that the mouse is on -->
+        <rect x="5.35" y="47.35" width="19" height="4" rx=".6" fill="var(--info-card)"/>
+        <rect x="35" y="6.5" width="13" height="4" rx=".6" fill="var(--info-icons)"/>
+        <rect x="5.35" y="77.4" width="15" height="4" rx=".6" fill="var(--info-texts)"/>
+      </g>
     </defs>
   </svg>
 
@@ -98,11 +111,26 @@
         <small class="app-card__needs">Starts with a flat card</small>
       </span>
     </a>
+    <a class="app-card" href="info.html">
+      <span class="app-card__picture" aria-hidden="true">
+        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+        <span class="app-card__arrow">→</span>
+        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-info"/></svg>
+      </span>
+      <span class="app-card__text">
+        <strong class="app-card__name"><img class="app-card__icon" src="favicon-info.svg" alt="" width="28" height="28">Card info</strong>
+        <span>See what a card shows and where: era, type, stage, border, stamps, the art window and the texts.</span>
+        <small class="app-card__needs">Starts with a flat card</small>
+      </span>
+    </a>
   </main>
 
   <footer class="home__footer">
-    <span class="about-meta" data-role="about"></span>
-    <button type="button" class="home__about" data-action="about" title="Version, third-party parts and licenses">About</button>
+    <div class="home__build">
+      <span class="about-meta" data-role="about"></span>
+      <button type="button" class="home__about" data-action="about" title="Version, third-party parts and licenses">About</button>
+    </div>
+    <span class="home__made">Made with <span role="img" aria-label="love">❤️</span> and <span role="img" aria-label="Claude Code" title="Claude Code">🤖</span></span>
   </footer>
 
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>

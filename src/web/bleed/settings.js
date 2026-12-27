@@ -49,7 +49,7 @@ export const FIELDS = [
   { name: 'corners', group: 'edge', kind: 'select', label: 'Corners', title: 'Which pixels are card content. The rest, the rounded corners, is generated.',
     options: [['auto', 'automatic'], ['alpha', 'transparent pixels'], ['round', 'standard rounded shape'], ['none', 'already square']] },
   { name: 'inset', group: 'edge', kind: 'number', label: 'Ignore edge', title: 'Pixels of the card edge to generate again instead of keeping, e.g. a white scan edge or a dark cut line', min: 0, max: 100, by: 1, unit: 'px' },
-  { name: 'band', group: 'edge', kind: 'number', label: 'Sampled border', title: 'Depth of the border that is looked at for its colours and to tell whether it is plain. Empty: 2 % of the card width.', min: 1, max: 200, by: 1, unit: 'px', empty: 'auto' },
+  { name: 'band', group: 'edge', kind: 'number', label: 'Sampled border', title: 'Depth of the border that is looked at for its colours and to tell whether it is plain. Empty: 2 % of the card width, or 1 % for a narrow border.', min: 1, max: 200, by: 1, unit: 'px', empty: 'auto' },
 
   { name: 'resolution', group: 'resolution', kind: 'select', label: 'Card', title: 'Original keeps the pixels of the picture. A dpi value resamples the card to its real width of 63 mm at that resolution.',
     options: [['original', 'Original'], ['300', '300 dpi'], ['600', '600 dpi'], ['1200', '1200 dpi']] },

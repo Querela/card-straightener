@@ -94,7 +94,7 @@ def deploy(site: Path, version: str | None, later: int) -> None:
 def home(page, url: str, name: str) -> None:
     """The home screen (`./`, where installed apps start) leads to the apps; old links of the picker still arrive there."""
     page.goto(url)
-    check(f"{name} shows a card for each app", page.locator(".app-card").count() == 3 and page.url == url, page.url)
+    check(f"{name} shows a card for each app", page.locator(".app-card").count() == 4 and page.url == url, page.url)
     page.wait_for_selector(".about-meta:not(:empty)")
     page.click('[data-action="about"]')
     page.wait_for_selector("dialog[open]")
@@ -198,6 +198,9 @@ def main() -> int:
             page.goto(url + "lineart.html")
             page.wait_for_function("() => !!(window.CS && CS.lineart)", timeout=10000)
             check("offline: the line art page loads", page.locator("details[data-step]").count() == 7, str(page.locator("details[data-step]").count()))
+            page.goto(url + "info.html")
+            page.wait_for_function("() => !!(window.CS && CS.info)", timeout=10000)
+            check("offline: the card info page loads", page.locator('[data-tab="values"]').count() == 1)
             ctx.set_offline(False)
 
             # any change to sw.js makes the browser install it next to the running one

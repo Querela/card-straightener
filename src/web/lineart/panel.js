@@ -167,6 +167,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
       if (w === 'art') notes[1] += hint(LAYOUTS[info.layout] || `Recognised layout: ${esc(info.layout)}.`);
       if (!has('ocr') && canModels) notes[2] += wants('ocr', 'Printed text is not found without the text model.');
       if (settings.remove_stamps) notes[2] += hint(info.stamps.length ? `Removed: ${esc(info.stamps.join(', '))}.` : 'No known stamp found.');
+      if (settings.remove_icons && !info.icons.length) notes[2] += hint('No known icon found.');
       if (!has('subject') && !has('figure') && canModels) notes[3] += wants('subject', 'The subject is not found without a model.');
       else if (settings.find_subject) notes[3] += hint(info.subject_share === null ? 'No subject found. Choose Click: Subject and click on it in the picture.' : `The subject covers ${Math.round(info.subject_share * 100)} % of the picture.`);
       if (!has('edges') && canModels) notes[5] += wants('edges', 'Without the edge model the lines come from dark strokes and colour borders and are busier.');

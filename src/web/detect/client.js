@@ -176,6 +176,12 @@ export function createLocalDetector(opts = {}) {
     async lineartLegend(sha) { return call('lineartLegend', { key: sha }); },
     /** @param {string} sha @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
     async lineartSVG(sha, name, dpi) { return call('lineartSVG', { key: sha, name, dpi }); },
+    /** What a flat card shows and where (plan 34). @param {ImageBitmap | HTMLImageElement} img @returns {Promise<any>} */
+    async info(img) {
+      await load();
+      const px = pixels(img);
+      return call('info', { pixels: px.data.buffer, width: px.width, height: px.height }, [px.data.buffer]);
+    },
     /** @param {string} sha */
     async outline(sha) { await load(); return call('outline', { key: sha }); },
     /** A debug layer as an object URL (PNG). @param {string} sha @param {string} name */
