@@ -1,6 +1,6 @@
-"""Run an end-to-end check in a browser whose animation frames come late, as on a busy or slow computer.
+"""Run an end-to-end check in a browser whose animation frames and timers without a delay come late, as on a busy or slow computer.
 
-The pages draw on the next frame. A check that reads something at once instead of waiting for it passes on a fast
+The pages draw on the next frame, and lists with buttons only after the click (`htmlUpdater`, a timer of 0 ms). A check that reads something at once instead of waiting for it passes on a fast
 computer and fails now and then in CI; here it fails every time.
 
 Run: uv run --group e2e tests/e2e/slow_frames.py e2e_bleed.py --synthetic   (takes up to twice as long)
@@ -16,8 +16,9 @@ from playwright.sync_api import Browser
 
 LATE = 120  # ms
 SCRIPT = f"""(() => {{
-  const next = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (f) => next(() => setTimeout(() => f(performance.now()), {LATE}));
+  const next = window.requestAnimationFrame.bind(window), later = window.setTimeout.bind(window);
+  window.requestAnimationFrame = (f) => next(() => later(() => f(performance.now()), {LATE}));
+  window.setTimeout = (f, ms, ...args) => later(f, ms > 0 ? ms : {LATE}, ...args);
 }})()"""
 
 
