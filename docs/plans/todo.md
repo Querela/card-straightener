@@ -52,6 +52,8 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 - The ruler numbers along the top of the image can sit under the measure panel at the top left.
 
+* information on the measure lines (e.g., distance) are centered, for high zoom levels, those information might be out of the visible canvas
+
 ## 07 — Occlusion mask ([07-occlusion.md](07-occlusion.md))
 
 - Use the mask during detection: drop refinement samples and corner checks under an occluder, and let a side's fit ignore the stretch a finger covers. The mask is diagnostic only so far.
