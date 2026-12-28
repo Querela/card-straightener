@@ -160,7 +160,17 @@
       <button type="button" class="home__about" data-action="about" title="Version, third-party parts and licenses">About</button>
     </div>
     <span class="home__made">Made with <span role="img" aria-label="love">❤️</span> and <span role="img" aria-label="Claude Code" title="Claude Code">🤖</span></span>
+    <button type="button" class="home__qr" data-action="share-address" title="Show a QR code with this address" aria-label="Show a QR code with this address">
+      <!-- only a sign: a real code would be too small to read here -->
+      <svg viewBox="0 0 21 21" width="28" height="28" aria-hidden="true">
+        <g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1.8" y="1.8" width="6.4" height="6.4" rx="2"/><rect x="12.8" y="1.8" width="6.4" height="6.4" rx="2"/><rect x="1.8" y="12.8" width="6.4" height="6.4" rx="2"/></g>
+        <g fill="currentColor"><circle cx="5" cy="5" r="1.3"/><circle cx="16" cy="5" r="1.3"/><circle cx="5" cy="16" r="1.3"/></g>
+        <path d="M10.5 2h.01M10.5 6h.01M10.5 10.5h.01M2 10.5h.01M6 10.5h.01M14.5 10.5h.01M19 10.5h.01M12.8 13h.01M17 13h.01M10.5 15h.01M14.9 15.2h.01M19 15.2h.01M12.8 17.4h.01M17 17.4h.01M10.5 19.4h.01M14.9 19.4h.01M19 19.4h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+      </svg>
+    </button>
   </footer>
+
+  <dialog class="dialog share-dialog" data-role="share-address"></dialog>
 
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
 

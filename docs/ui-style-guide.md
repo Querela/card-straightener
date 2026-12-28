@@ -92,7 +92,7 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | Line art | The step bar | The result is made in steps that are worth looking at |
 | Card info | A click shows one entry alone, until *Edit* is switched on; the side panel has only one tab | The app is mostly for looking; the few controls for corrections stand above the values |
 | Library (`library.html`) | Toolbar, side panel, messages and status bar as in an app, but rows of pictures instead of one, so no minimap, measuring or *Save:*. *Add…* stands in the place of *Open…*. The side panel starts folded and opens with a click on a picture | It keeps pictures instead of working on one. It is not in `APPS`, but has its own entry in the switcher, and a tile on the home screen that is always the last and fills its row |
-| Home screen (`index.html`) | None of these areas: a normal page that scrolls, with *About* at the bottom | It has no picture to work on |
+| Home screen (`index.html`) | None of these areas: a normal page that scrolls, with *About* and the QR code of the address at the bottom. On a phone the dialog of the QR code fills the screen in white | It has no picture to work on. A QR code is dark on white in any theme, as many scanners fail on the reverse, and a page cannot make the screen brighter |
 
 ### A new app
 

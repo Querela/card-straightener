@@ -45,12 +45,13 @@ const tomlSection = (toml, name) => {
 /** @param {string} section @param {string} key */
 const tomlString = (section, key) => (section.match(new RegExp(`^${key}\\s*=\\s*"([^"]*)"`, 'm')) || [])[1] || null;
 
-/** Version, commit and repository of this build (plan 17), shown in the status bar and the About dialog.
+/** Version, commit, repository and public address of this build (plan 17), for the status bar, the About dialog and the QR code.
  * The repository is `[project.urls] Repository` of pyproject.toml; CS_REPOSITORY_URL overrides it (empty: no
- * GitHub link). The commit is GITHUB_SHA in GitHub Actions, else the checkout's HEAD. */
+ * GitHub link). The public address is `Homepage` there, overridden by CS_PUBLIC_URL (plan 38). The commit is GITHUB_SHA in GitHub Actions, else the checkout's HEAD. */
 function aboutInfo() {
   const toml = '\n' + readFileSync(fileURLToPath(new URL('pyproject.toml', import.meta.url)), 'utf8');
-  const env = process.env.CS_REPOSITORY_URL;
+  const urls = tomlSection(toml, 'project.urls');
+  const url = (/** @type {string} */ key, /** @type {string | undefined} */ env) => (env !== undefined ? env || null : tomlString(urls, key));
   let commit = process.env.GITHUB_SHA || null;
   if (!commit) {
     try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { commit = null; }
@@ -59,7 +60,8 @@ function aboutInfo() {
     version: tomlString(tomlSection(toml, 'project'), 'version'),
     commit,
     date: new Date().toISOString(),
-    repository: env !== undefined ? env || null : tomlString(tomlSection(toml, 'project.urls'), 'Repository'),
+    repository: url('Repository', process.env.CS_REPOSITORY_URL),
+    homepage: url('Homepage', process.env.CS_PUBLIC_URL),
   };
 }
 

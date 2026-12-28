@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from card_straightener import PROJECT_ROOT, __version__
-from card_straightener.about import about, repository
+from card_straightener.about import about, homepage, repository
 
 
 def test_repository_from_the_metadata_and_the_override(monkeypatch):
@@ -17,9 +17,18 @@ def test_repository_from_the_metadata_and_the_override(monkeypatch):
     assert repository() is None  # set but empty: no link
 
 
+def test_public_address_from_the_metadata_and_the_override(monkeypatch):
+    monkeypatch.delenv("CS_PUBLIC_URL", raising=False)
+    assert homepage() == "https://querela.github.io/card-straightener/"
+    monkeypatch.setenv("CS_PUBLIC_URL", "https://cards.example.org/")
+    assert homepage() == "https://cards.example.org/"
+    monkeypatch.setenv("CS_PUBLIC_URL", "")
+    assert homepage() is None
+
+
 def test_about_has_the_version_and_the_checkout_commit(tmp_path):
     info = about(PROJECT_ROOT)
-    assert info["version"] and set(info) == {"version", "commit", "date", "repository"}
+    assert info["version"] and set(info) == {"version", "commit", "date", "repository", "homepage"}
     if (PROJECT_ROOT / ".git").exists():
         assert info["commit"] and len(info["commit"]) == 40
     assert about(tmp_path)["commit"] is None  # not a checkout

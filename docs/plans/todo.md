@@ -253,6 +253,12 @@ In plan 34 ([34-frames-icons.md](34-frames-icons.md)), phases 4 and 7.
 - **Catalogue as a page of the site** (idea of 2026-12-27, not planned yet): the cut-outs of `out/catalogue/`, which is only local so far. Proposal: a local script exports the small cut-outs (at most 256 px, WebP, about 1.2 MB) with an index of their sources to `src/web/public/catalogue/`, committed to git as the Pages build has no collection; loaded as needed, not for offline use. Without empty frames (closest to a template for fake cards) and vector files (partly from the official PDFs). Other sites (pkmncards, Limitless, TCG Collector, tcg.mik.moe) show pictures with a notice like the one in *About*; that is transparency, not a permission. To change then: *About* says that the site contains no card pictures, and the notice should name the sources and exclude the pictures from any code licence. Deleted pictures stay in the git history; a repository of their own would avoid that.
 - **Quality check of the metadata** (idea of 2026-12-27): run the extraction over all TCGdex cards and compare it with their metadata (type, stage, rule mark, era or series, trainer, stamps). A report of the differences for manual review: the card with the places in question highlighted, beside it a table with both values. A difference can be a mistake of the metadata, of the image (see the 154 wrong ones in [lab/collection/README.md](../../lab/collection/README.md)) or of the recognition, so sort by similarity and leave out what is known. About 24,000 small images at 0.1 s are about 40 min in one process.
 
+## 38 — QR code of the address ([38-qr-code.md](38-qr-code.md))
+
+- The backend in a subfolder of a domain (`https://example.org/cards/`): the apps call `/api/…` at the root. The bridge client has a `base` for it already; it would have to come from the address of the page.
+- Another port or address of the backend for static pages: a field in the picker's *No backend* dialog instead of the fixed `http://127.0.0.1:8765/`, and `npm run dev` with a port from an environment variable.
+- The backend could print its LAN address (and the QR code) when it is started with `--host 0.0.0.0`. Under WSL2 it only knows its internal address.
+
 * check robustness against "picker" perspective corrected cards?
   - help with validating in "picker"/extract pipeline processing using known layouts/icons/...
 

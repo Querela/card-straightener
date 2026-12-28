@@ -144,6 +144,10 @@ The build of [GitHub Pages](.github/workflows/pages.yml) is an **installable app
 
 The right end of the status bar shows the version and the commit (a link to it) and a GitHub link to the repository (`[project.urls] Repository` in `pyproject.toml`; `CS_REPOSITORY_URL` overrides it at build time, empty: no link). The version and the `i` button next to `?` (Help) open *About*: the build, the notice that this is an unofficial fan project and who owns the cards, and every third-party part with its source and license (`src/web/public/third-party.json`, texts in `public/licenses/`).
 
+**QR code of the address** ([docs/plans/38-qr-code.md](docs/plans/38-qr-code.md)): the button at the bottom right of the home screen shows the address as a QR code, to open the apps on another device. It is the address in the browser, so it is right for a LAN address, a domain of your own or behind reverse proxies without configuring anything. On `localhost`, which no other device can open, it is the public address instead: `[project.urls] Homepage` in `pyproject.toml`, overridden by `CS_PUBLIC_URL` (when building, or when starting the backend; empty: none).
+
+**Behind a reverse proxy:** start the backend with `--host 0.0.0.0`, or let the proxy send `Host: 127.0.0.1`. While it listens only on `127.0.0.1` it refuses API requests for other host names, and the apps then behave as if there were no backend. It has no login: anyone who reaches it can see the pictures and change annotations, so the proxy should ask for one. The backend needs a (sub)domain of its own, as the apps call `/api/` at its root; the static build also works in a subfolder.
+
 Web development (Node 22.12 or newer; see [docs/plans/16-build.md](docs/plans/16-build.md)):
 
 ```bash
@@ -281,7 +285,7 @@ In print bleed's *Compare methods* there is no single picture to measure on, so 
 
 ## Tests of the web apps
 
-Tests: `npm run check` (types) and `npm test` (`node --test` on `tests/web/`: geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e/e2e_picker.py`, `uv run --group e2e tests/e2e/e2e_bleed.py`, `uv run --group e2e tests/e2e/e2e_lineart.py`, `uv run --group e2e tests/e2e/e2e_info.py` and `uv run --group e2e tests/e2e/e2e_library.py` (needs `uv run --group e2e playwright install --only-shell chromium` once; the picker's section `keys` also runs in Firefox if that is installed). They use the example photos, or with `--synthetic` photos made on the spot (as in CI); `e2e_picker.py --sections bridge measuring` runs only some parts, so several can run in parallel. Their static mode sections serve `src/web/`; with `E2E_WEB_ROOT=dist/web` they test the build. `tests/e2e/e2e_pwa.py` checks the installable build (after `npm run build`): manifest, offline, the update toast, the share target (a shared picture opening in the picker, also offline). `tests/e2e/e2e_detect.py` (after `build_offline.py` and `npm run build`) checks the detection in the browser: the prompt, parity with CPython with and without depth, layers, downloading, removing and broken models, offline, the switch between backend and browser, the fallback when the backend stops, and the status bar and About on both pages.
+Tests: `npm run check` (types) and `npm test` (`node --test` on `tests/web/`: geometry, model, back-off, hashing), the pytest suite (layers, bridge), and the browser end-to-end checks `uv run --group e2e tests/e2e/e2e_picker.py`, `uv run --group e2e tests/e2e/e2e_bleed.py`, `uv run --group e2e tests/e2e/e2e_lineart.py`, `uv run --group e2e tests/e2e/e2e_info.py`, `uv run --group e2e tests/e2e/e2e_library.py` and `uv run --group e2e tests/e2e/e2e_home.py` (needs `uv run --group e2e playwright install --only-shell chromium` once; the picker's section `keys` also runs in Firefox if that is installed). They use the example photos, or with `--synthetic` photos made on the spot (as in CI); `e2e_picker.py --sections bridge measuring` runs only some parts, so several can run in parallel. Their static mode sections serve `src/web/`; with `E2E_WEB_ROOT=dist/web` they test the build. `tests/e2e/e2e_pwa.py` checks the installable build (after `npm run build`): manifest, offline, the update toast, the share target (a shared picture opening in the picker, also offline). `tests/e2e/e2e_detect.py` (after `build_offline.py` and `npm run build`) checks the detection in the browser: the prompt, parity with CPython with and without depth, layers, downloading, removing and broken models, offline, the switch between backend and browser, the fallback when the backend stops, and the status bar and About on both pages.
 
 ## Warnings
 
@@ -353,8 +357,8 @@ src/web/                 web apps: home screen (index.html), corner picker (pick
                          ES modules with JSDoc types, run unbuilt by the backend, built by Vite
   ui/                    the look and the controls of all apps: base.css, components.css, components.js, icons.js, stage.js (movable picture), measure.js (measuring tools), handover.js (between apps and library)
   gallery/               components.html, for developers: the layout of an app and every shared component to try out (not in the build)
-  lib/                   shared and pure: geometry, bend, warp, bleed, measure, keyhints, minimap, wheel, storage (bridge client), records (saved JSON), library (kept pictures), backup and zip (its backup file), share (shared files), update, about
-  home/                  the home screen: a card for each app
+  lib/                   shared and pure: geometry, bend, warp, bleed, measure, keyhints, minimap, wheel, storage (bridge client), records (saved JSON), library (kept pictures), backup and zip (its backup file), share (shared files), update, about, qr (QR code encoder)
+  home/                  the home screen: a card for each app, and the QR code of the address
   picker/                the picker: app (composition), ui, viewer, layers, picker (model), detection (source, models)
   detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache), models (dialog)
   bleed/                 the print bleed page: app (composition), settings (model), panel, icons
@@ -364,7 +368,7 @@ src/web/                 web apps: home screen (index.html), corner picker (pick
   public/                favicons and app icons, third-party.json and licenses/, share-target-sw.js (served at the root, unchanged)
 tests/python/            pytest suite (synthetic scenes, no network)
 tests/web/               node tests of src/web/ (npm test)
-tests/e2e/               browser end-to-end checks (Playwright): e2e_picker.py, e2e_bleed.py, e2e_lineart.py, e2e_info.py, e2e_library.py, e2e_pwa.py, e2e_detect.py, e2e_gallery.py
+tests/e2e/               browser end-to-end checks (Playwright): e2e_picker.py, e2e_bleed.py, e2e_lineart.py, e2e_info.py, e2e_library.py, e2e_pwa.py, e2e_detect.py, e2e_gallery.py, e2e_home.py
 tests/fixtures/          shared fixtures: written by the Python tests, read by the web tests
 scripts/                 developer tools (benchmark, regression, ablation, doc figures, tests), build_offline.py
   pyodide/               our OpenCV wheel for Pyodide (recipe, build_opencv.sh) and the browser parity check (smoke)

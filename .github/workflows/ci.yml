@@ -85,6 +85,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: uv run --group e2e tests/e2e/e2e_library.py
 
+      - name: Home screen (the QR code)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: uv run --group e2e tests/e2e/e2e_home.py
+
       - name: Print bleed page
         if: ${{ !cancelled() && steps.install.outcome == 'success' }} # also after a failure above, so that one run shows all
         run: uv run --group e2e tests/e2e/e2e_bleed.py --synthetic

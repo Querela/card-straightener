@@ -6,7 +6,7 @@
  * (third-party.json, licenses/*.txt). Shared by both pages, so it brings its own <dialog>.
  */
 
-/** @typedef {{version: string | null, commit: string | null, date: string | null, repository: string | null}} About */
+/** @typedef {{version: string | null, commit: string | null, date: string | null, repository: string | null, homepage?: string | null}} About */
 
 /** @param {unknown} s */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
