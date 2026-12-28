@@ -276,7 +276,7 @@ def main() -> int:
         page.evaluate("() => localStorage.clear()")
         page.reload()
 
-        check("nothing to save without a picture", page.locator('[data-action="save"]').is_disabled())
+        check("nothing to save without a picture", page.locator('[data-combo="save"] [data-role="main"]').is_disabled())
         page.locator('[data-role="file"]').set_input_files(str(args.image))
         r = wait_result(page)
         # default 1/8 in at the card's own resolution (63 mm wide)
@@ -341,7 +341,7 @@ def main() -> int:
 
         # download
         with page.expect_download() as dl:
-            page.locator('[data-action="save"]').click()
+            page.locator('[data-combo="save"] [data-role="main"]').click()
         path = dl.value.path()
         out = Image.open(path)
         dpi = out.info.get("dpi", (0, 0))[0]
@@ -360,11 +360,11 @@ def main() -> int:
         page.wait_for_function("() => document.querySelector('[data-role=\"bleed-px\"]').textContent.includes('must be between')"
                                " && window.CS.bleedApp.settled")
         check("bleed too large for a new card: no old result", page.evaluate("() => window.CS.bleedApp.result === null")
-              and page.locator('[data-action="save"]').is_disabled() and page.locator(".minimap--hidden").count() == 1)
+              and page.locator('[data-combo="save"] [data-role="main"]').is_disabled() and page.locator(".minimap--hidden").count() == 1)
         set_field(page, "all", "10")
         r = wait_result(page)
         check("a fitting bleed brings the result back", (r["w"], r["h"]) == (80, 104)
-              and page.locator('[data-action="save"]').is_enabled(), str(r))
+              and page.locator('[data-combo="save"] [data-role="main"]').is_enabled(), str(r))
 
         common(page, args)
         measuring(browser, static_url, args, w, img.bgr.shape[0])

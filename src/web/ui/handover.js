@@ -6,7 +6,7 @@
  */
 import { APPS, createPopupMenu, LIBRARY } from './components.js';
 import { appLibrary, LibraryFull, resultState, when } from '../lib/library.js';
-import { attachRecords, readRecords } from '../lib/records.js';
+import { appOf, attachRecords, readRecords } from '../lib/records.js';
 import { forgetShare, isImageFile, sharedFiles, sharedHere } from '../lib/share.js';
 import { sha256 } from '../lib/storage.js';
 
@@ -203,11 +203,30 @@ function createContinueIn(root, app, { shown, toasts, mayLeave, onKept = () => {
 const itemURL = (page, id) => `${page}?${PARAM}=${encodeURIComponent(id)}`;
 
 /**
- * What comes with a picture. card: the straightened card, if it was named, for the corner picker; attached: JSON for this app;
+ * What comes with a picture. card: the result that was named, if this app made it: the picture is its source, and the settings or points are in
+ * card.made.record; attached: JSON for this app;
  * taken: to be called when the app has loaded or offered that JSON, so that it does not load it by itself again
  * @typedef {{card?: Item, attached: import('../lib/library.js').Attachment[], taken: () => void}} Arrived
  */
 /** @typedef {{open: (file: File, more: Arrived) => Promise<any>, toasts: Toasts}} Opening */
+
+/**
+ * Whether an app opens the source of a picture with its settings instead of the picture: if it made it, says how, and the source
+ * is there. @param {Item} item @param {string} app
+ */
+const opensSource = ({ made, parent, origin }, app) => !!made && made.app === app && appOf(made.record) === app && !!parent && !origin;
+
+/**
+ * Files that were opened or dropped in an app: the picture among them, and the JSON for this app that fits it, or the one that is open.
+ * @param {App} app @param {File[]} files @param {{name: string, sha256: string} | null} open
+ * @returns {Promise<{image: File | undefined, attached: import('../lib/library.js').Attachment[], unusable: string[]}>} unusable: names of the other files, if there is no JSON for this app
+ */
+async function sortFiles(app, files, open) {
+  const image = files.find(isImageFile), others = files.filter((f) => !isImageFile(f)), { records, names } = await readRecords(others);
+  const picture = image ? { name: image.name, sha256: await idOf(image) } : open || { name: '', sha256: '' };
+  const attached = (attachRecords(records.filter((r) => appOf(r) === app), [picture], names).attached.get(picture.sha256) || []);
+  return { image, attached, unusable: attached.length ? [] : others.map((f) => f.name) };
+}
 
 /** The first shared picture; the library sends only one, an older service worker maybe several. @param {App} app @param {Opening} opts */
 async function openShared(app, { open, toasts }) {
@@ -228,8 +247,8 @@ async function openShared(app, { open, toasts }) {
 
 /**
  * At the start of an app: open the picture that the address names, or that was shared. The address of a picture of the
- * library stays, so a reload opens it again. For the corner picker a straightened card stands for its photo, with the
- * points that it was made with. @param {App} app @param {Opening} opts
+ * library stays, so a reload opens it again. A result stands for its source in the app that made it, with the settings or
+ * points that it was made with, if both are there. @param {App} app @param {Opening} opts
  */
 async function openItem(app, { open, toasts }) {
   showKept(toasts);
@@ -239,15 +258,15 @@ async function openItem(app, { open, toasts }) {
   try {
     const library = await appLibrary();
     const item = (await library?.items())?.find((i) => i.id === wanted && !i.removed);
-    const photo = app === 'picker' && item?.made?.app === 'picker' && item.parent ? await library?.file(item.parent) : null;
-    const file = photo || (item && await library?.file(item.id));
+    const source = item && opensSource(item, app) ? await library?.file(/** @type {string} */ (item.parent)) : null;
+    const file = source || (item && await library?.file(item.id));
     if (!library || !item || !file) {
       toasts.show('This picture is not in the library of this browser', 'error', 9000);
       return;
     }
-    const id = photo && item.parent ? item.parent : item.id, attached = ((await library.items()).find((i) => i.id === id)?.attached || []).filter((a) => a.app === app);
+    const id = source && item.parent ? item.parent : item.id, attached = ((await library.items()).find((i) => i.id === id)?.attached || []).filter((a) => a.app === app);
     await library.opened(id);
-    await open(file, { ...(photo ? { card: item } : {}), attached, taken: () => { if (attached.some((a) => !a.used)) void library.used(id, app).catch(() => {}); } });
+    await open(file, { ...(source ? { card: item } : {}), attached, taken: () => { if (attached.some((a) => !a.used)) void library.used(id, app).catch(() => {}); } });
   } catch (err) {
     toasts.show(`Could not open the picture from the library: ${reason(err)}`, 'error', 9000);
   }
@@ -265,4 +284,4 @@ function forgetItem() {
 /** For the help of every app. */
 const CONTINUE_HELP = `<li><b class="help__button">Continue in ▾</b> keeps the result with its picture in the library of this browser and opens it in another app, or comes back to the library for the next picture. Opening and saving files keeps nothing there.</li>`;
 
-export { CONTINUE_HELP, createContinueIn, forgetItem, idOf, itemURL, openItem, showKept };
+export { CONTINUE_HELP, createContinueIn, forgetItem, idOf, itemURL, openItem, opensSource, showKept, sortFiles };

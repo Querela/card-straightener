@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import shutil
 import urllib.request
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterable, Iterator
 
 import numpy as np
 
@@ -226,7 +228,36 @@ def run_named(name: str, index: int, inputs: dict[str, np.ndarray]) -> list[np.n
     return _run(name, index, inputs)
 
 
+_watched: ContextVar[set[tuple[str, int]] | None] = ContextVar("watched", default=None)
+
+
+@contextmanager
+def watch() -> Iterator[set[tuple[str, int]]]:
+    """The models that run inside, as (name, file index). Per thread, so another request does not count."""
+    outer, inner = _watched.get(), set[tuple[str, int]]()
+    token = _watched.set(inner)
+    try:
+        yield inner
+    finally:
+        _watched.reset(token)
+        if outer is not None:
+            outer |= inner
+
+
+def note(used: Iterable[tuple[str, int]]) -> None:
+    """Models whose answer is used again without running them count for `watch` too."""
+    now = _watched.get()
+    if now is not None:
+        now.update(used)
+
+
 def _run(name: str, index: int, x: np.ndarray | dict[str, np.ndarray]) -> list[np.ndarray]:
+    out = _answer(name, index, x)
+    note([(name, index)])
+    return out
+
+
+def _answer(name: str, index: int, x: np.ndarray | dict[str, np.ndarray]) -> list[np.ndarray]:
     try:
         if _runner is not None:
             out = _runner(name, index, x)

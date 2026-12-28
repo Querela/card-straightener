@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createWheelReader } from '../../src/web/lib/wheel.js';
-import { legendNotes, paletteHTML, parsePalette } from '../../src/web/lineart/palettes.js';
+import { createPalettes, legendNotes, paletteHTML, parsePalette } from '../../src/web/lineart/palettes.js';
 import { createHistory } from '../../src/web/lib/history.js';
-import { DEFAULTS, defaultOf, FIELDS, fromStored, keptWindow, presetOf, PAGE_DEFAULTS, PRESETS, stepAfterChange, STEPS, toOptions, toStored, valueText, withPreset } from '../../src/web/lineart/settings.js';
+import { DEFAULTS, defaultOf, FIELDS, fromRecord, fromStored, keptWindow, presetOf, PAGE_DEFAULTS, PRESETS, stepAfterChange, STEPS, toOptions, toRecord, toStored, valueText, withPreset } from '../../src/web/lineart/settings.js';
 
 test('only changed settings are sent', () => {
   assert.deepEqual(toOptions({ ...DEFAULTS, marks: [] }), {});
@@ -148,4 +148,41 @@ test('the notes name poor matches and shared pens', () => {
   assert.deepEqual(legendNotes({ colors: [c(1, 'A', false), c(2, 'B', true), c(3, 'A', false)], poor_share: 0.123 }),
     ['3 colours on the page.', 'No good match (12 % of the picture): 2 (B).', 'The same pen for: 1 and 3 (A).']);
   assert.deepEqual(legendNotes({ colors: [{ number: 1, color: '000000', share: 1 }], poor_share: 0 }), ['1 colour on the page.']);
+});
+
+const PENS = [{ code: 'A1', hex: 'aabbcc', name: 'sky' }, { code: 'B2', hex: '102030' }];
+/** Settings that all differ from the defaults. */
+const changed = () => {
+  /** @type {any} */ const s = { ...DEFAULTS, ...PAGE_DEFAULTS };
+  for (const f of FIELDS) s[f.name] = f.kind === 'check' ? !defaultOf(f.name) : f.kind === 'select' ? Object.values(f.values || {}).find((v) => v !== defaultOf(f.name)) : defaultOf(f.name) === f.max ? f.min : f.max;
+  return { ...s, size: 800, window: [0.1, 0.1, 0.9, 0.5], marks: [{ kind: 'remove', x: 0.2, y: 0.3, size: 'small' }], palette: 'test', numbers: true };
+};
+
+test('settings in a file: all of them, and they come back as they were', () => {
+  const s = changed(), record = JSON.parse(JSON.stringify(toRecord(s, { name: 'Test', colors: PENS })));
+  assert.deepEqual([record.pens, record.palette_name, 'mark_poor' in record], [PENS, 'Test', false]);
+  const { settings, left } = fromRecord(record, true);
+  assert.equal(left, '');
+  assert.deepEqual({ ...settings, mark_poor: s.mark_poor }, s);
+  assert.equal(toRecord({ ...DEFAULTS, ...PAGE_DEFAULTS }, null).pens, undefined);
+});
+
+test('settings in a file: for another picture without marks and frame, and nothing wrong is taken', () => {
+  const { settings, left } = fromRecord(toRecord(changed(), null), false);
+  assert.deepEqual([settings.marks, settings.window, left], [[], null, 'the marks and the frame']);
+  assert.deepEqual([fromRecord({ window: 'art' }, false).settings.window, fromRecord({ window: 'art' }, false).left], ['art', '']);
+  const bad = fromRecord({ window: [0.9, 0, 0.1, 1], marks: [{ kind: 'x', x: 0, y: 0 }, { kind: 'remove', x: 2, y: 0 }, null, { kind: 'subject', x: 0, y: 1, size: 'huge' }], numbers: 'yes', size: 1e9 }, true).settings;
+  assert.deepEqual([bad.window, bad.marks, bad.numbers, bad.size], [null, [{ kind: 'subject', x: 0, y: 1 }], false, 1024]);
+  assert.deepEqual(fromRecord(null, true).settings, { ...DEFAULTS, ...PAGE_DEFAULTS });
+});
+
+test('pens of saved settings: the same palette, else one of their own that replaces none', async () => {
+  const palettes = createPalettes({ fetch: async () => ({ palettes: [{ id: 'test', name: 'Test', colors: PENS }], errors: [] }), onError: () => {} });
+  await palettes.refresh();
+  assert.deepEqual(palettes.fitting('test', 'Test', PENS), { id: 'test', added: '' });
+  assert.deepEqual(palettes.fitting('elsewhere', 'Test', [PENS[1], PENS[0]]), { id: 'test', added: '' }); // the same pens
+  const fewer = palettes.fitting('test', 'Test', [PENS[0]]);
+  assert.deepEqual([fewer, palettes.pens(fewer.id), palettes.pens('test')], [{ id: 'file:Test (2)', added: 'Test (2)' }, [PENS[0]], PENS]);
+  assert.deepEqual(palettes.fitting('test', 'Test', [PENS[0]]), { id: 'file:Test (2)', added: '' }); // a second time it is there
+  assert.throws(() => palettes.fitting('test', 'Test', 'x'));
 });

@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.13.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.15.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -88,7 +88,6 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | Print bleed | No measuring in *Compare methods* | There is no single picture |
 | Corner picker | Starts with the side panel folded on a phone | Placing points needs the space; the other apps are mostly settings |
 | Print bleed | No connection chip | Everything is computed in the browser, there is no choice |
-| Print bleed | *Save: PNG* without `▾` | There is only one kind of file |
 | Line art | The step bar | The result is made in steps that are worth looking at |
 | Card info | A click shows one entry alone, until *Edit* is switched on; the side panel has only one tab | The app is mostly for looking; the few controls for corrections stand above the values |
 | Library (`library.html`) | Toolbar, side panel, messages and status bar as in an app, but rows of pictures instead of one, so no minimap, measuring or *Save:*. *Add…* stands in the place of *Open…*. The side panel starts folded and opens with a click on a picture | It keeps pictures instead of working on one. It is not in `APPS`, but has its own entry in the switcher, and a tile on the home screen that is always the last and fills its row |
@@ -131,6 +130,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | A choice in a side panel | List; with icons where a drawing explains the entries | *Corners*, *Fill* |
 | Fold rows to an overview | *View* in the toolbar for all, `▸` / `▾` on the row for one; what is hidden is counted in words | the library's *Steps* / *Originals* |
 | Go on with the result in another app | *Continue in ▾* (`createContinueIn`): the other apps and the library with their icons, and whether the result is kept already. *Open in* is for a picture of the library | before *Save:* |
+| Use settings again | *Save: Settings* as JSON; *Open…*, dropping and sharing take it back; the library keeps them with each result. Loaded settings are one step of *Undo*, and the message says so | print bleed, line art |
 | Go to another app | App switcher: the icon of this app, `▾` lists all and the home screen as real links. It asks first only if something would be lost. | first in every toolbar |
 | Actions on one object | Small menu at the object, or behind a `⋮` in a list; it closes on an outside click and on arrow-key nudges | point menu |
 
@@ -225,6 +225,9 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | "Confusing and not obvious which version is the most current", and what happens if an older one is updated (library) | Numbers that stay, the newest in front of a stack; only the newest is replaced, and only while nothing was made from it | Say which one is current. Never change something that later work is based on; add a new one. |
 | "Collapse the workflows into simple input images […] to get a quicker overview" (library) | *View: Originals*: a tile per project with the original on a stack and a line per app | Offer an overview where rows grow with the work; say in words what is folded away. |
 | "The selection border around the Originals stack is too small" | The border has room for the edges of the stack | What is drawn outside an element (shadows, stacks, badges) needs room in its selection too. |
+| Separate workflows in a row "run together", the images do not stand on one line, and the way to a chosen picture is hard to see (library) | A line between workflows; pictures of a row stand on one line, whatever text is below them; what does not belong to the chosen picture fades | Align what is compared by its content, not by its box. Show how things belong together before asking to read it. |
+| Rows aligned left, with a fixed width, or as they are? (three mockups, also with one wide picture) | Pictures stay centred over their text, and each is as wide as it needs | A grid of columns pays only if all entries are about equally wide: one wide picture would break it or stretch every row. |
+| "5-3-2-1 looks a bit weird with the distances" (stack of versions) | 4, 3, 2 and 1 px, chosen from three variants side by side | Show variants of small visual choices next to each other instead of describing them. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

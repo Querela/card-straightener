@@ -76,6 +76,20 @@ export function createPalettes(env) {
       save();
       return palette;
     },
+    /**
+     * The palette with exactly these pens: the named one, else another one here, else they become a palette of their own, which
+     * replaces none. @param {string} id @param {string} name @param {any} colors of saved settings, checked here
+     * @returns {{id: string, added: string}} added: its name, if it is new here; rejects what is no list of pens
+     */
+    fitting(id, name, colors) {
+      const pens = parsePalette(JSON.stringify({ name: name || 'Pens', colors })), key = (/** @type {Pen[]} */ list) => list.map((c) => `${c.code} ${c.hex}`).sort().join();
+      const all = [...remote, ...kept.loaded], wanted = key(pens.colors);
+      const found = [get(id), ...all].find((p) => p && key(this.pens(p.id)) === wanted);
+      if (found) return { id: found.id, added: '' };
+      let free = pens.name;
+      for (let n = 2; all.some((p) => p.name === free); n++) free = `${pens.name} (${n})`;
+      return { id: this.load(JSON.stringify({ ...pens, name: free })).id, added: free };
+    },
     /** @param {string} id */
     remove(id) {
       kept.loaded = kept.loaded.filter((p) => p.id !== id);

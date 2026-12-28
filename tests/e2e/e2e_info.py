@@ -324,7 +324,10 @@ def labels(page: Page, shots: Path | None) -> None:
 def files(page: Page, image: Path) -> None:
     name, data = saved(page, "values")
     w, h = Image.open(image).size
-    check("save: the values as JSON", json.loads(data) == {"file": image.name, "sha256": hashlib.sha256(image.read_bytes()).hexdigest(), "size": [w, h], **RECORD} and name == f"{image.stem}-info.json", name)
+    values = json.loads(data)
+    made = values.pop("maker", None)
+    check("save: the version of the app is in the JSON", bool(made and made.get("version")) and "output" not in made, made)
+    check("save: the values as JSON", values == {"file": image.name, "sha256": hashlib.sha256(image.read_bytes()).hexdigest(), "size": [w, h], **RECORD} and name == f"{image.stem}-info.json", name)
     name, data = saved(page, "art")
     got, (x0, y0, x1, y1) = Image.open(io.BytesIO(data)).convert("RGB"), RECORD["layout"]["window"]
     box = (int(x0 * w + 0.5), int(y0 * h + 0.5), int(x1 * w + 0.5), int(y1 * h + 0.5))

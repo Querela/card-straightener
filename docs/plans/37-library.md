@@ -1,6 +1,6 @@
 # Plan 37: a library for pictures, and handing them between the apps
 
-Prompt: [37-prompt.md](37-prompt.md). Status: done, version 0.13.0; the check on an Android phone is open. Branch `plan/37-library` from `main` (730a19d, version 0.12.0), in the main working directory. Phase commits; at the end I ask how to merge.
+Prompt: [37-prompt.md](37-prompt.md). Status: done, version 0.13.0; checked on an Android phone by the user. Branch `plan/37-library` from `main` (730a19d, version 0.12.0), in the main working directory. Phase commits; at the end I ask how to merge.
 
 ## Progress
 
@@ -9,11 +9,11 @@ Prompt: [37-prompt.md](37-prompt.md). Status: done, version 0.13.0; the check on
 - [x] 2. Storage and matching (`lib/`), unit tests
 - [x] 3. The library page, home screen and switcher
 - [x] 4. Handover between the apps
-- [x] 5. Sharing and JSON (the check on an Android phone is open)
+- [x] 5. Sharing and JSON
 - [x] 6. Backup file
 - [x] 7. Gallery, help, docs, version, outcome
 
-**Resume here:** nothing is left but merging and the phone check (see [todo.md](todo.md), section 37).
+**Resume here:** nothing is left; plan [39](39-library-structure.md) continues it.
 
 How phase 6 differs from the plan:
 
@@ -232,4 +232,4 @@ Built as planned; the differences are listed by phase under [Progress](#progress
 
 Requests that came while it was built, all included: `Del`, orders in both directions, numbered versions in a stack, *View: Originals*, and dropping files anywhere on the page.
 
-Not checked: sharing on a real phone. `e2e_pwa.py` sends the same request as Android would, but which files a phone hands over is open.
+Checked by the user on an Android phone (2026-12-28): one and several pictures, a picture with JSON, and JSON alone, which says that no picture was found. Sent from the file manager, the JSON arrives; with which type is not known, and it does not matter, as name and content decide.

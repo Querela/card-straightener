@@ -81,6 +81,9 @@ export function fromStored(data) {
   return out;
 }
 
+/** The settings for a file: all of them, since a default may change. @param {Settings} s @returns {Settings} */
+export const toRecord = (s) => ({ ...Object.fromEntries(Object.keys(DEFAULTS).map((k) => [k, s[k] ?? null])), all: s.all ?? 0 });
+
 /** The guides that are on, from storage. Before 0.9.0 one switch was for both. @param {any} v @returns {string[]} */
 export const guidesFromStored = (v) => (Array.isArray(v) ? GUIDES.filter((g) => v.includes(g)) : v === false ? [] : [...GUIDES]);
 

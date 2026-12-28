@@ -124,14 +124,19 @@ class Lineart:
     def __init__(self, bgr: np.ndarray):
         self.bgr = bgr
         self.computed: list[str] = []  # the steps the last run had to compute
-        self._cache: dict[str, tuple[Any, Any]] = {}
+        self.used: set[tuple[str, int]] = set()  # the models the last run needed, also where a step was kept: name and file index
+        self._cache: dict[str, tuple[Any, Any, set[tuple[str, int]]]] = {}  # key, value, models
 
     def _step(self, name: str, key: Any, compute: Callable[[], Any]) -> Any:
         if name in self._cache and self._cache[name][0] == key:
-            return self._cache[name][1]
-        value = compute()
-        self._cache[name] = (key, value)
-        self.computed.append(name)
+            _, value, used = self._cache[name]
+            models.note(used)  # for the step around this one
+        else:
+            with models.watch() as used:
+                value = compute()
+            self._cache[name] = (key, value, used)
+            self.computed.append(name)
+        self.used |= used
         return value
 
     def layout(self) -> CardLayout | None:
@@ -275,7 +280,7 @@ class Lineart:
           6. Join the sources, close small gaps. With `overflow` add the window's frame.
           7. Draw them, with a width each for the outline, the inside and the background.
         """
-        self.computed = []
+        self.computed, self.used = [], set()
 
         # 1. The art.
         window = self._view(o)

@@ -101,19 +101,37 @@
 .project__name { flex: 0 1 auto; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .project__facts { flex: 1; overflow: hidden; color: var(--color-muted); font-size: var(--text-s); text-overflow: ellipsis; white-space: nowrap; }
 
-/* the original and what was made from it, from left to right */
+/* The original and what was made from it, from left to right. Everything stands on the first line of the text below the
+ * pictures (baseline), so their lower edges are on one line: a stack grows upwards, more text downwards. */
 .project__tree {
+  --picture-height: 92px;
   display: flex;
+  align-items: baseline;
   overflow-x: auto;
   padding: var(--space-1) var(--space-3) var(--space-2);
   scrollbar-width: thin;
 }
 
-.project__node { display: flex; align-items: center; }
-.project__branches { display: flex; flex-direction: column; gap: var(--space-1); }
-.project__branches--leaves { flex-direction: row; gap: 0; } /* nothing was made from them: side by side */
-.project__branch { display: flex; align-items: center; }
-.project__arrow { flex: none; width: 26px; color: var(--color-muted); text-align: center; }
+.project__node { display: flex; align-items: baseline; }
+.project__branches { display: flex; flex-direction: column; }
+.project__branches--leaves { flex-direction: row; align-items: baseline; } /* nothing was made from them: side by side */
+.project__branch { display: flex; align-items: baseline; overflow-y: clip; } /* clip: the lines of the arrows end at the branch */
+.project__branch + .project__branch { padding-top: var(--space-1); }
+/* beside the middle of the pictures: up from the text by half a picture and what is between them */
+.project__arrow { position: relative; top: calc(var(--picture-height) / -2 - 10px); flex: none; width: 26px; color: var(--color-muted); text-align: center; }
+/* a line down from the first arrow to those of the other branches */
+.project__branch:not(:last-child) > .project__arrow::after,
+.project__branch:not(:first-child) > .project__arrow::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  height: 200vh;
+  border-left: 1px solid color-mix(in srgb, var(--color-muted) 55%, transparent);
+}
+.project__branch > .project__arrow::after { top: 55%; }
+.project__branch > .project__arrow::before { bottom: 45%; }
+/* between pictures that do not belong together, as the one that they were made from was removed */
+.project__divider { flex: none; align-self: stretch; margin: var(--space-1) var(--space-3); border-left: 1px solid var(--color-border); }
 .project__none { align-self: center; min-width: 0; margin-left: var(--space-3); color: var(--color-muted); font-size: var(--text-s); line-height: 1.6; }
 .project__made img { width: 14px; height: 14px; margin-right: 5px; border-radius: 3px; vertical-align: -2px; }
 .project__none span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -133,7 +151,12 @@
 
 .picture:hover { background: var(--color-surface-2); }
 .picture--chosen { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 25%, transparent); }
-.picture__image { display: block; width: auto; height: 92px; min-width: 52px; max-width: 130px; margin: 0 0 3px; border-radius: 3px; object-fit: contain; }
+/* not on the way from the original to the chosen picture, nor made from it */
+.picture { transition: opacity 0.15s; }
+.picture--aside:not(:hover, :focus-visible),
+.picture--aside + .versions__toggle:not(:hover, :focus-visible) { opacity: 0.3; }
+.project__arrow--aside { color: color-mix(in srgb, var(--color-muted) 30%, transparent); }
+.picture__image { display: block; width: auto; height: var(--picture-height); min-width: 52px; max-width: 130px; margin: 0 0 3px; border-radius: 3px; object-fit: contain; }
 
 .picture__outdated { display: block; color: var(--color-warn); }
 .picture__frame { position: relative; display: block; width: fit-content; margin: 0 auto; }
@@ -144,8 +167,17 @@
 /* room for these edges, so that the border of the chosen picture is around the whole stack */
 .picture__frame[class*="--stack"] { margin-top: 10px; }
 .picture:has([class*="--stack"]) { padding-right: 14px; }
-.picture__frame--stack-1 .picture__image { box-shadow: 5px -5px 0 -1px var(--color-surface-2), 5px -5px 0 0 var(--color-muted); }
-.picture__frame--stack-2 .picture__image { box-shadow: 5px -5px 0 -1px var(--color-surface-2), 5px -5px 0 0 var(--color-muted), 10px -10px 0 -1px var(--color-surface-2), 10px -10px 0 0 var(--color-muted); }
+/* 4, 3, 2 and 1 px between them: the further back, the closer. Each is a surface with a line around it. */
+.picture__frame {
+  --behind-1: 4px -4px 0 -1px var(--color-surface-2), 4px -4px 0 0 var(--color-muted);
+  --behind-2: 7px -7px 0 -1px var(--color-surface-2), 7px -7px 0 0 var(--color-muted);
+  --behind-3: 9px -9px 0 -1px var(--color-surface-2), 9px -9px 0 0 var(--color-muted);
+  --behind-4: 10px -10px 0 -1px var(--color-surface-2), 10px -10px 0 0 var(--color-muted);
+}
+.picture__frame--stack-1 .picture__image { box-shadow: var(--behind-1); }
+.picture__frame--stack-2 .picture__image { box-shadow: var(--behind-1), var(--behind-2); }
+.picture__frame--stack-3 .picture__image { box-shadow: var(--behind-1), var(--behind-2), var(--behind-3); }
+.picture__frame--stack-4 .picture__image { box-shadow: var(--behind-1), var(--behind-2), var(--behind-3), var(--behind-4); }
 .versions { display: flex; flex-direction: column; align-items: center; }
 .versions__toggle { padding: 2px var(--space-2); border: 0; border-radius: var(--radius); background: none; color: var(--color-muted); font-size: var(--text-xs); cursor: pointer; text-decoration: underline; }
 .versions__toggle:hover { background: var(--color-surface-2); color: var(--color-text); }
@@ -209,7 +241,7 @@
 
 @media (max-width: 800px) {
   .library { padding-inline: var(--space-2); }
-  .picture__image { height: 76px; }
+  .project__tree { --picture-height: 76px; }
   /* the picture beside its facts, so that the apps are visible without scrolling */
   .details { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: start; }
   .details > * { grid-column: 1 / -1; }

@@ -100,6 +100,16 @@ def test_a_changed_setting_runs_no_model_again(card):  # noqa: F811
     assert ran == [] and "edges" not in info["computed"]
 
 
+def test_the_models_that_a_drawing_used_are_named_also_when_nothing_runs(card):  # noqa: F811
+    h, w = card.shape[:2]
+    browser.set_models(NAMES)
+    browser.prepare(rgba(card).tobytes(), w, h, "a")
+    used = [work("a", o)[0]["used"] for o in ({}, {}, {"find_subject": False}, {"text_fill": 0, "edges": 0, "drawing": 0, "find_subject": False, "upscale": False})]
+    assert used[0] == used[1] and {"edges", "ocr", "subject"} <= set(used[0]) and "click" not in used[0]
+    assert "subject" not in used[2] and "edges" in used[2] and used[3] == {}
+    assert used[0]["edges"] == [{"index": 0, "sha256": models.MODELS["edges"]["files"][0].sha256}]
+
+
 def test_a_failing_model_is_left_out(card):  # noqa: F811
     h, w = card.shape[:2]
     browser.set_models(["edges"])

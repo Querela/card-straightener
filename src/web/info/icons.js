@@ -25,7 +25,6 @@ registerIcons({
     add: rect(3, 4, 14, 12, 0, CARDS, 'none', 1.6) + path('M24 5V15M19 10H29', INK, 1.8),
     remove: rect(3, 4, 14, 12, 0, PHOTO, 'none', 1.4) + path('M20.5 6.5L27.5 13.5M27.5 6.5L20.5 13.5', INK, 1.8),
     reset: rect(3, 4, 14, 12, 0, PHOTO, 'none', 1.4) + path('M22 6L19.5 8.5L22 11M20 8.5H24Q28 8.5 28 12T24 15.5', INK, 1.6),
-    restore: rect(3, 4, 14, 12, 0, CARDS, 'none', 1.6) + path('M24 3V12M20.5 8.5L24 12L27.5 8.5M19 16H29', INK, 1.6),
   },
   save: {
     art: PNG_FILE,

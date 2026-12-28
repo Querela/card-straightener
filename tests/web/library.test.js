@@ -139,6 +139,16 @@ test('keep: another card of the photo is a branch of its own', async () => {
   assert.deepEqual((await projects())[0].tree[0].children.map((n) => [n.item.name, n.item.made?.card]), [['two.png', 2], ['one again.png', 1]]);
 });
 
+test('keep: the same settings are not unchanged if the app draws differently now', async () => {
+  const { library } = setup(), made = (/** @type {number} */ output) => ({ ...card(0, '1'), record: { ...card(0, '1').record, maker: { version: `0.${output}`, output } } });
+  const { id: photo } = await library.add(file('photo'));
+  await library.keep({ source: file('photo'), file: file('one'), made: made(1) });
+  const state = async (/** @type {any} */ m) => resultState(await library.items(), photo, m).state;
+  assert.deepEqual([await state(made(1)), await state(made(2)), await state(card(0, '1'))], ['same', 'changed', 'same']); // the last: not known
+  assert.equal((await library.keep({ source: file('photo'), file: file('one'), made: made(2) })).state, 'same'); // the picture is the same after all
+  assert.equal(await state(made(2)), 'same');
+});
+
 test('remove: what was made from a picture stays with star and group; undo, add again, purge', async () => {
   const { library, stores, state, projects } = setup();
   const { id } = await library.add(file('photo'));
@@ -289,7 +299,7 @@ test('restore: a project moves to another library; twice changes nothing; a dama
   for (const i of [noted, c]) assert.equal((await to.library.restore(i, await read(i))).state, 'added');
   const [project] = await to.projects();
   assert.deepEqual([project.head.note, project.tree[0].children.length, project.head.added], ['a note', 1, p.added]);
-  assert.deepEqual(await to.library.restore(noted, await read(noted)), { state: 'same', undo: [] });
+  assert.deepEqual(await to.library.restore(noted, await read(noted)), { state: 'same', moved: 0, undo: [] });
 });
 
 test('restore: other cards get a free number, two versions of a card are counted again, undo takes it back', async () => {
@@ -306,4 +316,90 @@ test('restore: other cards get a free number, two versions of a card are counted
   assert.deepEqual(made, ['mine.png 1.2', 'other place.png 2.1', 'same card.png 1.1', 'second card.png 3.1']);
   await to.library.undo(undo);
   assert.deepEqual(await to.library.items(), before);
+});
+
+/** Names as a tree: "photo(card(lines))" @param {any[]} nodes @returns {string} */
+const drawn = (nodes) => nodes.map((n) => n.item.name.replace('.png', '') + (n.children.length ? `(${drawn(n.children)})` : '')).join(' ');
+/** A photo with two cards, a line art from each. @param {any} library */
+async function workflow(library) {
+  const id = async (/** @type {string} */ name) => (await library.items()).find((/** @type {any} */ i) => i.name === `${name}.png`)?.id;
+  await library.keep({ source: file('photo'), file: file('one'), made: card(0, '1') });
+  await library.keep({ source: file('photo'), file: file('two'), made: card(200, '2') });
+  await library.keep({ source: file('one'), file: file('lines1'), made: { app: 'lineart', key: 'l' } });
+  await library.keep({ source: file('two'), file: file('lines2'), made: { app: 'lineart', key: 'l' } });
+  return id;
+}
+
+test('structure: a removed picture that is added again gets back what was made from it, also after it was deleted for good', async () => {
+  const { library, state, projects } = setup(), id = await workflow(library), tree = async () => (await projects()).map((p) => drawn(p.tree)).join(' | ');
+  const before = await tree();
+  assert.equal(before, 'photo(one(lines1) two(lines2))');
+  const photo = await id('photo');
+  await library.remove([photo]);
+  assert.equal(await tree(), 'one(lines1) two(lines2)');
+  state.time += 2 * 3600e3;
+  await library.purge();
+  const { undo } = await library.add(file('photo'));
+  assert.equal(await tree(), before);
+  await library.undo(undo);
+  assert.equal(await tree(), 'one(lines1) two(lines2)');
+  await library.keep({ source: file('photo'), file: file('three'), made: card(400, '3') }); // the app brings the photo along
+  assert.equal(await tree(), 'photo(one(lines1) two(lines2) three)');
+  assert.equal((await library.items()).find((i) => i.name === 'three.png')?.made?.card, 3);
+});
+
+test('structure: results of two removed cards are not versions of each other, and cards without their photo stay versions', async () => {
+  const { library, projects } = setup(), id = await workflow(library);
+  await library.remove([await id('one'), await id('two')]);
+  const [p] = await projects();
+  assert.equal(drawn(p.tree), 'photo(lines1 lines2)');
+  for (const i of p.items) assert.equal(versionsOf(p.items, i).length, 1);
+
+  const other = setup();
+  await other.library.keep({ source: file('photo'), file: file('v1'), made: card(0, '1') });
+  await other.library.keep({ source: file('photo'), file: file('v2'), made: card(0, '2'), version: true });
+  await other.library.remove([(await other.projects())[0].id]);
+  const [q] = await other.projects();
+  assert.deepEqual(versionsOf(q.items, q.items[0]).map((i) => i.name), ['v2.png', 'v1.png']);
+});
+
+test('structure: a backup brings back the branches, also in a library that has forgotten them', async () => {
+  const saved = setup();
+  await workflow(saved.library);
+  const items = await saved.library.items(), names = (/** @type {string[]} */ list) => items.filter((i) => list.includes(i.name.replace('.png', ''))).map((i) => i.id);
+  const load = async (/** @type {any} */ library) => {
+    let moved = 0;
+    /** @type {any[]} */ let undo = [];
+    for (const i of items) { const r = await library.restore(i, await saved.library.file(i.id)); moved += r.moved; undo = [...r.undo, ...undo]; }
+    return { moved, undo };
+  };
+  for (const [gone, left, moved] of /** @type {[string[], string, number][]} */ ([[['photo'], 'one(lines1) two(lines2)', 2], [['one'], 'photo(two(lines2) lines1)', 1], [['photo', 'one'], 'two(lines2) lines1', 2]])) {
+    for (const forgotten of [false, true]) {
+      const { library, stores, state, projects } = setup();
+      await workflow(library);
+      await library.remove(names(gone));
+      state.time += 2 * 3600e3;
+      await library.purge();
+      if (forgotten) for (const [k, { origin: _, ...i }] of stores.items) stores.items.set(k, i); // as before 0.15.0
+      assert.equal(drawn((await projects())[0].tree), left);
+      const before = await library.items(), done = await load(library);
+      assert.equal(done.moved, moved, `${gone} ${forgotten}`);
+      const [p] = await projects(), under = (/** @type {string} */ name) => p.items.find((i) => i.id === p.items.find((x) => x.name === name)?.parent)?.name;
+      assert.deepEqual(['one.png', 'two.png', 'lines1.png', 'lines2.png'].map(under), ['photo.png', 'photo.png', 'one.png', 'two.png']);
+      assert.ok(p.items.every((i) => !i.origin));
+      assert.equal((await load(library)).moved, 0);
+      await library.undo(done.undo);
+      assert.deepEqual(await library.items(), before);
+    }
+  }
+});
+
+test('structure: a backup never makes a circle', async () => {
+  const { library, projects } = setup();
+  await library.keep({ source: file('photo'), file: file('one'), made: card(0, '1') });
+  await library.keep({ source: file('one'), file: file('lines'), made: { app: 'lineart', key: 'l' } });
+  const [photo, one, lines] = ['photo', 'one', 'lines'].map((n) => n);
+  const items = await library.items(), by = (/** @type {string} */ n) => /** @type {any} */ (items.find((i) => i.name === `${n}.png`));
+  assert.equal((await library.restore({ ...by(one), parent: by(lines).id }, file(one))).moved, 0);
+  assert.equal(drawn((await projects())[0].tree), `${photo}(${one}(${lines}))`);
 });

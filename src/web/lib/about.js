@@ -5,6 +5,7 @@
  * version opens the About dialog: the build, whose the cards are, and the third-party parts with their licenses
  * (third-party.json, licenses/*.txt). Shared by both pages, so it brings its own <dialog>.
  */
+import { setBuild } from './maker.js';
 
 /** @typedef {{version: string | null, commit: string | null, date: string | null, repository: string | null, homepage?: string | null}} About */
 
@@ -115,6 +116,7 @@ export function openAbout(a) {
  */
 export async function mountAbout(el) {
   const a = /** @type {About | null} */ (await getJSON('about.json'));
+  setBuild(a);
   loadParts(); // for the dialog
   if (el && a) {
     el.innerHTML = metaHTML(a);

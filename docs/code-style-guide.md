@@ -1,6 +1,6 @@
 # Code style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.13.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.15.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 >
 > The exception is the README's [code conventions](../README.md#code-conventions) (documented steps in long functions, unused code). They are agreed rules for this project: follow them unless the user says otherwise. They are kept only there, not repeated here.
 
@@ -109,7 +109,9 @@ store.subscribe((s, prev) => { if (s.points !== prev.points) scheduleUI(); });
 
 - A reported bug gets a check that would have found it.
 - End-to-end checks wait for a condition and never read right after an action, since the page redraws on the next frame. [page_clock.py](../tests/e2e/page_clock.py) makes actions wait for the drawing (call `follow_page` for every new page); requests, workers and images still need their own wait. [slow_frames.py](../tests/e2e/slow_frames.py) runs a check with late frames: what reads too early then fails every time, not only now and then in CI. Run a new or changed check with it once.
+- **The output of an app has a number**, `OUTPUT` in [lib/maker.js](../src/web/lib/maker.js). It is saved with every result and its settings, so that the pages can say when the same settings would give another picture. Reference pictures guard it ([maker.test.js](../tests/web/maker.test.js) for straightening and print bleed, `test_the_same_settings_still_give_the_same_drawing` for line art). If one fails and the change is wanted, raise the number of that app and renew the pictures with `RENEW_OUTPUT=1`; if not, it is a bug. Another default needs no new number, since settings are saved with all values.
 - A check that fails only sometimes is not automatically a test problem. Find the cause before adding a wait: one such failure was the lost click above, which users could hit too. Run a new check alone and in full, as CI does, since parallel runs can hide timing problems.
+- What each part needs is in [tests/resources.json](../tests/resources.json) (`uv run scripts/measure_tests.py show --by memory_mb`). The Python files need little memory and can run two at a time; the browser checks of line art need about 2 GB each and must not overlap. Measure a new part, or one that has grown much, with `measure <name>`.
 - They run on a free port with a copy of the data, so they never change real files, and any error in the browser's console fails the run.
 
 ```bash

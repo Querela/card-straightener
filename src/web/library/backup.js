@@ -3,6 +3,7 @@
 import { count } from './texts.js';
 import { makeBackup, newerPicks, openBackup } from '../lib/backup.js';
 import { LibraryFull } from '../lib/library.js';
+import { differences, maker } from '../lib/maker.js';
 import { recordPicks } from '../lib/records.js';
 import { loadInfoEdits, loadLocal, localKey, removeLocal, saveInfoEdits, saveLocal } from '../lib/storage.js';
 import { downloadBlob, stem } from '../lib/warp.js';
@@ -51,14 +52,14 @@ function takeAnnotation({ app, id, card, record, file }) {
 }
 
 /**
- * @param {{library: () => NonNullable<any> | null, toasts: ReturnType<typeof import('../ui/components.js').createToasts>, busy: (text: string) => void, refresh: () => Promise<void>, undoMs: number}} deps
+ * @param {{library: () => NonNullable<any> | null, toasts: ReturnType<typeof import('../ui/components.js').createToasts>, busy: (text: string) => void, version: () => string | null | undefined, refresh: () => Promise<void>, undoMs: number}} deps
  */
-function createBackup({ library, toasts, busy, refresh, undoMs }) {
+function createBackup({ library, toasts, busy, version, refresh, undoMs }) {
   /** @param {Item[]} items @param {string} [name] of the project, if it is only one */
   async function save(items, name) {
     if (!items.length) { toasts.show('There are no pictures to save yet', 'info'); return; }
     try {
-      const file = await makeBackup(items, { file: library().file, annotations: annotationsFor, progress: (i) => busy(`Saving ${i + 1} of ${items.length}`) });
+      const file = await makeBackup(items, { file: library().file, annotations: annotationsFor, version: version(), progress: (i) => busy(`Saving ${i + 1} of ${items.length}`) });
       const day = new Date().toLocaleDateString('sv-SE'); // 2026-12-28
       const to = `${name ? `${stem(name)}-library` : 'card-library'}-${day}.zip`;
       downloadBlob(file, to);
@@ -80,17 +81,20 @@ function createBackup({ library, toasts, busy, refresh, undoMs }) {
     /** @type {Undo} */ let undo = [];
     /** @type {(() => void)[]} */ const back = [];
     const then = (/** @type {Undo} */ u) => { undo = [...u, ...undo]; }; // backwards: the first state of an item is written last
-    let added = 0, known = 0, full = 0, damaged = 0, kept = 0;
+    /** @type {Item[]} */ const arrived = [];
+    /** @type {string[]} */ let gone = [], /** @type {string[]} */ unread = [];
+    let added = 0, known = 0, moved = 0, full = 0, damaged = 0, kept = 0;
     try {
-      const { pictures, annotations, missing } = await openBackup(file);
-      damaged = missing;
+      const opened = await openBackup(file), { pictures, annotations } = opened;
+      ({ missing: damaged, gone, unread } = opened);
 
       // 1. the pictures
       for (const [i, { item, read }] of pictures.entries()) {
         busy(`Loading ${i + 1} of ${pictures.length}: ${item.name}`);
         try {
           const done = await library().restore(item, await read());
-          if (done.state === 'added') added++; else known++;
+          if (done.state === 'added') { added++; arrived.push(item); } else known++;
+          moved += done.moved;
           then(done.undo);
         } catch (err) {
           if (err instanceof LibraryFull) { full = pictures.length - i; break; }
@@ -114,13 +118,18 @@ function createBackup({ library, toasts, busy, refresh, undoMs }) {
     await refresh();
 
     // 3. the messages
-    const text = [added ? `Loaded ${count(added, 'picture')}` : 'Nothing new', known ? `${known} ${known === 1 ? 'was' : 'were'} here already` : ''].filter(Boolean).join(', ');
-    toasts.show(text, added ? 'ok' : 'info', undoMs, undo.length || back.length ? { label: 'Undo', run: () => {
+    const text = [added ? `Loaded ${count(added, 'picture')}` : 'Nothing new', known ? `${known} ${known === 1 ? 'was' : 'were'} here already` : '',
+      moved ? `${moved} of them ${moved === 1 ? 'is' : 'are'} back in ${moved === 1 ? 'its' : 'their'} place` : ''].filter(Boolean).join(', ');
+    toasts.show(text, added || moved ? 'ok' : 'info', undoMs, undo.length || back.length ? { label: 'Undo', run: () => {
       for (const f of back.reverse()) f();
       library()?.undo(undo).then(refresh).catch((/** @type {Error} */ err) => toasts.show(`Not undone: ${err.message}`, 'error', 9000));
     } } : undefined);
     if (kept) toasts.show(`For ${count(kept, 'picture')} the points or corrections of this browser stay. The points of the backup are a choice when you open the photo in the corner picker.`, 'info', 9000);
+    if (gone.length) toasts.show(`Not in this file, though its list names ${gone.length === 1 ? 'it' : 'them'}: ${gone.length > 3 ? count(gone.length, 'project') : gone.join(', ')}.`, 'info', 9000);
+    if (unread.length) toasts.show(`Left out, as ${unread.length === 1 ? 'the file is' : 'the files are'} damaged: ${unread.length > 3 ? `project.json of ${unread.length} projects` : unread.join(', ')}.`, 'error', 12000);
     if (damaged) toasts.show(`${count(damaged, 'picture')} of the backup ${damaged === 1 ? 'is' : 'are'} damaged or missing and ${damaged === 1 ? 'was' : 'were'} left out.`, 'error', 12000);
+    const changed = arrived.filter(({ made }) => made && differences(made.app, made.record?.maker, maker(made.app)).length).length;
+    if (changed) toasts.show(`${count(changed, 'picture')} ${changed === 1 ? 'was' : 'were'} made by a version of the app that works differently. ${changed === 1 ? 'It is' : 'They are'} unchanged, but would look different if made again.`, 'info', 12000);
     if (full) toasts.show(`The storage of the browser is full: ${count(full, 'picture')} not loaded.`, 'error', 12000);
   }
   return { save, load };

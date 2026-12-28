@@ -50,7 +50,7 @@ test('backup: a folder for each project, the JSON beside its picture, and everyt
   const items = [item('a', { note: 'mine', star: true }), item('b', { name: 'a.png', project: id('a'), parent: id('a'), made: { app: 'picker', key: 'k', time: '2026-12-28T11:00:00.000Z', card: 1, version: 2, record: { quad: QUAD } } }), item('c', { name: 'A.PNG' })];
   const record = { sha256: id('a'), quad: QUAD };
   const zip = await makeBackup(items, { file, annotations: (i) => (i.id === id('a') ? [{ app: 'picker', id: i.id, card: null, record }] : []) });
-  assert.deepEqual([...(await readZip(zip)).keys()], ['a/a.png', 'a/a_corners.json', 'a/a (2).png', 'A (2)/A.PNG', 'library.json']);
+  assert.deepEqual([...(await readZip(zip)).keys()], ['a/a.png', 'a/a_corners.json', 'a/a (2).png', 'A (2)/A.PNG', 'a/project.json', 'A (2)/project.json', 'library.json']);
   const { pictures, annotations, missing } = await openBackup(zip);
   assert.equal(missing, 0);
   assert.deepEqual(pictures.map((p) => p.item.id[0]).sort(), ['a', 'b', 'c']);
@@ -65,7 +65,7 @@ test('backup: what is loaded is not trusted', async () => {
   const { pictures: [p], missing } = await openBackup(await packed({ format: 1, items: [bad, { id: '../x' }, null, item('b', { file: 'not/there.png' })] }));
   assert.equal(missing, 3);
   assert.deepEqual([p.item.name, p.item.note, p.item.group, p.item.type, p.item.width, p.item.made?.version, p.item.made?.card, p.item.made?.record, p.item.attached], ['picture', undefined, undefined, '', 0, undefined, undefined, undefined, []]);
-  await assert.rejects(openBackup(await packed({ format: 2, items: [] })), /newer version/);
+  await assert.rejects(openBackup(await packed({ format: 3, items: [] })), /newer version/);
   await assert.rejects(openBackup(await packed([])), /no library/);
   const zip = createZip();
   await zip.add('a.txt', new Blob(['x']));
@@ -77,6 +77,63 @@ test('backup: every picture after its parent, a circle is cut', async () => {
   assert.deepEqual((await openBackup(await packed({ format: 1, items: list }))).pictures.map((p) => p.item.id[0]), ['a', 'b', 'c']);
   list[2].parent = id('c');
   assert.equal((await openBackup(await packed({ format: 1, items: list }))).pictures.length, 3);
+});
+
+/** The files of a backup, changed by hand, packed again. @param {Blob} zip @param {(files: Map<string, string>) => void} change */
+async function byHand(zip, change) {
+  /** @type {Map<string, string>} */ const files = new Map(), again = createZip();
+  for (const [name, entry] of await readZip(zip)) files.set(name, await (await entry.read()).text());
+  change(files);
+  for (const [name, content] of files) await again.add(name, new Blob([content]));
+  return again.finish();
+}
+const ids = (/** @type {any} */ { pictures }) => pictures.map((/** @type {any} */ p) => p.item.id[0]).sort().join('');
+const none = { file, annotations: () => [] };
+
+test('backup: what the project says is said once, the list is a table of contents', async () => {
+  const items = [item('a', { star: true, group: 'new' }), item('b', { project: id('a'), parent: id('a'), star: true, group: 'new' }), item('c', { name: 'library.json.png' })];
+  const zip = await makeBackup(items, { ...none, version: '1.2.3', now: new Date('2026-12-28T10:00:00Z') }), head = { format: 2, version: '1.2.3', saved: '2026-12-28T10:00:00.000Z' };
+  const files = await readZip(zip), json = async (/** @type {string} */ n) => JSON.parse(await (await /** @type {any} */ (files.get(n)).read()).text());
+  assert.deepEqual(await json('library.json'), { ...head, projects: [{ folder: 'a', name: 'a.png', pictures: 2, id: id('a') }, { folder: 'library (2).json', name: 'library.json.png', pictures: 1, id: id('c') }] });
+  const { pictures, ...project } = await json('a/project.json');
+  assert.deepEqual(project, { ...head, id: id('a'), name: 'a.png', star: true, group: 'new' });
+  assert.deepEqual(pictures.map((/** @type {any} */ p) => [p.file, p.parent, p.star, p.project]), [['a.png', null, undefined, undefined], ['b.png', id('a'), undefined, undefined]]);
+  assert.deepEqual((await openBackup(zip)).pictures.map(({ item: i }) => [i.id[0], i.project[0], i.star, i.group]), [['a', 'a', true, 'new'], ['c', 'c', undefined, undefined], ['b', 'a', true, 'new']]);
+});
+
+test('backup: the true origin of a picture is kept', async () => {
+  const zip = await makeBackup([item('a'), item('c', { project: id('a'), parent: id('a'), origin: id('b') })], none);
+  assert.equal((await openBackup(zip)).pictures[1].item.origin, id('b'));
+});
+
+test('backup by hand: a folder deleted, renamed, alone, or without the list', async () => {
+  const zip = await makeBackup([item('a'), item('b')], none);
+  const deleted = await openBackup(await byHand(zip, (f) => { for (const n of [...f.keys()]) if (n.startsWith('a/')) f.delete(n); }));
+  assert.deepEqual([ids(deleted), deleted.missing, deleted.gone], ['b', 0, ['a.png']]);
+  const renamed = await openBackup(await byHand(zip, (f) => { for (const [n, c] of [...f]) if (n.startsWith('a/')) { f.delete(n); f.set(`x/other ${n}`, c); } }));
+  assert.deepEqual([ids(renamed), renamed.missing, renamed.gone], ['ab', 0, []]);
+  const alone = await openBackup(await byHand(zip, (f) => { for (const [n, c] of [...f]) { f.delete(n); if (n.startsWith('a/')) f.set(n.slice(2), c); } }));
+  assert.deepEqual([ids(alone), alone.gone], ['a', []]);
+  assert.equal(ids(await openBackup(await byHand(zip, (f) => f.delete('library.json')))), 'ab');
+});
+
+test('backup by hand: two put together, also one of format 1 and the same project twice', async () => {
+  const one = await makeBackup([item('a'), item('b')], none), more = await makeBackup([item('a', { note: 'later' }), item('c', { project: id('a'), parent: id('a') })], none);
+  const both = await openBackup(await byHand(one, (f) => { f.set('old/library.json', JSON.stringify({ format: 1, items: [item('d', { file: 'p/d.png' })] })); f.set('old/p/d.png', 'x'); }));
+  assert.equal(ids(both), 'abd');
+  const second = new Map();
+  await byHand(more, (f) => { for (const [n, c] of f) if (n.startsWith('a/')) second.set(`copy of ${n}`, c); });
+  const twice = await openBackup(await byHand(one, (f) => { for (const [n, c] of second) f.set(n, c); }));
+  assert.deepEqual(twice.pictures.map((p) => p.item.id[0]), ['a', 'b', 'c', 'a']); // the second one brings its note
+  assert.equal(twice.pictures[3].item.note, 'later');
+});
+
+test('backup by hand: a damaged project.json does not stop the others', async () => {
+  const zip = await makeBackup([item('a'), item('b')], none), damage = (/** @type {string[]} */ ...names) => byHand(zip, (f) => { for (const n of names) f.set(`${n}/project.json`, '{ "format": 2,'); });
+  const found = await openBackup(await damage('a'));
+  assert.deepEqual([ids(found), found.unread, found.gone], ['b', ['a/project.json'], []]);
+  await assert.rejects(openBackup(await damage('a', 'b')), /project.json is damaged/);
+  await assert.rejects(openBackup(await byHand(zip, (f) => { f.set('b/project.json', '{ "format": 3 }'); })), /newer version/);
 });
 
 test('newerPicks: the newer points win, the same ones are no change', () => {

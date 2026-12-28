@@ -1,6 +1,6 @@
 // @ts-check
 /* The icons of the line art page: its menus and the steps in the undo list. How they are drawn: ../ui/icons.js. */
-import { ACCENT, CARD, DARK, disc, INK, OK, path, PHOTO, PNG_FILE, rect, registerIcons, SVG_FILE } from '../ui/icons.js';
+import { ACCENT, CARD, DARK, disc, INK, JSON_FILE, OK, path, PHOTO, PNG_FILE, rect, registerIcons, SVG_FILE } from '../ui/icons.js';
 
 const BLACK = '#111', PAPER = '#fff', BAD = 'var(--color-bad)';
 const YELLOW = '#ffd54f', RED = '#ff6b6b', BLUE = '#4fc3f7', GREEN = '#81c784'; // areas of a drawing
@@ -35,6 +35,7 @@ registerIcons({
     // the same two files, filled
     'colors.png': fill('M4 16L12 9.5L17 14L20.5 11L26 16V17.5H4z', GREEN) + PNG_FILE + disc(9, 7, 2.4, YELLOW),
     'colors.svg': fill('M4 15C8 2 20 18 26 5V18H4z', GREEN) + SVG_FILE,
+    settings: JSON_FILE,
     'numbers.png': NUMBERS,
     'numbers.svg': NUMBERS + path('M3 11L12 7L17 18', ACCENT, 1.6) + rect(10.4, 5.4, 3.2, 3.2, 0, ACCENT, PAPER, 1.2),
   },

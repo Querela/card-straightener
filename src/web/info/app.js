@@ -10,6 +10,7 @@ import {
 import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { maker } from '../lib/maker.js';
 import { attachRecords, doubts, readRecords } from '../lib/records.js';
 import { isImageFile } from '../lib/share.js';
 import { INFO_EDITS, loadInfoEdits, sha256 } from '../lib/storage.js';
@@ -386,7 +387,7 @@ async function save(what) {
   const { name, bitmap } = card, edits = history.state, found = applyEdits(record, edits);
   try {
     if (what === 'values') {
-      const text = JSON.stringify({ file: name, sha256: card.sha, size: [bitmap.width, bitmap.height], ...found, ...(Object.keys(edits).length ? { edited: editedOf(edits, originals(record, ratio())) } : {}) }, null, 2);
+      const text = JSON.stringify({ file: name, sha256: card.sha, size: [bitmap.width, bitmap.height], ...found, ...(Object.keys(edits).length ? { edited: editedOf(edits, originals(record, ratio())) } : {}), maker: maker('info') }, null, 2);
       done(new Blob([text], { type: 'application/json' }), `${stem(name)}-info.json`);
       return;
     }

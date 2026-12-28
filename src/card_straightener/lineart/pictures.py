@@ -87,9 +87,12 @@ def svg(r: LineartResult, name: str, dpi: float = 300) -> str:
 
 def info(card: Lineart, r: LineartResult) -> dict[str, Any]:
     """What the page needs to know about the result besides the pictures."""
+    used: dict[str, list[dict[str, Any]]] = {}  # read first: the art window below may need a model that the drawing did not
+    for name, index in sorted(card.used):
+        used.setdefault(name, []).append({"index": index, "sha256": models.MODELS[name]["files"][index].sha256})
     return r.to_json() | {
         "art_window": [round(v, 4) for v in card.window(r.options)],  # smaller than `window` if art leaves it
         "layout_window": [round(v, 4) for v in found] if (found := card.art_window()) else None,
         "pictures": names(r), "computed": card.computed,
         "models": {name: models.available(name) for name, m in models.MODELS.items() if "lineart" in m["uses"]},
-        "failed": models.failures()}
+        "used": used, "failed": models.failures()}

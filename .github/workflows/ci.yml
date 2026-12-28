@@ -96,7 +96,7 @@ jobs:
       # without the models in .models/: the drawing comes from OpenCV alone
       - name: Line art page
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections backend numbers measuring
+        run: uv run --group e2e tests/e2e/e2e_lineart.py --synthetic --sections backend numbers settings measuring
 
       - name: Card info page
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

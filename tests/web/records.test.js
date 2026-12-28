@@ -14,6 +14,7 @@ test('appOf: boxes of a card for card info, points or a quad for the picker, els
   assert.equal(appOf({ quad: [[0, 0]] }), null);
   assert.equal(appOf({ anything: 1 }), null);
   assert.equal(appOf(null), null);
+  assert.deepEqual([appOf({ app: 'bleed', settings: {} }), appOf({ app: 'lineart', settings: {} }), appOf({ app: 'other', settings: {} }), appOf({ app: 'bleed' })], ['bleed', 'lineart', null, null]);
 });
 
 test('attachRecords: by hash, also under another name, else by file name', () => {

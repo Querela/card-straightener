@@ -7,19 +7,20 @@ import {
   acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createComboButton, createDialog, createHistoryButton, createSidePanel, createStatusBar, createToasts, esc, updateBusyRing,
 } from '../ui/components.js';
 import { mountAbout, openAbout } from '../lib/about.js';
-import { createHistory } from '../lib/history.js';
+import { createHistory, same } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { settingsRecord, takenText, warningText } from '../lib/settings-record.js';
 import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
-import { canvasPNG, downloadBlob, stem } from '../lib/warp.js';
+import { canvasPNG, downloadBlob, downloadJSON, stem } from '../lib/warp.js';
 import { menuIcon } from '../ui/icons.js';
-import { CONTINUE_HELP, createContinueIn, forgetItem, openItem } from '../ui/handover.js';
+import { CONTINUE_HELP, createContinueIn, forgetItem, openItem, sortFiles } from '../ui/handover.js';
 import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import './icons.js'; // registers them
 import { createEngine } from './engine.js';
 import { countText, createPalettes, paletteHTML } from './palettes.js';
 import { createPanel } from './panel.js';
-import { DEFAULTS, FIELDS, fromStored, keptWindow, PER_CARD, stepAfterChange, STEPS, toOptions, toStored, usesPens, valueText, withPreset } from './settings.js';
+import { DEFAULTS, FIELDS, fromRecord, fromStored, keptWindow, PER_CARD, stepAfterChange, STEPS, toOptions, toRecord, toStored, usesPens, valueText, withPreset } from './settings.js';
 import { createStage } from './stage.js';
 
 /** @typedef {import('./settings.js').Settings} Settings @typedef {import('./engine.js').Card} Card */
@@ -47,6 +48,7 @@ const SAVES = [
   { value: 'colors.svg', label: 'Colours SVG', title: 'The same as paths' },
   { value: 'numbers.png', label: 'Numbers PNG', title: 'Colour by numbers with the legend' },
   { value: 'numbers.svg', label: 'Numbers SVG', title: 'The same as paths' },
+  { value: 'settings', label: 'Settings', title: 'These settings as JSON. Open or drop the file here to use them again, also for another card' },
 ];
 const FILE_PART = /** @type {Record<string, string>} */ ({ result: 'lineart', colors: 'colours', numbers: 'numbers' });
 /** What the page waits for, by model. */
@@ -80,6 +82,8 @@ const $ = (sel) => document.querySelector(sel);
 /** @type {Card | null} */ let card = null;
 /** @type {any} what the last drawing found (pictures.info), null before the first */ let info = null;
 /** @type {Record<string, any>} the options of that drawing */ let drawn = {};
+/** @type {import('../lib/settings-record.js').SettingsRecord | null} settings that were loaded, until their drawing is compared with the kept one */ let loaded = null;
+/** @type {string | undefined} the kept version whose settings were loaded, or that was made last */ let startedFrom;
 /** @type {Map<string, ImageBitmap>} its pictures, fetched when needed */ let pictures = new Map();
 /** @type {import('./palettes.js').Legend | null} its colours by number, once colour by numbers is made */ let legend = null;
 let shown = 6; // step
@@ -172,7 +176,7 @@ const mayLeave = async () => !card || !(history.state.marks.length || Array.isAr
   || await dialog.ask({ title: 'Leave the line art?', message: 'The marks and the frame of this card are not kept. The other settings are.',
     buttons: [{ label: 'Leave', value: 'leave', primary: true }, { label: 'Stay here', value: '' }] }) === 'leave';
 createAppSwitcher($('[data-role="apps"]'), 'lineart', mayLeave);
-const continueIn = createContinueIn($('[data-combo="continue"]'), 'lineart', { shown: handOn, toasts, mayLeave });
+const continueIn = createContinueIn($('[data-combo="continue"]'), 'lineart', { shown: handOn, toasts, mayLeave, onKept: (id) => { startedFrom = id; } });
 
 for (const el of document.querySelectorAll('[data-role="steps"]')) {
   el.innerHTML = STEPS.map((s) => `<button type="button" class="step-strip__step" data-step="${s.n}" title="${esc(s.title)}">
@@ -323,8 +327,49 @@ function showStep(n) {
 // Section: opening a card
 // ==========================================================================
 
-/** @param {File} file */
-async function openFile(file) {
+/**
+ * Use settings of a file or of a kept drawing. Those from before are one undo away.
+ * Flow:
+ *   1. What belongs to one picture, its marks and its frame, only counts for the same one.
+ *   2. The pens: the same palette, or they become one of their own.
+ *   3. Set them, and say so. Whether the drawing may differ is said when it is there (`compute`), as that depends on the models.
+ * @param {any} record @param {string} from see `takenText` @param {boolean} own for the open picture
+ */
+async function takeSettings(record, from, own) {
+  // 1. the picture
+  const { settings, left } = fromRecord(record.settings, own);
+  let added = '';
+
+  // 2. the pens
+  if (usesPens(settings)) {
+    await askPalettes();
+    try {
+      ({ id: settings.palette, added } = palettes.fitting(settings.palette, String(record.settings.palette_name || ''), record.settings.pens));
+    } catch { settings.palette = ''; } // no valid pens: numbers only
+  }
+
+  // 3. the settings
+  settings.mark_poor = history.state.mark_poor; // only on the screen
+  const changed = !same(settings, history.state);
+  history.set(settings, `settings ${from}`, 'restore');
+  loaded = record;
+  shown = settings.numbers ? 7 : 6;
+  ownLayers = null;
+  toasts.show(`${takenText({ from, changed, left })}${added ? ` Its pens are here now as the palette ${added}.` : ''}`, 'ok', 8000);
+}
+
+/** A picture, settings, or both in one drop. @param {File[]} files */
+async function openFiles(files) {
+  const { image, attached, unusable } = await sortFiles('lineart', files, card && { name: card.name, sha256: card.sha });
+  if (unusable.length) toasts.show(`${unusable[0]} holds no settings of line art.`, 'error', 6000);
+  if (image) { forgetItem(); await openFile(image, { attached }); return; }
+  if (!attached.length) return;
+  await takeSettings(attached[0].record, `from ${attached[0].file}`, attached[0].match === 'sha256');
+  await draw();
+}
+
+/** @param {File} file @param {Partial<import('../ui/handover.js').Arrived>} [more] settings that came with it, or the drawing that they made */
+async function openFile(file, { card: kept, attached = [], taken } = {}) {
   let bitmap;
   try {
     bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
@@ -341,6 +386,14 @@ async function openFile(file) {
   working = false;
   history.reset({ ...history.state, window: keptWindow(history.state), marks: DEFAULTS.marks });
   stage.reset();
+  startedFrom = kept?.id;
+  loaded = null;
+  const mine = card, fresh = attached.find((a) => !a.used), { record, kind } = kept?.made || {};
+  if (record) {
+    await takeSettings(record, `of ${kept?.name}`, true);
+    if (kind === 'colors') view = 'colors';
+  } else if (fresh) { await takeSettings(fresh.record, `from ${fresh.file || 'the JSON file'}`, fresh.match === 'sha256'); taken?.(); }
+  if (card !== mine) return; // another one was opened meanwhile
   const first = history.state.numbers ? 7 : 6; // what is ticked is also shown
   if (shown !== first) { shown = first; ownLayers = null; }
   clearThumbs();
@@ -396,6 +449,9 @@ async function compute() {
     drawn = options;
     pictures = new Map();
     remember();
+    const warning = loaded && warningText(loaded, info.maker, 'drawing', loaded.sha256 === c.sha);
+    loaded = null;
+    if (warning) toasts.show(warning, 'info', 12000);
 
     // 3. The picture.
     await compose();
@@ -500,9 +556,22 @@ const clearThumbs = () => STEPS.forEach((s) => thumb(s.n, null));
 // Section: saving
 // ==========================================================================
 
+/** What Save: Settings writes, and what is kept with the drawing. @param {Card} c */
+function savedRecord(c) {
+  const p = palettes.get(history.state.palette);
+  return settingsRecord('lineart', { name: c.name, sha256: c.sha, size: [c.bitmap.width, c.bitmap.height] },
+    toRecord(history.state, p && { name: p.name, colors: palettes.pens(p.id) }), info.maker);
+}
+
 /** @param {string} what e.g. "colors.svg" */
 async function save(what) {
   if (!card || !info || working) { toasts.show(card ? 'Wait until the drawing is finished.' : 'Open a card first.'); return; }
+  if (what === 'settings') {
+    const to = `${stem(card.name)}-lineart.json`;
+    downloadJSON(savedRecord(card), to);
+    toasts.show(`Saved ${to}`, 'ok');
+    return;
+  }
   const [name, kind] = what.split('.');
   if (name === 'numbers' && !history.state.numbers) { showStep(7); toasts.show('Switch on Colour by numbers first (step 7).'); return; }
   const file = `${stem(card.name)}-${FILE_PART[name]}.${kind}`;
@@ -530,8 +599,8 @@ function handOn() {
   if (!card || !info || working) return null;
   const kind = byNumbers() ? 'numbers' : shown === 6 && view === 'colors' ? 'colors' : 'result', { file, name } = card;
   return {
-    what: { result: 'The drawing', colors: 'The drawing on its colours', numbers: 'Colour by numbers' }[kind], noun: 'drawing', source: file,
-    made: { kind, key: JSON.stringify(drawn), label: { result: 'line art', colors: 'colours', numbers: 'by numbers' }[kind] },
+    what: { result: 'The drawing', colors: 'The drawing on its colours', numbers: 'Colour by numbers' }[kind], noun: 'drawing', source: file, from: startedFrom,
+    made: { record: savedRecord(card), kind, key: JSON.stringify(drawn), label: { result: 'line art', colors: 'colours', numbers: 'by numbers' }[kind] },
     file: async () => new File([await png(await picture(kind))], `${stem(name)}-${FILE_PART[kind]}.png`, { type: 'image/png' }),
   };
 }
@@ -633,6 +702,7 @@ const HELP = `<div class="help"><div class="help__column">
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
     With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.</li>
+  <li><i>Save: Settings</i> writes them as JSON, with the marks, the frame and the pens. Open or drop that file here to use them again; for another card without marks and frame. In the library every drawing keeps its settings: open it in line art to get its card with them.</li>
     ${CONTINUE_HELP}</ul></div>
   <div class="help__column">${measureHelp(' of the opened card (also when the drawing is larger, and in both pictures of <i>Side by side</i>), and how far from the edge of the card.')}
   <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
@@ -660,7 +730,7 @@ document.addEventListener('click', (e) => {
 });
 $('[data-role="settings"]').addEventListener('toggle', remember, true);
 
-acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { forgetItem(); void openFile(file); });
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), (files) => { void openFiles(files); });
 $('[data-role="palette-file"]').addEventListener('change', (/** @type {Event} */ e) => {
   const input = /** @type {HTMLInputElement} */ (e.target);
   if (input.files?.[0]) loadPalette(input.files[0]);

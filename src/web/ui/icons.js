@@ -54,6 +54,7 @@ const ICONS = {
   // what a step of the undo list changed
   steps: {
     setting: path('M3 10H27', PHOTO, 2) + path('M3 10H17', ACCENT, 2) + disc(17, 10, 3.6, CARD),
+    restore: rect(3, 4, 14, 12, 0, CARD, 'none', 1.6) + path('M24 3V12M20.5 8.5L24 12L27.5 8.5M19 16H29', INK, 1.6), // brought back from a file or an earlier visit
     preset: rect(2, 6, 8, 8, 1.5, INK) + rect(11, 6, 8, 8, 1.5, ACCENT, 'rgb(122 162 255 / .4)') + rect(20, 6, 8, 8, 1.5, INK),
   },
   // where the work is done, and the optional models

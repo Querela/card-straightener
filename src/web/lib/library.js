@@ -1,11 +1,12 @@
 // @ts-check
-/* The library (docs/plans/37-library.md): pictures that the user keeps in this browser, what was made from them, and
+/* The library (docs/library.md): pictures that the user keeps in this browser, what was made from them, and
  * notes. IndexedDB holds the files; the annotations of the apps stay in localStorage by the hash of the picture
  * (storage.js) and are only read here. The apps work without it.
  *
  * First what follows from the items, as pure functions; then the library over a small database interface, so that the
  * tests need no browser; then IndexedDB and the preview pictures.
  */
+import { differences } from './maker.js';
 import { cardOf, overlappingCard, recordPicks } from './records.js';
 import { countPoints, loadInfoEdits, loadLocal, localKey, sha256 } from './storage.js';
 import { CARD_RATIO } from './warp.js';
@@ -25,7 +26,8 @@ import { CARD_RATIO } from './warp.js';
  * @property {string} name @property {string} type @property {number} size @property {number} width @property {number} height
  * @property {string} added ISO time
  * @property {string} project the same for an original and everything made from it: the id of the original
- * @property {string | null} parent the picture it was made from
+ * @property {string | null} parent the picture it was made from; if that was removed, the next one above it that is there
+ * @property {string} [origin] the picture it was made from, only while `parent` is another one: it goes back below it when it returns
  * @property {Made} [made] missing: it came from outside
  * @property {string} [opened] time it was last opened in an app
  * @property {string} [note] @property {string} [previousNote]
@@ -58,6 +60,29 @@ function annotationsOf(id) {
   if (corrections) out.info = { corrections };
   return out;
 }
+
+/** The picture that one was made from, whether it is here or not. @param {Item} item */
+const originOf = (item) => item.origin ?? item.parent;
+
+/** Whether a picture is another one or stands below it. @param {Item[]} items @param {string | null} id @param {string} top */
+function isBelow(items, id, top) {
+  const byId = new Map(items.map((i) => [i.id, i])), seen = new Set();
+  for (let at = id; at && !seen.has(at); at = byId.get(at)?.parent ?? null) {
+    if (at === top) return true;
+    seen.add(at);
+  }
+  return false;
+}
+
+/** A picture with all that it was made from and all that was made from it, as ids. @param {Item[]} items @param {string} id */
+const lineOf = (items, id) => new Set(items.filter((i) => isBelow(items, id, i.id) || isBelow(items, i.id, id)).map((i) => i.id));
+
+/**
+ * What was made from a picture that comes back, and moved up when it was removed: below it again. Only within its project,
+ * as a picture that was added on its own is one of its own. @param {Item} item the one that comes back @param {Item[]} all
+ */
+const reunited = (item, all) => all.filter((i) => i.origin === item.id && i.project === item.project && !isBelow([...all.filter((x) => x.id !== item.id), item], item.id, i.id))
+  .map(({ origin: _, ...i }) => ({ ...i, parent: item.id }));
 
 /** The pictures as trees, the oldest first. @param {Item[]} items of one project @returns {Node[]} */
 function treeOf(items) {
@@ -137,7 +162,7 @@ const outline = (record) => (Array.isArray(record?.quad) && record.quad.length =
  * @returns {Item[]}
  */
 function earlierResults(items, parent, made) {
-  let found = items.filter((i) => !i.removed && i.parent === parent && i.made?.app === made.app && i.made.kind === made.kind).sort(byAge).reverse();
+  let found = items.filter((i) => !i.removed && originOf(i) === parent && i.made?.app === made.app && i.made.kind === made.kind).sort(byAge).reverse();
   const quad = outline(made.record);
   if (quad) {
     const same = overlappingCard(quad, found.map((i) => i.made?.record));
@@ -148,11 +173,14 @@ function earlierResults(items, parent, made) {
 }
 
 /** An item and the other versions of it, the newest first. @param {Item[]} items @param {Item} item */
-const versionsOf = (items, item) => (!item.made || !item.parent ? [item] : items.filter((i) => !i.removed && i.parent === item.parent
+const versionsOf = (items, item) => (!item.made || !originOf(item) ? [item] : items.filter((i) => !i.removed && originOf(i) === originOf(item)
   && i.made?.app === item.made?.app && i.made?.kind === item.made?.kind && cardOf(i.made) === cardOf(item.made)).sort(byAge).reverse());
 
 /** The number of a version; it stays when an earlier one is removed. @param {Item[]} versions the newest first @param {Item} item */
 const versionOf = (versions, item) => item.made?.version ?? versions.length - versions.findIndex((v) => v.id === item.id);
+
+/** The same settings give the same picture: neither the output of the app nor its models have changed. Unknown counts as the same. @param {Pick<Made, 'app' | 'record'>} now @param {Made} then */
+const sameMaker = (now, then) => !now.record?.maker || !differences(now.app, then.record?.maker, now.record.maker).length;
 
 /**
  * Whether the result that an app shows now is in the library: as one of its versions, else changed since the newest. @param {Item[]} items @param {string | null} parent @param {Pick<Made, 'app' | 'kind' | 'record' | 'key'>} made
@@ -163,7 +191,7 @@ const versionOf = (versions, item) => item.made?.version ?? versions.length - ve
  *   from an earlier one and nothing was made from it (used): else both would no longer fit to what the user sees there
  */
 function resultState(items, parent, made, from) {
-  const found = earlierResults(items, parent, made), same = found.find((i) => i.made?.key === made.key), item = same || found[0] || null;
+  const found = earlierResults(items, parent, made), same = found.find((i) => i.made?.key === made.key && sameMaker(made, i.made)), item = same || found[0] || null;
   const used = !!item && items.some((i) => !i.removed && i.parent === item.id), earlier = found.slice(1).some((i) => i.id === from);
   return { state: same ? 'same' : item ? 'changed' : 'none', item, number: item ? versionOf(found, item) : 0,
     next: Math.max(0, ...found.map((i) => versionOf(found, i))) + 1, replace: !!item && !same && !used && !earlier, used };
@@ -250,8 +278,9 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
   const puts = (list) => list.map((item) => /** @type {Write} */ ({ store: 'items', key: item.id, value: item }));
 
   /**
-   * The writes that bring a file in, or null if it is there already. A removed one comes back as it was. @param {File} file @param {string} id @param {Partial<Item>} more @param {Item[]} all
-   * @returns {Promise<{item: Item, writes: Write[]} | null>}
+   * The writes that bring a file in, or null if it is there already. A removed one comes back as it was, and what was made
+   * from it goes below it again. @param {File} file @param {string} id @param {Partial<Item>} more @param {Item[]} all
+   * @returns {Promise<{item: Item, moved: Item[], writes: Write[]} | null>}
    */
   async function incoming(file, id, more, all) {
     const old = all.find((i) => i.id === id);
@@ -261,7 +290,8 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
     const { width, height, thumb } = await read(file);
     const { removed: _, ...back } = old || {};
     /** @type {Item} */ const item = { name: file.name || 'picture', added: now(), project: id, parent: null, ...back, ...more, id, type: file.type, size: file.size, width, height };
-    return { item, writes: [...puts([item]), { store: 'files', key: id, value: new Blob([file], { type: file.type }) }, { store: 'thumbs', key: id, value: thumb }] };
+    const moved = reunited(item, all);
+    return { item, moved, writes: [...puts([item, ...moved]), { store: 'files', key: id, value: new Blob([file], { type: file.type }) }, { store: 'thumbs', key: id, value: thumb }] };
   }
 
   /** @param {File} file */
@@ -329,10 +359,11 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
      * @returns {Promise<{id: string, state: 'same' | 'added' | 'updated', number: number, undo: Undo}>}
      */
     keep: inTurn(async (/** @type {{source: File, file: File, made: Omit<Made, 'time' | 'card' | 'version'>, version?: boolean, from?: string}} */ { source, file, made, version = false, from: started }) => {
-      const all = await items();
+      let all = await items();
 
       // 1. the source
       const parent = await hash(source), origin = await incoming(source, parent, {}, all);
+      if (origin) all = all.map((i) => origin.moved.find((m) => m.id === i.id) || i);
       const from = origin?.item || /** @type {Item} */ (all.find((i) => i.id === parent));
       const writes = origin?.writes || [];
 
@@ -340,15 +371,15 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
       const id = await hash(file), state = resultState(all, parent, made, started);
       const there = all.find((i) => i.id === id && !i.removed);
       if (there || id === parent) {
-        if (there?.made && there.parent === parent && there.made.app === made.app && there.made.key !== made.key) {
+        if (there?.made && there.parent === parent && there.made.app === made.app && (there.made.key !== made.key || !sameMaker(made, there.made))) {
           writes.push(...puts([{ ...there, made: { ...there.made, ...made } }]));
         }
         return { id, state: 'same', number: state.number, undo: await write(writes) };
       }
 
       // 3. the new result
-      const siblings = all.filter((i) => !i.removed && i.parent === parent && i.made?.app === made.app);
-      const card = made.record ? state.item?.made?.card || Math.max(0, ...siblings.map((i) => cardOf(i.made))) + 1 : undefined;
+      const siblings = all.filter((i) => !i.removed && originOf(i) === parent && i.made?.app === made.app);
+      const card = made.app === 'picker' && made.record ? state.item?.made?.card || Math.max(0, ...siblings.map((i) => cardOf(i.made))) + 1 : undefined;
       const earlier = version || !state.replace ? null : state.item, number = earlier ? state.number : state.next;
       const { star, group, project } = from;
       const result = await incoming(file, id, {
@@ -365,40 +396,47 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
     /**
      * Bring a picture of a backup in, after the one that it was made from.
      * Flow:
-     * 1. It is here already: only a note that is missing here and attached JSON are added.
+     * 1. It is here already: only a note that is missing here and attached JSON are added. If it lost its place because the
+     *    picture that it was made from was removed, the backup knows where it belongs: the same hash is the same file.
      * 2. Its place: below its parent, in the project that this one has here, with the star and group of that project.
      * 3. The number of its card: the same outline is the same card, another one gets a number that is free here.
      * 4. The versions of a result are counted again if two have the same number now.
-     * @returns {Promise<{state: 'same' | 'added', undo: Undo}>} rejects if the picture is not the one that the item names
+     * @returns {Promise<{state: 'same' | 'added', moved: number, undo: Undo}>} moved: pictures that were here and are back in
+     *   their place; rejects if the picture is not the one that the item names
      */
     restore: inTurn(async (/** @type {Item} */ item, /** @type {File} */ file) => {
       const all = await items(), here = all.filter((i) => !i.removed), there = here.find((i) => i.id === item.id);
+      const from = originOf(item), origin = here.find((i) => i.id === from);
 
       // 1. here already
       if (there) {
         const note = there.note || !item.note ? {} : { note: item.note, previousNote: there.previousNote };
         const more = joined(there, item.attached || []), news = 'note' in note || more.attached.length > (there.attached || []).length;
-        return { state: 'same', undo: news ? await patch([item.id], () => ({ ...note, ...more })) : [] };
+        const lost = !here.some((i) => i.id === there.parent);
+        const back = !!there.made && !!origin && origin.project === there.project && there.parent !== origin.id
+          && (lost || isBelow(here, origin.id, /** @type {string} */ (there.parent))) && !isBelow(here, origin.id, there.id);
+        const place = back ? { parent: origin.id, origin: undefined } : there.made && lost && !there.origin && from && !origin ? { origin: from } : {};
+        return { state: 'same', moved: back ? 1 : 0, undo: news || 'origin' in place ? await patch([item.id], () => ({ ...(news ? { ...note, ...more } : {}), ...place })) : [] };
       }
       if (await hash(file) !== item.id) throw new Error('damaged');
 
       // 2. its place
-      const parent = here.find((i) => i.id === item.parent), project = parent?.project || item.project;
+      const parent = origin || here.find((i) => i.id === item.parent), project = parent?.project || item.project;
       const { star, group } = here.find((i) => i.project === project) || item;
 
       // 3. its card
       let { made } = item;
-      if (made?.record && parent) {
-        const same = earlierResults(here, parent.id, made)[0], taken = here.filter((i) => i.parent === parent.id && i.made?.app === made?.app).map((i) => cardOf(i.made));
+      if (made?.app === 'picker' && made.record && from) {
+        const same = earlierResults(here, from, made)[0], taken = here.filter((i) => originOf(i) === from && i.made?.app === made?.app).map((i) => cardOf(i.made));
         made = { ...made, card: same ? same.made?.card : taken.includes(cardOf(made)) ? Math.max(...taken) + 1 : made.card };
       }
-      const fresh = await incoming(file, item.id, { ...item, parent: parent?.id || null, project, ...(star === undefined ? {} : { star }), ...(group === undefined ? {} : { group }), ...(made ? { made } : {}) }, all);
-      if (!fresh) return { state: 'same', undo: [] }; // not to be reached: it is not here
+      const fresh = await incoming(file, item.id, { ...item, parent: parent?.id || null, origin: from && parent?.id !== from ? from : undefined, project, ...(star === undefined ? {} : { star }), ...(group === undefined ? {} : { group }), ...(made ? { made } : {}) }, all);
+      if (!fresh) return { state: 'same', moved: 0, undo: [] }; // not to be reached: it is not here
 
       // 4. its version
       const versions = versionsOf([...here, fresh.item], fresh.item), numbers = versions.map((v) => versionOf(versions, v));
       const again = new Set(numbers).size < numbers.length ? versions.map((v, i) => ({ ...v, made: { .../** @type {Made} */ (v.made), version: versions.length - i } })) : [];
-      return { state: 'added', undo: await write([...fresh.writes, ...puts(again)]) };
+      return { state: 'added', moved: fresh.moved.filter((i) => !i.removed).length, undo: await write([...fresh.writes, ...puts(again)]) };
     }),
     /** Take a change back. @param {Undo} writes */
     undo: inTurn(async (/** @type {Undo} */ writes) => { await db.write(writes); changed(); }),
@@ -414,15 +452,15 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
       patch((await items()).filter((i) => i.project === project).map((i) => i.id), () => change)),
 
     /**
-     * Remove pictures; what was made from them stays and moves up to the next one that is still there.
+     * Remove pictures; what was made from them stays and moves up to the next one that is still there, but keeps its `origin`.
      * @returns {Promise<Undo>}
      */
     remove: inTurn(async (/** @type {string[]} */ ids) => {
       const all = await items(), byId = new Map(all.map((i) => [i.id, i]));
       /** @param {string | null} id @returns {string | null} */
       const standing = (id) => (id && ids.includes(id) ? standing(byId.get(id)?.parent ?? null) : id);
-      return write(puts(all.flatMap((i) => (ids.includes(i.id) ? [{ ...i, removed: now() }]
-        : i.parent && ids.includes(i.parent) ? [{ ...i, parent: standing(i.parent) }] : []))));
+      return write(puts(all.flatMap((i) => /** @type {Item[]} */ (ids.includes(i.id) ? [{ ...i, removed: now() }]
+        : i.parent && ids.includes(i.parent) ? [{ ...i, parent: standing(i.parent), origin: originOf(i) ?? undefined }] : []))));
     }),
     /** Delete for good what was removed some time ago. */
     purge: inTurn(async () => {
@@ -522,5 +560,5 @@ async function libraryWaiting() {
 }
 
 export {
-  waitingText, libraryWaiting, annotationsOf, projectsOf, matches, sorted, isCardShaped, resultState, versionsOf, versionOf, pointsChanged, withNote, swappedNote, createLibrary, LibraryFull, openLibrary, appLibrary, readPicture, when,
+  waitingText, libraryWaiting, annotationsOf, projectsOf, lineOf, matches, sorted, isCardShaped, resultState, versionsOf, versionOf, pointsChanged, withNote, swappedNote, createLibrary, LibraryFull, openLibrary, appLibrary, readPicture, when,
 };

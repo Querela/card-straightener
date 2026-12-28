@@ -33,6 +33,7 @@ function label(item, project) {
 /** What JSON for one app holds, in words. @param {import('../lib/records.js').Attached[]} list */
 function attachedText(list) {
   const [{ app, record }] = list;
+  if (app === 'bleed' || app === 'lineart') return 'settings';
   if (app === 'info') {
     const n = Object.keys(record.edited || record.boxes || {}).length;
     return n ? count(n, 'correction') : 'the values of a card';
@@ -44,11 +45,11 @@ function attachedText(list) {
 
 /**
  * What there is for a picture, in words: saved by the apps, else in JSON that they have not taken over yet.
- * @param {Annotations} a @param {Item['attached']} [attached] @returns {{app: 'picker' | 'info', text: string}[]}
+ * @param {Annotations} a @param {Item['attached']} [attached] @returns {{app: import('../lib/library.js').App, text: string}[]}
  */
-const annotated = (a, attached = []) => /** @type {const} */ (['picker', 'info']).flatMap((app) => {
+const annotated = (a, attached = []) => /** @type {const} */ (['picker', 'bleed', 'lineart', 'info']).flatMap((app) => {
   const json = attached.filter((x) => x.app === app && !x.used);
-  const text = app === 'picker' ? a.picker && count(a.picker.points, 'point') : a.info && count(a.info.corrections, 'correction');
+  const text = app === 'picker' ? a.picker && count(a.picker.points, 'point') : app === 'info' ? a.info && count(a.info.corrections, 'correction') : '';
   return text || json.length ? [{ app, text: text || `${attachedText(json)} from JSON` }] : [];
 });
 

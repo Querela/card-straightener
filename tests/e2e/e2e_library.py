@@ -34,7 +34,7 @@ READY = "() => !!(window.CS && CS.libraryApp && CS.libraryApp.ready)"
 # one picture is marked, and it is the chosen one, which Del removes
 CHOSEN = "() => { const m = [...document.querySelectorAll('.picture--chosen')]; return m.length === 1 && m[0].dataset.value === CS.libraryApp.chosen; }"
 
-SECTIONS = ("page", "handover", "sharing", "backup", "none", "full")
+SECTIONS = ("page", "structure", "handover", "settings", "sharing", "backup", "none", "full")
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -350,6 +350,84 @@ def main_page(context, url: str, args) -> None:
     check("phone: the details are below the rows, and the page does not scroll", panel["y"] >= rows["y"] + rows["height"] - 1 and page.evaluate(fits)[0], (panel, rows))
     shot(page, args, "phone")
     page.close()
+
+
+# How far the pictures of a row are from standing on one line: for each row the lower edges and the first lines of text below
+UNEVEN = """() => [...document.querySelectorAll('.project__tree')].flatMap((tree) => {
+  const rows = [...tree.querySelectorAll('.project__node, .project__branches--leaves')].map((n) => [...n.children].flatMap((c) => c.matches('.project__branches:not(.project__branches--leaves)') ? [c.firstElementChild.lastElementChild] : [c]))
+    .map((list) => list.filter((e) => !e.matches('.project__arrow')).map((e) => e.matches('.picture') ? e : e.querySelector('.picture')));
+  return [...rows, [...tree.children].filter((e) => e.matches('.picture, .versions, .project__node')).map((e) => e.matches('.picture') ? e : e.querySelector('.picture'))].filter((r) => r.length > 1);
+}).map((row) => { const at = row.map((e) => e.querySelector('.picture__image').getBoundingClientRect().bottom); return Math.max(...at) - Math.min(...at); })"""
+ASIDE = "() => [...document.querySelectorAll('.project')].find((p) => p.textContent.includes('photo.png')).querySelectorAll('.picture--aside').length"
+
+
+def structure(browser, url: str, args) -> None:
+    """How a project with several branches looks, and what happens to them when a picture is removed and comes back."""
+    context = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = open_page(context, url)
+    add(page, picture("photo.png", (800, 600), "#6d5a4a"), picture("other.png", (600, 800), "#345"))
+    page.evaluate("""async () => {
+      const { library } = CS.libraryApp, items = await library.items(), photo = await library.file(items.find((i) => i.name === 'photo.png').id);
+      const make = async (colour, name, lines) => { const c = Object.assign(document.createElement('canvas'), { width: 630, height: 880 }), x = c.getContext('2d');
+        x.fillStyle = lines ? '#fff' : '#f2d04b'; x.fillRect(0, 0, 630, 880); x.fillStyle = lines ? '#fff' : colour; x.fillRect(35, 35, 560, 810); x.strokeStyle = lines ? '#222' : '#fff'; x.lineWidth = 12;
+        for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(315 + 40 * i * (name.length % 3 - 1), 250 + 90 * i, 60 + 25 * i, 0, 7); x.stroke(); }
+        x.strokeText(name, 60, 800); // no two are the same file
+        return new File([await new Promise((r) => c.toBlob(r))], name, { type: 'image/png' }); };
+      const quad = (x, y = 0) => ({ quad: [[x, y], [x + 63, y], [x + 63, y + 88], [x, y + 88]] });
+      const card = async (x, n, colour, more = {}) => { const file = await make(colour, `card${x}-v${n}.png`); await library.keep({ source: photo, file, made: { app: 'picker', key: String(n), record: quad(x, n) }, version: true, ...more }); return file; };
+      const from = (source, file, app, more = {}) => library.keep({ source, file, made: { app, key: '1', ...more } });
+      const v1 = await card(0, 1, '#28c'), v2 = await card(0, 2, '#29d');
+      await from(v1, await make('', 'lines v1.png', true), 'lineart');
+      const wide = await make('#29d', 'wide.png');
+      await from(v2, wide, 'bleed', { label: '0.125 in bleed' });
+      await from(wide, await make('', 'lines v2.png', true), 'lineart');
+      for (let n = 1; n <= 3; n++) await card(100, n, '#c43');
+      await from(await library.file((await library.items()).find((i) => i.name === 'card100-v3.png').id), await make('', 'lines 2.png', true), 'lineart');
+      for (let n = 1; n <= 6; n++) await card(200, n, '#8ab');
+      await card(300, 1, '#537');
+    }""")
+    row = project(page, "photo.png")
+    texts = lambda: [t.split("\n")[0] for t in row.locator(".picture").all_inner_texts()]  # noqa: E731
+    count_is = "(n) => [...document.querySelectorAll('.project')].find((p) => p.textContent.includes('photo.png') || p.textContent.includes('card')).querySelectorAll('.picture').length === n"
+    whole = ["original", "card 1", "0.125 in bleed", "line art", "card 1", "line art", "card 2", "line art", "card 3", "card 4"]
+    check("structure: the branches of a photo", until(page, count_is, len(whole)) and texts() == whole, texts())
+    page.wait_for_function("() => [...document.querySelectorAll('.picture__image')].every((i) => i.complete && i.naturalWidth)")
+    uneven = page.evaluate(UNEVEN)
+    check("rows: the pictures stand on one line, whatever is above and below them", len(uneven) >= 5 and max(uneven) < 0.6, uneven)
+    shot(page, args, "structure")
+
+    # The way to the chosen picture
+    pictures = row.locator(".picture")
+    for i, name, aside in ((2, "one in the middle", 6), (0, "the original", 0), (5, "the last of a branch", 7)):
+        pictures.nth(i).click()
+        check(f"chosen: {name}, what does not belong to it is faded", until(page, f"(n) => ({ASIDE})() === n", aside), page.evaluate(ASIDE))
+    check("chosen: the arrows of the other branches too, other projects not", row.locator(".project__arrow--aside").count() == 7 and project(page, "other.png").locator(".picture--aside").count() == 0, row.locator(".project__arrow--aside").count())
+    shot(page, args, "structure-chosen")
+    check("rows: also on one line with the side panel", max(page.evaluate(UNEVEN)) < 0.6)
+
+    # Without the photo each branch is a workflow of its own; its backup, or the file itself, brings the order back
+    with page.expect_download() as dl:
+        choose(page, "backup", "all")
+    pictures.nth(0).click()
+    page.keyboard.press("Delete")
+    row = page.locator(".project", has=page.locator(".picture", has_text="card 4"))
+    check("without the photo: a line between the workflows", until(page, count_is, len(whole) - 1) and row.locator(".project__divider").count() == 4 and texts() == whole[1:], (row.locator(".project__divider").count(), texts()))
+    page.keyboard.press("p")
+    page.wait_for_timeout(200)
+    check("without the photo: the workflows stand on one line", max(page.evaluate(UNEVEN)) < 0.6, page.evaluate(UNEVEN))
+    shot(page, args, "structure-without-photo")
+    page.locator('[data-role="file"]').set_input_files([{"name": "card-library.zip", "mimeType": "application/zip", "buffer": Path(dl.value.path()).read_bytes()}])
+    check("backup: the photo is back with its branches", said(page, "back in their place") and until(page, count_is, len(whole)) and texts() == whole and row.locator(".project__divider").count() == 0, (page.evaluate("said"), texts()))
+
+    choose(page, "layout", "originals")
+    until(page, count_is, 1)
+    shot(page, args, "structure-originals")
+    choose(page, "layout", "steps")
+    page.set_viewport_size({"width": 390, "height": 844})
+    until(page, count_is, len(whole))
+    check("phone: on one line", max(page.evaluate(UNEVEN)) < 0.6, page.evaluate(UNEVEN))
+    shot(page, args, "structure-phone")
+    context.close()
 
 
 # The menu Continue in, which the apps share
@@ -741,7 +819,7 @@ def backup(browser, url: str, args) -> None:
     with zipfile.ZipFile(dl.value.path()) as z:
         entries = {i.filename: z.read(i) for i in z.infolist()}
         check("backup: Python reads it, the pictures are untouched", z.testzip() is None and entries["Pokémon/Pokémon.png"] == photo["buffer"] and entries["other/other.png"] == other["buffer"], list(entries))
-    check("backup: a folder for each project, with the JSON of the apps", set(entries) == {"library.json", "Pokémon/Pokémon.png", "Pokémon/Pokémon_corners.json", "Pokémon/card.png", "Pokémon/lines.png", "other/other.png", "other/other-info.json"}
+    check("backup: a folder for each project, with the JSON of the apps", set(entries) == {"library.json", "Pokémon/Pokémon.png", "Pokémon/Pokémon_corners.json", "Pokémon/card.png", "Pokémon/lines.png", "other/other.png", "other/other-info.json", "Pokémon/project.json", "other/project.json"}
           and json.loads(entries["Pokémon/Pokémon_corners.json"])["points"]["top"] == [[10, 1], [20, 1]], list(entries))
     with zipfile.ZipFile(one.value.path()) as z:
         check("backup: of one project only its pictures", len([n for n in z.namelist() if n.endswith(".png")]) == 3, z.namelist())
@@ -784,10 +862,124 @@ def backup(browser, url: str, args) -> None:
     check("load: a ZIP packed again, without its damaged picture", said(third, "Loaded 3 pictures") and said(third, "1 picture of the backup is damaged") and third.evaluate(saved_points, photo_id) == 10)
     third.locator(".toast__button", has_text="Undo").last.click()
     check("load: Undo takes everything back, also the points", until(third, "() => document.querySelectorAll('.picture').length === 0") and third.evaluate(saved_points, photo_id) == 99)
+
+    # Edited by hand: one project deleted, the list still names it
+    fewer = io.BytesIO()
+    with zipfile.ZipFile(fewer, "w") as z:
+        for name, data in entries.items():
+            if name == "Pokémon/project.json":
+                listed = json.loads(data)
+                card = next(p for p in listed["pictures"] if p.get("made"))
+                card["made"]["record"] = (card["made"].get("record") or {}) | {"maker": {"version": "99.0.0", "output": 99}}
+                data = json.dumps(listed)
+            if not name.startswith("other/"):
+                z.writestr(name, data)
+    third.locator('[data-role="file"]').set_input_files([whole | {"buffer": fewer.getvalue()}])
+    check("load: a folder deleted by hand is said, not as damage", said(third, "Loaded 3 pictures") and said(third, "Not in this file, though its list names it: other.png") and tree(third, "Pokémon") == ["original", "straight", "line art"], third.evaluate("said"))
+    check("load: a picture of a version that works differently is said", said(third, "1 picture was made by a version of the app that works differently"), third.evaluate("said"))
     third.locator('[data-role="file"]').set_input_files([{"name": "x.zip", "mimeType": "application/zip", "buffer": b"nothing"}])
     check("load: no backup", said(third, "x.zip cannot be loaded: not a ZIP file"))
     third.close()
     here.close()
+
+
+def settings(browser, url: str, args) -> None:
+    """The settings of print bleed: as a file, and with a kept result."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = open_page(context, url, "bleed.html")
+    ready = lambda p: until(p, "() => CS.bleedApp.settled && CS.bleedApp.result")  # noqa: E731
+    now = lambda p: p.evaluate("() => { const s = CS.bleedApp.settings; return [s.all, s.unit, s.method, s.inset]; }")  # noqa: E731
+    is_now = lambda p, x: until(p, "(x) => { const s = CS.bleedApp.settings; return CS.bleedApp.settled && JSON.stringify([s.all, s.unit, s.method, s.inset]) === JSON.stringify(x); }", x)  # noqa: E731
+
+    def change(p, preset: str, inset: str) -> None:
+        p.locator(".quick-settings, .side-panel").get_by_role("button", name=preset).first.click()
+        p.locator('[name="inset"]').fill(inset)
+        p.locator('[name="inset"]').dispatch_event("change")
+        ready(p)
+
+    # as a file
+    page.locator('[data-role="file"]').set_input_files([SCAN])
+    ready(page)
+    change(page, "3 mm", "2")
+    mine = now(page)
+    with page.expect_download() as dl:
+        choose(page, "save", "settings")
+    data = Path(dl.value.path()).read_bytes()
+    record, file = json.loads(data), {"name": "print shop.json", "mimeType": "application/json", "buffer": data}
+    check("settings: the name of the file", dl.value.suggested_filename.endswith("-bleed.json"), dl.value.suggested_filename)
+    check("settings: its fields", record["app"] == "bleed" and record["maker"]["output"] >= 1 and record["sha256"] == hashlib.sha256(SCAN["buffer"]).hexdigest() and record["size"] == [630, 880]
+          and record["settings"]["all"] == 3 and record["settings"]["inset"] == 2 and record["settings"]["smear_radius"] == 2, record)
+    change(page, "None", "0")
+    other = now(page)
+    page.locator('[data-role="file"]').set_input_files([file])
+    check("settings: a file brings them back", is_now(page, mine) and said(page, "Settings from print shop.json loaded"), now(page))
+    page.keyboard.press("Control+z")
+    check("settings: one undo brings back the others", is_now(page, other), now(page))
+    page.locator('[data-role="file"]').set_input_files([OTHER, file])
+    check("settings: with another card in one drop", is_now(page, mine) and until(page, "() => document.querySelector('[data-role=\"file-name\"]').textContent === 'IMG_9.png'"), now(page))
+    page.locator('[data-role="file"]').set_input_files([corners(SCAN)])
+    check("settings: JSON of another app is refused", said(page, "holds no settings of print bleed") and now(page) == mine)
+    newer = record | {"maker": {"version": "99.0.0", "output": 99}}
+    page.locator('[data-role="file"]').set_input_files([file | {"buffer": json.dumps(newer).encode()}])
+    check("settings: a warning if the app works differently now", said(page, "made by a newer version of print bleed (99.0.0)"), page.evaluate("said"))
+
+    # with a kept result
+    page.locator('[data-role="file"]').set_input_files([SCAN])
+    until(page, "() => document.querySelector('[data-role=\"file-name\"]').textContent.startsWith('scan') && CS.bleedApp.settled && CS.bleedApp.result")
+    continue_in(page)
+    pick(page, "keep")
+    said(page, "Kept")
+    change(page, "None", "0")
+    page.goto(url + "library.html")
+    page.wait_for_function(READY)
+    page.locator(".picture").last.click()
+    link = page.locator('.open-in__app[href^="bleed.html"]')
+    check("settings: the library says that the bleed opens with its settings", "with its settings" in link.inner_text() and "with its settings" not in page.locator('.open-in__app[href^="lineart.html"]').inner_text(), link.inner_text())
+    shot(page, args, "with-settings")
+    link.click()
+    page.wait_for_url("**/bleed.html**")
+    check("settings: it opens its card with them", is_now(page, mine) and until(page, "() => document.querySelector('[data-role=\"file-name\"]').textContent === 'scan <1>.png'"), now(page))
+    check("settings: that is said", said(page, "Settings of scan"), page.evaluate("said"))
+    check("settings: nothing has changed, so it is in the library already", "Already there, unchanged" in continue_in(page))
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+z")
+    check("settings: undo brings back those from before", is_now(page, other), now(page))
+    page.close()
+
+    # before a card is open, and as JSON in the library
+    page = open_page(context, url, "bleed.html")
+    page.locator('[data-role="file"]').set_input_files([file])
+    check("settings: without a card they count for the next one", is_now(page, mine) and said(page, "Settings from print shop.json loaded"), now(page))
+    change(page, "None", "0") if page.evaluate("() => !!CS.bleedApp.result") else page.keyboard.press("Control+z")
+    page.goto(url + "library.html")
+    page.wait_for_function(READY)
+    add(page, OTHER, file | {"buffer": json.dumps(record | {"name": OTHER["name"], "sha256": hashlib.sha256(OTHER["buffer"]).hexdigest()}).encode()})
+    page.locator(".picture", has=page.locator('img[title="Print bleed: settings from JSON"]')).click()
+    link = page.locator('.open-in__app[href^="bleed.html"]')
+    check("settings: attached JSON is for print bleed", "fits the attached JSON" in link.inner_text(), link.inner_text())
+    link.click()
+    page.wait_for_url("**/bleed.html**")
+    check("settings: and is loaded there", is_now(page, mine) and said(page, "Settings from print shop.json"), now(page))
+    page.close()
+
+    # the output of the corner picker
+    page = open_page(context, url, "picker.html")
+    page.locator('[data-role="file"]').first.set_input_files([PHOTO])
+    until(page, "() => CS.app.store.getState().image")
+    outline(page, 60)
+    fields = "() => ['resolution', 'margin', 'transparent', 'radius'].map((n) => { const e = document.querySelector(`[name=\"${n}\"]`); return e.type === 'checkbox' ? e.checked : e.value; })"
+    set_fields = """([dpi, margin, transparent, radius]) => { for (const [n, v] of Object.entries({ resolution: dpi, margin, transparent, radius })) {
+      const e = document.querySelector(`[name="${n}"]`); if (e.type === 'checkbox') e.checked = v; else e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); } }"""
+    page.evaluate(set_fields, ["600", "12", True, "80"])
+    wanted = page.evaluate(fields)
+    continue_in(page)
+    pick(page, "keep")
+    said(page, "Kept")
+    page.evaluate(set_fields, ["original", "0", False, "100"])
+    straight = page.evaluate("async () => { const i = (await " + "(" + ITEMS + ")()" + ").find((x) => x.made?.app === 'picker'); return i.id; }")
+    page.goto(f"{url}picker.html?item={straight}")
+    check("settings: a straightened card brings back its output", until(page, f"(w) => JSON.stringify(({fields})()) === JSON.stringify(w)", wanted), (page.evaluate(fields), wanted))
+    context.close()
 
 
 def no_library(browser, url: str) -> None:
@@ -840,8 +1032,12 @@ def main() -> int:
         browser = p.chromium.launch()
         if "page" in args.sections:
             main_page(browser.new_context(viewport={"width": 1280, "height": 800}), url, args)
+        if "structure" in args.sections:
+            structure(browser, url, args)
         if "handover" in args.sections:
             handover(browser.new_context(viewport={"width": 1280, "height": 800}), url, args)
+        if "settings" in args.sections:
+            settings(browser, url, args)
         if "sharing" in args.sections:
             sharing(browser, url, args)
         if "backup" in args.sections:

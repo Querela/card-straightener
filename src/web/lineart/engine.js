@@ -6,6 +6,7 @@
 import { createLocalDetector } from '../detect/client.js';
 import { createModels } from '../detect/models.js';
 import { missingBytes } from '../detect/offline.js';
+import { maker, usedModels } from '../lib/maker.js';
 import { createBridge } from '../lib/storage.js';
 
 /** @typedef {{name: string, sha: string, file: File, bitmap: ImageBitmap, path?: string}} Card path: on the backend, once uploaded */
@@ -142,19 +143,22 @@ export function createEngine(env) {
       return models.inUse().includes(name);
     },
     /**
-     * The drawing: `pictures.info` of the backend, or {superseded: true} if a newer call replaced this one.
+     * The drawing: `pictures.info` of the backend with what made it (`maker`), or {superseded: true} if a newer call replaced this one.
      * @param {Card} card @param {Record<string, any>} options @param {boolean} colors @returns {Promise<any>}
      */
     async run(card, options, colors) {
       const mine = ++turn;
-      if (source() === 'browser') return local.lineart(card.sha, card.bitmap, { models: models.inUse(), options, colors });
+      if (source() === 'browser') {
+        const here = await local.lineart(card.sha, card.bitmap, { models: models.inUse(), options, colors });
+        return { ...here, maker: maker('lineart', { where: 'browser', models: usedModels(here.used, local.manifest?.models) }) };
+      }
       const p = await path(card);
       await last.catch(() => {});
       if (mine !== turn) return { superseded: true };
       const job = bridge.lineart({ path: p, options, colors });
       last = job.catch(() => {});
       const info = await job;
-      return mine === turn ? info : { superseded: true };
+      return mine === turn ? { ...info, maker: maker('lineart', { where: 'backend', models: usedModels(info.used) }) } : { superseded: true };
     },
     /** A picture of that drawing. @param {Card} card @param {Record<string, any>} options @param {string} name @returns {Promise<ImageBitmap>} */
     async picture(card, options, name) {

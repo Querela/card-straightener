@@ -116,17 +116,19 @@ function findRecord(records, image) {
 // Section: belonging — the app and the picture of a record
 // ==========================================================================
 
+/** @typedef {'picker' | 'bleed' | 'lineart' | 'info'} App */
 /**
- * The app that a record is for: card info has the boxes of a card, the picker points, pins or a quad. null: neither.
- * @param {any} rec @returns {'picker' | 'info' | null}
+ * The app that a record is for: settings name theirs (settings-record.js), card info has the boxes of a card, the picker points, pins or a quad. null: none.
+ * @param {any} rec @returns {App | null}
  */
 function appOf(rec) {
   if (!rec || typeof rec !== 'object') return null;
+  if ((rec.app === 'bleed' || rec.app === 'lineart') && rec.settings && typeof rec.settings === 'object') return rec.app;
   if (rec.layout || rec.edited || rec.boxes) return 'info';
   return recordPicks(rec) ? 'picker' : null;
 }
 
-/** @typedef {{app: 'picker' | 'info', record: any, match: 'sha256' | 'name' | 'none', file?: string}} Attached file: the name of the JSON file */
+/** @typedef {{app: App, record: any, match: 'sha256' | 'name' | 'none', file?: string}} Attached file: the name of the JSON file */
 
 const LARGEST = 50e6; // bytes: a larger file is no JSON of the apps
 

@@ -6,6 +6,7 @@ import {
   adoptedState, bendRecord, cardOf, cornerRecord, CORNERS, createStore, derive, EDGES, fromPicks, initialState, measureJSON, measureText,
   picks as picksOf, placesCorner, statusHint,
 } from './picker.js';
+import { maker } from '../lib/maker.js';
 import { doubts, findRecord, overlappingCard, parseCornerFile, quadIoU, recordPicks } from '../lib/records.js';
 import {
   countPoints, createBridge, loadLocal, LOCAL_BRIDGE, localKey, probe, removeLocal, saveLocal, sha256,
@@ -476,6 +477,7 @@ async function offerRestore(sha, annotations, { only, kept = [], record, attache
         startedFrom = k.id;
         store.dispatch({ type: 'setEditing', card: null }); // it is no annotation of the backend
         store.dispatch({ type: 'restorePicks', picks: k.record });
+        preview.setFields(k.record.output);
       } });
   }
   /** @type {string[]} */ const warnings = [];
@@ -957,6 +959,9 @@ async function cardFile() {
   return null;
 }
 
+/** What Save: JSON writes. @param {any} s */
+const savedRecord = (s) => ({ ...cornerRecord(s, derive(s)), output: preview.fields(), maker: maker('picker') });
+
 /** For Continue in. @returns {import('../ui/handover.js').Shown | null} */
 function shown() {
   const s = store.getState();
@@ -966,7 +971,7 @@ function shown() {
   const about = [`${width} px wide (${Math.round(preview.dpi())} dpi)`, margin ? `margin ${margin} px` : '', transparent && radiusRatio ? 'rounded corners' : 'square corners', bent ? 'bends straightened' : ''];
   return {
     what: 'The straightened card', noun: 'card', source: original, from: startedFrom, file: cardFile,
-    made: { key: JSON.stringify([picksOf(s), width, margin, transparent, transparent && radiusRatio, !!bent]), about: about.filter(Boolean).join(', '), record: cornerRecord(s, derive(s)) },
+    made: { key: JSON.stringify([picksOf(s), width, margin, transparent, transparent && radiusRatio, !!bent]), about: about.filter(Boolean).join(', '), record: savedRecord(s) },
   };
 }
 
@@ -1106,7 +1111,7 @@ async function onAction(action, el, value) {
       break;
     }
     case 'export-json':
-      if (s.image) downloadJSON(cornerRecord(s, derive(s)), `${stem(s.image.name)}_corners.json`);
+      if (s.image) downloadJSON(savedRecord(s), `${stem(s.image.name)}_corners.json`);
       break;
     default: break;
   }

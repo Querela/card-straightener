@@ -2,10 +2,12 @@
 
 Collected from the plans, which now link here. Each section names the plan the items came from. Raw ideas that are not planned yet stay in [02-ideas.md](02-ideas.md).
 
+## 39 — Library structure and settings ([39-library-structure.md](39-library-structure.md))
+
+- Use the measured needs of the tests (`tests/resources.json`) to run the parts that fit side by side. In one trial with a single file, one thread for OpenBLAS and two to four for OpenCV saved about 30 % of the processor time at the same duration (`OPENBLAS_NUM_THREADS`, `OPENCV_FOR_THREADS_NUM`); files that use many cores, such as `test_icons.py`, are not tried.
+
 ## 37 — Library ([37-library.md](37-library.md))
 
-- Line art marks and bleed settings per picture; both apps keep only general settings. The library records the settings a result was made with, but does not restore them.
-- Check on an Android phone: share one picture, several, a picture with JSON, only JSON. Whether the JSON arrives, and with which type, is up to the sending app.
 - Synchronising between devices (the backup file moves a library by hand); the pictures of the backend (`examples/`) in the library.
 
 ## 36 — Measuring in all apps ([36-measure-all.md](36-measure-all.md))

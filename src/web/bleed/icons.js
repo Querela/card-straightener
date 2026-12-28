@@ -1,6 +1,6 @@
 // @ts-check
 /* The icons of the print bleed page's menus. How they are drawn: ../ui/icons.js. */
-import { ACCENT, CARD, DARK, INK, path, PHOTO, rect, registerIcons, WHITE } from '../ui/icons.js';
+import { ACCENT, CARD, DARK, INK, JSON_FILE, path, PHOTO, PNG_FILE, rect, registerIcons, WHITE } from '../ui/icons.js';
 
 const YELLOW = '#ffd54f', RED = '#ff6b6b', BLUE = '#4fc3f7', GREEN = '#81c784'; // of an invented card
 const CUT = 'var(--guide-cut)', SAFE = 'var(--guide-safe)';
@@ -32,6 +32,7 @@ registerIcons({
     compare: /** @type {[number, number, string][]} */ ([[2, 1.6, YELLOW], [11.5, 1.6, RED], [21, 1.6, BLUE], [2, 10.8, GREEN], [11.5, 10.8, PHOTO], [21, 10.8, CARD]])
       .map(([x, y, c]) => rect(x, y, 7, 7.6, 0.8, INK, c, 1.1)).join(''),
   },
+  save: { png: PNG_FILE, settings: JSON_FILE },
   guides: {
     cut: area(3, 1.5, 24, 17, '#59626e') + rect(6.5, 4, 17, 12, 3.5, CUT, 'none', 1.7),
     safe: area(3, 1.5, 24, 17, '#59626e') + `<rect x="7.5" y="5" width="15" height="10" fill="none" stroke="${SAFE}" stroke-width="1.6" stroke-dasharray="2.6 1.8"/>`,

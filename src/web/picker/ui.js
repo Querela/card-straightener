@@ -820,6 +820,27 @@ function createPreviewPanel(root, store, getSource) {
     options,
     /** The options for the current points, without rendering (for the Edges tab). */
     settings() { sync(); return options(); },
+    /** The fields as they are saved with a card. radius: % of a standard card's; bend: straighten bends */
+    fields() {
+      sync();
+      const o = options();
+      return { resolution: resolution.value, width: o.width, margin: o.margin, transparent: o.transparent, radius: Math.round(100 * o.radiusRatio / CORNER_RADIUS_RATIO), bend: inputs.debend.checked };
+    },
+    /** Set the fields from a saved card; what is missing or wrong stays as it is. The points have to be set before. @param {any} saved see `fields` */
+    setFields(saved) {
+      if (!saved || typeof saved !== 'object') return;
+      sync();
+      if ([...resolution.options].some((o) => o.value === saved.resolution)) resolution.value = saved.resolution;
+      const within = (/** @type {any} */ v, /** @type {number} */ min, /** @type {number} */ max) => Number.isFinite(v) && v >= min && v <= max;
+      if (resolution.value === 'custom' && within(saved.width, 50, 6000)) inputs.width.value = String(saved.width);
+      if (within(saved.margin, -500, 500)) inputs.margin.value = String(saved.margin);
+      if (within(saved.radius, 0, 200)) inputs.radius.value = String(saved.radius);
+      if (typeof saved.transparent === 'boolean') inputs.transparent.checked = saved.transparent;
+      if (typeof saved.bend === 'boolean') inputs.debend.checked = saved.bend;
+      updateResets();
+      syncWidth();
+      schedule();
+    },
     upscale,
     /** Print resolution of the current card width. */
     dpi() { return widthDpi(options().width); },

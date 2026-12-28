@@ -371,6 +371,83 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: one tick shows the legend", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend"))
 
 
+def settings(page: Page, url: str, image: Path, shots: Path | None) -> None:
+    """The settings as a file, and with a kept drawing."""
+    def load(record: dict, *more: str, name: str = "mine.json") -> None:
+        page.evaluate("() => document.querySelector('[data-role=\"toasts\"]').replaceChildren()")
+        page.set_input_files('[data-role="file"]', [*({"name": m, "mimeType": "image/png", "buffer": other} for m in more),
+                                                    {"name": name, "mimeType": "application/json", "buffer": json.dumps(record).encode()}])
+
+    def says(text: str) -> bool:
+        try:
+            page.locator(".toast", has_text=text).last.wait_for(timeout=30_000)
+            return True
+        except PlaywrightTimeout:
+            print("     said:", page.locator(".toast").all_inner_texts())
+            return False
+
+    out = io.BytesIO()
+    Image.open(image).convert("RGB").resize((315, 440)).save(out, "PNG")
+    other = out.getvalue()
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    page.click('[data-preset="simple"]')
+    wait_drawn(page, "CS.lineart.settings.colors === 8")
+
+    # a file, and what it holds
+    name, data = saved(page, "settings")
+    record = json.loads(data)
+    used = {n: f[0]["sha256"][:12] for n, f in state(page, "info.used").items()}
+    check("settings: a file with all of them", name == f"{image.stem}-lineart.json" and record["app"] == "lineart" and record["settings"]["colors"] == 8 and record["settings"]["gap"] == 6 and "mark_poor" not in record["settings"], str(record))
+    check("settings: and with what made the drawing", record["maker"]["where"] == "backend" and record["maker"]["output"] >= 1 and record["maker"].get("version")
+          and {n: h.split("+")[0] for n, h in record["maker"]["models"].items()} == used, str(record["maker"]))
+
+    # with marks, a frame and pens that this browser does not have
+    pens = PALETTE["colors"][:4]
+    full = record | {"settings": record["settings"] | {"numbers": True, "palette": "elsewhere", "palette_name": "Test pens", "pens": pens, "window": [0.1, 0.1, 0.9, 0.6],
+                                                       "marks": [{"kind": "remove", "x": 0.4, "y": 0.4}]}}
+    page.click('[data-preset="detailed"]')
+    wait_drawn(page, "CS.lineart.settings.colors === 22")
+    load(full)
+    check("settings: it is said that the pens are new here", says("Its pens are here now as the palette Test pens (2)"))  # first: the message goes by itself
+    check("settings: they come back, with marks and frame, and the page by numbers is shown", wait_drawn(page, "CS.lineart.settings.colors === 8 && CS.lineart.settings.marks.length === 1 && CS.lineart.settings.window[3] === 0.6 && CS.lineart.shown === 7"), str(state(page, "settings")))
+    check("settings: the pens become a palette of their own", page.evaluate("() => CS.lineart.palettes.pens(CS.lineart.settings.palette).length") == 4
+          and page.evaluate("() => CS.lineart.palettes.pens('test').length") == len(PALETTE["colors"]), str(state(page, "settings.palette")))
+    if shots:
+        page.screenshot(path=str(shots / "lineart-settings.png"))
+    page.keyboard.press("Control+z")
+    check("settings: one undo brings back the others", wait_drawn(page, "CS.lineart.settings.colors === 22 && !CS.lineart.settings.marks.length && !CS.lineart.settings.window"), str(state(page, "settings")))
+    plain = full | {"settings": full["settings"] | {"numbers": False}}
+    load(plain, "other.png")
+    check("settings: another card gets them without marks and frame", says("Left out, as they belong to another picture: the marks and the frame") and wait_drawn(page, "CS.lineart.settings.colors === 8 && !CS.lineart.settings.marks.length"), str(state(page, "settings")))
+    check("settings: that the other card needs other models is no warning", page.locator(".toast", has_text="may differ").count() == 0)
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    load(record | {"maker": {"version": "0.1.0", "output": 99, "models": {"edges": "0" * 12}}})
+    check("settings: a warning if the drawing may differ, with the reasons", says("made by a newer version of line art (0.1.0); the model for edges is"))
+
+    # with a kept drawing
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    load(record | {"settings": record["settings"] | {"window": [0.1, 0.1, 0.9, 0.6]}})
+    wait_drawn(page, "CS.lineart.settings.window")
+    _, kept = keep_in_library(page)
+    page.click('[data-preset="detailed"]')
+    wait_drawn(page, "CS.lineart.settings.colors === 22")
+    drawing = page.evaluate("""async () => { const db = await new Promise((r) => { const q = indexedDB.open('cs-library'); q.onsuccess = () => r(q.result); });
+      return new Promise((r) => { const q = db.transaction('items').objectStore('items').getAll(); q.onsuccess = () => r(q.result.find((i) => i.made).id); }); }""")
+    page.goto(f"{url}?item={drawing}")
+    check("settings: a kept drawing opens its card with them", wait_drawn(page, "CS.lineart.settings.colors === 8 && CS.lineart.settings.window && CS.lineart.settings.window[3] === 0.6")
+          and page.locator('[data-role="file-name"]').inner_text() == image.name, str(state(page, "settings")))
+    check("settings: that is said, without a warning", says(f"Settings of {kept[0]['name']} loaded") and page.locator(".toast", has_text="may differ").count() == 0)
+    page.click('.combo-button[data-combo="continue"] button')
+    menu = page.locator('.combo-button__menu[data-combo="continue"]')
+    menu.wait_for(state="visible")
+    check("settings: it is in the library already", "Already there, unchanged" in menu.inner_text(), menu.inner_text())
+
+
 def sent(page: Page) -> dict:
     """The settings without those that only the page knows."""
     return {k: v for k, v in state(page, "settings").items() if k in asdict(LineartOptions())}
@@ -629,7 +706,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SM9_EN_53.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "numbers", "measuring", "static"), default=["backend", "numbers", "measuring", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "numbers", "settings", "measuring", "static"), default=["backend", "numbers", "settings", "measuring", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -645,6 +722,8 @@ def main() -> int:
             with_backend(browser, backend, args.image, args.shots)
         if "numbers" in args.sections:
             with_backend(browser, numbers_and_pens, args.image, args.shots)
+        if "settings" in args.sections:
+            with_backend(browser, settings, args.image, args.shots)
         if "measuring" in args.sections:
             with_backend(browser, measuring, args.image, args.shots)
         if "static" in args.sections:

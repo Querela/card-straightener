@@ -32,7 +32,7 @@
 
     <div class="toolbar__group">
       <div class="combo-button" data-combo="continue" role="group" aria-label="Continue in"></div>
-      <button type="button" class="toolbar__button" data-action="save" disabled title="Save the card with its bleed as PNG; the file records the dpi (Ctrl+S)"><span class="combo-button__label combo-button__label--keep">Save:</span> PNG</button>
+      <div class="combo-button" data-combo="save" role="group" aria-label="Save"></div>
     </div>
     <div class="toolbar__group toolbar__group--end">
       <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help (?)" aria-label="Help">?</button>
@@ -67,7 +67,7 @@
 
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
   <dialog class="dialog" data-role="dialog"></dialog>
-  <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
+  <input type="file" accept="image/*,.avif,.webp,.json,application/json" multiple data-role="file" hidden>
 
   <script type="module" src="bleed/app.js"></script>
 </body>

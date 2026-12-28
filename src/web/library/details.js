@@ -3,8 +3,9 @@
  * that a note is not disturbed while it is written.
  */
 import { $, APPS, esc } from '../ui/components.js';
-import { itemURL } from '../ui/handover.js';
+import { itemURL, opensSource } from '../ui/handover.js';
 import { isCardShaped, pointsChanged, versionOf, when } from '../lib/library.js';
+import { cleanMaker } from '../lib/maker.js';
 import { annotated, size } from './texts.js';
 
 /** @typedef {import('../lib/library.js').Item} Item */
@@ -68,8 +69,8 @@ function createDetails(root, notes) {
       const own = annotated(annotations, item.attached), { made } = item, app = APPS.find((a) => a.id === made?.app);
       const facts = [
         ['Size', `${item.width} × ${item.height} px · ${size(item.size)}`],
-        ...(made && parent ? [['Made from', parent.name + (pointsChanged(item, versions) ? ' (its points changed since)' : '')]] : []),
-        made ? ['With', `${app?.name}, ${when(made.time)}`] : ['Added', when(item.added)],
+        ...(made && parent ? [['Made from', parent.name + (pointsChanged(item, versions) ? ' (its points changed since)' : '')]] : made ? [['Made from', 'a picture that was removed']] : []),
+        made ? ['With', [app?.name, cleanMaker(made.record?.maker)?.version].filter(Boolean).join(' ') + `, ${when(made.time)}`] : ['Added', when(item.added)],
         ...(versions.length > 1 ? [['Version', `${versionOf(versions, item)}${versions[0].id === item.id ? ', the newest' : ` (the newest is ${versionOf(versions, versions[0])})`}`]] : []),
         ...(made?.about ? [['Settings', made.about]] : []),
         ...own.map((a) => [APPS.find((x) => x.id === a.app)?.name || '', a.text]),
@@ -77,11 +78,11 @@ function createDetails(root, notes) {
       $(root, '[data-role="facts"]').innerHTML = facts.map(([name, text]) => `<dt>${esc(name)}</dt><dd>${esc(text)}</dd>`).join('');
 
       // A flat card needs no straightening, so the picker is the last; on what it made itself, it changes the outline.
-      const outline = !!parent && made?.app === 'picker', last = made || isCardShaped(item.width, item.height) ? 'picker' : '';
+      const last = made || isCardShaped(item.width, item.height) ? 'picker' : '';
       const fits = new Set((item.attached || []).filter((a) => !a.used).map((a) => /** @type {string} */ (a.app)));
       $(root, '[data-role="open-in"]').innerHTML = [...APPS.filter((a) => a.id !== last), ...APPS.filter((a) => a.id === last)].map((a) =>
         `<a class="open-in__app${fits.has(a.id) ? ' open-in__app--fits' : ''}" href="${itemURL(a.page, item?.id || '')}" title="${esc(a.text)}"><img src="${a.icon}" width="26" height="26" alt="">`
-        + `<span>${esc(a.name)}${outline && a.id === 'picker' ? '<small>change its outline</small>' : fits.has(a.id) ? '<small>fits the attached JSON</small>' : ''}</span></a>`).join('');
+        + `<span>${esc(a.name)}${item && opensSource(item, a.id) ? `<small>${a.id === 'picker' ? 'change its outline' : 'with its settings'}</small>` : fits.has(a.id) ? '<small>fits the attached JSON</small>' : ''}</span></a>`).join('');
 
       if (!unsaved && document.activeElement !== field && field.value !== (item.note || '')) field.value = item.note || '';
       const before = item.previousNote;

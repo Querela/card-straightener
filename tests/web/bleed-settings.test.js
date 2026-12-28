@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  bleedSpec, DEFAULTS, defaultFor, FIELDS, fromStored, guidesFromStored, METHODS, PRESETS, presetOf, shows, toOptions, toStored, withChange, withPreset,
+  bleedSpec, DEFAULTS, defaultFor, FIELDS, fromStored, guidesFromStored, METHODS, PRESETS, presetOf, shows, toOptions, toRecord, toStored, withChange, withPreset,
 } from '../../src/web/bleed/settings.js';
 
 test('bleed settings: every row has a default, and every choice exists', () => {
@@ -46,4 +46,12 @@ test('bleed settings: storage, also from before 0.9.0', () => {
 test('bleed settings: options for the computation', () => {
   assert.deepEqual(toOptions(DEFAULTS), { bleed: '0.125in', method: 'auto', color_mode: 'along', inset: 0, band: null, corners: 'auto', dpi: null, smear_radius: 2, inpaint_radius: 5 });
   assert.equal(toOptions({ ...DEFAULTS, resolution: '300' }).dpi, 300);
+});
+
+test('bleed settings: a file has all of them, and they come back as they were', () => {
+  assert.deepEqual(Object.keys(toRecord(DEFAULTS)).sort(), Object.keys(DEFAULTS).sort());
+  const s = { ...DEFAULTS, unit: 'mm', perSide: true, all: 3, top: 1, right: 2, bottom: 3, left: 4, method: 'color', color_mode: 'sides', smear_radius: 4, inpaint_radius: 9, corners: 'none', inset: 2, band: 12, resolution: '600' };
+  for (const k of Object.keys(DEFAULTS)) assert.notDeepEqual(/** @type {any} */ (s)[k], DEFAULTS[k], `${k} is not tested`);
+  assert.deepEqual(fromStored(JSON.parse(JSON.stringify(toRecord(s)))), s);
+  assert.equal(fromStored(toRecord({ ...DEFAULTS, all: null })).all, 0); // an empty field is no bleed, not the default
 });

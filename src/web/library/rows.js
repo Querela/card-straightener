@@ -16,6 +16,8 @@ const GROUPS = /** @type {const} */ ([
   { value: 'finished', label: 'Finished', title: 'Something was made from them' },
 ]);
 
+const MOST_BEHIND = 4; // pictures drawn behind the front one of a stack: each is closer to the one before, a fifth could not be seen
+
 /** @param {typeof APPS[number]['id']} id */
 const app = (id) => /** @type {typeof APPS[number]} */ (APPS.find((a) => a.id === id));
 
@@ -32,7 +34,7 @@ function rowsHTML(projects, { thumb, annotations, open = new Set(), folded: isFo
     // Behind the newest one lie the earlier ones, except those that something was made from: that must be seen.
     const used = new Set(project.items.map((i) => i.parent)), first = versions[versions.length - 1].id;
     const behind = newest ? versions.slice(1).filter((v) => !used.has(v.id)).length : 0, folded = behind > 0 && !open.has(first);
-    const one = single(item, project, versions, folded ? Math.min(behind, 2) : 0);
+    const one = single(item, project, versions, folded ? Math.min(behind, MOST_BEHIND) : 0);
     return behind ? `<div class="versions">${one}<button type="button" class="versions__toggle" data-action="versions" data-value="${first}" aria-expanded="${!folded}">${folded ? `+ ${count(behind, 'earlier version')}` : 'fold versions'}</button></div>` : one;
   }
 
@@ -80,7 +82,7 @@ function rowsHTML(projects, { thumb, annotations, open = new Set(), folded: isFo
       <header class="project__head"><button type="button" class="project__star${star ? ' project__star--on' : ''}" data-action="star" data-value="${id}" aria-pressed="${star}" title="${star ? 'Remove the star' : 'Mark with a star'}" aria-label="Star">${star ? '★' : '☆'}</button>
         <span class="project__name" title="${esc(head.name)}">${esc(head.name)}</span>${small ? '' : `<span class="project__facts">${esc(facts(project, now))}</span>`}
         ${fold}<button type="button" class="project__menu" data-action="menu" data-value="${id}" aria-haspopup="menu" title="Group, backup, remove" aria-label="Group, backup, remove">⋮</button></header>
-      <div class="project__tree">${folded ? single(head, project, versionsOf(items, head), Math.min(results, 2)) : project.tree.map((n) => tree(n, project)).join('')}${small ? `<span class="project__none">${made}${none.map((t) => `<span>${esc(t)}</span>`).join('')}</span>` : ''}</div>
+      <div class="project__tree">${folded ? single(head, project, versionsOf(items, head), Math.min(results, MOST_BEHIND)) : visible(project.tree, project).map((n) => tree(n, project)).join('<span class="project__divider"></span>')}${small ? `<span class="project__none">${made}${none.map((t) => `<span>${esc(t)}</span>`).join('')}</span>` : ''}</div>
     </article>`;
   }
 

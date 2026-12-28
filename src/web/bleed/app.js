@@ -8,18 +8,20 @@ import {
 import { menuIcon } from '../ui/icons.js';
 import { cardView, createMeasuring, measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import { createPanZoom } from '../ui/stage.js';
-import { CONTINUE_HELP, createContinueIn, forgetItem, openItem } from '../ui/handover.js';
+import { CONTINUE_HELP, createContinueIn, forgetItem, idOf, openItem, sortFiles } from '../ui/handover.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { addBleed, CARD_W_MM, cardDpi, formatPad, MM_PER_INCH, parseLengths } from '../lib/bleed.js';
-import { createHistory } from '../lib/history.js';
+import { createHistory, same } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { maker } from '../lib/maker.js';
 import { boxOffset } from '../lib/measure.js';
+import { settingsRecord, takenText, warningText } from '../lib/settings-record.js';
 import { offerUpdates } from '../lib/update.js';
-import { canvasPNG, CORNER_RADIUS_RATIO, downloadBlob, stem } from '../lib/warp.js';
+import { canvasPNG, CORNER_RADIUS_RATIO, downloadBlob, downloadJSON, stem } from '../lib/warp.js';
 import './icons.js'; // registers them
 import { createPanel } from './panel.js';
 import {
-  bleedSpec, chosenDpi, defaultFor, FIELDS, fromStored, GUIDES, guidesFromStored, methodName, METHODS, PRESETS, toOptions, toStored, withChange, withPreset,
+  bleedSpec, chosenDpi, defaultFor, FIELDS, fromStored, GUIDES, guidesFromStored, methodName, METHODS, PRESETS, toOptions, toRecord, toStored, withChange, withPreset,
 } from './settings.js';
 // The modules as namespaces, only for the window.CS hook at the end.
 import * as bleed from '../lib/bleed.js';
@@ -33,6 +35,10 @@ const VIEWS = [
 const GUIDE_ENTRIES = [
   { value: 'cut', label: 'Cut line', title: 'Where the card is cut, with its rounded corners' },
   { value: 'safe', label: 'Safe area', title: 'Keep text inside, in case the cut is off' },
+];
+const SAVES = [
+  { value: 'png', label: 'PNG', title: 'The card with its bleed; the file records the dpi' },
+  { value: 'settings', label: 'Settings', title: 'These settings as JSON. Open or drop the file here to use them again, also for another card' },
 ];
 /** The tiles of the compare view: label, method, colour mode. */
 const VARIANTS = /** @type {[string, string, string | null][]} */ ([
@@ -50,7 +56,7 @@ const KEYS = [
   ...MEASURE_KEYS,
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-combo="continue"]', key: 'I', press: 'i' },
-  { button: '[data-action="save"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
 ];
@@ -63,8 +69,9 @@ const $ = (sel) => document.querySelector(sel);
 // ==========================================================================
 
 /** @typedef {{width: number, pixels: ImageData}} Card */
-/** @type {{name: string, file: File, pixels: ImageData, bitmap: ImageBitmap} | null} */
+/** @type {{name: string, file: File, sha256: string, pixels: ImageData, bitmap: ImageBitmap} | null} */
 let source = null;
+/** @type {string | undefined} the kept version whose settings were loaded, or that was made last */ let startedFrom;
 /** @type {Card | null} the source at the chosen resolution */
 let card = null;
 /** @type {ReturnType<typeof addBleed> | null} */
@@ -140,7 +147,8 @@ const panel = createPanel($('[data-role="settings"]'), {
 createSidePanel($('[data-role="side"]'), () => {}).show('settings');
 // The settings are kept for the next visit, and the card is unchanged on the disk: leaving loses nothing.
 createAppSwitcher($('[data-role="apps"]'), 'bleed');
-const continueIn = createContinueIn($('[data-combo="continue"]'), 'bleed', { shown, toasts });
+const continueIn = createContinueIn($('[data-combo="continue"]'), 'bleed', { shown, toasts, onKept: (id) => { startedFrom = id; } });
+const saveCombo = createComboButton($('[data-combo="save"]'), { label: 'Save', options: SAVES, split: true, key: 'Ctrl+S', more: 'the settings', onSelect: (v) => { if (v === 'settings') saveSettings(); else void save(); } });
 const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'V', onSelect: setView });
 const guidesCheck = createCheckButton($('[data-combo="guides"]'), {
   label: 'Guides', title: 'Lines on the picture, not in the file: switch them all off or on (L)', options: GUIDE_ENTRIES, showValue: true,
@@ -200,22 +208,47 @@ function setGuides(next) {
 // Section: opening a card
 // ==========================================================================
 
-/** @param {File} file */
-async function openFile(file) {
-  let bitmap;
+/**
+ * Use settings of a file or of a kept result. Those from before are one undo away. @param {import('../lib/library.js').Attachment['record']} record @param {string} from see `takenText`
+ */
+function takeSettings(record, from) {
+  const next = fromStored(record.settings), changed = !same(next, history.state);
+  history.set(next, `settings ${from}`, 'restore');
+  toasts.show(takenText({ from, changed }), 'ok', 6000);
+  const warning = warningText(record, maker('bleed'), 'bleed');
+  if (warning) toasts.show(warning, 'info', 12000);
+}
+
+/** A picture, settings, or both in one drop. @param {File[]} files */
+async function openFiles(files) {
+  const { image, attached, unusable } = await sortFiles('bleed', files, source);
+  if (unusable.length) toasts.show(`${unusable[0]} holds no settings of print bleed.`, 'error', 6000);
+  if (image) { forgetItem(); await openFile(image, { attached }); return; }
+  if (!attached.length) return;
+  takeSettings(attached[0].record, `from ${attached[0].file}`);
+  schedule();
+}
+
+/** @param {File} file @param {Partial<import('../ui/handover.js').Arrived>} [more] settings that came with it, or the result that they made */
+async function openFile(file, { card: kept, attached = [], taken } = {}) {
+  let bitmap, sha;
   try {
-    bitmap = await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    [bitmap, sha] = await Promise.all([createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), idOf(file)]);
   } catch {
     toasts.show(`Could not read ${file.name} as an image`, 'error');
     return;
   }
-  source = { name: file.name, file, bitmap, pixels: toPixels(bitmap, bitmap.width, bitmap.height) };
+  source = { name: file.name, file, sha256: sha, bitmap, pixels: toPixels(bitmap, bitmap.width, bitmap.height) };
   card = null;
   result = null; // of the card before: must not be shown or saved as this one
   problem = '';
   measuring.reset();
   stage.reset();
   stage.draw();
+  startedFrom = kept?.id;
+  const fresh = attached.find((a) => !a.used);
+  if (kept) takeSettings(kept.made?.record, `of ${kept.name}`);
+  else if (fresh) { takeSettings(fresh.record, `from ${fresh.file || 'the JSON file'}`); taken?.(); }
   schedule();
 }
 
@@ -414,12 +447,23 @@ async function save() {
   }
 }
 
+/** @returns {import('../lib/settings-record.js').SettingsRecord | null} what Save: Settings writes, and what is kept with the result */
+const savedRecord = () => source && settingsRecord('bleed', { name: source.name, sha256: source.sha256, size: [source.bitmap.width, source.bitmap.height] }, toRecord(history.state), maker('bleed'));
+
+function saveSettings() {
+  const record = savedRecord();
+  if (!record) return;
+  const name = `${stem(record.name)}-bleed.json`;
+  downloadJSON(record, name);
+  toasts.show(`Saved ${name}`, 'ok');
+}
+
 /** For Continue in. @returns {import('../ui/handover.js').Shown | null} */
 function shown() {
   const m = measure(), s = history.state;
   if (!source || !m) return null;
-  return { what: 'The card with its bleed', noun: 'card', source: source.file, file: output,
-    made: { key: JSON.stringify(toOptions(s)), label: s.perSide ? 'bleed' : `${s.all ?? 0} ${s.unit} bleed`, about: `${s.perSide ? `${bleedSpec(s)}, ` : ''}${methodName(s.method)}, ${round(m.dpi)} dpi` } };
+  return { what: 'The card with its bleed', noun: 'card', source: source.file, from: startedFrom, file: output,
+    made: { record: savedRecord(), key: JSON.stringify(toOptions(s)), label: s.perSide ? 'bleed' : `${s.all ?? 0} ${s.unit} bleed`, about: `${s.perSide ? `${bleedSpec(s)}, ` : ''}${methodName(s.method)}, ${round(m.dpi)} dpi` } };
 }
 
 // ==========================================================================
@@ -469,7 +513,7 @@ function render() {
   guidesCheck.update();
   measuring.update();
   const nothing = !source || !!problem || (!result && view === 'single');
-  $('[data-action="save"]').disabled = nothing;
+  saveCombo.setDisabled(nothing);
   continueIn.setDisabled(nothing);
   $('[data-role="empty"]').hidden = !!source;
   $('[data-role="busy"]').hidden = !busy;
@@ -492,6 +536,7 @@ function helpHTML() {
     <li>Not sure about the method? <i>View: Compare methods</i> shows all of them; a click on one uses it.</li>
     <li>If a white or dark line remains between card and bleed, raise <i>Ignore edge</i>.</li>
     <li>The guides are only on the screen, not in the file. The file records its dpi, so it prints in the right size.</li>
+    <li><i>Save: Settings</i> writes them as JSON. Open or drop that file here to use them again, also for another card. In the library every result keeps its settings: open it in print bleed to get its card with them.</li>
     ${CONTINUE_HELP}</ul>
     <h3 class="help__heading">Guides</h3><ul class="help__list help__list--plain">${entries('guides', GUIDE_ENTRIES)}</ul>
     ${measureHelp(' of the result from the corner of the card (negative in the bleed), and how far from the cut line.')}</div>
@@ -509,7 +554,6 @@ const ACTIONS = {
   open: () => $('[data-role="file"]').click(),
   undo: () => step('undo'),
   redo: () => step('redo'),
-  save: () => { void save(); },
   help: () => { void dialog.info('Print bleed', helpHTML()); },
   about: () => { openAbout(about); },
 };
@@ -517,7 +561,7 @@ document.addEventListener('click', (e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
   if (el) ACTIONS[el.dataset.action || '']?.();
 });
-acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { forgetItem(); void openFile(file); });
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), (files) => { void openFiles(files); });
 
 addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();

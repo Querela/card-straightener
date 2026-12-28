@@ -30,6 +30,9 @@ export const PRESETS = /** @type {Record<string, Settings>} */ ({
 });
 const PRESET_KEYS = ['detail_subject', 'detail_background', 'colors', 'min_area'];
 
+/** What a mark can mean: the eye, the head or the whole figure; as in options.py. */
+const MARK_SIZES = ['auto', 'small', 'medium', 'large'];
+
 /** Settings of one card, not kept for the next one. */
 export const PER_CARD = ['window', 'marks'];
 
@@ -125,6 +128,37 @@ export function fromStored(data) {
       : f.kind === 'check' ? typeof v === 'boolean' : (f.options || []).some(([o]) => o === optionOf(f, v))) out[f.name] = v;
   }
   return out;
+}
+
+/**
+ * The settings for a file: all of them, since a default may change, with the marks and the frame of the card and the pens
+ * themselves, as the palette may be missing elsewhere. Not what is only on the screen.
+ * @param {Settings} s @param {{name: string, colors: {code: string, hex: string, name?: string}[]} | null} pens those that are used, null: none
+ * @returns {Settings}
+ */
+export function toRecord(s, pens) {
+  const { color_names: _, mark_poor: __, pens: ___, ...all } = { ...ALL, ...s };
+  return { ...all, ...(usesPens(s) && pens ? { palette_name: pens.name, pens: pens.colors } : {}) };
+}
+
+const share = (/** @type {any} */ v) => typeof v === 'number' && v >= 0 && v <= 1;
+/** @param {any} v */
+const isFrame = (v) => Array.isArray(v) && v.length === 4 && v.every(share) && v[0] < v[2] && v[1] < v[3];
+
+/**
+ * Settings from a file or a kept drawing; unknown and wrong values are dropped. The palette is the caller's matter.
+ * @param {any} data @param {boolean} own for the same picture; else its marks and its frame are left out
+ * @returns {{settings: Settings, left: string}} left: what was left out, in words
+ */
+export function fromRecord(data, own) {
+  const settings = fromStored(data);
+  settings.numbers = data?.numbers === true;
+  if (Number.isInteger(data?.size) && data.size >= 256 && data.size <= 2048) settings.size = data.size; // as in options.py
+  const marks = (Array.isArray(data?.marks) ? data.marks : []).filter((/** @type {any} */ m) => m && ['subject', 'background', 'remove'].includes(m.kind) && share(m.x) && share(m.y))
+    .map((/** @type {any} */ { kind, x, y, size }) => ({ kind, x, y, ...(MARK_SIZES.includes(size) ? { size } : {}) }));
+  const frame = isFrame(data?.window) ? data.window : null;
+  if (own) Object.assign(settings, { marks }, frame ? { window: frame } : {});
+  return { settings, left: own ? '' : [marks.length ? 'the marks' : '', frame ? 'the frame' : ''].filter(Boolean).join(' and ') };
 }
 
 /** @param {Settings} s @param {string} name */

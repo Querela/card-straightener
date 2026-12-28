@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 import sys
-from dataclasses import replace
+from dataclasses import fields, replace
+from pathlib import Path
 from xml.etree import ElementTree
 
 import cv2
@@ -61,6 +64,36 @@ def test_a_drawn_outline_gives_one_line(card):
     assert len(crossings) == 2
     half = np.sqrt(180 ** 2 - 70 ** 2)
     assert np.allclose(crossings, [(315 - half) * s, (315 + half) * s], atol=5)
+
+
+# All values, as kept drawings have them: another default is no other drawing.
+KEPT = {"size": 1024, "window": None, "subject_only": False, "upscale": None, "overflow": False, "text_fill": 100, "artwork_text": False, "find_subject": True,
+        "remove_stamps": False, "remove_icons": False, "marks": [], "detail_subject": 50, "detail_background": 50, "edges": 100, "drawing": 0, "ink": None, "borders": None,
+        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "color_names": False, "pens": [], "pens_only": False,
+        "compare_pens": True, "poor_match": 9, "width": 100, "width_outline": 5, "width_inner": 3, "width_background": 2}
+
+
+def test_the_same_settings_still_give_the_same_drawing(card, monkeypatch):
+    """Else the pages must say so for kept drawings: raise OUTPUT.lineart in src/web/lib/maker.js, then run this with RENEW_OUTPUT=1.
+    OpenCV may differ slightly between processors, so a few pixels may; the picture is mostly white, and a changed step moves 0.05 % or more."""
+    root = Path(__file__).resolve().parents[2]
+    number = re.search(r"OUTPUT = .*lineart: (\d+)", (root / "src/web/lib/maker.js").read_text(encoding="utf-8")).group(1)
+    reference = root / "tests" / "fixtures" / f"output-lineart-{number}.png"
+    cv2.ellipse(card, (315, 640), (140, 70), 20, 0, 360, (60, 60, 200), -1, cv2.LINE_AA)
+    for k in range(6):
+        cv2.line(card, (40 + 90 * k, 40), (90 + 90 * k, 160), (30, 30 * k, 250 - 30 * k), 5 + 2 * k, cv2.LINE_AA)
+    monkeypatch.setattr(steps.sj, "available", lambda: ("subject",))
+    monkeypatch.setattr(steps.sj, "find", lambda art, _: cv2.circle(np.zeros(art.shape[:2], np.uint8), (366, 465), 210, 1, -1))  # the head, for the outline
+    assert set(KEPT) == {f.name for f in fields(LineartOptions)}
+    r = Lineart(card).run(from_json(KEPT), colors=True)
+    shown = [r.image, cv2.cvtColor(r.colors, cv2.COLOR_BGR2GRAY), cv2.cvtColor(numbers.picture(r.numbers(), r.options.px(1), None), cv2.COLOR_BGR2GRAY)]
+    now = np.hstack([cv2.resize(p, (512, 716), interpolation=cv2.INTER_AREA) for p in shown])
+    if os.environ.get("RENEW_OUTPUT"):
+        cv2.imwrite(str(reference), now)
+    assert reference.exists(), "no reference for this output number: run this test with RENEW_OUTPUT=1"
+    then = cv2.imread(str(reference), cv2.IMREAD_GRAYSCALE)
+    share = float((cv2.absdiff(now, then) > 16).mean())
+    assert share <= 0.0002, f"another drawing than before ({share:.3%} of the pixels). If that is on purpose, raise OUTPUT.lineart, then RENEW_OUTPUT=1"
 
 
 def test_result_is_black_on_white_and_repeatable(card):

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { projectsOf } from '../../src/web/lib/library.js';
+import { lineOf, projectsOf } from '../../src/web/lib/library.js';
 import { rowsHTML } from '../../src/web/library/rows.js';
 import { when } from '../../src/web/lib/library.js';
 import { facts, label, madeOf, size } from '../../src/web/library/texts.js';
@@ -62,5 +62,18 @@ test('rows: a folded project shows only its original, with what was made from it
   const out = rowsHTML(all, { thumb: (id) => id, annotations: () => ({}), folded: () => true, now: NOW });
   assert.deepEqual([...out.matchAll(/data-action="choose" data-value="(\w+)"/g)].map((m) => m[1]).sort(), ['alone', 'photo']);
   assert.equal(out.match(/data-action="fold"/g)?.length, 1); // nothing to unfold where nothing was made
-  assert.match(out, /picture__frame--stack-2/);
+  assert.match(out, /picture__frame--stack-4/);
+});
+
+test('rows: without their original, each workflow is one of its own, and versions stay a stack', () => {
+  const made = (/** @type {string} */ id, /** @type {number} */ card, /** @type {string} */ time) => item(id, { added: `2026-12-28T0${time}:00:00Z`, project: 'gone', origin: 'gone', made: { app: 'picker', time: '', key: id, card } });
+  const out = html([made('a1', 1, '1'), made('a2', 1, '2'), made('b', 2, '3')]);
+  assert.deepEqual([...out.matchAll(/data-action="choose" data-value="(\w+)"/g)].map((m) => m[1]), ['a2', 'b']);
+  assert.equal(out.match(/project__divider/g)?.length, 1);
+});
+
+test('lineOf: the way from the original, and what was made from the picture', () => {
+  const items = [item('photo'), item('a', { parent: 'photo' }), item('b', { parent: 'photo' }), item('a1', { parent: 'a' }), item('a2', { parent: 'a' }), item('a11', { parent: 'a1' })];
+  const line = (/** @type {string} */ id) => [...lineOf(items, id)].sort().join(' ');
+  assert.deepEqual(['photo', 'a', 'a1', 'a2', 'b'].map(line), ['a a1 a11 a2 b photo', 'a a1 a11 a2 photo', 'a a1 a11 photo', 'a a2 photo', 'b photo']);
 });

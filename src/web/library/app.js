@@ -9,7 +9,7 @@ import { idOf, showKept } from '../ui/handover.js';
 import { menuIcon } from '../ui/icons.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
-import { annotationsOf, LibraryFull, matches, openLibrary, projectsOf, sorted, versionsOf, waitingText } from '../lib/library.js';
+import { annotationsOf, LibraryFull, lineOf, matches, openLibrary, projectsOf, sorted, versionsOf, waitingText } from '../lib/library.js';
 import { attachToLibrary, readRecords } from '../lib/records.js';
 import { isImageFile, isZipFile } from '../lib/share.js';
 import { offerUpdates } from '../lib/update.js';
@@ -126,7 +126,7 @@ createAppSwitcher($('[data-role="apps"]'), 'library');
 const showCombo = createComboButton($('[data-combo="groups"]'), { label: 'Show', key: 'S', options: SHOWN, onSelect: (v) => { show = v; render(); } });
 const layoutCombo = createComboButton($('[data-combo="layout"]'), { label: 'View', key: 'V', options: LAYOUTS, onSelect: (v) => { keep({ layout: v }); flipped.clear(); render(); chooseVisible(); } });
 const orderCombo = createComboButton($('[data-combo="order"]'), { label: 'Order', key: 'O', options: ORDERS, onSelect: (v) => { keep({ order: v }); render(); } });
-const backup = createBackup({ library: () => library, toasts, undoMs: UNDO_MS, refresh, busy: (text) => { adding = text; render(); } });
+const backup = createBackup({ library: () => library, toasts, version: () => about?.version, undoMs: UNDO_MS, refresh, busy: (text) => { adding = text; render(); } });
 const backupCombo = createComboButton($('[data-combo="backup"]'), { label: 'Backup', key: 'B', split: true, more: 'one project, or loading', options: BACKUPS, onSelect: (v) => {
   if (v === 'load') $('[data-role="backup-file"]').click();
   else if (v === 'all') saveBackup(projects);
@@ -178,7 +178,7 @@ function render() {
   backupCombo.setDisabled(!library);
   if (read && !offered) { offered = true; if (!all) backupCombo.set('load'); } // an empty library: Load comes first
   const found = find(chosen);
-  details.update(found?.item || null, { thumb: thumbs.get(chosen || '') || '', parent: find(found?.item.parent || null)?.item, versions: found ? versionsOf(found.project.items, found.item) : [], annotations: annotations.get(chosen || '') || {} });
+  details.update(found?.item || null, { thumb: thumbs.get(chosen || '') || '', parent: found?.item.origin ? undefined : find(found?.item.parent || null)?.item, versions: found ? versionsOf(found.project.items, found.item) : [], annotations: annotations.get(chosen || '') || {} });
   const waiting = waitingText(projects);
   statusBar.update(adding ? [[{ text: adding }]] : !read ? [[{ text: problem ? '' : 'Opening the library…' }]] : [
     ...(shown.length < all ? [[{ text: `${shown.length} of ${count(all, 'project')}` }]] : []),
@@ -189,11 +189,15 @@ function render() {
   hints.update();
 }
 
+/** Mark the chosen picture. In its project only what it was made from and what was made from it keeps its full strength. */
 function markChosen() {
+  const project = find(chosen)?.project, line = project && lineOf(project.items, chosen || ''), own = '.picture:not(.picture--aside)';
   for (const el of $$(rows, '.picture')) {
     el.classList.toggle('picture--chosen', el.dataset.value === chosen);
+    el.classList.toggle('picture--aside', !!line && !line.has(el.dataset.value) && el.closest('[data-project]').dataset.project === project.id);
     el.setAttribute('aria-pressed', String(el.dataset.value === chosen));
   }
+  for (const el of $$(rows, '.project__arrow')) el.classList.toggle('project__arrow--aside', !(el.nextElementSibling.matches(own) || el.nextElementSibling.querySelector(own)));
 }
 
 /** Show a picture in the details; the one that is shown already: close them. @param {string} id */
@@ -325,16 +329,16 @@ function helpHTML() {
     <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
     <li><span class="toolbar__button">Add…</span>, drop or paste pictures. The same file is kept only once.</li>
     <li>A click on a picture shows its details; a second click closes them.</li>
-    <li>JSON that the corner picker or card info saved can be added with its picture, or later: it is attached to the picture that it fits, and the app loads it when you open the picture there.</li>
+    <li>JSON that the apps saved can be added with its picture, or later: it is attached to the picture that it fits, and the app loads it when you open the picture there.</li>
     <li><i>Open in</i> in the details opens the picture in an app. There, <i>Continue in ▾</i> keeps the result here and goes on with it in another app, or comes back for the next picture. Opening a file directly in an app keeps nothing.</li>
-    <li>A straightened card opens in the corner picker as its photo, with its points. <i>Points changed since</i> marks a card whose points you changed without keeping it again.</li>
+    <li>A straightened card opens in the corner picker as its photo, with its points. Results of print bleed and line art open in their app as their card, with the settings that they were made with. <i>Points changed since</i> marks a card whose points you changed without keeping it again.</li>
     <li>Notes are saved by themselves. <i>↺ Previous note</i> brings back the text from before your last change, and a second click swaps back.</li>
-    <li>Removing can be undone as long as the message is there. What was made from a removed picture stays.</li>
+    <li>Removing can be undone as long as the message is there. What was made from a removed picture stays, and goes back below it if you add that picture again.</li>
     <li>If a result was kept in several versions, the newest is in front and the earlier ones lie behind it: <i>+ 2 earlier versions</i> unfolds them. An earlier one that something was made from is always shown.</li>
     <li>An update only replaces the newest version, and only if nothing was made from it. If you change an earlier one, or one with further results, it stays, and the change becomes a new version with the next number.</li>
     <li>The icons on the border of a picture are the apps that have saved points or corrections for it, or that attached JSON is for.</li>
     <li>The library belongs to this browser and this address. Clearing the data of the browser removes it, so save a <i>Backup</i> of what you cannot lose. It is a ZIP file with the pictures and the JSON of the apps in folders.</li>
-    <li><i>Backup: Load…</i> adds its pictures, also in another browser or on another device. Nothing here is replaced; the newer points count, the others are a choice in the corner picker.</li></ul></div>
+    <li><i>Backup: Load…</i> adds its pictures, also in another browser or on another device. Nothing here is replaced; the newer points count, the others are a choice in the corner picker. You can also unpack a backup and delete or add folders of projects before you load it.</li></ul></div>
     <div class="help__column"><h3 class="help__heading">Groups</h3><ul class="help__list help__list--plain">${entries('groups', SHOWN)}</ul>
     <p>The group follows from what was done. The ⋮ of a project puts it into another one.</p>
     <h3 class="help__heading">View</h3><ul class="help__list help__list--plain">${entries('layout', LAYOUTS)}<li>▸ and ▾ on a project do the same for this one alone</li></ul>

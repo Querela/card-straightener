@@ -69,6 +69,7 @@ Developer scripts, run with `uv run scripts/<name>.py`:
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). Real photos are also scored per annotated card (every found card paired with an annotation by overlap; missed and extra cards counted, plan 23); `--recall` prints whether each annotated card's outline was among the candidates at all (best IoU, rank, score), `--recall-images DIR` draws it. |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off, plus every annotated card of the real photos (found share, per-card error; [plan 25](docs/plans/25-ablation-cards.md)) and the masked pass as a variant ([docs/ablation.md](docs/ablation.md)). |
 | `scripts/run_tests.py` | Run the lint (`ruff check`, configured in `pyproject.toml`) and the test suites (`uv run pytest`, and `npm test` when node is installed), also from another folder. |
+| `scripts/measure_tests.py` | Measure what each part of the tests needs (time, processor, memory, threads) into `tests/resources.json` (`measure [names]`, about 13 minutes for all; Linux only) and list it (`show --by memory_mb`). Tells which parts may run side by side on a small computer. |
 
 Every command and script has `--help` with examples.
 
@@ -225,7 +226,7 @@ uv run card-straightener bleed examples --grid
 - **Card edge**: `--corners auto|alpha|round|none` decides which pixels are card content; `--inset N` regenerates the outer N px (white scan edge, cut line) instead of extending them; `--band` sets how deep the border is sampled for colours.
 - `--guides` also writes the result with cut line and safe area drawn on.
 
-`src/web/bleed.html` does the same in the browser, without the backend (static mode, also offline in the installed app): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`V`), and save the PNG with its dpi. Its output is pixel-identical to the CLI (except inpaint, which is close).
+`src/web/bleed.html` does the same in the browser, without the backend (static mode, also offline in the installed app): open, drop or paste a card, choose the amount (presets, unit, per side), method, card edge and resolution, see the cut line and safe area, compare all methods side by side (`V`), and save the PNG with its dpi, or the settings as JSON to use them again (*Save: ▾*). Its output is pixel-identical to the CLI (except inpaint, which is close).
 
 ## Card info (`card-straightener info`)
 
@@ -259,7 +260,7 @@ uv run card-straightener lineart card.png --preset simple --numbers --color-name
 uv run card-straightener lineart card.png --numbers --pens data/pens/my-pens.json
 ```
 
-The page does the same with sliders: the steps are shown beside the picture, a click on a step shows it, a click in the picture adds an object to the subject or removes it, and instead of the full card only the art window or a frame of one's own can be drawn. It draws on the backend, or in the browser with Pyodide after a question (about 19 MB, shared with the picker).
+The page does the same with sliders: the steps are shown beside the picture, a click on a step shows it, a click in the picture adds an object to the subject or removes it, *Save: Settings* keeps all of it as JSON to use again, and instead of the full card only the art window or a frame of one's own can be drawn. It draws on the backend, or in the browser with Pyodide after a question (about 19 MB, shared with the picker).
 
 ## Library (`src/web/library.html`)
 
@@ -267,9 +268,11 @@ Keeps photos and scans in the browser, with a note, a star and everything that w
 
 *Open in* in the details opens a picture in an app. There, *Continue in ▾* (before *Save:*) keeps the result with its picture in the library and goes on with it in another app, comes back to the library, or stays. If it is kept already and was changed since, it is updated or kept as a new version. Only the newest version is ever replaced, and only if nothing was made from it and the work did not start from an earlier one. The library shows the newest in front of a stack of the earlier ones, with their numbers, and *View: Originals* folds every project into its original, with a count of what was made; the message offers *Undo*. Opening and saving files in an app keeps nothing in the library. Each card of a photo is a branch of its own with its points: the corner picker offers them when the photo is opened again, and opens a straightened card as its photo, to change the outline. The library marks a card whose points changed since.
 
-JSON that the corner picker or card info saved can be added with its picture or later (*Add…*, drop, share). It is attached to the picture with the same content, else the same file name, and the app loads it when the picture is opened there; if it may belong to another picture, the app asks first. Card info also takes its own JSON directly, like the picker.
+A result keeps the settings that it was made with: opened in the app that made it, it brings back its source with them, and *Undo* brings back yours. If that app would draw it differently today, or with other models, the page says so.
 
-The library belongs to one browser and one address (another port or the LAN address has its own), and the browser may clear it when the disk gets full. *Backup ▾* saves everything, or one project, as a ZIP file with the pictures and the JSON of the apps in folders, and loads it again, also in another browser or at another address. Loading replaces nothing: a picture that is there stays, the newer points count, and the others are a choice in the corner picker. Details: [plan 37](docs/plans/37-library.md).
+JSON that the apps saved can be added with its picture or later (*Add…*, drop, share). It is attached to the picture with the same content, else the same file name, and the app loads it when the picture is opened there; if it may belong to another picture, the app asks first. Every app also takes its own JSON directly.
+
+The library belongs to one browser and one address (another port or the LAN address has its own), and the browser may clear it when the disk gets full. *Backup ▾* saves everything, or one project, as a ZIP file with the pictures and the JSON of the apps in folders, and loads it again, also in another browser or at another address. Loading replaces nothing: a picture that is there stays, the newer points count, and the others are a choice in the corner picker. Pictures whose original was removed go back below it when it returns. Each folder of a backup is complete by itself, so projects can be deleted from it or put together by hand. What is stored and the format of the backup: [docs/library.md](docs/library.md).
 
 ## Measuring in all apps
 
@@ -357,7 +360,7 @@ src/web/                 web apps: home screen (index.html), corner picker (pick
                          ES modules with JSDoc types, run unbuilt by the backend, built by Vite
   ui/                    the look and the controls of all apps: base.css, components.css, components.js, icons.js, stage.js (movable picture), measure.js (measuring tools), handover.js (between apps and library)
   gallery/               components.html, for developers: the layout of an app and every shared component to try out (not in the build)
-  lib/                   shared and pure: geometry, bend, warp, bleed, measure, keyhints, minimap, wheel, storage (bridge client), records (saved JSON), library (kept pictures), backup and zip (its backup file), share (shared files), update, about, qr (QR code encoder)
+  lib/                   shared and pure: geometry, bend, warp, bleed, measure, keyhints, minimap, wheel, storage (bridge client), records (saved JSON), library (kept pictures), maker (what made a picture), backup and zip (its backup file), share (shared files), update, about, qr (QR code encoder)
   home/                  the home screen: a card for each app, and the QR code of the address
   picker/                the picker: app (composition), ui, viewer, layers, picker (model), detection (source, models)
   detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache), models (dialog)
