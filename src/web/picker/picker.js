@@ -14,6 +14,7 @@ import {
 import {
   constrained, GRID_MODES, isLive, measureHints, measurementJSON, measurementText, withMode, withoutLast, withoutPoints, withPoint,
 } from '../lib/measure.js';
+import { cardOf, CORNERS, EDGES, quadIoU, savedBend } from '../lib/records.js';
 
 /** @typedef {{x: number, y: number}} Point */
 /**
@@ -75,8 +76,6 @@ import {
 /** @typedef {'points' | 'lines' | 'guides' | 'curves' | 'outline' | 'saved'} ShowGroup */
 /** @typedef {'point' | 'guide' | 'corner' | 'arc'} PlaceKind */
 
-const EDGES = /** @type {Edge[]} */ (['top', 'right', 'bottom', 'left']);
-const CORNERS = /** @type {Corner[]} */ (['TL', 'TR', 'BR', 'BL']);
 /** The two edges whose lines meet at each corner. */
 const CORNER_EDGES = /** @type {Record<Corner, [Edge, Edge]>} */ ({
   TL: ['top', 'left'], TR: ['top', 'right'], BR: ['bottom', 'right'], BL: ['bottom', 'left'],
@@ -201,10 +200,8 @@ function edgeOf(points, id) {
   return null;
 }
 
-/**
- * @typedef {{bend?: Record<string, number[][]>, arc?: Record<string, number[]>}} Guides
- * @typedef {{points: Record<string, number[][]>, pinned: Record<string, number[]>, guides?: Guides}} Picks
- */
+/** @typedef {import('../lib/records.js').Guides} Guides */
+/** @typedef {import('../lib/records.js').Picks} Picks */
 
 /**
  * Plain, serialisable picks (for storage, export and the bridge). Outline guides go to a
@@ -239,10 +236,6 @@ function picks(s) {
   return Object.keys(guides).length ? { points, pinned, guides } : { points, pinned };
 }
 
-/** Bend guides of saved picks: `guides.bend`, and the older `samples` key. @param {any} data @param {string} e @returns {any[]} */
-const savedBend = (data, e) => [...((data && data.guides && data.guides.bend && data.guides.bend[e]) || []),
-  ...((data && data.samples && data.samples[e]) || [])];
-
 /** @param {number} v */
 function round2(v) {
   return Math.round(v * 100) / 100;
@@ -264,94 +257,6 @@ function fromPicks(data, nextId) {
     if (a) arcs[c] = { x: +a[0], y: +a[1] };
   }
   return { points, pinned, arcs, nextId: id };
-}
-
-/** @param {any} xy */
-const isXY = (xy) => Array.isArray(xy) && xy.length >= 2 && Number.isFinite(+xy[0]) && Number.isFinite(+xy[1]);
-
-/**
- * The records of a corner file: one JSON object (Save: JSON), a JSON array, or JSON Lines
- * such as data/annotations.jsonl (lines starting with # are comments).
- * @param {string} text @returns {any[]}
- */
-function parseCornerFile(text) {
-  const t = text.trim();
-  try {
-    const v = JSON.parse(t);
-    return Array.isArray(v) ? v : [v];
-  } catch (_) { /* not a single document: try JSON Lines */ }
-  const lines = t.split(/\r?\n/);
-  /** @type {any[]} */
-  const out = [];
-  lines.forEach((line, i) => {
-    const l = line.trim();
-    if (!l || l.startsWith('#')) return;
-    try { out.push(JSON.parse(l)); } catch (_) { throw new Error(`not valid JSON (line ${i + 1})`); }
-  });
-  return out;
-}
-
-/**
- * The picks a record holds: its points and pins, or else 2 points per side of its quad
- * (reference annotations only have the quad). null when it has neither.
- * @param {any} rec @returns {(Picks & {fromQuad: boolean}) | null}
- */
-function recordPicks(rec) {
-  if (!rec || typeof rec !== 'object') return null;
-  /** @type {Record<string, number[][]>} */
-  const points = {};
-  /** @type {Record<string, number[][]>} */
-  const bend = {};
-  /** @type {Record<string, number[]>} */
-  const pinned = {};
-  /** @type {Record<string, number[]>} */
-  const arc = {};
-  let n = 0;
-  /** @param {any} group @param {string} e */
-  const list = (group, e) => (group && Array.isArray(group[e]) ? group[e] : []).filter(isXY).map((/** @type {any[]} */ xy) => [+xy[0], +xy[1]]);
-  for (const e of EDGES) {
-    points[e] = list(rec.points, e);
-    const g = savedBend(rec, e).filter(isXY).map((/** @type {any[]} */ xy) => [+xy[0], +xy[1]]);
-    if (g.length) bend[e] = g;
-    n += points[e].length + g.length;
-  }
-  for (const c of CORNERS) {
-    const xy = rec.pinned && rec.pinned[c];
-    if (isXY(xy)) { pinned[c] = [+xy[0], +xy[1]]; n++; }
-    const a = rec.guides && rec.guides.arc && rec.guides.arc[c];
-    if (isXY(a)) { arc[c] = [+a[0], +a[1]]; n++; }
-  }
-  /** @type {Guides} */
-  const guides = {};
-  if (Object.keys(bend).length) guides.bend = bend;
-  if (Object.keys(arc).length) guides.arc = arc;
-  if (n) return Object.keys(guides).length ? { points, pinned, guides, fromQuad: false } : { points, pinned, fromQuad: false };
-  if (Array.isArray(rec.quad) && rec.quad.length === 4 && rec.quad.every(isXY)) {
-    const sides = sidePoints(rec.quad.map((/** @type {any[]} */ xy) => ({ x: +xy[0], y: +xy[1] })));
-    EDGES.forEach((e, i) => { points[e] = sides[i].map((p) => [p.x, p.y]); });
-    return { points, pinned, fromQuad: true };
-  }
-  return null;
-}
-
-/** "examples/image03.avif" -> "image03.avif" @param {any} v */
-const baseName = (v) => (typeof v === 'string' ? v.split(/[\\/]/).pop() || '' : '');
-
-/**
- * The record of a corner file that belongs to an image: same content hash, else same file
- * name, else the only record with picks. `match` says which ('sha256' | 'name' | 'none').
- * @param {any[]} records @param {{name: string, sha256: string}} image
- * @returns {{record: any, picks: NonNullable<ReturnType<typeof recordPicks>>, match: string} | null}
- */
-function findRecord(records, image) {
-  const usable = records.map((record) => ({ record, picks: recordPicks(record) })).filter((r) => r.picks);
-  const bySha = usable.find((r) => r.record.sha256 && r.record.sha256 === image.sha256);
-  if (bySha) return { ...bySha, picks: /** @type {any} */ (bySha.picks), match: 'sha256' };
-  const name = baseName(image.name);
-  const byName = usable.find((r) => name && (baseName(r.record.name) === name || baseName(r.record.path) === name));
-  if (byName) return { ...byName, picks: /** @type {any} */ (byName.picks), match: 'name' };
-  if (usable.length === 1) return { ...usable[0], picks: /** @type {any} */ (usable[0].picks), match: 'none' };
-  return null;
 }
 
 // ==========================================================================
@@ -1048,59 +953,6 @@ function adoptedState(s) {
 // Section: saved cards — several annotated cards per photo (plan 22)
 // ==========================================================================
 
-/** The card id of a saved record: 1 when it has none (records before plan 22). @param {any} rec */
-function cardOf(rec) {
-  const c = rec && rec.card;
-  return typeof c === 'number' && c >= 1 ? c : 1;
-}
-
-/** Signed area of a polygon. @param {Point[]} p */
-function signedArea(p) {
-  let a = 0;
-  for (let i = 0; i < p.length; i++) { const q = p[i], r = p[(i + 1) % p.length]; a += q.x * r.y - r.x * q.y; }
-  return a / 2;
-}
-
-/**
- * Intersection over union of two convex quads (Sutherland–Hodgman, any corner order), as
- * `picks.iou` on the Python side.
- * @param {Point[]} a @param {Point[]} b
- */
-function quadIoU(a, b) {
-  const sign = signedArea(b) > 0 ? 1 : -1;
-  let out = a.slice();
-  for (let i = 0; i < b.length && out.length; i++) {
-    const p0 = b[i], p1 = b[(i + 1) % b.length];
-    const side = (/** @type {Point} */ q) => sign * ((p1.x - p0.x) * (q.y - p0.y) - (p1.y - p0.y) * (q.x - p0.x));
-    const pts = out;
-    out = [];
-    for (let j = 0; j < pts.length; j++) {
-      const p = pts[j], q = pts[(j + 1) % pts.length];
-      const sp = side(p), sq = side(q);
-      if (sp >= 0) out.push(p);
-      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }); }
-    }
-  }
-  const inter = out.length >= 3 ? Math.abs(signedArea(out)) : 0;
-  const union = Math.abs(signedArea(a)) + Math.abs(signedArea(b)) - inter;
-  return union > 0 ? inter / union : 0;
-}
-
-/**
- * The saved card a new outline overlaps most, if by more than `min` (IoU): Annotate then asks
- * whether to replace it. null if none does.
- * @param {Point[]} quad @param {any[]} cards saved records ({quad: [[x, y] x 4], card}) @param {number} [min]
- */
-function overlappingCard(quad, cards, min = 0.5) {
-  let best = null, bestIoU = min;
-  for (const rec of cards || []) {
-    if (!rec || !Array.isArray(rec.quad) || rec.quad.length !== 4) continue;
-    const iou = quadIoU(quad, rec.quad.map((/** @type {number[]} */ p) => ({ x: p[0], y: p[1] })));
-    if (iou > bestIoU) { best = rec; bestIoU = iou; }
-  }
-  return best;
-}
-
 /**
  * Detected cards and saved cards of one photo matched one to one (plan 24): greedily by the
  * highest IoU of their quads (as picks.pair_cards), pairs below `min` left out. The two numberings
@@ -1133,7 +985,7 @@ function matchCards(detected, saved, min = 0.5) {
 
 export {
   EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, nextOpenCorner, UNDOABLE, GRID_MODES, offsetToOutline, measureReference, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
-  initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks, parseCornerFile, recordPicks, findRecord,
+  initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks,
   reduce, derive, deriveBend, bendRecord, cornerRecord, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
-  cardOf, quadIoU, overlappingCard, matchCards, adoptedState,
+  cardOf, matchCards, adoptedState,
 };

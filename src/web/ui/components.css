@@ -335,6 +335,15 @@
   text-align: left;
 }
 
+/* where the menu of an object opens: over the button that was clicked, not seen and not clickable */
+.object-menu-anchor {
+  position: fixed;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* ==========================================================================
    Block: app-switcher — the icon of this app, and the list of all
    ========================================================================== */
@@ -368,7 +377,7 @@
   border-radius: 6px;
 }
 
-.combo-button__menu[data-combo="apps"] .combo-button__option {
+.combo-button__menu:is([data-combo="apps"], [data-combo="continue"]) .combo-button__option {
   display: grid;
   grid-template-columns: 30px 1fr;
   gap: 0 var(--space-3);
@@ -378,21 +387,24 @@
   text-decoration: none;
 }
 
-.combo-button__menu[data-combo="apps"] .app-switcher__icon {
+.combo-button__menu:is([data-combo="apps"], [data-combo="continue"]) .app-switcher__icon {
   grid-row: span 2;
   width: 30px;
   height: 30px;
   box-shadow: 0 0 0 1px var(--color-border);
 }
 
-.combo-button__menu[data-combo="apps"] .combo-button__option-label {
+.combo-button__menu:is([data-combo="apps"], [data-combo="continue"]) .combo-button__option-label {
   align-self: end;
   font-weight: 600;
 }
 
-.combo-button__menu[data-combo="apps"] .combo-button__option-text { align-self: start; }
+.combo-button__menu:is([data-combo="apps"], [data-combo="continue"]) .combo-button__option-text { align-self: start; }
+/* buttons have the icon within the label */
+.combo-button__menu[data-combo="continue"] .combo-button__option-label { display: contents; }
+.combo-button__menu[data-combo="continue"] .combo-button__note { padding-left: 10px; }
 /* the coloured row marks the current app, a ✓ would look like a choice */
-.combo-button__menu[data-combo="apps"] .combo-button__option-label::before { content: none; }
+.combo-button__menu:is([data-combo="apps"], [data-combo="continue"]) .combo-button__option-label::before { content: none; }
 
 /* ==========================================================================
    Block: menu-icon — preview in front of a menu entry's label (icons.js), also in the help
@@ -1338,7 +1350,7 @@
   position: fixed;
   top: calc(var(--toolbar-h) + var(--space-3));
   left: 50%;
-  z-index: 20;
+  z-index: var(--z-toast);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -1367,7 +1379,7 @@
 .toast--ok { border-left-color: var(--color-ok); }
 .toast--error { border-left-color: var(--color-bad); }
 
-/* a toast with buttons (a new app version: Reload / Later); stays until answered */
+/* a toast with buttons: a new app version (Reload / Later) stays until answered, Undo goes after a while */
 .toast--actions {
   display: flex;
   gap: var(--space-2);

@@ -1,6 +1,6 @@
 # Code style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-27 (version 0.12.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.13.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 >
 > The exception is the README's [code conventions](../README.md#code-conventions) (documented steps in long functions, unused code). They are agreed rules for this project: follow them unless the user says otherwise. They are kept only there, not repeated here.
 
@@ -21,10 +21,11 @@ How the code of this project is written, which feedback shaped that, and what to
 src/web/
   picker.html, …           static markup of each page; index.html is the home screen
   ui/                      the look and the controls of all apps: base.css (tokens, reset, app shell),
-                           components.css and components.js (one section per component), icons.js,
+                           components.css and components.js (one section per component), icons.js, handover.js,
                            stage.js (movable picture), measure.js (measuring on it)
   lib/                     shared code, knows no page
   picker/, bleed/, info/ … one app each: <app>.css, app.js (composition), icons.js, its model and view
+  library/                 the library page: keeps pictures and what was made from them (storage: lib/library.js, backup: lib/backup.js)
   gallery/                 components.html, for developers: the shared components to try out and copy from;
                            layout.html, the template of a new app
   detect/                  heavy work in a worker: client, worker, engine, cache
@@ -74,6 +75,8 @@ store.subscribe((s, prev) => { if (s.points !== prev.points) scheduleUI(); });
 - **Repeated clicks:** a running request is shared, not started again.
 - **Heavy work** runs in a worker behind a promise API.
 - **Backend:** optional. The page checks for it, retries with growing delays, pauses while the tab is hidden, and works without it.
+- **IndexedDB** (the library): a change reads and then writes, so changes run one after the other, and everything that belongs together is one transaction. Large pictures are read one after the other, never all at once.
+- **Files from outside** (JSON, a backup, shared files): every field is checked before it is stored or shown, and a picture against its hash. What a file is follows from its name and content, not from the type that it claims.
 - **Storage** may be missing or full, so every access to `localStorage` is in a `try` with a default. Autosave is best effort.
 - **Errors** reach the user as a sentence with the cause. An empty `catch` needs a comment saying why that is fine.
 

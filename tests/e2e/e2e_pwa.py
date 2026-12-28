@@ -38,9 +38,9 @@ def controlled(page) -> bool:
 
 
 # Submits a form like the Android share sheet does (docs/plans/19-share-target.md): a navigation POST,
-# multipart, the files in the field "image". The pictures are drawn on a canvas: name, width, height, type
+# multipart, the pictures in the field "image", JSON in "json". The pictures are drawn on a canvas: name, width, height, type
 # (image/png or image/webp; Chromium cannot encode AVIF from a canvas).
-SHARE_JS = """async ({ images }) => {
+SHARE_JS = """async ({ images, json }) => {
   const dt = new DataTransfer();
   for (const [name, w, h, type] of images) {
     const c = document.createElement('canvas');
@@ -51,14 +51,18 @@ SHARE_JS = """async ({ images }) => {
     if (blob.type !== type) throw new Error(`canvas made ${blob.type}, not ${type}`);
     dt.items.add(new File([blob], name, { type }));
   }
-  const form = document.createElement('form');
+  const form = document.createElement('form'), more = new DataTransfer();
+  for (const [name, text] of Object.entries(json)) more.items.add(new File([text], name, { type: 'application/json' }));
   form.method = 'post';
   form.enctype = 'multipart/form-data';
   form.action = 'share-target';
-  const input = document.createElement('input');
-  input.type = 'file'; input.name = 'image'; input.multiple = true;
-  input.files = dt.files;
-  form.appendChild(input);
+  for (const [field, { files }] of Object.entries({ image: dt, json: more })) {
+    if (!files.length) continue;
+    const input = document.createElement('input');
+    input.type = 'file'; input.name = field; input.multiple = true;
+    input.files = files;
+    form.appendChild(input);
+  }
   document.body.appendChild(form);
   form.submit();
 }"""
@@ -67,14 +71,21 @@ OPENED_JS = "(name) => !!(window.CS && CS.app && CS.app.store.getState().image &
 INBOX_JS = "() => caches.open('cs-share-target').then((c) => c.keys()).then((k) => k.length)"
 
 
-def share(page, images: list[tuple[str, int, int, str]], opened: str) -> bool:
-    """Share `images` from the current page; True when the picker opened `opened`."""
+def share(page, images: list[tuple[str, int, int, str]], json_files: dict[str, dict] | None = None) -> None:
+    """Share `images` and JSON from the current page; the library opens."""
     with page.expect_navigation(timeout=10000):
-        page.evaluate(SHARE_JS, {"images": [list(i) for i in images]})
+        page.evaluate(SHARE_JS, {"images": [list(i) for i in images], "json": {n: json.dumps(r) for n, r in (json_files or {}).items()}})
+    page.wait_for_function("() => window.CS?.libraryApp?.ready", timeout=10000)
+
+
+def open_with(page, app: str, name: str) -> bool:
+    """Choose an app in the dialog; True when the picker shows the picture."""
+    page.locator(f'dialog[open] button[value="{app}.html"]').click()
+    page.wait_for_url(f"**/{app}.html*")
     try:
-        page.wait_for_function(OPENED_JS, arg=opened, timeout=10000)
+        page.wait_for_function(OPENED_JS, arg=name, timeout=10000)
         return True
-    except Exception:
+    except PlaywrightTimeout:
         return False
 
 
@@ -94,11 +105,15 @@ def deploy(site: Path, version: str | None, later: int) -> None:
 def home(page, url: str, name: str) -> None:
     """The home screen (`./`, where installed apps start) leads to the apps; old links of the picker still arrive there."""
     page.goto(url)
-    check(f"{name} shows a card for each app", page.locator(".app-card").count() == 4 and page.url == url, page.url)
+    check(f"{name} shows a card for each app and the library", page.locator(".app-card").count() == 5 and page.url == url, page.url)
     page.wait_for_selector(".about-meta:not(:empty)")
     page.click('[data-action="about"]')
     page.wait_for_selector("dialog[open]")
     page.keyboard.press("Escape")
+    page.click('.app-card[href="library.html"]')
+    page.wait_for_function("() => !!(window.CS && CS.libraryApp && CS.libraryApp.ready)", timeout=10000)
+    page.goto(url)
+    check(f"{name}: the library opens", True)
     page.click('.app-card[href="bleed.html"]')
     page.wait_for_function("() => !!(window.CS && CS.bleedApp)", timeout=10000)
     page.click(".app-switcher__button")
@@ -106,25 +121,28 @@ def home(page, url: str, name: str) -> None:
     page.wait_for_selector(".app-card")
     check(f"{name}: to an app and back", True)
     page.goto(url + "index.html?share-target#y")  # a query that the service worker ignores, so that it works offline too
-    page.wait_for_function("() => location.pathname.endsWith('picker.html') && !!(window.CS && CS.app)", timeout=10000)
-    check(f"{name} forwards old links to the picker", True, page.url)
+    page.wait_for_function("() => location.pathname.endsWith('library.html') && !!window.CS?.libraryApp?.ready", timeout=10000)
+    check(f"{name} forwards the old address of shared pictures to the library", True, page.url)
 
 
 def share_target(page, url: str, manifest: dict, ctx) -> None:
-    """The share target: the manifest entry, and a shared picture opening in the picker (also offline)."""
+    """The share target: the manifest entry, and shared files arriving in the library (also offline)."""
     st = manifest.get("share_target") or {}
     files = (st.get("params") or {}).get("files") or []
-    check("manifest: share_target POSTs multipart images to ./share-target",
+    check("manifest: share_target POSTs pictures and JSON to ./share-target",
           st.get("action") == "./share-target" and st.get("method") == "POST" and st.get("enctype") == "multipart/form-data"
-          and len(files) == 1 and files[0].get("name") == "image" and files[0].get("accept") == ["image/*"], json.dumps(st))
+          and [(f.get("name"), f.get("accept")[0]) for f in files] == [("image", "image/*"), ("json", "application/json")], json.dumps(st))
 
     page.goto(url + "picker.html")
     page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
     gallery = [page.evaluate("(u) => fetch(u).then((r) => r.status)", url + p) for p in ("components.html", "gallery/layout.html")]
     check("the build leaves the component gallery out", gallery == [404, 404], str(gallery))
-    ok = share(page, [("shared-a.png", 63, 88, "image/png")], "shared-a.png")
+    share(page, [("shared-a.png", 63, 88, "image/png")])
+    page.wait_for_selector("dialog[open]")
+    check("share target: one picture asks for the app", "Open shared-a.png" in page.inner_text("dialog[open]"))
+    ok = open_with(page, "picker", "shared-a.png")
     size = page.evaluate("() => { const i = CS.app.store.getState().image; return i && [i.width, i.height]; }")
-    check("share target: the shared picture opens in the picker", ok and size == [63, 88], str(size))
+    check("share target: the picker opens it", ok and size == [63, 88], str(size))
     check("share target: the address is cleaned", page.evaluate("() => location.search") == "", page.url)
     check("share target: the inbox is emptied", page.evaluate(INBOX_JS) == 0)
     page.reload()
@@ -132,21 +150,31 @@ def share_target(page, url: str, manifest: dict, ctx) -> None:
     page.wait_for_timeout(500)
     check("share target: a reload opens nothing", page.evaluate("() => !CS.app.store.getState().image"))
 
-    ok = share(page, [("shared-b.png", 40, 56, "image/png"), ("shared-c.png", 30, 42, "image/png")], "shared-b.png")
-    try:
-        page.wait_for_selector(".toast:has-text('2 pictures were shared; opened the first (shared-b.png)')", timeout=5000)
-        toast = True
-    except Exception:
-        toast = False
-    check("share target: of several pictures the first opens, with a note", ok and toast)
+    record = {"name": "shared-d.webp", "quad": [[5, 5], [40, 5], [40, 58], [5, 58]]}
+    share(page, [("shared-d.webp", 45, 63, "image/webp")], {"shared-d_corners.json": record})
+    page.wait_for_selector("dialog[open] .open-in__app--fits")
+    ok = open_with(page, "picker", "shared-d.webp")
+    page.wait_for_selector("dialog[open]")  # it has no hash
+    check("share target: a WebP picture with JSON; the picker offers its corners", ok and "shared-d_corners.json" in page.inner_text("dialog[open]"))
+    page.keyboard.press("Escape")
 
-    ok = share(page, [("shared-d.webp", 45, 63, "image/webp")], "shared-d.webp")
-    size = page.evaluate("() => { const i = CS.app.store.getState().image; return i && [i.width, i.height]; }")
-    check("share target: a WebP picture opens", ok and size == [45, 63], str(size))
+    share(page, [("shared-b.png", 40, 56, "image/png"), ("shared-c.png", 30, 42, "image/png")])
+    page.wait_for_selector("dialog[open]")
+    asked = page.inner_text("dialog[open]")
+    page.keyboard.press("Escape")
+    page.wait_for_function(f"async () => (await ({INBOX_JS})()) === 0")
+    check("share target: several are asked for once; Cancel leaves nothing", "Add 2 pictures" in asked and page.evaluate("() => CS.libraryApp.projects.length") == 0, asked)
 
     ctx.set_offline(True)
-    ok = share(page, [("shared-offline.png", 50, 70, "image/png")], "shared-offline.png")
-    check("share target: works offline", ok)
+    share(page, [("shared-b.png", 40, 56, "image/png"), ("shared-c.png", 30, 42, "image/png")])
+    page.locator('dialog[open] button[value="add"]').click()
+    page.wait_for_function("() => CS.libraryApp.projects.length === 2")
+    check("share target: offline, several are added", True)
+    share(page, [], {"c.json": {**record, "name": "shared-c.png"}})
+    page.wait_for_selector(".toast:has-text('Attached JSON to shared-c.png')")
+    check("share target: JSON alone goes to its picture", True)
+    share(page, [("shared-offline.png", 50, 70, "image/png")])
+    check("share target: one works offline", open_with(page, "picker", "shared-offline.png"))
     ctx.set_offline(False)
 
 
@@ -201,6 +229,8 @@ def main() -> int:
             page.goto(url + "info.html")
             page.wait_for_function("() => !!(window.CS && CS.info)", timeout=10000)
             check("offline: the card info page loads", page.locator('[data-tab="values"]').count() == 1)
+            page.goto(url + "bleed.html?item=0")
+            check("offline: an app opens with a picture of the library in its address", "not in the library" in (page.wait_for_selector(".toast", timeout=5000).text_content() or ""))
             ctx.set_offline(False)
 
             # any change to sw.js makes the browser install it next to the running one

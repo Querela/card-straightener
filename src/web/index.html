@@ -7,7 +7,7 @@
   <title>Card Straightener</title>
   <!-- The corner picker had this address before 0.9.0: links with a picture (?image=…), shared pictures and handed over
        points (#transfer=…) still go there. No entry in the history, so Back does not lead here again. -->
-  <script>if (/[?&](image|share-target)\b/.test(location.search) || location.hash.startsWith('#transfer=')) location.replace('picker.html' + location.search + location.hash);</script>
+  <script>if (/[?&]share-target\b/.test(location.search)) location.replace('library.html' + location.search); else if (/[?&]image\b/.test(location.search) || location.hash.startsWith('#transfer=')) location.replace('picker.html' + location.search + location.hash);</script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png">
   <link rel="stylesheet" href="ui/base.css">
@@ -15,24 +15,24 @@
   <link rel="stylesheet" href="home/home.css">
 </head>
 <body class="home">
-  <!-- The example card, an invented one; the pictures below use these drawings. -->
+  <!-- The example card, an invented one; the pictures below use these drawings. The library shows it in other colours too. -->
   <svg width="0" height="0" class="home__drawings" aria-hidden="true">
     <defs>
       <g id="home-card">
-        <rect width="63" height="88" rx="2.6" fill="#f2c84b"/>
+        <rect width="63" height="88" rx="2.6" fill="var(--card-border, #f2c84b)"/>
         <rect x="3.4" y="3.4" width="56.2" height="81.2" fill="#f7efd8"/>
         <rect x="6" y="6.5" width="28" height="4" fill="#6d6552"/>
-        <rect x="6" y="14" width="51" height="34" fill="#6cb6e8"/>
+        <rect x="6" y="14" width="51" height="34" fill="var(--card-sky, #6cb6e8)"/>
         <path d="M6 48V38L20 24L31 33L38 29L57 44V48z" fill="#5fae62"/>
         <circle cx="49" cy="21" r="4" fill="#ffd54f"/>
-        <path d="M31 25C36 30 42 35 42 41C42 46 37.5 48 31 48S20 46 20 41C20 35 26 30 31 25z" fill="#7b5bb5"/>
+        <path d="M31 25C36 30 42 35 42 41C42 46 37.5 48 31 48S20 46 20 41C20 35 26 30 31 25z" fill="var(--card-figure, #7b5bb5)"/>
         <path d="M31 25C31 20 34.5 17.5 40 18C39.5 23 36 25.5 31 25z" fill="#a6d65c"/>
         <circle cx="27" cy="39" r="1.6" fill="#1c2430"/>
         <circle cx="35" cy="39" r="1.6" fill="#1c2430"/>
         <path d="M8 55H45M8 60H52M8 65H40M8 70H50M8 75H34" stroke="#6d6552" stroke-width="1.6"/>
       </g>
       <g id="home-bleed">
-        <rect x="-3.2" y="-3.2" width="69.4" height="94.4" fill="#f2c84b"/>
+        <rect x="-3.2" y="-3.2" width="69.4" height="94.4" fill="var(--card-border, #f2c84b)"/>
         <use href="#home-card"/>
         <rect width="63" height="88" rx="2.6" fill="none" stroke="var(--guide-cut)" stroke-width=".45"/>
         <rect x="3.2" y="3.2" width="56.6" height="81.6" fill="none" stroke="var(--guide-safe)" stroke-width=".45" stroke-dasharray="1.8 1.2"/>
@@ -121,6 +121,35 @@
         <strong class="app-card__name"><img class="app-card__icon" src="favicon-info.svg" alt="" width="28" height="28">Card info</strong>
         <span>See what a card shows and where: era, type, stage, border, stamps, the art window and the texts.</span>
         <small class="app-card__needs">Starts with a flat card</small>
+      </span>
+    </a>
+
+    <!-- Not an app, but the place between them. Always the last one: it fills its row. -->
+    <a class="app-card home-library" href="library.html">
+      <span class="app-card__picture" aria-hidden="true">
+        <svg class="home-library__tree" viewBox="8 0 362 170">
+          <path class="home-library__lines" d="M116 85H132M132 85V43H148M144 39l4 4-4 4M132 85V127H148M144 123l4 4-4 4M214 43H238M234 39l4 4-4 4M214 127H238M234 123l4 4-4 4"/>
+          <g transform="translate(62 85) scale(1.05)"><rect x="-48" y="-38" width="96" height="76" rx="4" fill="#6b5a48"/><g transform="translate(-22 -1) rotate(-9) scale(0.636) translate(-31.5 -44)"><use href="#home-card"/></g><g transform="translate(23 2) rotate(7) scale(0.636) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g></g>
+          <g transform="translate(181 43) scale(0.818) translate(-31.5 -44)"><use href="#home-card"/></g>
+          <g transform="translate(181 127) scale(0.818) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g>
+          <g transform="translate(273 43) scale(0.773) translate(-31.5 -44)"><use href="#home-bleed"/></g>
+          <g transform="translate(341 43) scale(0.818) translate(-31.5 -44)"><use href="#home-lines"/></g>
+          <g transform="translate(273 127) scale(0.818) translate(-31.5 -44)" class="home-library__second"><use href="#home-info"/></g>
+        </svg>
+        <svg class="home-library__tree home-library__tree--phone" viewBox="0 0 126 160">
+          <path class="home-library__lines" d="M63 56V64M34 72V64H92V72M31 69l3 3 3-3M89 69l3 3 3-3M34 114V120M31 117l3 3 3-3M92 114V120M89 117l3 3 3-3"/>
+          <g transform="translate(63 28) scale(0.72)"><rect x="-48" y="-38" width="96" height="76" rx="4" fill="#6b5a48"/><g transform="translate(-22 -1) rotate(-9) scale(0.636) translate(-31.5 -44)"><use href="#home-card"/></g><g transform="translate(23 2) rotate(7) scale(0.636) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g></g>
+          <g transform="translate(34 93) scale(0.432) translate(-31.5 -44)"><use href="#home-card"/></g>
+          <g transform="translate(92 93) scale(0.432) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g>
+          <g transform="translate(19 140) scale(0.398) translate(-31.5 -44)"><use href="#home-bleed"/></g>
+          <g transform="translate(49 140) scale(0.420) translate(-31.5 -44)"><use href="#home-lines"/></g>
+          <g transform="translate(92 140) scale(0.420) translate(-31.5 -44)" class="home-library__second"><use href="#home-info"/></g>
+        </svg>
+      </span>
+      <span class="app-card__text">
+        <strong class="app-card__name"><img class="app-card__icon" src="favicon-library.svg" alt="" width="28" height="28">Library</strong>
+        <span>Keep photos in this browser with everything you make from them, and open them in the apps.</span>
+        <small class="app-card__needs" data-role="library">Starts with photos or flat cards</small>
       </span>
     </a>
   </main>

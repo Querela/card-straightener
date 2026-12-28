@@ -7,7 +7,7 @@ import { createLocalDetector } from '../detect/client.js';
 import { megabytes, missingBytes } from '../detect/offline.js';
 import { createBridge } from '../lib/storage.js';
 
-/** @typedef {{name: string, file: Blob, bitmap: ImageBitmap}} Card */
+/** @typedef {{name: string, file: File, bitmap: ImageBitmap}} Card */
 /** @typedef {{status: string, source: 'bridge' | 'browser' | null, browser: string, progress: number}} EngineState */
 
 const KEY = 'cs.info.engine';

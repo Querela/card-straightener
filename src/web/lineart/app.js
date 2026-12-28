@@ -11,8 +11,9 @@ import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
 import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
-import { downloadBlob, stem, withDpi } from '../lib/warp.js';
+import { canvasPNG, downloadBlob, stem } from '../lib/warp.js';
 import { menuIcon } from '../ui/icons.js';
+import { CONTINUE_HELP, createContinueIn, forgetItem, openItem } from '../ui/handover.js';
 import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import './icons.js'; // registers them
 import { createEngine } from './engine.js';
@@ -62,6 +63,7 @@ const KEYS = [
   { button: '[data-combo="click"]', key: 'K', press: 'k' },
   ...MEASURE_KEYS,
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
+  { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
   ...STEPS.map((s) => ({ button: `.step-strip [data-step="${s.n}"]`, key: String(s.n), press: String(s.n) })),
@@ -166,9 +168,11 @@ const chip = createBackendChip($('.backend-group'), $('[data-role="engine-menu"]
   items: () => engineItems().map((o) => ({ ...o, icon: menuIcon('detect', { auto: 'source:auto', browser: 'source:browser' }[o.value] || o.value) })),
 });
 // The settings are kept for the next visit; marks and a frame set by hand belong to the open card.
-createAppSwitcher($('[data-role="apps"]'), 'lineart', async () => !card || !(history.state.marks.length || Array.isArray(history.state.window))
+const mayLeave = async () => !card || !(history.state.marks.length || Array.isArray(history.state.window))
   || await dialog.ask({ title: 'Leave the line art?', message: 'The marks and the frame of this card are not kept. The other settings are.',
-    buttons: [{ label: 'Leave', value: 'leave', primary: true }, { label: 'Stay here', value: '' }] }) === 'leave');
+    buttons: [{ label: 'Leave', value: 'leave', primary: true }, { label: 'Stay here', value: '' }] }) === 'leave';
+createAppSwitcher($('[data-role="apps"]'), 'lineart', mayLeave);
+const continueIn = createContinueIn($('[data-combo="continue"]'), 'lineart', { shown: handOn, toasts, mayLeave });
 
 for (const el of document.querySelectorAll('[data-role="steps"]')) {
   el.innerHTML = STEPS.map((s) => `<button type="button" class="step-strip__step" data-step="${s.n}" title="${esc(s.title)}">
@@ -518,9 +522,18 @@ async function png(image) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(image, 0, 0);
-  const blob = await /** @type {Promise<Blob | null>} */ (new Promise((resolve) => c.toBlob(resolve, 'image/png')));
-  if (!blob) throw new Error('the PNG could not be encoded');
-  return withDpi(blob, DPI);
+  return canvasPNG(c, DPI);
+}
+
+/** For Continue in: the drawing as it is shown. @returns {import('../ui/handover.js').Shown | null} */
+function handOn() {
+  if (!card || !info || working) return null;
+  const kind = byNumbers() ? 'numbers' : shown === 6 && view === 'colors' ? 'colors' : 'result', { file, name } = card;
+  return {
+    what: { result: 'The drawing', colors: 'The drawing on its colours', numbers: 'Colour by numbers' }[kind], noun: 'drawing', source: file,
+    made: { kind, key: JSON.stringify(drawn), label: { result: 'line art', colors: 'colours', numbers: 'by numbers' }[kind] },
+    file: async () => new File([await png(await picture(kind))], `${stem(name)}-${FILE_PART[kind]}.png`, { type: 'image/png' }),
+  };
 }
 
 // ==========================================================================
@@ -567,6 +580,7 @@ function render() {
   $('[data-role="marks"]').classList.toggle('lineart-stage__marks--off', clicks === 'off' || stage.measuring.on);
   for (const c of [viewCombo, clickCombo]) c.setDisabled(!card);
   saveCombo.setDisabled(!info || working);
+  continueIn.setDisabled(!info || working);
 
   // where it is computed
   const s = engineState, browser = s.source === 'browser', loading = browser && s.browser === 'loading';
@@ -618,12 +632,13 @@ const HELP = `<div class="help"><div class="help__column">
   <li>View: ${entry('view', 'result', 'Result')} is the drawing, ${entry('view', 'side', 'Side by side')} has the art beside it, ${entry('view', 'colors', 'Colours and lines')} puts it on the flat colours.</li>
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
-    With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.</li></ul></div>
+    With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.</li>
+    ${CONTINUE_HELP}</ul></div>
   <div class="help__column">${measureHelp(' of the opened card (also when the drawing is larger, and in both pictures of <i>Side by side</i>), and how far from the edge of the card.')}
   <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click marks an object · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
   <li><kbd>1</kbd> to <kbd>7</kbd> steps · <kbd>V</kbd> view · <kbd>K</kbd> what a click does · <kbd>P</kbd> side panel</li>
-  <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
+  <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
   <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 
 /** @type {any} */ let about = null;
@@ -645,7 +660,7 @@ document.addEventListener('click', (e) => {
 });
 $('[data-role="settings"]').addEventListener('toggle', remember, true);
 
-acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => openFile(file));
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { forgetItem(); void openFile(file); });
 $('[data-role="palette-file"]').addEventListener('change', (/** @type {Event} */ e) => {
   const input = /** @type {HTMLInputElement} */ (e.target);
   if (input.files?.[0]) loadPalette(input.files[0]);
@@ -671,6 +686,7 @@ const hints = createKeyHints(KEYS);
 offerUpdates($('[data-role="toasts"]'));
 mountAbout($('[data-role="about"]')).then((a) => { about = a; });
 engine.start();
+void openItem('lineart', { open: openFile, toasts });
 refresh();
 
 /** For the end-to-end test and the console. */

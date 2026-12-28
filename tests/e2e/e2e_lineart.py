@@ -35,6 +35,7 @@ from xml.etree import ElementTree
 import cv2
 import numpy as np
 from PIL import Image
+from library_menu import keep_in_library
 from measuring import CLIPBOARD, at, check_measuring, check_phone, pixels, state as page_state
 from page_clock import follow_page
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
@@ -406,6 +407,14 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
         name, data = saved(page, value)
         root = ElementTree.fromstring(data)
         check(f"backend: {value} is an SVG", root.tag.endswith("svg") and name.endswith(".svg"), name)
+    text, kept = keep_in_library(page)
+    check("continue in: the drawing, kept with the card", text.startswith("The drawing\n") and [(k["name"], k["source"], k["made"]["label"]) for k in kept] == [(f"{image.stem}-lineart.png", image.name, "line art")], f"{text} {kept}")
+    choose(page, "view", "colors")
+    page.wait_for_function("() => !CS.lineart.working")
+    text, kept = keep_in_library(page)
+    check("continue in: the colours are a result of their own", text.startswith("The drawing on its colours") and sorted(k["made"]["label"] for k in kept) == ["colours", "line art"], f"{text} {kept}")
+    choose(page, "view", "result")
+    page.wait_for_function("() => !CS.lineart.working")
 
     # settings
     slide(page, "detail_subject", 90)

@@ -1,0 +1,220 @@
+/* The library page (library.html). Blocks: library, project, picture, details. */
+
+.library {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* the group a project is in: stays at the top while its rows scroll */
+.library__group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  margin: 0;
+  padding: var(--space-3) 0 var(--space-2);
+  background: var(--color-bg);
+  font-size: var(--text-l);
+}
+
+.library__group::before {
+  content: "";
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--group, var(--color-off));
+}
+
+.library__group--new { --group: var(--color-accent); }
+.library__group--progress { --group: var(--color-warn); }
+.library__group--finished { --group: var(--color-ok); }
+.library__group small { color: var(--color-muted); font-size: var(--text-s); font-weight: 400; }
+
+/* on the empty page: why pictures from another address are not here */
+.library__address { margin-top: var(--space-4); font-size: var(--text-s); }
+
+.library__search {
+  width: 150px;
+  min-height: 34px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+}
+
+.project {
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+/* the projects of a group: those with one picture are small, several side by side; the others take a row */
+.library__projects {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+  gap: var(--space-2);
+}
+
+.project { grid-column: 1 / -1; min-width: 0; }
+.project--small { grid-column: auto; }
+
+.library__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+.project__head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 2px var(--space-1) 0 var(--space-1);
+}
+
+.project__star,
+.project__menu,
+.project__fold {
+  width: 30px;
+  height: 28px;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: 17px;
+}
+
+.project__menu,
+.project__fold { flex: none; margin-left: auto; }
+.project__fold + .project__menu { margin-left: 0; }
+.project__star { flex: none; }
+
+.project__star--on { color: var(--edge-bottom); }
+.project__name { flex: 0 1 auto; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.project__facts { flex: 1; overflow: hidden; color: var(--color-muted); font-size: var(--text-s); text-overflow: ellipsis; white-space: nowrap; }
+
+/* the original and what was made from it, from left to right */
+.project__tree {
+  display: flex;
+  overflow-x: auto;
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  scrollbar-width: thin;
+}
+
+.project__node { display: flex; align-items: center; }
+.project__branches { display: flex; flex-direction: column; gap: var(--space-1); }
+.project__branches--leaves { flex-direction: row; gap: 0; } /* nothing was made from them: side by side */
+.project__branch { display: flex; align-items: center; }
+.project__arrow { flex: none; width: 26px; color: var(--color-muted); text-align: center; }
+.project__none { align-self: center; min-width: 0; margin-left: var(--space-3); color: var(--color-muted); font-size: var(--text-s); line-height: 1.6; }
+.project__made img { width: 14px; height: 14px; margin-right: 5px; border-radius: 3px; vertical-align: -2px; }
+.project__none span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.picture {
+  position: relative;
+  flex: none;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.picture:hover { background: var(--color-surface-2); }
+.picture--chosen { border-color: var(--color-accent); background: color-mix(in srgb, var(--color-accent) 25%, transparent); }
+.picture__image { display: block; width: auto; height: 92px; min-width: 52px; max-width: 130px; margin: 0 0 3px; border-radius: 3px; object-fit: contain; }
+
+.picture__outdated { display: block; color: var(--color-warn); }
+.picture__frame { position: relative; display: block; width: fit-content; margin: 0 auto; }
+
+/* several versions of a result: the edges of the earlier ones behind the newest */
+.picture__version { display: block; }
+.picture__version--newest { color: var(--color-ok); }
+/* room for these edges, so that the border of the chosen picture is around the whole stack */
+.picture__frame[class*="--stack"] { margin-top: 10px; }
+.picture:has([class*="--stack"]) { padding-right: 14px; }
+.picture__frame--stack-1 .picture__image { box-shadow: 5px -5px 0 -1px var(--color-surface-2), 5px -5px 0 0 var(--color-muted); }
+.picture__frame--stack-2 .picture__image { box-shadow: 5px -5px 0 -1px var(--color-surface-2), 5px -5px 0 0 var(--color-muted), 10px -10px 0 -1px var(--color-surface-2), 10px -10px 0 0 var(--color-muted); }
+.versions { display: flex; flex-direction: column; align-items: center; }
+.versions__toggle { padding: 2px var(--space-2); border: 0; border-radius: var(--radius); background: none; color: var(--color-muted); font-size: var(--text-xs); cursor: pointer; text-decoration: underline; }
+.versions__toggle:hover { background: var(--color-surface-2); color: var(--color-text); }
+
+/* the apps that a picture has annotations of: on its right border, from top to bottom */
+.annotated { position: absolute; top: 4px; right: -9px; display: flex; flex-direction: column; gap: 3px; }
+.annotated img { width: 20px; height: 20px; border-radius: 5px; box-shadow: 0 0 0 1.5px var(--color-text); }
+
+.details__image { display: block; max-width: 100%; height: 210px; margin: 0 auto var(--space-3); border-radius: 4px; object-fit: contain; }
+.details__none { margin: 0; color: var(--color-muted); }
+.details__name { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.details__facts { display: grid; grid-template-columns: auto 1fr; gap: 2px var(--space-3); margin: var(--space-2) 0 var(--space-3); font-size: var(--text-m); }
+.details__facts dt { color: var(--color-muted); }
+.details__facts dd { margin: 0; }
+.details__note { width: 100%; min-height: 34px; padding: var(--space-1) var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface-2); font: inherit; resize: vertical; }
+.details__saved { display: flex; gap: var(--space-2); align-items: center; justify-content: space-between; margin: var(--space-1) 0 0; color: var(--color-muted); font-size: var(--text-s); }
+.details__heading { margin: var(--space-3) 0 var(--space-2); color: var(--color-muted); font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: uppercase; }
+.details__actions { display: flex; gap: var(--space-2); }
+
+/* ==========================================================================
+   Block: open-in — the apps for a picture, as links
+   ========================================================================== */
+
+.open-in { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+
+.open-in__app {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+}
+
+.open-in__app:hover { border-color: var(--color-muted); }
+.open-in__app--fits { border-color: var(--color-ok); background: color-mix(in srgb, var(--color-ok) 16%, var(--color-surface-2)); }
+.open-in__app img { border-radius: 5px; }
+.open-in__app small { display: block; color: var(--color-muted); font-size: var(--text-xs); }
+
+/* ==========================================================================
+   Block: arrival — shared files, in the dialog that asks where they belong
+   ========================================================================== */
+
+.arrival { margin-bottom: var(--space-3); }
+.arrival__top { display: flex; gap: var(--space-3); margin-bottom: var(--space-3); }
+.arrival__top img { max-width: 130px; height: 120px; border-radius: 4px; object-fit: contain; }
+.arrival__facts { min-width: 0; color: var(--color-muted); font-size: var(--text-m); overflow-wrap: anywhere; }
+.arrival__facts p { margin: 0 0 var(--space-1); }
+.arrival__fits { color: var(--color-ok); }
+.arrival__hint { color: var(--color-warn); }
+.arrival__pictures { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); align-items: center; margin-bottom: var(--space-3); padding-right: var(--space-2); }
+.arrival__pictures .picture__frame { margin: 0; }
+.arrival__image { display: block; max-width: 110px; height: 84px; border-radius: 3px; object-fit: contain; }
+.arrival__more { color: var(--color-muted); font-size: var(--text-s); }
+
+@media (max-width: 800px) {
+  .library { padding-inline: var(--space-2); }
+  .picture__image { height: 76px; }
+  /* the picture beside its facts, so that the apps are visible without scrolling */
+  .details { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: start; }
+  .details > * { grid-column: 1 / -1; }
+  .details__image { grid-row: 1 / 3; grid-column: 1; height: 116px; max-width: 110px; }
+  .details__name, .details__facts { grid-column: 2; }
+  .details__facts { font-size: var(--text-s); }
+  .details__heading { margin-top: var(--space-1); }
+}

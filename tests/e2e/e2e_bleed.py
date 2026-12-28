@@ -156,7 +156,7 @@ def common(page, args) -> None:
     # the other apps
     page.locator(".app-switcher__button").click()
     links = page.locator('.combo-button__menu[data-combo="apps"] a')
-    check("the app switcher lists the apps and the home screen, this one marked", links.count() == 5 and page.locator('[aria-current="page"]').inner_text().startswith("Print bleed"))
+    check("the app switcher lists the apps, the library and the home screen, this one marked", links.count() == 6 and page.locator('[aria-current="page"]').inner_text().startswith("Print bleed"))
     if args.shots:
         page.screenshot(path=str(args.shots / "bleed-apps.png"))
     links.nth(2).click()

@@ -8,7 +8,7 @@ import { createModels } from '../detect/models.js';
 import { missingBytes } from '../detect/offline.js';
 import { createBridge } from '../lib/storage.js';
 
-/** @typedef {{name: string, sha: string, file: Blob, bitmap: ImageBitmap, path?: string}} Card path: on the backend, once uploaded */
+/** @typedef {{name: string, sha: string, file: File, bitmap: ImageBitmap, path?: string}} Card path: on the backend, once uploaded */
 /** @typedef {{status: string, source: 'bridge' | 'browser' | null, browser: string, progress: number}} EngineState */
 
 const KEY = 'cs.lineart.engine';

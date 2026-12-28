@@ -1,0 +1,843 @@
+"""End-to-end check of the library page (src/web/library.html, on a static server) in headless Chromium.
+
+Not part of the pytest suite (needs a browser). Uses pictures made here. Checks: adding (several, the same again, no
+picture, a full storage), groups, star, search and order, notes with their previous text, details, the menu of a project,
+removing and undo, results of a project, a second tab, a reload, the phone layout, and the home screen and the app
+switcher, which say what is waiting. Then the way through the apps: a photo with two cards is opened from the library in
+the corner picker, and goes on with Continue in. Shared files and JSON: the dialogs, and which app loads what. The backup: saved, read by Python, loaded in another browser; line art and card info need a backend and are checked in their scripts. The rules behind it are tested in tests/web/library.test.js.
+
+Setup once:   uv run --group e2e playwright install --only-shell chromium
+Run:          uv run --group e2e tests/e2e/e2e_library.py [--shots DIR] [--sections page handover sharing ...]
+              E2E_WEB_ROOT=dist/web uv run --group e2e tests/e2e/e2e_library.py   # the build (npm run build)
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import io
+import json
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+from page_clock import follow_page
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+from static_server import StaticServer
+
+NOT_HERE = ("/about.json", "/api/ping", "/offline.json", "/palettes.json")  # the pages ask for them; a static copy of the source has none
+READY = "() => !!(window.CS && CS.libraryApp && CS.libraryApp.ready)"
+
+SECTIONS = ("page", "handover", "sharing", "backup", "none", "full")
+results: dict[str, bool] = {}
+errors: list[str] = []
+
+
+def check(name: str, ok: bool, detail: object = "") -> None:
+    results[name] = bool(ok)
+    print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail != "" and not ok else ""), flush=True)
+
+
+def until(page, condition: str, arg=None) -> bool:
+    """Whether a condition on the page becomes true."""
+    try:
+        page.wait_for_function(condition, arg=arg, timeout=5000)
+        return True
+    except PlaywrightTimeout:
+        return False
+
+
+def picture(name: str, size: tuple[int, int], colour: str) -> dict:
+    img = Image.new("RGB", size, "#6b5a48")
+    w, h = size
+    ImageDraw.Draw(img).rectangle((w * 0.2, h * 0.15, w * 0.8, h * 0.85), fill=colour)
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return {"name": name, "mimeType": "image/png", "buffer": out.getvalue()}
+
+
+PHOTO, SCAN, OTHER = picture("IMG_10.png", (600, 800), "#f2c84b"), picture("scan <1>.png", (630, 880), "#7aa2ff"), picture("IMG_9.png", (800, 600), "#81c784")
+
+
+def open_page(context, url: str, path: str = "library.html"):
+    page = context.new_page()
+    follow_page(page)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not any(n in m.location.get("url", "") for n in NOT_HERE) else None)
+    # messages go by themselves: keep what they said
+    page.add_init_script("""window.said = []; new MutationObserver((l) => l.forEach((m) => m.target.dataset?.role === 'toasts' && m.addedNodes.forEach((n) => said.push(n.textContent))))
+      .observe(document, { childList: true, subtree: true });""")
+    page.goto(url + path)
+    if path == "library.html":
+        page.wait_for_function(READY)
+    return page
+
+
+def said(page, text: str) -> bool:
+    return until(page, "(t) => said.some((s) => s.includes(t))", text)
+
+
+def add(page, *files: dict) -> None:
+    """Add pictures and wait for them."""
+    page.evaluate("() => { said.length = 0; }")
+    page.locator('[data-role="file"]').set_input_files(list(files))
+    page.wait_for_function("() => said.length > 0 && CS.libraryApp.ready")
+
+
+def names(page) -> list[str]:
+    """The projects as they are shown, with their groups."""
+    return page.evaluate("() => [...document.querySelectorAll('.library__group, .project__name')].map((e) => (e.matches('h2') ? '# ' + e.firstChild.textContent.trim() : e.textContent))")
+
+
+def shown(page, expected: list[str]) -> bool:
+    return until(page, """(x) => JSON.stringify([...document.querySelectorAll('.library__group, .project__name')]
+      .map((e) => (e.matches('h2') ? '# ' + e.firstChild.textContent.trim() : e.textContent))) === JSON.stringify(x)""", expected)
+
+
+def project(page, name: str):
+    return page.locator(".project", has=page.locator(".project__name", has_text=name))
+
+
+def choose(page, combo: str, value: str) -> None:
+    page.locator(f'.combo-button[data-combo="{combo}"] [data-role="toggle"]').click()
+    page.locator(f'.combo-button__menu[data-combo="{combo}"] [data-value="{value}"]').click()
+
+
+def in_menu(page, name: str, value: str) -> None:
+    """An entry of the ⋮ of a project."""
+    project(page, name).locator(".project__menu").click()
+    page.locator(f'.combo-button__menu[data-combo="project"] [data-value="{value}"]').click()
+
+
+def shot(page, args, name: str) -> None:
+    if args.shots:
+        page.screenshot(path=str(args.shots / f"library-{name}.png"))
+
+
+def dropping(context, url: str) -> None:
+    """Files dragged from the desktop, as the browser itself reports them. Leaves the library as it was."""
+    page = open_page(context, url)
+    cdp = context.new_cdp_session(page)
+    before = len(names(page))
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "dropped.png"
+        path.write_bytes(picture("", (300, 400), "#ff6b6b")["buffer"])
+
+        def drag(selector: str, *kinds: str) -> None:
+            box = page.locator(selector).bounding_box()
+            for kind in kinds:
+                cdp.send("Input.dispatchDragEvent", {"type": kind, "x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2,
+                                                     "data": {"items": [], "files": [str(path)], "dragOperationsMask": 1}})
+
+        page.evaluate("() => { window.stopped = []; for (const t of ['dragover', 'drop']) addEventListener(t, (e) => stopped.push(e.defaultPrevented)); }")
+        drag(".toolbar", "dragEnter", "dragOver")
+        check("drop: beside the area the browser does not open the file", page.evaluate("stopped.length > 0 && stopped.every(Boolean)") and page.locator(".viewer--drop").count() == 0)
+        drag(".library", "dragEnter", "dragOver", "dragOver")  # as the mouse goes on moving
+        check("drop: the area is marked", until(page, "() => document.querySelectorAll('.app__main.viewer--drop').length === 1"))
+        drag(".library", "drop")
+        check("drop: the picture is added", said(page, "Added 1 picture") and until(page, "(n) => document.querySelectorAll('.project').length === n", before), page.evaluate("said"))
+    in_menu(page, "dropped", "remove")
+    until(page, "(n) => document.querySelectorAll('.project').length === n", before - 1)
+    page.close()
+
+
+def main_page(context, url: str, args) -> None:
+    # 1. Before there is a library
+    home = open_page(context, url, "index.html")
+    home.wait_for_load_state("networkidle")
+    tile = home.locator('[data-role="library"]')
+    check("home: says what the library is for, and makes none", "Starts with" in tile.inner_text() and home.evaluate("async () => (await indexedDB.databases()).length") == 0)
+    page = open_page(context, url)
+    check("empty: says what to do, and to which address it belongs", page.locator('[data-role="empty"]').inner_text().startswith("Add, drop or paste") and "127.0.0.1" in page.locator(".library__address").inner_text())
+    check("the details are folded at the start", page.locator(".side-panel--collapsed").count() == 1)
+    shot(page, args, "empty")
+
+    # 2. Adding
+    add(page, PHOTO, SCAN, {"name": "text.png", "mimeType": "image/png", "buffer": b"no picture"})
+    check("add: two pictures, and what is none is named", said(page, "Added 2 pictures") and said(page, "text.png"), page.evaluate("said"))
+    check("add: both are new, the last one first", shown(page, ["# New · 2", "scan <1>.png", "IMG_10.png"]), names(page))
+    check("add: previews with the shape of the picture", page.evaluate("""async () => { const i = [...document.querySelectorAll('.picture__image')]; await Promise.all(i.map((x) => x.decode()));
+      return i.every((x) => Math.abs(x.clientWidth / x.clientHeight - x.naturalWidth / x.naturalHeight) < 0.03); }"""))
+    add(page, {**PHOTO, "name": "copy.png"})
+    check("add: the same file under another name is not added again", said(page, "already in the library") and len(names(page)) == 3, page.evaluate("said"))
+
+    dropping(context, url)
+
+    # 3. Details: a click opens them, a second one closes them
+    photo = project(page, "IMG_10.png").locator(".picture")
+    photo.click()
+    details = page.locator(".details")
+    check("details: open with a click, with the facts", details.is_visible() and "600 × 800 px" in details.inner_text() and "today" in details.inner_text(), details.inner_text())
+    photo.click()
+    check("details: a second click closes them", page.locator(".side-panel--collapsed").count() == 1 and page.locator(".picture--chosen").count() == 0)
+    photo.click()
+
+    # 4. Notes
+    note, previous = page.locator('[data-role="note"]'), page.locator('[data-role="previous"]')
+    stored = "(t) => CS.libraryApp.projects.some((p) => p.head.note === t)"
+    note.click()
+    page.keyboard.type("Pokémon")
+    check("note: saved by itself while it is written", until(page, stored, "Pokémon"))
+    page.keyboard.type(" for Ash")
+    check("note: a pause is no new change", until(page, stored, "Pokémon for Ash") and previous.is_hidden())
+    page.keyboard.press("Tab")
+    note.fill("print twice")
+    page.locator(".details__name").click()  # leaves the field
+    check("note: saved when the field is left", until(page, stored, "print twice"))
+    previous.wait_for(state="visible")
+    check("previous note: says what it brings back", "Pokémon for Ash" in previous.get_attribute("title"))
+    previous.click()
+    check("previous note: back", until(page, stored, "Pokémon for Ash") and until(page, "() => document.querySelector('.details__note').value === 'Pokémon for Ash'"))
+    previous.click()
+    check("previous note: a second click swaps back", until(page, stored, "print twice"))
+    previous.click()
+    until(page, stored, "Pokémon for Ash")
+    note.click()
+    page.keyboard.type("x")
+    page.keyboard.press("Backspace")
+    page.keyboard.press("Tab")
+    page.wait_for_timeout(100)
+    check("note: a visit without a change keeps the previous one", page.evaluate("() => CS.libraryApp.projects.find((p) => p.head.note)?.head.previousNote") == "print twice")
+
+    # 5. Search and order
+    page.keyboard.press("Escape")
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("/")
+    page.keyboard.type("ash POKEMON img")
+    check("search: every word, without case and accents", shown(page, ["# New · 1", "IMG_10.png"]) and until(page, "() => document.querySelector('[data-role=\"status\"]').textContent.includes('1 of 2 projects')"), names(page))
+    page.locator('[data-role="search"]').fill("nothing like this")
+    check("search: nothing found", "Nothing found" in page.locator('[data-role="empty"]').inner_text())
+    add(page, OTHER)
+    check("add: a new picture is not hidden by the search", shown(page, ["# New · 3", "IMG_9.png", "scan <1>.png", "IMG_10.png"]), names(page))
+    choose(page, "order", "oldest")
+    check("order: the oldest first", shown(page, ["# New · 3", "IMG_10.png", "scan <1>.png", "IMG_9.png"]), names(page))
+    choose(page, "order", "name-reversed")
+    check("order: by name, backwards", shown(page, ["# New · 3", "scan <1>.png", "IMG_10.png", "IMG_9.png"]), names(page))
+    page.locator('.combo-button[data-combo="order"] [data-role="toggle"]').click()
+    shot(page, args, "order")
+    page.keyboard.press("Escape")
+    choose(page, "order", "name")
+    check("order: by name, numbers as numbers", shown(page, ["# New · 3", "IMG_9.png", "IMG_10.png", "scan <1>.png"]), names(page))
+
+    # 6. Star, and the menu of a project
+    project(page, "scan").locator(".project__star").click()
+    check("star: is on", until(page, "() => document.querySelectorAll('.project__star--on').length === 1"))
+    choose(page, "groups", "starred")
+    check("show: only the starred ones", shown(page, ["# New · 1", "scan <1>.png"]), names(page))
+    choose(page, "groups", "all")
+    in_menu(page, "scan", "group:finished")
+    check("menu: puts it into another group", shown(page, ["# New · 2", "IMG_9.png", "IMG_10.png", "# Finished · 1", "scan <1>.png"]), names(page))
+    in_menu(page, "scan", "group:")
+    check("menu: back to automatic", shown(page, ["# New · 3", "IMG_9.png", "IMG_10.png", "scan <1>.png"]), names(page))
+    in_menu(page, "IMG_9", "remove")
+    check("remove a project", shown(page, ["# New · 2", "IMG_10.png", "scan <1>.png"]), names(page))
+    page.locator(".toast__button", has_text="Undo").click()
+    check("undo brings it back", shown(page, ["# New · 3", "IMG_9.png", "IMG_10.png", "scan <1>.png"]), names(page))
+
+    # 7. What the apps have saved, and results (the apps store them from phase 4 on; here through the page's own functions)
+    page.evaluate("""async () => {
+      const { library, projects } = CS.libraryApp, by = (n) => projects.find((p) => p.head.name.startsWith(n)).id;
+      localStorage.setItem(`cs-picker:${by('IMG_9')}`, JSON.stringify({ points: { top: [[1, 1], [2, 1]] }, savedAt: new Date().toISOString() }));
+      const make = async (w, h, colour, name) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d'); x.fillStyle = colour; x.fillRect(0, 0, w, h);
+        return new File([await new Promise((r) => c.toBlob(r))], name, { type: 'image/png' }); };
+      const quad = (x) => ({ quad: [[x, 0], [x + 63, 0], [x + 63, 88], [x, 88]] });
+      const photo = await library.file(by('IMG_10')), one = await make(630, 880, '#f2c84b', 'one.png'), two = await make(630, 881, '#7aa2ff', 'two.png');
+      await library.keep({ source: photo, file: one, made: { app: 'picker', key: '1', record: quad(0), about: '302 dpi, rounded corners' } });
+      await library.keep({ source: photo, file: two, made: { app: 'picker', key: '1', record: quad(100) } });
+      await library.keep({ source: one, file: await make(690, 940, '#f2c84b', 'wide.png'), made: { app: 'bleed', key: '1', label: '3 mm bleed' } });
+      await library.keep({ source: one, file: await make(630, 880, '#ffffff', 'lines.png'), made: { app: 'lineart', key: '1' } });
+    }""")
+    check("groups follow from the work", shown(page, ["# New · 1", "scan <1>.png", "# In progress · 1", "IMG_9.png", "# Finished · 1", "IMG_10.png"]), names(page))
+    check("the picture shows the app that has points for it", page.locator('.annotated img[title="Corner picker: 2 points"]').count() == 1)
+    tree = project(page, "IMG_10")
+    check("tree: the photo, its two cards, and what was made from them", tree.locator(".picture").all_inner_texts() == ["original", "card 1", "3 mm bleed", "line art", "card 2"], tree.locator(".picture").all_inner_texts())
+    tree.locator(".picture").nth(1).click()
+    text = details.inner_text()
+    check("details of a result: from what, with what", "IMG_10.png" in text and "Corner picker" in text and "302 dpi, rounded corners" in text, text)
+    shot(page, args, "details")
+    with page.expect_download() as dl:
+        page.locator('[data-action="download"]').click()
+    check("download: the file under its name", dl.value.suggested_filename == "one.png" and Image.open(dl.value.path()).size == (630, 880))
+    page.locator('[data-action="remove"]').click()
+    left = "(n) => [...document.querySelectorAll('.project')].find((p) => p.textContent.includes('IMG_10')).querySelectorAll('.picture').length === n"
+    check("remove one picture: what was made from it stays", until(page, left, 4) and said(page, "what was made from it stays"))
+    page.locator(".toast__button", has_text="Undo").last.click()
+    check("undo: complete again", until(page, left, 5))
+    tree.locator(".picture").last.click()
+    note.fill("abc")
+    note.press("Backspace")
+    note.press("Delete")
+    page.wait_for_timeout(100)
+    check("Del in the note belongs to the text", page.evaluate(left, 5) and note.input_value() == "ab")
+    note.fill("")
+    # View: only the originals; a single project can be unfolded
+    line_art = tree.locator(".picture").nth(3)
+    line_art.click()
+    choose(page, "layout", "originals")
+    check("originals: one picture per project, and in words what was made", until(page, "() => document.querySelectorAll('.picture').length === 3")
+          and all(t in tree.inner_text() for t in ("2 cards", "bleed", "line art")), tree.inner_text())
+    check("originals: the hidden choice moves to the original", tree.locator(".picture--chosen").count() == 1 and "made from" not in details.inner_text().lower(), details.inner_text())
+    room = tree.locator(".picture--chosen").evaluate("(el) => { const a = el.getBoundingClientRect(), b = el.querySelector('.picture__image').getBoundingClientRect(); return [a.right - b.right, b.top - a.top]; }")
+    check("originals: the border of the chosen one is around the whole stack", min(room) > 12, room)
+    shot(page, args, "originals")
+    tree.locator(".project__fold").click()
+    check("originals: one project unfolded, the focus stays", until(page, left, 5) and page.evaluate("() => document.activeElement.className") == "project__fold")
+    shot(page, args, "originals-one-open")
+    page.reload()
+    page.wait_for_function(READY)
+    check("originals: kept for the next visit", until(page, left, 1))
+    page.keyboard.press("v")
+    check("V: back to the steps", until(page, left, 5))
+    line_art.click()
+    page.keyboard.press("Delete")
+    check("Del removes the chosen picture", until(page, left, 4))
+    page.keyboard.press("Delete")
+    page.wait_for_timeout(100)
+    check("Del again: nothing is chosen, nothing is removed", page.evaluate(left, 4))
+    page.locator(".toast__button", has_text="Undo").last.click()
+    check("Del: undone like the button", until(page, left, 5))
+
+    # 8. Another tab, the home screen, a reload
+    other = open_page(context, url)
+    project(other, "scan").locator(".project__star").click()
+    check("a change in another tab is shown here", until(page, "() => document.querySelectorAll('.project__star--on').length === 0"))
+    other.close()
+    home.reload()
+    waiting = "1 new, 1 in progress"
+    check("home: says what is waiting", until(home, "(t) => document.querySelectorAll('.home-library__group').length === 2 && [...document.querySelectorAll('.home-library__group')].map((e) => e.textContent).join(', ') === t", waiting), tile.inner_text())
+    home.close()
+    page.reload()
+    page.wait_for_function(READY)
+    check("everything is there after a reload, also the order", shown(page, ["# New · 1", "scan <1>.png", "# In progress · 1", "IMG_9.png", "# Finished · 1", "IMG_10.png"]), names(page))
+    page.locator(".app-switcher__button").click()
+    entry = page.locator('.combo-button__menu[data-combo="apps"] [data-value="library"]')
+    check("app switcher: the library is marked and says what is waiting", entry.get_attribute("aria-current") == "page"
+          and until(page, "(t) => document.querySelector('.combo-button__menu[data-combo=\"apps\"] [data-value=\"library\"]').textContent.includes(t)", waiting), entry.inner_text())
+    page.keyboard.press("Escape")
+
+    # 9. Keys, help, sizes
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("p")
+    check("P opens the panel, which says what to do", page.locator('[data-role="none"]').is_visible())
+    page.keyboard.press("p")
+    page.keyboard.press("Alt")
+    keys = page.locator(".key-hints__key").all_inner_texts()
+    check("Alt shows the keys", {"Ctrl+O", "S", "V", "O", "/", "B", "?", "P"} <= set(keys), keys)
+    page.keyboard.press("Escape")
+    page.keyboard.press("?")
+    check("help", "Previous note" in page.locator("dialog[open]").inner_text())
+    shot(page, args, "help")
+    page.keyboard.press("Escape")
+    shot(page, args, "wide")
+    fits = "() => { const e = document.documentElement, b = document.querySelector('.toolbar'); return [e.scrollWidth <= innerWidth && e.scrollHeight <= innerHeight, b.scrollWidth <= b.clientWidth]; }"
+    check("1280 px: the page does not scroll, the toolbar fits", page.evaluate(fits) == [True, True], page.evaluate(fits))
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.locator(".picture").first.click()
+    panel, rows = page.locator(".side-panel").bounding_box(), page.locator(".library").bounding_box()
+    check("phone: the details are below the rows, and the page does not scroll", panel["y"] >= rows["y"] + rows["height"] - 1 and page.evaluate(fits)[0], (panel, rows))
+    shot(page, args, "phone")
+    page.close()
+
+
+# The menu Continue in, which the apps share
+def continue_in(page) -> str:
+    """Open it; its text."""
+    page.locator('.combo-button[data-combo="continue"] button').click()
+    menu = page.locator('.combo-button__menu[data-combo="continue"]')
+    menu.wait_for(state="visible")
+    return menu.inner_text()
+
+
+def pick(page, value: str) -> None:
+    page.locator(f'.combo-button__menu[data-combo="continue"] [data-value="{value}"]').click()
+
+
+def outline(page, x: int, dy: int = 0) -> None:
+    """Points on the sides of a card at (x, 60), 252 x 352 px."""
+    page.evaluate("""([x, dy]) => CS.app.store.dispatch({ type: 'restorePicks', picks: { pinned: {}, points: {
+      top: [[x + 40, 60 + dy], [x + 210, 60 + dy]], right: [[x + 252, 100], [x + 252, 380]], bottom: [[x + 40, 412], [x + 210, 412]], left: [[x, 100], [x, 380]] } } })""", [x, dy])
+
+
+STORED = "async () => (await indexedDB.databases()).length"
+ITEMS = """async () => { const db = await new Promise((r) => { const q = indexedDB.open('cs-library'); q.onsuccess = () => r(q.result); });
+  const all = await new Promise((r) => { const q = db.transaction('items').objectStore('items').getAll(); q.onsuccess = () => r(q.result); }); db.close(); return all.filter((i) => !i.removed); }"""
+
+
+def opened(page, name: str) -> bool:
+    return until(page, "(n) => document.querySelector('[data-role=\"file-name\"], .toolbar__file, .info-panel')?.textContent.includes(n) || window.CS?.app?.store.getState().image?.name === n", name)
+
+
+def points(page) -> list:
+    return page.evaluate("() => CS.app.store.getState().points.top.map((p) => [p.x, p.y])")
+
+
+def handover(context, url: str, args) -> None:
+    img = Image.new("RGB", (800, 500), "#6b5a48")
+    for x, colour in ((60, "#f2c84b"), (440, "#7aa2ff")):
+        ImageDraw.Draw(img).rectangle((x, 60, x + 252, 412), fill=colour)
+        for y in range(70, 412, 10):  # so that every change of the outline gives another card
+            ImageDraw.Draw(img).line((x, y, x + 252, y + 4), fill=(y // 2, 60, 90))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    photo = {"name": "two cards.png", "mimeType": "image/png", "buffer": out.getvalue()}
+
+    # 1. The apps on their own: a file is opened, its result made and saved, and nothing is in a library
+    for path in ("picker.html", "bleed.html", "lineart.html", "info.html"):
+        page = open_page(context, url, path)
+        check(f"{path}: nothing to hand on yet", page.locator('.combo-button[data-combo="continue"] button').is_disabled())
+        page.locator('[data-role="file"]').set_input_files([photo])
+        opened(page, photo["name"])
+        if path in ("bleed.html", "info.html"):
+            if path == "info.html" and until(page, "() => document.querySelector('dialog[open]') || said.length") and page.locator("dialog[open]").count():
+                page.keyboard.press("Escape")  # the build can examine cards in the browser, and asks before the download
+            until(page, "() => !document.querySelector('.combo-button[data-combo=\"continue\"] button').disabled")
+            check(f"{path}: the menu says that it would be kept", "And stay here" in continue_in(page))
+            page.keyboard.press("Escape")
+        check(f"{path}: opening a file and looking into the menu stores nothing", page.evaluate(STORED) == 0)
+        check(f"{path}: the toolbar fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))
+        page.close()
+
+    # 2. From the library into the picker
+    page = open_page(context, url)
+    add(page, photo)
+    page.locator(".picture").click()
+    links = page.locator(".open-in__app")
+    check("open in: the four apps; a photo starts in the picker", links.all_inner_texts() == ["Corner picker", "Print bleed", "Line art", "Card info"], links.all_inner_texts())
+    shot(page, args, "open-in")
+    links.first.click()
+    page.wait_for_url("**/picker.html?item=*")
+    check("picker: opens the picture of the address", opened(page, photo["name"]))
+    outline(page, 60)
+    text = continue_in(page)
+    check("continue in: what it is about, the other apps, the library", text.startswith("The straightened card") and all(t in text for t in ("Print bleed", "Line art", "Card info", "Keep it there and choose", "Only keep in library")) and "Corner picker" not in text, text)
+    shot(page, args, "continue-in")
+
+    # 3. Keep it here, undo, keep it again: not twice
+    pick(page, "keep")
+    check("only keep: stays, says so", said(page, "Kept two cards_card.png in the library") and "picker.html" in page.url)
+    check("only keep: the card with its record and settings", [i["made"]["app"] + str(i["made"]["card"]) + i["made"]["about"][:13] for i in page.evaluate(ITEMS) if i.get("made")] == ["picker1252 px wide ("], page.evaluate(ITEMS))
+    page.locator(".toast__button", has_text="Undo").last.click()
+    check("undo: it is gone again", until(page, f"async () => (await ({ITEMS})()).length === 1"))
+    continue_in(page)
+    pick(page, "keep")
+    until(page, f"async () => (await ({ITEMS})()).length === 2")
+    text = continue_in(page)
+    check("continue in: already there, unchanged", "Already there, unchanged" in text and page.locator('.combo-button__menu[data-combo="continue"] [data-value="keep"]').is_disabled(), text)
+    page.keyboard.press("Escape")
+
+    # 4. Changed: update or a second version. Also while another tab of the panel is shown
+    page.locator(".side-panel__tab", has_text="Info").click()
+    outline(page, 60, 4)
+    text = continue_in(page)
+    check("continue in: changed since", "Only update in library" in text and "changed since" in text and "Only keep as version 2" in text, text)
+    shot(page, args, "continue-in-changed")
+    pick(page, "keep")
+    check("update: takes the place of the earlier one, with the new points", said(page, "Updated two cards_card.png") and
+          until(page, f"async () => {{ const c = (await ({ITEMS})()).filter((i) => i.made); return c.length === 1 && c[0].made.record.quad[0][1] === 64; }}"), page.evaluate(ITEMS))
+
+    # Versions: a stack, the newest in front
+    for n, dy in ((2, 8), (3, 12)):
+        outline(page, 60, dy)
+        text = continue_in(page)
+        check(f"version {n}: the menu says its number", f"Only keep as version {n}" in text and ("Only update version 2" in text) == (n == 3), text)
+        pick(page, "version")
+        until(page, f"async (n) => (await ({ITEMS})()).length === n", n + 1)
+    lib = open_page(context, url)
+    texts = lambda: lib.locator(".picture").all_inner_texts()  # noqa: E731
+    check("versions: the newest is in front, the others are behind it", len(texts()) == 2 and "version 3 · newest" in texts()[1] and lib.locator(".versions__toggle").inner_text() == "+ 2 earlier versions", texts())
+    shot(lib, args, "stack")
+    lib.locator(".versions__toggle").click()
+    check("versions: unfolded, the newest first", ["version 3" in texts()[1], "version 2" in texts()[2], "version 1" in texts()[3]] == [True] * 3 and lib.evaluate("() => document.activeElement.className") == "versions__toggle", texts())
+    lib.locator(".picture").nth(2).click()
+    check("versions: the details say which one it is", "2 (the newest is 3)" in lib.locator(".details").inner_text())
+    shot(lib, args, "stack-open")
+    # An earlier one is changed: the newest one is not its predecessor, so it is not replaced
+    lib.locator(".open-in__app").last.click()
+    lib.wait_for_url("**/picker.html?item=*")
+    until(lib, "() => CS.app.store.getState().points.top.length")
+    check("an earlier version opens with its points", points(lib) == [[100, 68], [270, 68]], points(lib))
+    outline(lib, 60, 16)
+    text = continue_in(lib)
+    check("an earlier version changed: only a new version is offered", "Only keep as version 4" in text and "Only update" not in text and "as version 4 and choose" in text, text)
+    shot(lib, args, "from-earlier")
+    pick(lib, "version")
+    said(lib, "as version 4")
+    outline(lib, 60, 20)
+    text = continue_in(lib)
+    check("the new version can be updated", "Only update version 4" in text and "Only keep as version 5" in text, text)
+    lib.goto(url + "library.html")
+    lib.wait_for_function(READY)
+    lib.locator(".versions__toggle").click()
+    for left in (4, 3, 2):  # back to one version, for what follows
+        lib.locator(".picture").nth(1).click()
+        lib.keyboard.press("Delete")
+        until(lib, "(n) => document.querySelectorAll('.picture').length === n", left)
+    lib.close()
+
+    # 5. The second card of the photo, then on to the bleed
+    outline(page, 440)
+    check("another card of the photo is not kept yet", "Only keep in library" in continue_in(page))
+    pick(page, "bleed")
+    page.wait_for_url("**/bleed.html?item=*")
+    check("bleed: opens the straightened card and says that it was kept", opened(page, "two cards_card.png") and said(page, "Kept two cards_card.png"))
+    until(page, "() => CS.bleedApp.settled && CS.bleedApp.result")
+    text = continue_in(page)
+    check("bleed: hands on the card with its bleed", text.startswith("The card with its bleed"), text)
+    pick(page, "library")
+    page.wait_for_url("**/library.html")
+    page.wait_for_function(READY)
+    tree = project(page, "two cards").locator(".picture").all_inner_texts()
+    check("library: a branch for each card, the bleed after the second", tree[:3] == ["original", "card 1", "card 2"] and "bleed" in tree[3] and shown(page, ["# Finished · 1", "two cards.png"]), tree)
+    shot(page, args, "after")
+
+    # 6. Back leads to what was open; a reload opens it again
+    page.go_back()
+    page.wait_for_url("**/bleed.html?item=*")
+    check("back: the card is open again", opened(page, "two cards_card.png"))
+    page.reload()
+    check("reload: opens it again, and does not repeat the message", opened(page, "two cards_card.png") and page.evaluate("() => said.every((s) => !s.includes('Kept'))"))
+    page.locator('[data-role="file"]').set_input_files([SCAN])
+    opened(page, SCAN["name"])
+    check("another file: the address no longer names the picture", until(page, "() => !location.search"))
+
+    # 7. The outline of a kept card is changed: the photo with the points of this card
+    page.goto(url + "library.html")
+    page.wait_for_function(READY)
+    page.locator(".picture", has_text="card 1").click()
+    last = page.locator(".open-in__app").last
+    check("open in: a straightened card, the picker is the last and changes its outline", "change its outline" in last.inner_text())
+    last.click()
+    page.wait_for_url("**/picker.html?item=*")
+    page.wait_for_function("() => CS.app.store.getState().image")
+    if until(page, "() => document.querySelector('dialog[open]') || CS.app.store.getState().points.top.length") and page.locator("dialog[open]").count():
+        check("no question: all points are kept", False, page.locator("dialog[open]").inner_text())
+    check("picker: the photo with the points of the first card", page.evaluate("() => CS.app.store.getState().image.name") == photo["name"] and points(page) == [[100, 64], [270, 64]], points(page))
+    outline(page, 60, 9)
+    until(page, "() => Object.keys(localStorage).some((k) => k.startsWith('cs-picker:') && localStorage[k].includes(',69]'))")
+    page.goto(url + "library.html")
+    page.wait_for_function(READY)
+    marks = page.locator(".picture", has_text="points changed since")
+    check("library: marks the card whose points changed, and only that one", marks.count() == 1 and "card 1" in marks.inner_text(), page.locator(".picture").all_inner_texts())
+    shot(page, args, "points-changed")
+
+    # 8. Last points that are kept nowhere are not replaced without a question; the photo offers every card
+    page.locator(".picture", has_text="card 2").click()
+    page.locator(".open-in__app").last.click()
+    page.wait_for_selector("dialog[open]")
+    text = page.locator("dialog[open]").inner_text()
+    check("picker: asks, if the last points are not kept", "My last picks" in text and "card 2" in text and "card 1" not in text, text)
+    page.locator("dialog[open] button", has_text="card 2").click()
+    check("picker: the points of the second card", until(page, "() => CS.app.store.getState().points.top[0]?.x === 480"), points(page))
+    page.goto(url + "picker.html")
+    page.locator('[data-role="file"]').set_input_files([photo])
+    page.wait_for_selector("dialog[open]")
+    text = page.locator("dialog[open]").inner_text()
+    check("picker: the file opened directly offers every kept card", "card 1" in text and "card 2" in text and "Start fresh" in text, text)
+    shot(page, args, "restore")
+
+    # 9. An arc guide moved alone is saved too
+    page.locator("dialog[open] button", has_text="card 2").click()
+    until(page, "() => CS.app.store.getState().points.top.length")
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setArc', name: 'TL', x: 445, y: 65 })")
+    check("picker: a moved arc guide alone is saved", until(page, "() => Object.keys(localStorage).some((k) => k.startsWith('cs-picker:') && localStorage[k].includes('[445,65]'))"))
+
+    # 10. An address of a picture that is not there
+    page.goto(url + "bleed.html?item=0123")
+    check("unknown picture: a message and the empty app", said(page, "not in the library") and page.locator('[data-role="empty"]').is_visible())
+    page.close()
+
+
+def corners(file: dict, **more) -> dict:
+    """What the picker saves for a picture."""
+    record = {"name": file["name"], "sha256": hashlib.sha256(file["buffer"]).hexdigest(), "size": list(Image.open(io.BytesIO(file["buffer"])).size),
+              "points": {"top": [[60, 40], [200, 40]], "right": [[250, 60], [250, 300]], "bottom": [[60, 340], [200, 340]], "left": [[40, 60], [40, 300]]}, "pinned": {}} | more
+    return {"name": file["name"].rsplit(".")[0] + "_corners.json", "mimeType": "application/json", "buffer": json.dumps(record).encode()}
+
+
+INBOX = "() => caches.open('cs-share-target').then((c) => c.keys()).then((k) => k.length)"
+PICKED = "() => CS.app?.store.getState().points.top.length"
+
+
+def share(page, url: str, *files: dict) -> None:
+    """What the service worker does with shared files (the real one: e2e_pwa.py)."""
+    page.goto(url + "library.html")
+    page.evaluate("""async (files) => { const c = await caches.open('cs-share-target');
+      for (const [i, f] of files.entries()) await c.put(`./share-target/inbox/${i}`, new Response(Uint8Array.from(atob(f.data), (x) => x.charCodeAt(0)), { headers: { 'content-type': f.type, 'x-file-name': encodeURIComponent(f.name) } })); }""",
+                  [{"name": f["name"], "type": f["mimeType"], "data": base64.b64encode(f["buffer"]).decode()} for f in files])
+    page.goto(url + "library.html?share-target")
+
+
+def sharing(browser, url: str, args) -> None:
+    """Shared files, and JSON that belongs to pictures."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = open_page(context, url)
+    kept = lambda: page.evaluate("() => CS.libraryApp.projects.flatMap((p) => p.items).length")  # noqa: E731
+    asked = page.locator("dialog[open]")
+    photo, card, other = picture("photo.png", (300, 400), "#f2c84b"), picture("card.png", (630, 880), "#7aa2ff"), picture("other.png", (320, 400), "#ff6b6b")
+
+    # 1. One picture with JSON: the app that fits is the default, and nothing is stored
+    share(page, url, photo, corners(photo))
+    asked.wait_for()
+    text = asked.inner_text()
+    check("share one: the dialog names the picture and its JSON", "Open photo.png" in text and "300 × 400 px" in text and "With photo_corners.json: 8 points" in text, text)
+    check("share one: the app that fits the JSON is the default", page.evaluate("() => document.activeElement.textContent") == "Corner pickerfits the JSON file", page.evaluate("() => document.activeElement.textContent"))
+    shot(page, args, "share-one-json")
+    page.reload()
+    asked.wait_for()
+    check("share one: a reload asks again", "Open photo.png" in asked.inner_text())
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/picker.html*")
+    check("share one: the picker opens it with the points of the JSON", until(page, PICKED) and page.evaluate("() => CS.app.store.getState().image.name") == "photo.png" and said(page, "Imported 8 points from photo_corners.json"))
+    check("share one: the inbox is empty and the address clean", page.evaluate(INBOX) == 0 and "share" not in page.url, page.url)
+    page.go_back()
+    page.wait_for_function(READY)
+    check("share one: Back asks nothing, and nothing was kept", asked.count() == 0 and kept() == 0)
+
+    # 2. A flat card; Cancel; into the library
+    share(page, url, card)
+    asked.wait_for()
+    apps = asked.locator(".open-in__app").all_inner_texts()
+    check("share a flat card: a hint, and the picker is the last", "shape of a card" in asked.inner_text() and apps[-1] == "Corner picker" and apps[0] == "Print bleed", apps)
+    shot(page, args, "share-card-shaped")
+    page.keyboard.press("Escape")
+    check("share: Cancel empties the inbox and keeps nothing", until(page, f"async () => (await ({INBOX})()) === 0") and kept() == 0 and "share" not in page.url)
+    for name in ("bleed", "lineart"):
+        share(page, url, card)
+        asked.locator(f'button[value="{name}.html"]').click()
+        page.wait_for_url(f"**/{name}.html*")
+        enabled = "() => { const b = document.querySelector('[data-combo=\"continue\"] button'); return !!b && !b.disabled; }"
+        opened_it = until(page, enabled) if name == "bleed" else until(page, "() => window.CS?.lineart && document.querySelector('[data-role=\"empty\"]').hidden")
+        check(f"share: {name} opens it", opened_it and page.evaluate(INBOX) == 0)
+    share(page, url, card)
+    asked.locator('button[value="add"]').click()
+    check("share one: added to the library", until(page, "() => CS.libraryApp.projects.length === 1") and until(page, f"async () => (await ({INBOX})()) === 0"))
+    share(page, url, card)
+    asked.wait_for()
+    check("share: says that it is in the library already", "Already in the library" in asked.inner_text())
+    page.keyboard.press("Escape")
+
+    # 3. Several, with a JSON file for one of them and one that is none
+    junk = {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"}
+    fresh = picture("fresh.png", (310, 400), "#81c784")
+    share(page, url, fresh, other, corners(fresh), junk)
+    asked.wait_for()
+    text = asked.inner_text()
+    check("share several: asks once, with the JSON", "Add 2 pictures to the library?" in text and "1 JSON file with annotations for 1 of them" in text and "notes.txt holds nothing" in text
+          and asked.locator(".annotated img").count() == 1, text)
+    shot(page, args, "share-several")
+    page.set_viewport_size({"width": 390, "height": 844})
+    shot(page, args, "share-several-phone")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.keyboard.press("Enter")
+    check("share several: all are there", shown(page, ["# New · 3", "other.png", "fresh.png", "card.png"]), names(page))
+    row = project(page, "fresh")
+    check("attached JSON: the icon of its app, and it is still new", row.locator('.annotated img[title="Corner picker: 8 points from JSON"]').count() == 1, row.inner_html())
+    row.locator(".picture").click()
+    fits = page.locator(".open-in__app--fits")
+    check("attached JSON: the details mark the app", fits.count() == 1 and "fits the attached JSON" in fits.inner_text())
+    shot(page, args, "attached")
+    fits.click()
+    page.wait_for_url("**/picker.html?item=*")
+    check("attached JSON: the app loads it", until(page, PICKED) and said(page, "Imported 8 points"))
+    until(page, "() => Object.keys(localStorage).some((k) => k.startsWith('cs-picker:'))")
+    page.evaluate("() => { const s = CS.app.store; s.dispatch({ type: 'movePoint', edge: 'top', id: s.getState().points.top[0].id, x: 61, y: 45 }); }")
+    page.reload()
+    asked.wait_for()
+    text = asked.inner_text()
+    check("attached JSON: later it is one of the choices, the last picks come first", "From fresh_corners.json" in text and "My last picks" in page.evaluate("() => document.activeElement.textContent"), text)
+    page.keyboard.press("Escape")
+
+    # 4. JSON alone: to the picture that it fits, with Undo
+    page.goto(url + "library.html")
+    page.wait_for_function(READY)
+    add(page, corners(other))
+    check("JSON alone: attached to the picture that it fits", said(page, "Attached JSON to other.png") and until(page, "() => document.querySelectorAll('.annotated img').length === 2"))
+    page.locator(".toast__button", has_text="Undo").last.click()
+    check("JSON alone: undone", until(page, "() => document.querySelectorAll('.annotated img').length === 1"))
+    lost = corners(picture("lost.png", (200, 300), "#123456"))
+    add(page, lost)
+    check("JSON alone: fits nothing", said(page, "lost_corners.json: 1 annotation fits no picture"))
+    add(page, junk)
+    check("a file that is neither", said(page, "Neither a picture nor JSON of the apps: notes.txt"))
+    share(page, url, corners(other))
+    check("share JSON alone: attached without a question", said(page, "Attached JSON to other.png") and until(page, f"async () => (await ({INBOX})()) === 0") and asked.count() == 0)
+
+    # 5. JSON that may belong to another picture is not loaded without asking
+    wrong = {**corners(photo, sha256="0" * 64), "name": "wrong.json"}
+    share(page, url, {**picture("", (320, 420), "#ff6b6b"), "name": "another.png"}, wrong)
+    asked.locator('button[value="picker.html"]').click()
+    page.wait_for_url("**/picker.html*")
+    asked.wait_for()
+    text = asked.inner_text()
+    check("doubtful JSON: the picker asks and says why", "different picture" in text and "300 × 400 px" in text, text)
+    shot(page, args, "doubtful")
+    page.keyboard.press("Escape")
+    check("doubtful JSON: not loaded", page.evaluate("() => CS.app.store.getState().points.top.length") == 0)
+
+    # 6. Errors, and the old address
+    page.goto(url + "library.html?share-target=error")
+    check("share: a failed one is said", said(page, "could not be received") and "share" not in page.url)
+    page.goto(url + "index.html?share-target")
+    page.wait_for_url("**/library.html*")
+    check("share: the old address leads to the library", True)
+    context.close()
+
+
+def backup(browser, url: str, args) -> None:
+    """Save everything, and load it in another browser."""
+    here = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = open_page(here, url)
+    button = lambda p: p.locator('.combo-button[data-combo="backup"] [data-role="main"]')  # noqa: E731
+    tree = lambda p, name: project(p, name).locator(".picture").all_inner_texts()  # noqa: E731
+    saved_points = "(id) => JSON.parse(localStorage.getItem(`cs-picker:${id}`) || 'null')?.points.top[0][0]"
+    check("backup: an empty library offers Load first", "Load" in button(page).inner_text(), button(page).inner_text())
+    photo, other = picture("Pokémon.png", (300, 400), "#f2c84b"), picture("other.png", (320, 400), "#ff6b6b")
+    photo_id = hashlib.sha256(photo["buffer"]).hexdigest()
+    add(page, photo, other, corners(other))
+    page.evaluate("""async ([id, other]) => {
+      localStorage.setItem(`cs-picker:${id}`, JSON.stringify({ points: { top: [[10, 1], [20, 1]] }, pinned: {}, name: 'x', savedAt: '2026-12-01T10:00:00.000Z' }));
+      localStorage.setItem('cs.info.edits', JSON.stringify({ [other]: { layout: [0.1, 0.1, 0.9, 0.5] } }));
+      const { library } = CS.libraryApp;
+      const make = async (colour, name) => { const c = Object.assign(document.createElement('canvas'), { width: 63, height: 88 }), x = c.getContext('2d'); x.fillStyle = colour; x.fillRect(0, 0, 63, 88);
+        return new File([await new Promise((r) => c.toBlob(r))], name, { type: 'image/png' }); };
+      const card = await make('#f2c84b', 'card.png');
+      await library.keep({ source: await library.file(id), file: card, made: { app: 'picker', key: '1', record: { quad: [[0, 0], [63, 0], [63, 88], [0, 88]] } } });
+      await library.keep({ source: card, file: await make('#fff', 'lines.png'), made: { app: 'lineart', key: '1' } });
+      await library.note(id, 'swap with Ash', {});
+      await library.project(id, { star: true });
+    }""", [photo_id, hashlib.sha256(other["buffer"]).hexdigest()])
+    until(page, "() => document.querySelectorAll('.picture').length === 4 && document.querySelector('.project__star--on')")
+    before = page.evaluate(ITEMS)
+    choose(page, "backup", "project")
+    check("backup: one project needs a chosen picture", said(page, "Click a picture of the project first"))
+    page.locator('.combo-button[data-combo="backup"] [data-role="toggle"]').click()
+    shot(page, args, "backup-menu")
+    page.keyboard.press("Escape")
+    with page.expect_download() as dl:
+        choose(page, "backup", "all")
+    with page.expect_download() as one:
+        in_menu(page, "Pokémon", "backup")
+    check("backup: the names of the files", dl.value.suggested_filename.startswith("card-library-20") and one.value.suggested_filename.startswith("Pokémon-library-20"), (dl.value.suggested_filename, one.value.suggested_filename))
+    with zipfile.ZipFile(dl.value.path()) as z:
+        entries = {i.filename: z.read(i) for i in z.infolist()}
+        check("backup: Python reads it, the pictures are untouched", z.testzip() is None and entries["Pokémon/Pokémon.png"] == photo["buffer"] and entries["other/other.png"] == other["buffer"], list(entries))
+    check("backup: a folder for each project, with the JSON of the apps", set(entries) == {"library.json", "Pokémon/Pokémon.png", "Pokémon/Pokémon_corners.json", "Pokémon/card.png", "Pokémon/lines.png", "other/other.png", "other/other-info.json"}
+          and json.loads(entries["Pokémon/Pokémon_corners.json"])["points"]["top"] == [[10, 1], [20, 1]], list(entries))
+    with zipfile.ZipFile(one.value.path()) as z:
+        check("backup: of one project only its pictures", len([n for n in z.namelist() if n.endswith(".png")]) == 3, z.namelist())
+    whole = {"name": "card-library.zip", "mimeType": "application/zip", "buffer": Path(dl.value.path()).read_bytes()}
+
+    # Another browser: everything is there, and in the picker too
+    there = open_page(browser.new_context(viewport={"width": 1280, "height": 800}), url)
+    with there.expect_file_chooser() as chooser:
+        button(there).click()
+    chooser.value.set_files([whole])
+    check("load: says how many", said(there, "Loaded 4 pictures"))
+    keys = lambda items: sorted((i["id"], i["name"], i["added"], i.get("note") or "", i.get("star") or False, i["project"], i["parent"], json.dumps(i.get("made"), sort_keys=True), len(i.get("attached") or [])) for i in items)  # noqa: E731
+    check("load: the same library, with notes, star, history and attached JSON", keys(there.evaluate(ITEMS)) == keys(before), (keys(there.evaluate(ITEMS)), keys(before)))
+    check("load: the tree and the icons", tree(there, "Pokémon") == ["original", "straight", "line art"] and until(there, "() => document.querySelectorAll('.annotated img').length === 3"), tree(there, "Pokémon"))
+    check("load: the points are in the picker", there.evaluate(saved_points, photo_id) == 10)
+    shot(there, args, "loaded")
+    there.evaluate("() => { said.length = 0; }")
+    there.locator('[data-role="file"]').set_input_files([whole])
+    check("load again: nothing new, also with Add", said(there, "Nothing new, 4 were here already") and len(there.evaluate(ITEMS)) == 4)
+
+    # Newer points here stay, those of the backup become a choice
+    newer = {"points": {"top": [[99, 1], [120, 1]]}, "pinned": {}, "name": "x", "savedAt": "2027-01-01T10:00:00.000Z"}
+    there.evaluate("([id, p]) => localStorage.setItem(`cs-picker:${id}`, JSON.stringify(p))", [photo_id, newer])
+    there.locator('[data-role="file"]').set_input_files([whole])
+    check("load: newer points stay", said(there, "the points or corrections of this browser stay") and there.evaluate(saved_points, photo_id) == 99)
+    there.goto(f"{url}picker.html?item={photo_id}")
+    there.locator("dialog[open]").wait_for()
+    text = there.locator("dialog[open]").inner_text()
+    check("load: the picker offers both", "My last picks" in text and "From Pokémon_corners.json (2 points)" in text, text)
+    there.close()
+
+    # Packed again by hand: compressed, in a folder; older points here give way, and Undo takes everything back
+    again = io.BytesIO()
+    with zipfile.ZipFile(again, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in entries.items():
+            z.writestr(f"my backup/{name}", data[:-9] if name.endswith("lines.png") else data)
+    third = open_page(browser.new_context(viewport={"width": 1280, "height": 800}), url)
+    third.evaluate("([id, p]) => localStorage.setItem(`cs-picker:${id}`, JSON.stringify(p))", [photo_id, newer | {"savedAt": "2026-01-01T10:00:00.000Z"}])
+    third.locator('[data-role="file"]').set_input_files([whole | {"buffer": again.getvalue()}])
+    check("load: a ZIP packed again, without its damaged picture", said(third, "Loaded 3 pictures") and said(third, "1 picture of the backup is damaged") and third.evaluate(saved_points, photo_id) == 10)
+    third.locator(".toast__button", has_text="Undo").last.click()
+    check("load: Undo takes everything back, also the points", until(third, "() => document.querySelectorAll('.picture').length === 0") and third.evaluate(saved_points, photo_id) == 99)
+    third.locator('[data-role="file"]').set_input_files([{"name": "x.zip", "mimeType": "application/zip", "buffer": b"nothing"}])
+    check("load: no backup", said(third, "x.zip cannot be loaded: not a ZIP file"))
+    third.close()
+    here.close()
+
+
+def no_library(browser, url: str) -> None:
+    """The apps work where the browser allows no storage, and say why nothing is kept."""
+    context = browser.new_context()
+    context.add_init_script("IDBFactory.prototype.open = () => { throw new DOMException('denied', 'SecurityError'); };")
+    page = open_page(context, url, "bleed.html")
+    page.locator('[data-role="file"]').set_input_files([SCAN])
+    until(page, "() => CS.bleedApp.settled && CS.bleedApp.result")
+    continue_in(page)
+    pick(page, "lineart")
+    check("no storage: says that it is not kept, and stays", said(page, "Not kept in the library: denied") and "bleed.html" in page.url)
+    context.close()
+
+
+def full_storage(browser, url: str) -> None:
+    """The browser reports little space, or refuses while writing."""
+    context = browser.new_context()
+    context.add_init_script("navigator.storage.estimate = async () => ({ quota: 1000, usage: 990 });")
+    page = open_page(context, url)
+    add(page, PHOTO, SCAN)
+    check("full storage: says how many were not added, and keeps nothing half", said(page, "2 pictures not added") and page.evaluate("async () => (await CS.libraryApp.library.items()).length") == 0, page.evaluate("said"))
+    context.close()
+
+    context = browser.new_context()
+    context.add_init_script("""const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (...a) {
+      if (this.name === 'thumbs') { const t = this.transaction; Object.defineProperty(t, 'error', { value: new DOMException('full', 'QuotaExceededError') }); t.abort(); return; } return put.apply(this, a); };""")
+    page = open_page(context, url)
+    add(page, PHOTO)
+    check("full storage while writing: the same", said(page, "1 picture not added") and page.evaluate("async () => (await CS.libraryApp.library.items()).length") == 0, page.evaluate("said"))
+    context.close()
+
+    context = browser.new_context()
+    context.add_init_script("IDBFactory.prototype.open = () => { throw new DOMException('denied', 'SecurityError'); };")
+    page = context.new_page()
+    page.goto(url + "library.html")
+    page.wait_for_selector('[data-role="empty"]:not([hidden])')
+    check("no storage at all: says so, and nothing can be added", until(page, "() => document.querySelector('[data-role=\"empty\"]').textContent.includes('cannot be used')") and page.locator('[data-action="add"]').is_disabled())
+    context.close()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
+    ap.add_argument("--sections", nargs="+", choices=SECTIONS, default=SECTIONS, metavar="NAME", help=f"run only these: {', '.join(SECTIONS)}")
+    args = ap.parse_args()
+    if args.shots:
+        args.shots.mkdir(parents=True, exist_ok=True)
+    with StaticServer() as url, sync_playwright() as p:
+        browser = p.chromium.launch()
+        if "page" in args.sections:
+            main_page(browser.new_context(viewport={"width": 1280, "height": 800}), url, args)
+        if "handover" in args.sections:
+            handover(browser.new_context(viewport={"width": 1280, "height": 800}), url, args)
+        if "sharing" in args.sections:
+            sharing(browser, url, args)
+        if "backup" in args.sections:
+            backup(browser, url, args)
+        if "none" in args.sections:
+            no_library(browser, url)
+        if "full" in args.sections:
+            full_storage(browser, url)
+        browser.close()
+    check("no browser errors", not errors, errors[:5])
+    print(f"{sum(results.values())}/{len(results)} passed")
+    return 0 if all(results.values()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

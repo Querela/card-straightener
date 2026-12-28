@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Library: cards in a box, the front one as in the icons of the apps -->
+  <rect width="32" height="32" rx="7" fill="#16171b"/>
+  <rect x="5.5" y="6.5" width="10" height="15" rx="1.6" fill="#ffd54f" transform="rotate(-8 10.5 21.5)"/>
+  <rect x="16.5" y="6.5" width="10" height="15" rx="1.6" fill="#81c784" transform="rotate(8 21.5 21.5)"/>
+  <rect x="9.6" y="3" width="12.8" height="18" rx="1.8" fill="#eef0f4" stroke="#16171b" stroke-width="1.2"/>
+  <rect x="11.8" y="5.8" width="8.4" height="6.6" rx=".8" fill="#7aa2ff"/>
+  <path d="M12.2 15.2h7.6" stroke="#9aa1ad" stroke-width="1.3" stroke-linecap="round"/>
+  <path d="M3.5 18h25v8.5a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z" fill="#7aa2ff" stroke="#16171b" stroke-width="1.2"/>
+  <path d="M12.8 23.5h6.4" stroke="#16171b" stroke-width="2" stroke-linecap="round"/>
+</svg>

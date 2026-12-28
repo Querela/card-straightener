@@ -41,6 +41,7 @@
     </div>
 
     <div class="toolbar__group">
+      <div class="combo-button" data-combo="continue" role="group" aria-label="Continue in"></div>
       <div class="combo-button" data-combo="save" role="group" aria-label="Save"></div>
     </div>
     <div class="toolbar__group toolbar__group--end">
@@ -88,7 +89,7 @@
 
   <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
   <dialog class="dialog" data-role="dialog"></dialog>
-  <input type="file" accept="image/*,.avif,.webp" data-role="file" hidden>
+  <input type="file" accept="image/*,.avif,.webp,.json,.jsonl,application/json" multiple data-role="file" hidden>
 
   <script type="module" src="info/app.js"></script>
 </body>

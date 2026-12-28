@@ -12,7 +12,7 @@ import { borderBox, entries, GROUPS, ICONS, PLACES } from './values.js';
 const MIN = 0.005; // smallest width and height of a box
 const BORDER = { min: 0.002, max: 0.2 }; // width
 const SAME = 1e-5; // boxes are rounded to this
-const KEPT = 50; // pictures whose corrections the browser keeps
+const KEPT = 500; // pictures whose corrections the browser keeps
 
 /** @param {number} v @param {number} low @param {number} high */
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v));
@@ -176,6 +176,12 @@ export function usableEdits(stored, from) {
     if (known && fine) out = withEdit(out, from, key, /** @type {Box | null} */ (box));
   }
   return out;
+}
+
+/** The corrections of a saved JSON: those of *Save: Values*, or a record of the test data. @param {any} record @param {Record<string, Box | null>} from @returns {Edits} */
+export function savedEdits(record, from) {
+  if (!record?.edited || typeof record.edited !== 'object') return record?.boxes ? keptEdits(record, from) : {};
+  return usableEdits(Object.fromEntries(Object.entries(record.edited).map(([key, e]) => [key, e?.to])), from);
 }
 
 /**

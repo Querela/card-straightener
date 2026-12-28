@@ -35,6 +35,7 @@ import zlib
 from pathlib import Path
 
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
+from library_menu import keep_in_library
 from measuring import check_lines
 from page_clock import follow_page
 from static_server import StaticServer, web_root
@@ -699,6 +700,18 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     page.click("dialog .dialog__button--primary")
     page.wait_for_timeout(200)
     check("restored picks keep the pinned corner", page.evaluate("() => !!CS.app.store.getState().pinned.TL"))
+
+    # Continue in: a picture of the backend goes into the library as the PNG that the page has
+    text, kept = keep_in_library(page)
+    stem = Path(image).stem
+    check("continue in: the straightened card, kept with its photo", text.startswith("The straightened card") and [(k["name"], k["source"]) for k in kept] == [(f"{stem}_card.png", f"{stem}.png")], f"{text} {kept}")
+    page.reload()
+    page.wait_for_selector("dialog[open]", timeout=15000)
+    labels = page.locator("dialog .dialog__button").all_inner_texts()
+    check("continue in: the kept points are not offered twice", len(labels) == 2, " | ".join(labels))
+    page.goto(f"{base}/picker.html?item={kept[0]['id']}")
+    page.wait_for_function("() => CS.app.store.getState().image && (CS.app.store.getState().pinned.TL || document.querySelector('dialog[open]'))", timeout=15000)
+    check("the kept card opens as its photo with its points", page.evaluate("() => [CS.app.store.getState().image.name, !!CS.app.store.getState().pinned.TL]") == [f"{stem}.png", True])
     page.close()
 
 

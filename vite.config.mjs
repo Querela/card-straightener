@@ -119,14 +119,15 @@ const pwa = VitePWA({
       { name: 'Print bleed', url: './bleed.html', icons: [{ src: 'favicon-bleed.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Line art', url: './lineart.html', icons: [{ src: 'favicon-lineart.svg', sizes: 'any', type: 'image/svg+xml' }] },
       { name: 'Card info', url: './info.html', icons: [{ src: 'favicon-info.svg', sizes: 'any', type: 'image/svg+xml' }] },
+      { name: 'Library', url: './library.html', icons: [{ src: 'favicon-library.svg', sizes: 'any', type: 'image/svg+xml' }] },
     ],
-    // The Android share sheet (installed app): shared pictures go to the picker, received by public/share-target-sw.js
-    // (docs/plans/19-share-target.md). One share_target per manifest, so the bleed page has none.
+    // The Android share sheet (installed app): shared pictures, and JSON that the apps saved, are received by
+    // public/share-target-sw.js; the library asks for the app (docs/plans/37-library.md). No */*: the app would be offered for every file.
     share_target: {
       action: './share-target',
       method: 'POST',
       enctype: 'multipart/form-data',
-      params: { files: [{ name: 'image', accept: ['image/*'] }] },
+      params: { files: [{ name: 'image', accept: ['image/*'] }, { name: 'json', accept: ['application/json', '.json', '.jsonl'] }] },
     },
   },
   workbox: {
@@ -138,8 +139,8 @@ const pwa = VitePWA({
     // The share target's POST handler, before Workbox's routes. With its hash in the address: otherwise a phone could
     // get the new sw.js with an old copy of it, and later install the same release once more.
     importScripts: [`share-target-sw.js?v=${createHash('sha256').update(readFileSync(web('public/share-target-sw.js'))).digest('hex').slice(0, 12)}`],
-    // the share target redirects to ./picker.html?share-target: served from the precache too (offline); utm_, fbclid: Workbox's default
-    ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^share-target$/],
+    // the share target redirects to ./library.html?share-target: served from the precache too (offline), as the pictures of the library, picker.html?item=…; utm_, fbclid: Workbox's default
+    ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^share-target$/, /^item$/],
     // The detection in the browser (Pyodide, onnxruntime-web, models; tens of MB): downloaded only when the
     // user agrees, into this cache by detect/offline.js, which also removes old versions. The rule serves
     // the modules the worker imports from there (pyodide.mjs, the onnxruntime-web glue), so the detection
@@ -158,7 +159,7 @@ export default defineConfig({
     sourcemap: true,
     modulePreload: { polyfill: false }, // every current browser has modulepreload
     rollupOptions: {
-      input: { index: web('index.html'), picker: web('picker.html'), bleed: web('bleed.html'), lineart: web('lineart.html'), info: web('info.html') },
+      input: { index: web('index.html'), picker: web('picker.html'), bleed: web('bleed.html'), lineart: web('lineart.html'), info: web('info.html'), library: web('library.html') },
       // the code that the pages share (lib/, ui/ with its styles) as one chunk named for what it is. Rolldown keeps its
       // namespace helper (for the window.CS hook's `import * as`) in a tiny rolldown-runtime chunk of its own.
       output: { manualChunks: (id) => (/\/src\/web\/(lib|ui)\//.test(id) ? 'shared' : undefined) },

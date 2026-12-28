@@ -3,14 +3,17 @@
  * restores and autosaves picks, and handles global keyboard shortcuts.
  */
 import {
-  adoptedState, bendRecord, cardOf, cornerRecord, CORNERS, createStore, derive, EDGES, findRecord, fromPicks, initialState, measureJSON, measureText,
-  overlappingCard, parseCornerFile, picks as picksOf, placesCorner, quadIoU, statusHint,
+  adoptedState, bendRecord, cardOf, cornerRecord, CORNERS, createStore, derive, EDGES, fromPicks, initialState, measureJSON, measureText,
+  picks as picksOf, placesCorner, statusHint,
 } from './picker.js';
+import { doubts, findRecord, overlappingCard, parseCornerFile, quadIoU, recordPicks } from '../lib/records.js';
 import {
   countPoints, createBridge, loadLocal, LOCAL_BRIDGE, localKey, probe, removeLocal, saveLocal, sha256,
 } from '../lib/storage.js';
-import { downloadJSON, downloadPNG, sourcePixels, stem } from '../lib/warp.js';
+import { appLibrary, versionOf, versionsOf } from '../lib/library.js';
+import { downloadBlob, downloadJSON, imagePNG, sourcePixels, stem } from '../lib/warp.js';
 import { acceptFiles, anyPopupOpen, createAppSwitcher, createDialog, createSidePanel, createStatusBar, createToasts } from '../ui/components.js';
+import { createContinueIn, forgetItem, idOf, openItem } from '../ui/handover.js';
 import {
   AIDS, aidValue, createEdgePanel, createInfoPanel, createPhotoMeasurePanel, createCardPreview, createPreviewPanel, createRadialMenu,
   createStatusChip, createToolbar, helpHTML,
@@ -21,7 +24,7 @@ import { createEdgeGridPanel } from './edgegrid.js';
 import { createDetection } from './detection.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
 import { BUTTON_KEYS } from './keyhints.js';
-import { openShared } from './share.js';
+import { isImageFile, isJSONFile } from '../lib/share.js';
 import { offerUpdates } from '../lib/update.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 // The modules as namespaces, only for the window.CS hook at the end.
@@ -48,6 +51,10 @@ let bridgeImages = [];
 let loadToken = 0; // ignores results of loads that were superseded
 /** @type {Blob | null} the picture opened from disk (uploaded to the bridge on demand) */
 let currentFile = null;
+/** @type {File | null} the open picture as it goes into the library: the file, or what the backend sent */
+let original = null;
+/** @type {string | undefined} the kept card whose points were loaded or that was made last; what is changed is another version of it */
+let startedFrom;
 /** @type {{sha: string, promise: Promise<string>} | null} */
 let uploading = null;
 /** @type {{key: string, card: number, promise: Promise<void>} | null} the detection running (key: bridge path or sha:<sha256>; card: rank asked for) */
@@ -123,6 +130,7 @@ const edgePanel = createEdgePanel($('[data-role="edges"]'), store, onAction);
 measurePanel = createPhotoMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
 statusBar = createStatusBar($('[data-role="status"]'));
 const toolbar = createToolbar($('[data-role="toolbar"]'), store, onAction);
+const continueIn = createContinueIn($('[data-combo="continue"]'), 'picker', { shown, toasts, onKept: (id) => { startedFrom = id; } });
 const chip = createStatusChip($('.backend-group'), () => checkBridge(true), (v) => onChipMenu(v), chipMenu);
 // the backend's list entry of the open image (by path, or by content for a file opened from disk): its source links
 const info = createInfoPanel($('.info-panel'), (/** @type {any} */ im) => bridgeImages.find((e) => (im.path && e.path === im.path) || e.sha256 === im.sha256) || null);
@@ -189,6 +197,7 @@ function updateUI() {
   uiFrame = 0;
   const s = store.getState();
   toolbar.update(s);
+  continueIn.setDisabled(!canStraighten(s));
   edgePanel.update();
   measurePanel.update();
   statusBar.update(statusHint(s, viewer.getHintContext()));
@@ -206,7 +215,7 @@ store.subscribe((/** @type {any} */ s, /** @type {any} */ prev, /** @type {any} 
   scheduleUI();
   mini.update();
   if (s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs || s.image !== prev.image) { preview.update(); edgeGrid.update(); }
-  if (s.image && s.image === prev.image && (s.points !== prev.points || s.pinned !== prev.pinned)) autosave();
+  if (s.image && s.image === prev.image && (s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs)) autosave();
   if (menu.isOpen && (s.image !== prev.image || s.measure.on)) menu.close(); // measure mode edits nothing
 });
 
@@ -223,7 +232,10 @@ function setImage(info, img) {
   store.dispatch({ type: 'loadImage', image: info });
 }
 
-/** @param {File} file @param {{offerRestore?: boolean}} [opts] offerRestore: false when picks are imported right after */
+/**
+ * @param {File} file @param {{offerRestore?: boolean} & Partial<import('../ui/handover.js').Arrived>} [opts] offerRestore: false when picks are imported right after;
+ *   card: the one that is to be changed, kept in the library; attached, taken: JSON that came with the picture
+ */
 async function openFile(file, opts = {}) {
   const token = ++loadToken;
   try {
@@ -231,7 +243,8 @@ async function openFile(file, opts = {}) {
     const [sha, img] = await Promise.all([sha256(buf), decode(file)]);
     if (token !== loadToken) return;
     const { w, h } = dims(img);
-    currentFile = file;
+    currentFile = original = file;
+    startedFrom = opts.card?.id;
     setImage({ name: file.name || 'pasted image', sha256: sha, width: w, height: h, source: 'file', path: null, orientation: 'browser' }, img);
     autoDetect();
     /** @type {any[]} */
@@ -239,7 +252,12 @@ async function openFile(file, opts = {}) {
     if (bridge.connected) annotations = savedOf(await bridge.picks(sha).catch(() => ({ annotation: null })));
     if (token !== loadToken) return;
     store.dispatch({ type: 'setSavedCards', cards: annotations });
-    if (opts.offerRestore !== false) await offerRestore(sha, annotations);
+    const kept = await keptCards(file);
+    if (token !== loadToken) return;
+    if (opts.offerRestore !== false) {
+      await offerRestore(sha, annotations, { kept, record: opts.card?.made?.record, attached: opts.attached });
+      if (!opts.card && token === loadToken) opts.taken?.();
+    }
   } catch (err) {
     toasts.show(`Could not open the image: ${/** @type {Error} */ (err).message}`, 'error', 6000);
   }
@@ -252,15 +270,20 @@ async function openBridgeImage(path) {
   try {
     const entry = bridgeImages.find((im) => im.path === path) || (await refreshImages()).find((im) => im.path === path);
     if (!entry) throw new Error(`not offered by the backend: ${path}`);
-    const img = await decode(await bridge.image(path));
+    const blob = await bridge.image(path), img = await decode(blob);
     if (token !== loadToken) return;
     const { w, h } = dims(img);
     currentFile = null;
+    original = new File([blob], `${stem(entry.name)}.png`, { type: 'image/png' }); // the backend sends every picture as PNG
+    startedFrom = undefined;
+    const file = original;
     setImage({ name: entry.name, sha256: entry.sha256, width: w, height: h, source: 'bridge', path, orientation: 'pipeline' }, img);
     history.replaceState(null, '', `?image=${encodeURIComponent(path)}`);
     autoDetect();
     store.dispatch({ type: 'setSavedCards', cards: savedOf(entry) });
-    await offerRestore(entry.sha256, savedOf(entry));
+    const kept = await keptCards(file);
+    if (token !== loadToken) return;
+    await offerRestore(entry.sha256, savedOf(entry), { kept });
   } catch (err) {
     toasts.show(`Could not open ${path}: ${/** @type {Error} */ (err).message}`, 'error', 6000);
   }
@@ -380,19 +403,37 @@ function savedOf(x) {
   return list.filter((/** @type {any} */ r) => r && Array.isArray(r.quad)).sort((/** @type {any} */ a, /** @type {any} */ b) => cardOf(a) - cardOf(b));
 }
 
+/** The cards that were made from this photo and kept in the library, with the points of each. @param {File} photo @returns {Promise<Kept[]>} */
+async function keptCards(photo) {
+  try {
+    const items = await (await appLibrary())?.items(), id = items?.length && await idOf(photo);
+    return (items || []).flatMap((i) => (!i.removed && i.parent === id && i.made?.app === 'picker' && recordPicks(i.made.record)
+      ? [{ id: i.id, version: versionOf(versionsOf(items || [], i), i), several: versionsOf(items || [], i).length > 1, record: i.made.record, card: i.made.card || 1, time: i.made.time }] : []));
+  } catch {
+    return []; // the picker works without the library
+  }
+}
+
+/** @typedef {{id: string, version: number, several: boolean, record: any, card: number, time: string}} Kept several: there are other versions of this card */
+
 /**
  * Offer earlier picks of the same image (same content hash): the local autosaves (one per card,
- * plan 22) and the saved cards; the newest is the default. Choosing one also sets the card being
+ * plan 22), the saved cards and those kept in the library; the newest is the default. Choosing one also sets the card being
  * edited. With `only` (Edit in the Saved cards list): that card's autosave and record, loaded
  * without asking when there is only one of them.
- * @param {string} sha @param {any[]} annotations the saved cards @param {number} [only]
+ * `record` is one of the kept cards, whose outline is to be changed: it is loaded without asking,
+ * unless the last picks are not kept anywhere.
+ * `attached`: JSON that came with the picture. What is new is the default, and loaded without asking if it is the only one
+ * and surely belongs to this picture.
+ * @param {string} sha @param {any[]} annotations the saved cards @param {{only?: number, kept?: Kept[], record?: any, attached?: import('../lib/library.js').Attachment[]}} [opts]
  * @returns {Promise<boolean>} whether something was loaded
  */
-async function offerRestore(sha, annotations, only) {
-  const saved = (annotations || []).filter((r) => only === undefined || cardOf(r) === only);
+async function offerRestore(sha, annotations, { only, kept = [], record, attached = [] } = {}) {
+  const saved = record ? [] : (annotations || []).filter((r) => only === undefined || cardOf(r) === only);
+  const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(normalisePicks(a)) === JSON.stringify(normalisePicks(b));
   const several = (annotations || []).length > 1;
   const label = (/** @type {number | null} */ card) => (card === null ? 'a new card' : several || card > 1 ? `card ${card}` : '');
-  /** @type {{label: string, value: string, primary?: boolean, time: number, apply: () => void}[]} */
+  /** @type {{label: string, value: string, primary?: boolean, time: number, picks?: any, apply: () => void}[]} */
   const options = [];
   /** @type {(number | null)[]} */
   const keys = only === undefined ? [null, ...new Set([1, ...saved.map(cardOf)])] : [only];
@@ -400,10 +441,11 @@ async function offerRestore(sha, annotations, only) {
     const local = loadLocal(localKey(sha, card));
     if (!local || countPoints(local) + Object.keys(local.pinned || {}).length === 0) continue;
     const rec = card === null ? null : saved.find((r) => cardOf(r) === card);
-    if (rec && rec.points && JSON.stringify(normalisePicks(local)) === JSON.stringify(normalisePicks(rec))) continue; // = what was saved
+    if (rec && rec.points && same(local, rec)) continue; // = what was saved
+    if (kept.some((k) => same(local, k.record))) continue;
     const which = label(card);
     options.push({ label: `My last picks (${which ? `${which}, ` : ''}${describePicks(local)}, ${when(local.savedAt)})`,
-      value: `local:${card}`, time: Date.parse(local.savedAt) || 0,
+      value: `local:${card}`, time: Date.parse(local.savedAt) || 0, picks: local,
       apply: () => {
         store.dispatch({ type: 'setEditing', card: rec ? card : null }); // card 1's key also holds older autosaves of unsaved picks
         store.dispatch({ type: 'restorePicks', picks: local });
@@ -425,14 +467,39 @@ async function offerRestore(sha, annotations, only) {
         toasts.show(which ? `Saved ${which} loaded: Annotate replaces it.` : 'Annotation loaded.', 'ok');
       } });
   }
+  for (const [i, k] of kept.entries()) {
+    if (record ? !same(k.record, record) : saved.some((r) => r.points && same(r, k.record))) continue;
+    if (kept.slice(i + 1).some((e) => same(e.record, k.record))) continue; // a second version with other settings
+    options.push({ label: `Kept in the library (${kept.some((x) => x.card !== k.card) ? `card ${k.card}, ` : ''}${k.several ? `version ${k.version}, ` : ''}${describePicks(k.record)}, ${when(k.time)})`,
+      value: `kept:${i}`, time: Date.parse(k.time) || 0,
+      apply: () => {
+        startedFrom = k.id;
+        store.dispatch({ type: 'setEditing', card: null }); // it is no annotation of the backend
+        store.dispatch({ type: 'restorePicks', picks: k.record });
+      } });
+  }
+  /** @type {string[]} */ const warnings = [];
+  for (const [i, a] of (record ? [] : attached).entries()) {
+    const picks = recordPicks(a.record), image = store.getState().image;
+    if (!picks || !image || options.some((o) => o.picks && same(o.picks, picks))) continue;
+    if (!a.used) warnings.push(...doubts(a.record, a.match, image));
+    const text = `${attached.length > 1 ? `card ${cardOf(a.record)}, ` : ''}${picks.fromQuad ? 'four corners' : describePicks(picks)}`, from = a.file || 'the JSON file';
+    options.push({ label: `From ${from} (${text})`, value: `attached:${i}`, time: a.used ? 0 : Infinity, picks,
+      apply: () => {
+        store.dispatch({ type: 'restorePicks', picks, imported: true });
+        toasts.show(`Imported ${text} from ${from}.`, 'ok');
+      } });
+  }
   if (!options.length) return false;
-  options.sort((a, b) => b.time - a.time);
+  options.sort((a, b) => (a.time === b.time ? 0 : b.time - a.time)); // Infinity - Infinity is no number
   options[0].primary = true;
-  if (only !== undefined && options.length === 1) { options[0].apply(); return true; }
+  const news = options[0].time === Infinity && !warnings.length;
+  if ((only !== undefined || record || news) && options.length === 1) { options[0].apply(); return true; }
   const choice = await dialog.ask({
-    title: only === undefined ? 'Restore points?' : `Edit card ${only}`,
-    message: only === undefined ? 'This image was picked before (recognised by its content, whatever its file name).'
+    title: only === undefined ? (options.every((o) => o.value.startsWith('attached:')) ? 'Load points from JSON?' : 'Restore points?') : `Edit card ${only}`,
+    message: only === undefined ? (options.every((o) => o.value.startsWith('attached:')) ? 'Points came with this image as JSON.' : 'This image was picked before (recognised by its content, whatever its file name).')
       : 'Your last picks of this card differ from the saved ones. Which do you want to edit?',
+    warnings: [...new Set(warnings)],
     buttons: [...options.map(({ label: l, value, primary }) => ({ label: l, value, primary })),
       only === undefined ? { label: 'Start fresh', value: 'fresh' } : { label: 'Cancel', value: 'cancel' }],
   });
@@ -474,17 +541,7 @@ async function importPicks(file) {
   }
   const { record, picks, match } = found;
   const img = s.image;
-  const recName = (typeof record.name === 'string' && record.name) || (typeof record.path === 'string' && record.path) || '';
-  /** @type {string[]} */
-  const warnings = [];
-  if (match !== 'sha256') {
-    if (record.sha256) warnings.push(`It was made for a different picture${recName ? ` (${recName})` : ''}: the content of ${img.name} does not match its hash.`);
-    else if (match === 'name') warnings.push('It holds no image hash, so it was matched by file name only.');
-    else warnings.push(`It holds no image hash${recName ? ` and names ${recName}` : ''}, so it cannot be checked that it belongs to ${img.name}.`);
-  }
-  if (Array.isArray(record.size) && (record.size[0] !== img.width || record.size[1] !== img.height)) {
-    warnings.push(`Its image was ${record.size[0]} × ${record.size[1]} px, this one is ${img.width} × ${img.height} px: the points may land in the wrong place.`);
-  }
+  const warnings = doubts(record, match, img);
   const what = picks.fromQuad ? 'the four corners of a quad (placed as 2 points per edge)' : describePicks(picks);
   const date = record.created || record.saved_at;
   const current = picksOf(s);
@@ -507,15 +564,11 @@ async function importPicks(file) {
   toasts.show(`${choice === 'add' ? 'Added' : 'Imported'} ${what} from ${file.name}.`, 'ok');
 }
 
-/** A dropped or chosen corner file. @param {File} f */
-const isCornerFile = (f) => f.type === 'application/json' || /\.(json|jsonl|ndjson)$/i.test(f.name);
-/** @param {File} f */
-const isImageFile = (f) => f.type.startsWith('image/') || /\.(avif|webp)$/i.test(f.name);
-
 /** Open an image and/or import a corner file (both may come in one drop). @param {File[]} files */
 async function openFiles(files) {
   const image = files.find(isImageFile);
-  const json = files.find(isCornerFile);
+  if (image) forgetItem();
+  const json = files.find(isJSONFile);
   if (image) await openFile(image, { offerRestore: !json });
   if (json) await importPicks(json);
   if (!image && !json && files.length) toasts.show(`Not an image or corner JSON: ${files[0].name}`, 'error');
@@ -551,10 +604,10 @@ function writeAutosave() {
   autosaveTimer = null;
   const s = store.getState();
   if (!s.image) return;
-  const picks = picksOf(s);
+  const picks = picksOf(s), { quad } = cornerRecord(s, derive(s));
   const key = localKey(s.image.sha256, s.editing);
   if (countPoints(picks) === 0 && !Object.keys(picks.pinned).length) removeLocal(key);
-  else saveLocal(key, s.image.name, { ...picks, card: s.editing });
+  else saveLocal(key, s.image.name, { ...picks, card: s.editing, ...(quad ? { quad } : {}) });
 }
 function autosave() {
   if (autosaveTimer) clearTimeout(autosaveTimer);
@@ -564,6 +617,7 @@ function autosave() {
 function flushAutosave() {
   if (autosaveTimer) { clearTimeout(autosaveTimer); writeAutosave(); }
 }
+addEventListener('pagehide', flushAutosave); // the page is left right after a change
 
 // ==========================================================================
 // Section: bridge — connection, image list, saving
@@ -892,6 +946,30 @@ function setAid(value) {
   store.dispatch({ type: 'setAid', mask: aid.mask, preview: aid.preview });
 }
 
+/** @param {any} s */
+const canStraighten = (s) => { const d = derive(s); return !!s.image && !!d.quad && d.convex; };
+
+/** The straightened card as a file; null: there is none, which is said. @returns {Promise<File | null>} */
+async function cardFile() {
+  const { image } = store.getState(), out = preview.output();
+  if (out && image) return new File([await imagePNG(out, preview.dpi())], `${stem(image.name)}_card.png`, { type: 'image/png' });
+  toasts.show('No output yet: the quad is incomplete or not convex.', 'error');
+  return null;
+}
+
+/** For Continue in. @returns {import('../ui/handover.js').Shown | null} */
+function shown() {
+  const s = store.getState();
+  if (!original || !canStraighten(s)) return null;
+  flushAutosave(); // the points are also there when Back leads here
+  const { width, margin, transparent, radiusRatio, bend: bent } = preview.settings();
+  const about = [`${width} px wide (${Math.round(preview.dpi())} dpi)`, margin ? `margin ${margin} px` : '', transparent && radiusRatio ? 'rounded corners' : 'square corners', bent ? 'bends straightened' : ''];
+  return {
+    what: 'The straightened card', noun: 'card', source: original, from: startedFrom, file: cardFile,
+    made: { key: JSON.stringify([picksOf(s), width, margin, transparent, transparent && radiusRatio, !!bent]), about: about.filter(Boolean).join(', '), record: cornerRecord(s, derive(s)) },
+  };
+}
+
 /** @param {string} action @param {HTMLElement} el @param {string} [value] from a combo button */
 async function onAction(action, el, value) {
   const s = store.getState();
@@ -988,7 +1066,7 @@ async function onAction(action, el, value) {
       const card = Number(value);
       if (!s.image || !card) break;
       flushAutosave();
-      await offerRestore(s.image.sha256, s.savedCards, card);
+      await offerRestore(s.image.sha256, s.savedCards, { only: card });
       break;
     }
     case 'saved-new': // start a new card: the points of the card being edited stay in its autosave
@@ -1020,9 +1098,9 @@ async function onAction(action, el, value) {
       break;
     }
     case 'export-png': {
-      const out = preview.output();
-      if (!out || !s.image) { toasts.show('No output yet: the quad is incomplete or not convex.', 'error'); break; }
-      await downloadPNG(out, `${stem(s.image.name)}_card.png`, preview.dpi());
+      const file = await cardFile();
+      if (!file) break;
+      downloadBlob(file, file.name);
       const f = preview.upscale();
       if (f) toasts.show(`Note: the card is upscaled ×${f.toFixed(2)} over the photo's resolution; it gains no detail.`, 'info', 5000);
       break;
@@ -1152,8 +1230,7 @@ if (window.innerWidth < 800) side.toggle(false); // after scheduleUI's state exi
 scheduleUI();
 bridge.start();
 receiveTransfer();
-// opened from the share sheet of the installed app (public/share-target-sw.js): open the shared picture
-openShared({ openFile: (f) => openFile(f), isImageFile, toast: (m, kind, ms) => toasts.show(m, kind, ms) });
+void openItem('picker', { open: openFile, toasts });
 offerUpdates($('[data-role="toasts"]'));
 // The app and the pure modules on window.CS: handy in the console, and the end-to-end tests use them (CS.app.store, CS.picker.derive, …).
 /** Version and commit in the status bar's right end (lib/about.js); the i button opens the About dialog. */

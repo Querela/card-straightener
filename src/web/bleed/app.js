@@ -8,13 +8,14 @@ import {
 import { menuIcon } from '../ui/icons.js';
 import { cardView, createMeasuring, measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import { createPanZoom } from '../ui/stage.js';
+import { CONTINUE_HELP, createContinueIn, forgetItem, openItem } from '../ui/handover.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { addBleed, CARD_W_MM, cardDpi, formatPad, MM_PER_INCH, parseLengths } from '../lib/bleed.js';
 import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
 import { boxOffset } from '../lib/measure.js';
 import { offerUpdates } from '../lib/update.js';
-import { CORNER_RADIUS_RATIO, downloadBlob, stem, withDpi } from '../lib/warp.js';
+import { canvasPNG, CORNER_RADIUS_RATIO, downloadBlob, stem } from '../lib/warp.js';
 import './icons.js'; // registers them
 import { createPanel } from './panel.js';
 import {
@@ -48,6 +49,7 @@ const KEYS = [
   { button: '[data-combo="guides"]', key: 'L', press: 'l' },
   ...MEASURE_KEYS,
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
+  { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-action="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
@@ -61,7 +63,7 @@ const $ = (sel) => document.querySelector(sel);
 // ==========================================================================
 
 /** @typedef {{width: number, pixels: ImageData}} Card */
-/** @type {{name: string, pixels: ImageData, bitmap: ImageBitmap} | null} */
+/** @type {{name: string, file: File, pixels: ImageData, bitmap: ImageBitmap} | null} */
 let source = null;
 /** @type {Card | null} the source at the chosen resolution */
 let card = null;
@@ -138,6 +140,7 @@ const panel = createPanel($('[data-role="settings"]'), {
 createSidePanel($('[data-role="side"]'), () => {}).show('settings');
 // The settings are kept for the next visit, and the card is unchanged on the disk: leaving loses nothing.
 createAppSwitcher($('[data-role="apps"]'), 'bleed');
+const continueIn = createContinueIn($('[data-combo="continue"]'), 'bleed', { shown, toasts });
 const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'V', onSelect: setView });
 const guidesCheck = createCheckButton($('[data-combo="guides"]'), {
   label: 'Guides', title: 'Lines on the picture, not in the file: switch them all off or on (L)', options: GUIDE_ENTRIES, showValue: true,
@@ -206,7 +209,7 @@ async function openFile(file) {
     toasts.show(`Could not read ${file.name} as an image`, 'error');
     return;
   }
-  source = { name: file.name, bitmap, pixels: toPixels(bitmap, bitmap.width, bitmap.height) };
+  source = { name: file.name, file, bitmap, pixels: toPixels(bitmap, bitmap.width, bitmap.height) };
   card = null;
   result = null; // of the card before: must not be shown or saved as this one
   problem = '';
@@ -385,25 +388,38 @@ function drawThumb(cv, r) {
 // Section: saving
 // ==========================================================================
 
-async function save() {
+/** The card with its bleed as a file with the dpi; null: there is none, which is said. @returns {Promise<File | null>} */
+async function output() {
   const c = currentCard();
-  if (!source || !c) return;
+  if (!source || !c) return null;
   clearTimeout(timer); // the file has the settings of now, also right after a change or in the compare view
   generation++;
   busy = false;
   compute(c);
   refresh();
   if (view === 'compare') schedule();
-  if (!result) { toasts.show(`Nothing to save: ${problem}`, 'error'); return; }
-  const { dpi } = result, name = `${stem(source.name)}-bleed.png`;
-  const blob = await /** @type {Promise<Blob | null>} */ (new Promise((resolve) => outCanvas.toBlob(resolve, 'image/png')));
-  if (!blob) { toasts.show('Could not encode the PNG', 'error'); return; }
+  if (!result) { toasts.show(`Nothing to save: ${problem}`, 'error'); return null; }
+  const name = `${stem(source.name)}-bleed.png`;
+  return new File([await canvasPNG(outCanvas, result.dpi)], name, { type: 'image/png' });
+}
+
+async function save() {
   try {
-    downloadBlob(await withDpi(blob, dpi), name);
-    toasts.show(`Saved ${name}`, 'ok');
-  } catch {
-    toasts.show('Could not write the dpi into the PNG', 'error');
+    const file = await output();
+    if (!file) return;
+    downloadBlob(file, file.name);
+    toasts.show(`Saved ${file.name}`, 'ok');
+  } catch (err) {
+    toasts.show(`Could not save: ${/** @type {Error} */ (err).message}`, 'error', 9000);
   }
+}
+
+/** For Continue in. @returns {import('../ui/handover.js').Shown | null} */
+function shown() {
+  const m = measure(), s = history.state;
+  if (!source || !m) return null;
+  return { what: 'The card with its bleed', noun: 'card', source: source.file, file: output,
+    made: { key: JSON.stringify(toOptions(s)), label: s.perSide ? 'bleed' : `${s.all ?? 0} ${s.unit} bleed`, about: `${s.perSide ? `${bleedSpec(s)}, ` : ''}${methodName(s.method)}, ${round(m.dpi)} dpi` } };
 }
 
 // ==========================================================================
@@ -452,7 +468,9 @@ function render() {
   viewCombo.setDisabled(!source);
   guidesCheck.update();
   measuring.update();
-  $('[data-action="save"]').disabled = !source || !!problem || (!result && view === 'single');
+  const nothing = !source || !!problem || (!result && view === 'single');
+  $('[data-action="save"]').disabled = nothing;
+  continueIn.setDisabled(nothing);
   $('[data-role="empty"]').hidden = !!source;
   $('[data-role="busy"]').hidden = !busy;
   panel.update(history.state, notes());
@@ -473,14 +491,15 @@ function helpHTML() {
     <li>The rounded corners of the card are squared: the cut makes them round again.</li>
     <li>Not sure about the method? <i>View: Compare methods</i> shows all of them; a click on one uses it.</li>
     <li>If a white or dark line remains between card and bleed, raise <i>Ignore edge</i>.</li>
-    <li>The guides are only on the screen, not in the file. The file records its dpi, so it prints in the right size.</li></ul>
+    <li>The guides are only on the screen, not in the file. The file records its dpi, so it prints in the right size.</li>
+    ${CONTINUE_HELP}</ul>
     <h3 class="help__heading">Guides</h3><ul class="help__list help__list--plain">${entries('guides', GUIDE_ENTRIES)}</ul>
     ${measureHelp(' of the result from the corner of the card (negative in the bleed), and how far from the cut line.')}</div>
     <div class="help__column"><h3 class="help__heading">Fill</h3><ul class="help__list help__list--plain">${entries('fill', METHODS)}</ul>
     <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
     <li>Drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
     <li><kbd>V</kbd> compare methods · <kbd>L</kbd> guides · <kbd>P</kbd> side panel</li>
-    <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
+    <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
     <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 }
 
@@ -498,7 +517,7 @@ document.addEventListener('click', (e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
   if (el) ACTIONS[el.dataset.action || '']?.();
 });
-acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { void openFile(file); });
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { forgetItem(); void openFile(file); });
 
 addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -515,6 +534,7 @@ addEventListener('keydown', (e) => {
 const hints = createKeyHints(KEYS);
 
 offerUpdates($('[data-role="toasts"]'));
+void openItem('bleed', { open: openFile, toasts });
 mountAbout($('[data-role="about"]')).then((a) => { about = a; });
 refresh();
 

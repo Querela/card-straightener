@@ -10,11 +10,12 @@ import {
   neighbourLines, orderCorners, pathLength, polygonArea, polygonOffset, signedDistance, sortAlong,
 } from '../../src/web/lib/geometry.js';
 import {
-  adoptedState, addsGuide, cardOf, matchCards, constrainMeasure, cornerPie, overlappingCard, quadIoU, CORNERS, createStore, derive, deriveBend, EDGES, findRecord, fromPicks,
+  adoptedState, addsGuide, cardOf, matchCards, constrainMeasure, cornerPie, CORNERS, createStore, derive, deriveBend, EDGES, fromPicks,
   guideCount, initialState, LINE_SCALE, mainCount, measureJSON, measureLive, measureText, offsetToOutline,
-  parseCornerFile, picks as picksOf, PLACE_KINDS, placesCorner, recordPicks, reduce, sampleCount, SHOW_GROUPS,
+  picks as picksOf, PLACE_KINDS, placesCorner, reduce, sampleCount, SHOW_GROUPS,
   statusHint,
 } from '../../src/web/picker/picker.js';
+import { findRecord, overlappingCard, parseCornerFile, quadIoU, recordPicks } from '../../src/web/lib/records.js';
 import { countPoints, HEARTBEAT, localKey, nextDelay, sha256Fallback, statusFor } from '../../src/web/lib/storage.js';
 import fixtures from '../fixtures/picker-fixtures.json' with { type: 'json' };
 

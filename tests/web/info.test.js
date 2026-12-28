@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import '../../src/web/info/icons.js';
 import '../../src/web/picker/icons.js';
 import {
-  applyEdits, dragBox, editedEntries, editedOf, keepEdits, keptEdits, missing, originals, startBox, usableEdits, withEdit, without,
+  applyEdits, dragBox, editedEntries, editedOf, keepEdits, keptEdits, missing, originals, savedEdits, startBox, usableEdits, withEdit, without,
 } from '../../src/web/info/edits.js';
 import { atBoxes, beside, spread } from '../../src/web/info/labels.js';
 import { entries, GROUPS, LABELS, labelText, notFound, shownOf, toggleGroup, toggleOne, withBox } from '../../src/web/info/values.js';
@@ -186,8 +186,8 @@ test('edits: the border has one width, whatever is dragged', () => {
 test('edits: kept for the next visit, the newest pictures only', () => {
   let store = keepEdits(null, 'a', { type: null });
   assert.deepEqual(keepEdits(store, 'a', {}), {});
-  for (let i = 0; i < 60; i++) store = keepEdits(store, `p${i}`, { type: null });
-  assert.ok(Object.keys(store).length === 50 && !('a' in store) && 'p59' in store);
+  for (let i = 0; i < 510; i++) store = keepEdits(store, `p${i}`, { type: null });
+  assert.ok(Object.keys(store).length === 500 && !('a' in store) && 'p509' in store);
   const box = [0.1, 0.1, 0.2, 0.2];
   assert.deepEqual(usableEdits({ type: box, layout: RECORD.layout.window, nonsense: box, rule: [1, 2], badge: null, 'text:hp': [0.2, 0, 0.1, 1], 'text:lore': box }, FROM), { type: box, 'text:lore': box });
   assert.deepEqual(usableEdits('x', FROM), {});
@@ -208,4 +208,11 @@ test('edits: the boxes have the same names as in Python (boxes.py)', () => {
     assert.deepEqual(Object.keys(got).sort(), Object.keys(c.boxes).sort(), c.name);
     for (const [key, box] of Object.entries(got)) near(box, c.boxes[key]);
   }
+});
+
+test('savedEdits: a saved JSON gives the corrections back, one of the test data as well', () => {
+  const box = /** @type {[number, number, number, number]} */ ([0.1, 0.1, 0.2, 0.2]), edits = { type: box, layout: null };
+  assert.deepEqual(savedEdits({ edited: editedOf(edits, FROM) }, FROM), edits);
+  assert.deepEqual(savedEdits({ boxes: { type: box }, recognised: {} }, FROM), { type: box });
+  assert.deepEqual(savedEdits({ layout: {} }, FROM), {});
 });

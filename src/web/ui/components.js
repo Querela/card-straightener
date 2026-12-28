@@ -5,6 +5,7 @@
  * page only is in that page's folder.
  */
 import { gridSteps } from '../lib/geometry.js';
+import { libraryWaiting } from '../lib/library.js';
 import { COPY_FORMATS, GRIDS, MEASURES, readoutText } from '../lib/measure.js';
 import { menuIcon } from './icons.js';
 
@@ -14,6 +15,54 @@ const $ = (root, sel) => root.querySelector(sel);
 const $$ = (root, sel) => [...root.querySelectorAll(sel)];
 /** Text for HTML. @param {string} s */
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] || c);
+
+// ==========================================================================
+// Section: html — replacing the content of an area without disturbing the user
+// ==========================================================================
+
+/**
+ * Sets the HTML of a panel with controls in it that is rebuilt on every state change (a backend ping, a
+ * finished detection). A click needs the same element at press and release, so nothing is replaced when
+ * the HTML is the same, nor while a pointer is down in the panel (then after the click). Open <details>
+ * stay open, and the keyboard focus stays on its control.
+ * @param {HTMLElement} root @returns {(html: string) => void}
+ */
+function htmlUpdater(root) {
+  let shown = '';
+  /** @type {string | null} the newest HTML that waits for the release */
+  let waiting = null;
+  let pressed = false;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let releasing;
+
+  /** @param {string} html */
+  function set(html) {
+    if (pressed) { waiting = html; return; }
+    if (html === shown) return;
+    shown = html;
+    const open = $$(root, 'details').map((d) => /** @type {any} */ (d).open);
+    const active = /** @type {HTMLElement | null} */ (root.contains(document.activeElement) ? document.activeElement : null);
+    root.innerHTML = html;
+    $$(root, 'details').forEach((d, i) => { /** @type {any} */ (d).open = !!open[i]; });
+    if (active && active.dataset.action) {
+      const same = $$(root, '[data-action]').find((el) => el.dataset.action === active.dataset.action && el.dataset.value === active.dataset.value);
+      if (same) same.focus({ preventScroll: true });
+    }
+  }
+
+  /** @param {any} e */
+  function release(e) {
+    if (!pressed) return;
+    clearTimeout(releasing);
+    releasing = setTimeout(() => { // after the click, which on touch screens does not follow the release at once
+      pressed = false;
+      if (waiting !== null) { const html = waiting; waiting = null; set(html); }
+    }, e.pointerType === 'mouse' ? 0 : 50);
+  }
+  root.addEventListener('pointerdown', () => { clearTimeout(releasing); pressed = true; });
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, true);
+  return set;
+}
 
 // ==========================================================================
 // Section: combo-button — click cycles through options, ▾ opens the list (block: combo-button)
@@ -124,6 +173,37 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   });
   addEventListener('resize', () => open(false));
   return { menu, open, setItems };
+}
+
+/**
+ * One menu for many objects, e.g. the ⋮ of the rows of a list, whose buttons may be drawn again at any time.
+ * @param {string} name its data-combo @param {string} label
+ * @param {(id: string) => Parameters<ReturnType<typeof createPopupMenu>['setItems']>[0]} items of an object
+ * @param {(id: string, value: string) => void} onPick
+ */
+function createObjectMenu(name, label, items, onPick) {
+  const at = document.createElement('button'); // stands where the clicked button is, without being seen
+  let id = '', /** @type {HTMLElement | null} */ button = null, wasOpen = false;
+  at.type = 'button';
+  at.dataset.combo = name;
+  at.className = 'object-menu-anchor';
+  at.tabIndex = -1;
+  at.setAttribute('aria-hidden', 'true');
+  document.body.append(at);
+  const popup = createPopupMenu(at, at, label, (value) => onPick(id, value), () => items(id));
+  at.addEventListener('focus', () => button?.focus()); // the menu gives the focus back
+  addEventListener('pointerdown', () => { wasOpen = !popup.menu.hidden; }, true); // this click closes it
+  popup.menu.addEventListener('keydown', () => { wasOpen = false; });
+  return {
+    /** Open it at a button; a second click on the same one closes it. @param {HTMLElement} from @param {string} object */
+    toggle(from, object) {
+      if (wasOpen && object === id) { wasOpen = false; return; }
+      [button, id] = [from, object];
+      const r = from.getBoundingClientRect();
+      Object.assign(at.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+      popup.open(true);
+    },
+  };
 }
 
 /**
@@ -276,6 +356,8 @@ const APPS = [
   { id: 'lineart', page: 'lineart.html', icon: 'favicon-lineart.svg', name: 'Line art', text: 'Turn a card into a drawing to colour in' },
   { id: 'info', page: 'info.html', icon: 'favicon-info.svg', name: 'Card info', text: 'See what a card shows, and where' },
 ];
+/** The library is no app with a picture to work on: it has an entry of its own. */
+const LIBRARY = { id: 'library', page: 'library.html', icon: 'favicon-library.svg', name: 'Library', text: 'Keep pictures and what you make from them' };
 const HOME_ICON = '<svg class="app-switcher__icon" viewBox="0 0 30 30" aria-hidden="true"><path d="M6 15L15 7L24 15M9 13V23H21V13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 
 /**
@@ -284,14 +366,20 @@ const HOME_ICON = '<svg class="app-switcher__icon" viewBox="0 0 30 30" aria-hidd
  * @param {() => Promise<boolean>} [mayLeave] asked before this page is left, for what would be lost; not for a new tab
  */
 function createAppSwitcher(root, current, mayLeave) {
-  const app = /** @type {typeof APPS[number]} */ (APPS.find((a) => a.id === current));
+  const app = /** @type {typeof APPS[number]} */ ([...APPS, LIBRARY].find((a) => a.id === current));
+  let waiting = ''; // in the library
   /** @param {typeof APPS[number]} a */
   const icon = (a) => `<img class="app-switcher__icon" src="${a.icon}" alt="" width="26" height="26">`;
   root.innerHTML = `<button type="button" class="app-switcher__button" data-role="toggle" aria-haspopup="menu" aria-expanded="false"
     title="${esc(app.name)}: switch to another app" aria-label="${esc(app.name)}: switch to another app">${icon(app)}<span aria-hidden="true">▾</span></button>`;
-  const popup = createPopupMenu(root, $(root, '[data-role="toggle"]'), 'Apps', () => {}, () => [...APPS.map((a) =>
-    ({ value: a.id, label: a.name, text: a.text, href: a.page, icon: icon(a), mod: a === app ? 'selected' : undefined })),
+  const popup = createPopupMenu(root, $(root, '[data-role="toggle"]'), 'Apps', () => {}, () => [...[...APPS, LIBRARY].map((a) =>
+    ({ value: a.id, label: a.name, text: (a === LIBRARY && waiting) || a.text, href: a.page, icon: icon(a), mod: a === app ? 'selected' : undefined })),
   { value: 'home', label: 'Home', text: 'All apps with a short description', href: 'index.html', icon: HOME_ICON }]);
+  $(root, '[data-role="toggle"]').addEventListener('click', async () => { // looked up now, and filled in: the list opens at once
+    waiting = await libraryWaiting();
+    const text = $(popup.menu, `[data-value="${LIBRARY.id}"] .combo-button__option-text`);
+    if (text) text.textContent = waiting || LIBRARY.text;
+  });
   popup.menu.addEventListener('click', async (e) => {
     const link = /** @type {HTMLAnchorElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('a[href]'));
     if (!link || e.ctrlKey || e.metaKey || e.shiftKey) return; // the browser opens a new tab or window
@@ -366,6 +454,13 @@ function acceptFiles(area, input, onFiles) {
     const files = [...(e.dataTransfer?.files || [])];
     if (files.length) onFiles(files);
   });
+  // beside the area: nothing happens. Without this the browser would leave the page and show the file.
+  addEventListener('dragover', (e) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'none';
+  });
+  addEventListener('drop', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('paste', (e) => {
     const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/'));
     if (f) onFiles([f]);
@@ -530,15 +625,25 @@ function createSidePanel(root, onTab) {
 
 /** @param {HTMLElement} root the .toast-stack element */
 function createToasts(root) {
-  /** @param {string} message @param {'info' | 'ok' | 'error'} [kind] @param {number} [ms] */
-  function show(message, kind = 'info', ms = 3500) {
+  /**
+   * @param {string} message @param {'info' | 'ok' | 'error'} [kind] @param {number} [ms]
+   * @param {{label: string, run: () => void}} [action] a button, e.g. Undo: a click on it also removes the message
+   */
+  function show(message, kind = 'info', ms = 3500, action) {
     const el = document.createElement('div');
     el.className = `toast toast--${kind}`;
     el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
     el.textContent = message;
+    const hide = () => { el.classList.remove('toast--visible'); setTimeout(() => el.remove(), 300); };
+    if (action) {
+      const button = Object.assign(document.createElement('button'), { type: 'button', className: 'toast__button toast__button--primary', textContent: action.label });
+      button.addEventListener('click', () => { button.disabled = true; hide(); action.run(); });
+      el.classList.add('toast--actions');
+      el.append(button);
+    }
     root.appendChild(el);
     requestAnimationFrame(() => el.classList.add('toast--visible'));
-    setTimeout(() => { el.classList.remove('toast--visible'); setTimeout(() => el.remove(), 300); }, ms);
+    setTimeout(hide, ms);
   }
   return { show };
 }
@@ -560,14 +665,15 @@ function createDialog(el) {
     dismiss = () => { if (el.open) el.returnValue = ''; end(); };
   }
   /**
-   * @param {{title: string, message: string, warnings?: string[], buttons: {label: string, value: string, primary?: boolean}[]}} opts
+   * @param {{title: string, message?: string, html?: string, warnings?: string[], buttons: {label: string, value: string, primary?: boolean}[]}} opts
+   *   html: more content (trusted); a `<button value="…">` in it is an answer as well, one with `data-primary` gets the focus
    * @returns {Promise<string>} value of the chosen button ('' when dismissed)
    */
   function ask(opts) {
     if (dismiss) dismiss();
     el.innerHTML = `<form method="dialog" class="dialog__form">
       <h2 class="dialog__title">${esc(opts.title)}</h2>
-      <p class="dialog__message">${esc(opts.message)}</p>
+      ${opts.message ? `<p class="dialog__message">${esc(opts.message)}</p>` : ''}${opts.html || ''}
       ${(opts.warnings || []).map((w) => `<p class="dialog__warning">⚠ ${esc(w)}</p>`).join('')}
       <div class="dialog__buttons">${opts.buttons.map((b) =>
         `<button class="dialog__button${b.primary ? ' dialog__button--primary' : ''}" value="${esc(b.value)}">${esc(b.label)}</button>`).join('')}</div>
@@ -576,7 +682,7 @@ function createDialog(el) {
       whenClosed(() => resolve(el.returnValue || ''));
       el.returnValue = '';
       if (!el.open) el.showModal();
-      const primary = /** @type {HTMLElement | null} */ (el.querySelector('.dialog__button--primary'));
+      const primary = /** @type {HTMLElement | null} */ (el.querySelector('[data-primary], .dialog__button--primary'));
       if (primary) primary.focus();
     });
   }
@@ -873,6 +979,6 @@ function createMeasurePanel(root, onAction, texts) {
   };
 }
 
-export { $, $$, esc, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
-  createMeasurePanel, createMiniPreview, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
+export { $, $$, esc, htmlUpdater, LIBRARY, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
+  createMeasurePanel, createMiniPreview, createObjectMenu, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
   createSettingHelp, settingHelp, settingName, settingRow };

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#16171b">
+  <title>Card library</title>
+  <link rel="icon" href="favicon-library.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon-180x180.png">
+  <link rel="stylesheet" href="ui/base.css">
+  <link rel="stylesheet" href="ui/components.css">
+  <link rel="stylesheet" href="library/library.css">
+</head>
+<body class="app">
+  <!-- ======================================================================
+       Toolbar
+       ====================================================================== -->
+  <header class="toolbar">
+    <div class="toolbar__group">
+      <div class="app-switcher" data-role="apps" data-combo="apps"></div>
+      <button type="button" class="toolbar__button toolbar__button--primary" data-action="add" title="Add photos and scans, or drop / paste them (Ctrl+O)">Add…</button>
+    </div>
+
+    <div class="toolbar__group" role="group" aria-label="View">
+      <div class="combo-button" data-combo="groups" role="group" aria-label="Show"></div>
+      <div class="combo-button" data-combo="layout" role="group" aria-label="View"></div>
+      <div class="combo-button" data-combo="order" role="group" aria-label="Order"></div>
+      <input type="search" class="library__search" data-role="search" placeholder="Search" aria-label="Search" title="Names and notes: every word has to occur; upper and lower case and accents do not matter (/)">
+    </div>
+
+    <div class="toolbar__group">
+      <div class="combo-button" data-combo="backup" role="group" aria-label="Backup"></div>
+    </div>
+
+    <div class="toolbar__group toolbar__group--end">
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="help" title="Help (?)" aria-label="Help">?</button>
+      <button type="button" class="toolbar__button toolbar__button--icon" data-action="about" title="About: version, third-party parts and licenses" aria-label="About">i</button>
+    </div>
+  </header>
+
+  <main class="app__main" data-role="drop-area">
+    <div class="library" data-role="library">
+      <div data-role="rows"></div>
+      <div class="library__empty" data-role="empty" hidden></div>
+    </div>
+
+    <aside class="side-panel side-panel--collapsed" data-role="side">
+      <div class="side-panel__tabs">
+        <button type="button" class="side-panel__collapse" data-role="collapse" aria-expanded="false" title="Show the side panel (P)" aria-label="Show the side panel"></button>
+        <div class="side-panel__tab-list" role="tablist" aria-label="Side panel">
+          <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="details">Details</button>
+        </div>
+      </div>
+      <section class="side-panel__section" data-tab="details" data-role="details"></section>
+    </aside>
+  </main>
+
+  <footer class="status-bar"><span class="status-bar__text" data-role="status"></span><span class="about-meta" data-role="about"></span></footer>
+
+  <div class="toast-stack" data-role="toasts" aria-live="polite"></div>
+  <dialog class="dialog" data-role="dialog"></dialog>
+  <input type="file" accept="image/*,.avif,.webp,.json,.jsonl,application/json,.zip,application/zip" multiple data-role="file" hidden>
+  <input type="file" accept=".zip,application/zip" data-role="backup-file" hidden>
+
+  <script type="module" src="library/app.js"></script>
+</body>
+</html>

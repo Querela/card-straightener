@@ -2,6 +2,12 @@
 
 Collected from the plans, which now link here. Each section names the plan the items came from. Raw ideas that are not planned yet stay in [02-ideas.md](02-ideas.md).
 
+## 37 — Library ([37-library.md](37-library.md))
+
+- Line art marks and bleed settings per picture; both apps keep only general settings. The library records the settings a result was made with, but does not restore them.
+- Check on an Android phone: share one picture, several, a picture with JSON, only JSON. Whether the JSON arrives, and with which type, is up to the sending app.
+- Synchronising between devices (the backup file moves a library by hand); the pictures of the backend (`examples/`) in the library.
+
 ## 36 — Measuring in all apps ([36-measure-all.md](36-measure-all.md))
 
 - Measuring in print bleed's *Compare methods* view.
@@ -122,11 +128,9 @@ Kept in [02-ideas.md](02-ideas.md) order.
 
 ## 19 — Shared images in the installed app ([19-share-target.md](19-share-target.md))
 
-- The bleed page as a share target too. A manifest has one `share_target`, so either ask on arrival (picker or print bleed) or hand the image over from the picker ("Open in print bleed").
-- Several shared images as a queue in the picker (next/previous), instead of opening only the first.
 - Desktop "Open with" for image files: `file_handlers` in the manifest and `window.launchQueue` (desktop Chromium only).
 - iOS/iPadOS: no share target for web apps in Safari; revisit if WebKit adds it.
-- HEIC/HEIF photos: the share sheet offers the app (`image/*`), but Chrome cannot decode them, so the picker shows the generic *Could not open the image*. Cheap: recognise them (`image/heic`, `image/heif`, `.heic`, `.heif`) and say why, with the hint to share as JPEG. Fuller: decode them in the browser with a WebAssembly HEIF decoder (libheif, a few MB, loaded only for such a file, its license in About).
+- HEIC/HEIF photos: the share sheet offers the app (`image/*`), but Chrome cannot decode them, so the library says only that this browser cannot read it. Cheap: recognise them (`image/heic`, `image/heif`, `.heic`, `.heif`) and say why, with the hint to share as JPEG. Fuller: decode them in the browser with a WebAssembly HEIF decoder (libheif, a few MB, loaded only for such a file, its license in About).
 
 ## 20 — Several cards in one photo ([20-multi-card.md](20-multi-card.md))
 
@@ -214,7 +218,6 @@ Seen in the new pictures, not looked into further:
 
 ## 32 — Web app cleanup and shared components ([32-webapp-cleanup.md](32-webapp-cleanup.md))
 
-- Hand a picture from one app to another, e.g. a straightened card from the picker to print bleed or line art. Several shared pictures and "Open with": see 19.
 - Align small differences between the picker's `viewer.js` and `ui/stage.js`: pinch threshold and refit on resize in the picker, drag distance per pointer type in the stage. The viewers stay separate: the picker's mouse buttons, pixel-centre coordinates and point editing differ too much.
 - A light theme. The colours are tokens in `ui/base.css`, but icons and canvas drawings have fixed ones.
 - The remaining *Known gaps* in [../ui-style-guide.md](../ui-style-guide.md#known-gaps): contrast of two status colours, reduced motion, toasts over the edges panel.

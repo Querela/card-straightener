@@ -1,0 +1,421 @@
+// @ts-check
+/* The library page (library.html, docs/plans/37-library.md): the pictures that the user keeps in this browser, with what was
+ * made from them. The pictures and their rules are in lib/library.js; here: what is shown, and what a click does.
+ */
+import {
+  $$, acceptFiles, anyPopupOpen, createAppSwitcher, createComboButton, createDialog, createObjectMenu, createSidePanel, createStatusBar, createToasts, esc, htmlUpdater,
+} from '../ui/components.js';
+import { idOf, showKept } from '../ui/handover.js';
+import { menuIcon } from '../ui/icons.js';
+import { mountAbout, openAbout } from '../lib/about.js';
+import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { annotationsOf, LibraryFull, matches, openLibrary, projectsOf, sorted, versionsOf, waitingText } from '../lib/library.js';
+import { attachToLibrary, readRecords } from '../lib/records.js';
+import { isImageFile, isZipFile } from '../lib/share.js';
+import { offerUpdates } from '../lib/update.js';
+import { downloadBlob } from '../lib/warp.js';
+import { receiveShared } from './arrival.js';
+import { createBackup } from './backup.js';
+import { createDetails } from './details.js';
+import './icons.js'; // registers them
+import { GROUPS, rowsHTML } from './rows.js';
+import { count, size } from './texts.js';
+
+/** @typedef {import('../lib/library.js').Project} Project */
+/** @typedef {import('../lib/library.js').Item} Item */
+
+const KEY = 'cs.library'; // localStorage: {order, layout, told}
+const UNDO_MS = 10000; // how long a message offers Undo
+const LOW = 200e6; // bytes of free space that are little
+const SHOWN = [{ value: 'all', label: 'All', title: 'Every project' }, ...GROUPS, { value: 'starred', label: 'Starred', title: 'Marked with ☆, in every group' }];
+const ORDERS = [
+  { value: 'newest', label: 'Newest', title: 'What was added or changed last is first' },
+  { value: 'oldest', label: 'Oldest', title: 'What has waited longest is first' },
+  { value: 'name', label: 'Name A–Z', title: 'By the name of the original' },
+  { value: 'name-reversed', label: 'Name Z–A', title: 'The same, backwards' },
+];
+const LAYOUTS = [
+  { value: 'steps', label: 'Steps', title: 'Each original with everything that was made from it' },
+  { value: 'originals', label: 'Originals', title: 'Only the originals, with a count of what was made from them' },
+];
+const BACKUPS = [
+  { value: 'all', label: 'Save all', title: 'Every picture with its notes, points and results in one ZIP file' },
+  { value: 'project', label: 'Save the project', title: 'The same, only for the project of the chosen picture' },
+  { value: 'load', label: 'Load…', title: 'Add the pictures of a backup. What is here stays' },
+];
+/** @type {import('../lib/keyhints.js').ButtonKey[]} */
+const KEYS = [
+  { button: '[data-action="add"]', key: 'Ctrl+O', press: 'o' },
+  { button: '[data-combo="groups"]', key: 'S', press: 's' },
+  { button: '[data-combo="layout"]', key: 'V', press: 'v' },
+  { button: '[data-combo="order"]', key: 'O', press: 'o' },
+  { button: '[data-role="search"]', key: '/' },
+  { button: '[data-combo="backup"]', key: 'B', press: 'b' },
+  { button: '[data-action="remove"]', key: 'Del' },
+  { button: '[data-action="help"]', key: '?' },
+  { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
+];
+
+/** @param {string} sel @returns {any} */
+const $ = (sel) => document.querySelector(sel);
+
+// ==========================================================================
+// Section: state
+// ==========================================================================
+
+/** @type {Awaited<ReturnType<typeof openLibrary>> | null} null: not open yet, or this browser has none */
+let library = null;
+let problem = ''; // why there is none
+/** @type {Project[]} all */ let projects = [];
+/** @type {number | null} free bytes */ let free = null;
+let read = false; // for the first time
+let offered = false; // the first entry of Backup was chosen
+let show = 'all', search = '';
+/** @type {string | null} the picture in the details */ let chosen = null;
+let adding = ''; // what is being added now
+/** @type {Set<string>} stacks of versions that are unfolded, by their first version */ const unfolded = new Set();
+/** @type {Set<string>} projects that are shown the other way than View says, until it is changed */ const flipped = new Set();
+/** @type {Map<string, string>} addresses of the previews */ const thumbs = new Map();
+/** @type {Map<string, import('../lib/library.js').Annotations>} */ let annotations = new Map();
+
+/** @type {{order?: string, layout?: string, told?: boolean}} */ let kept = {};
+try { kept = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* the defaults */ }
+/** @param {typeof kept} change */
+function keep(change) {
+  kept = { ...kept, ...change };
+  try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* only for the next visit */ }
+}
+const order = () => /** @type {import('../lib/library.js').Order} */ (ORDERS.some((o) => o.value === kept.order) ? kept.order : 'newest');
+
+const layout = () => (kept.layout === 'originals' ? 'originals' : 'steps');
+/** Whether a project shows only its original. @param {string} id */
+const isFolded = (id) => (layout() === 'originals') !== flipped.has(id);
+
+const toasts = createToasts($('[data-role="toasts"]')), dialog = createDialog($('[data-role="dialog"]')), statusBar = createStatusBar($('[data-role="status"]'));
+/** @param {unknown} err */
+const failed = (err) => { toasts.show(err instanceof LibraryFull ? 'Not saved: the storage of the browser is full' : `Not saved: ${/** @type {Error} */ (err)?.message || err}`, 'error', 9000); };
+
+let reading = 0;
+/** Read everything again: something changed, here, in another tab or in an app. */
+async function refresh() {
+  if (!library) return;
+  const mine = ++reading;
+  const items = await library.items(), here = items.filter((i) => !i.removed);
+  const more = await Promise.all(here.filter((i) => !thumbs.has(i.id)).map(async (i) => /** @type {const} */ ([i.id, await library?.thumb(i.id)])));
+  const room = await library.free();
+  if (mine !== reading) return; // a newer one is on its way
+  for (const [id, blob] of more) if (blob && !thumbs.has(id)) thumbs.set(id, URL.createObjectURL(blob));
+  annotations = new Map(here.map((i) => [i.id, annotationsOf(i.id)]));
+  projects = projectsOf(items, (id) => annotations.get(id) || {});
+  free = room;
+  read = true;
+  render();
+}
+
+/** @param {string | null} id @returns {{item: Item, project: Project} | null} */
+function find(id) {
+  for (const project of projects) for (const item of project.items) if (item.id === id) return { item, project };
+  return null;
+}
+
+// ==========================================================================
+// Section: what is shown
+// ==========================================================================
+
+createAppSwitcher($('[data-role="apps"]'), 'library');
+const showCombo = createComboButton($('[data-combo="groups"]'), { label: 'Show', key: 'S', options: SHOWN, onSelect: (v) => { show = v; render(); } });
+const layoutCombo = createComboButton($('[data-combo="layout"]'), { label: 'View', key: 'V', options: LAYOUTS, onSelect: (v) => { keep({ layout: v }); flipped.clear(); render(); chooseVisible(); } });
+const orderCombo = createComboButton($('[data-combo="order"]'), { label: 'Order', key: 'O', options: ORDERS, onSelect: (v) => { keep({ order: v }); render(); } });
+const backup = createBackup({ library: () => library, toasts, undoMs: UNDO_MS, refresh, busy: (text) => { adding = text; render(); } });
+const backupCombo = createComboButton($('[data-combo="backup"]'), { label: 'Backup', key: 'B', split: true, more: 'one project, or loading', options: BACKUPS, onSelect: (v) => {
+  if (v === 'load') $('[data-role="backup-file"]').click();
+  else if (v === 'all') saveBackup(projects);
+  else if (chosen) saveBackup(projects.filter((p) => p === find(chosen)?.project));
+  else toasts.show('Click a picture of the project first', 'info');
+} });
+/** @param {Project[]} which one: named after it */
+function saveBackup(which) {
+  queue = queue.then(() => backup.save(which.flatMap((p) => p.items), which.length === 1 ? which[0].head.name : undefined)).catch(failed);
+}
+const side = createSidePanel($('[data-role="side"]'), () => {});
+const rows = $('[data-role="rows"]'), setRows = htmlUpdater(rows);
+const details = createDetails($('[data-role="details"]'), {
+  note: (id, text, start) => /** @type {NonNullable<typeof library>} */ (library).note(id, text, start).catch((err) => { failed(err); throw err; }),
+  previousNote: (id) => { library?.previousNote(id).catch(failed); },
+});
+
+function render() {
+  const all = projects.length, used = projects.flatMap((p) => p.items).reduce((n, i) => n + i.size, 0), pictures = projects.reduce((n, p) => n + p.items.length, 0);
+  const shown = sorted(projects.filter((p) => (show === 'all' || (show === 'starred' ? p.star : p.group === show)) && matches(p, search)), order());
+
+  // 1. The projects. Those that scroll sideways keep their place.
+  const places = new Map($$(rows, '[data-project]').map((el) => [el.dataset.project, el.querySelector('.project__tree').scrollLeft]));
+  setRows(rowsHTML(shown, { thumb: (id) => thumbs.get(id) || '', annotations: (id) => annotations.get(id) || {}, open: unfolded, folded: isFolded }));
+  for (const el of $$(rows, '[data-project]')) if (places.get(el.dataset.project)) el.querySelector('.project__tree').scrollLeft = places.get(el.dataset.project);
+  if (chosen && read && !find(chosen)) chosen = null;
+  markChosen();
+
+  // 2. What is there instead
+  const empty = $('[data-role="empty"]');
+  const text = problem ? ['The library cannot be used here', `This browser does not let the page keep pictures (${problem}). In a private window that is normal. The other apps work without the library.`]
+    : !read || shown.length ? null
+      : all ? ['Nothing found', 'No project fits what is chosen in Show and typed in Search.']
+        : ['Add, drop or paste pictures', 'The library keeps photos and scans in this browser, with a note, a star and everything that is made from them. From here they open in the apps, and Continue in keeps here what an app made. Nothing is uploaded.',
+          `The library belongs to this address (${location.host || 'a local file'}). Used another one before? Save a backup there and load it here.`];
+  empty.hidden = !text;
+  if (text) empty.innerHTML = `<p class="viewer__empty-title">${esc(text[0])}</p>${text.slice(1).map((t, i) => `<p class="viewer__empty-text${i ? ' library__address' : ''}">${esc(t)}</p>`).join('')}`;
+
+  // 3. The bars and the details
+  showCombo.set(show);
+  layoutCombo.set(layout());
+  orderCombo.set(order());
+  $('[data-action="add"]').disabled = !library;
+  backupCombo.setDisabled(!library);
+  if (read && !offered) { offered = true; if (!all) backupCombo.set('load'); } // an empty library: Load comes first
+  const found = find(chosen);
+  details.update(found?.item || null, { thumb: thumbs.get(chosen || '') || '', parent: find(found?.item.parent || null)?.item, versions: found ? versionsOf(found.project.items, found.item) : [], annotations: annotations.get(chosen || '') || {} });
+  const waiting = waitingText(projects);
+  statusBar.update(adding ? [[{ text: adding }]] : !read ? [[{ text: problem ? '' : 'Opening the library…' }]] : [
+    ...(shown.length < all ? [[{ text: `${shown.length} of ${count(all, 'project')}` }]] : []),
+    ...(waiting ? [[{ text: waiting }]] : []),
+    [{ text: all ? `${count(pictures, 'picture')}, ${size(used)}${free === null ? '' : ` (${size(free)} free)`}` : 'No pictures yet' }],
+    ...(all && !chosen ? [[{ text: 'click a picture: details' }]] : []),
+  ]);
+  hints.update();
+}
+
+function markChosen() {
+  for (const el of $$(rows, '.picture')) {
+    el.classList.toggle('picture--chosen', el.dataset.value === chosen);
+    el.setAttribute('aria-pressed', String(el.dataset.value === chosen));
+  }
+}
+
+/** Show a picture in the details; the one that is shown already: close them. @param {string} id */
+function choose(id) {
+  const close = chosen === id && side.open;
+  details.flush();
+  chosen = close ? null : id;
+  side.toggle(!close);
+  render();
+  $$(rows, '.picture').find((el) => el.dataset.value === id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // the rows are narrower now
+}
+
+/** After folding: if the chosen picture is hidden now, choose the one in front of it, so that Del never removes a picture that is not shown. */
+function chooseVisible() {
+  const found = find(chosen), el = found && $$(rows, '[data-project]').find((p) => p.dataset.project === found.project.id);
+  if (!found || !el) return;
+  const shown = $$(el, '.picture').map((p) => p.dataset.value);
+  if (shown.includes(found.item.id)) return;
+  details.flush();
+  chosen = [versionsOf(found.project.items, found.item)[0].id, found.project.head.id].find((id) => shown.includes(id)) || null;
+  render();
+}
+
+// ==========================================================================
+// Section: changes
+// ==========================================================================
+
+/** @type {Promise<void>} */ let queue = Promise.resolve();
+/**
+ * Add pictures one after the other, so that many large photos do not fill the memory. What could not be added is named.
+ * A backup among the files is loaded. JSON is attached to the pictures that it fits, also to those that are there already.
+ * @param {File[]} all
+ */
+async function add(all) {
+  if (!library) return;
+  for (const file of all.filter(isZipFile)) await backup.load(file);
+  all = all.filter((f) => !isZipFile(f));
+  if (!all.length) return;
+  const files = all.filter(isImageFile), { records, names, unusable } = await readRecords(all.filter((f) => !isImageFile(f)));
+  /** @type {{name: string, sha256: string}[]} */ const fresh = [];
+  if (records.length) for (const file of files) fresh.push({ name: file.name, sha256: await idOf(file) });
+  const there = projects.flatMap((p) => p.items).map((i) => ({ name: i.name, sha256: i.id }));
+  const { attached, left } = attachToLibrary(records, fresh, there, names);
+  const before = projects.length;
+  let added = 0, known = 0, full = 0;
+  /** @type {string[]} */ const unreadable = [];
+  for (const [i, file] of files.entries()) {
+    adding = files.length > 1 ? `Adding ${i + 1} of ${files.length}: ${file.name}` : `Adding ${file.name}`;
+    render();
+    try {
+      const own = records.length ? await idOf(file) : '';
+      if ((await library.add(file, attached.get(own))).known) known++; else added++;
+      attached.delete(own); // the same file twice: once
+    } catch (err) {
+      if (err instanceof LibraryFull) { full = files.length - i; break; }
+      unreadable.push(file.name);
+    }
+  }
+  adding = '';
+  /** @type {import('../lib/library.js').Undo | null} */ let undo = null;
+  const isNew = new Set(fresh.map((f) => f.sha256));
+  for (const id of attached.keys()) if (isNew.has(id)) attached.delete(id); // its picture could not be added
+  if (attached.size) undo = await library.attach(attached);
+  if (added && (show !== 'all' || search)) { show = 'all'; search = $('[data-role="search"]').value = ''; } // else the new ones could be hidden
+  await refresh();
+
+  if (added || known) toasts.show([added ? `Added ${count(added, 'picture')}` : '', known ? `${known === 1 ? 'one was' : `${known} were`} already in the library` : ''].filter(Boolean).join(', ').replace(/^one/, 'This one'), added ? 'ok' : 'info');
+  if (undo) {
+    const back = undo, [id] = attached.keys(), one = attached.size === 1 && there.find((t) => t.sha256 === id)?.name;
+    toasts.show(`Attached JSON to ${one || count(attached.size, 'picture')}. The app that it fits loads it when you open the picture there.`, 'ok', UNDO_MS, { label: 'Undo', run: () => { library?.undo(back).catch(failed); } });
+  }
+  const lost = [...new Set(left.map((r) => names.get(r)))];
+  if (lost.length) toasts.show(`${lost.join(', ')}: ${count(left.length, 'annotation')} fit${left.length === 1 ? 's' : ''} no picture in the library. Add the picture too, together with the JSON.`, 'error', 9000);
+  if (unusable.length) toasts.show(`Neither a picture nor JSON of the apps: ${unusable.slice(0, 3).join(', ')}${unusable.length > 3 ? ` and ${unusable.length - 3} more` : ''}`, 'error', 9000);
+  if (unreadable.length) toasts.show(`Not a picture that this browser can read: ${unreadable.slice(0, 3).join(', ')}${unreadable.length > 3 ? ` and ${unreadable.length - 3} more` : ''}`, 'error', 9000);
+  if (full) toasts.show(`The storage of the browser is full: ${count(full, 'picture')} not added. Save a backup, then remove pictures that you no longer need.`, 'error', 12000);
+  else if (added) await space(!before);
+}
+
+/** Tell about the storage: once that the browser may clear it, and when it gets tight. @param {boolean} first the first pictures of the library */
+async function space(first) {
+  if (first && library && await library.persist() === false && !kept.told) {
+    keep({ told: true });
+    toasts.show('The browser may clear the library if the disk gets full. Save a backup of what you cannot lose.', 'info', 9000);
+  }
+  const used = projects.flatMap((p) => p.items).reduce((n, i) => n + i.size, 0);
+  if (free !== null && free < Math.min(LOW, 0.1 * (free + used))) toasts.show(`Only ${size(free)} left for the library. Save a backup, then remove what is finished.`, 'error', 9000);
+}
+
+/** @param {string[]} ids @param {string} text what is said */
+async function remove(ids, text) {
+  if (!library) return;
+  const undo = await library.remove(ids);
+  toasts.show(text, 'info', UNDO_MS, { label: 'Undo', run: () => { library?.undo(undo).catch(failed); } });
+}
+
+/** The ⋮ of a project. */
+const menu = createObjectMenu('project', 'Project', (id) => {
+  const project = projects.find((p) => p.id === id), own = project?.head.group || null;
+  const results = (project?.items.length || 1) - 1;
+  return [
+    { value: '', label: 'Group', mod: 'heading' },
+    { value: 'group:', label: 'Automatic', text: 'Follows from what was done', mod: own ? undefined : 'selected', check: !own },
+    ...GROUPS.map((g) => ({ value: `group:${g.value}`, label: g.label, icon: menuIcon('groups', g.value), mod: own === g.value ? 'selected' : undefined, check: own === g.value })),
+    { value: '', label: 'Project', mod: 'heading' },
+    { value: 'backup', label: 'Save a backup', text: 'All its pictures, notes and points in one ZIP file' },
+    { value: 'remove', label: 'Remove project', text: `${results ? `The original and ${count(results, 'result')}` : 'The picture'}; can be undone` },
+  ];
+}, (id, value) => {
+  const project = projects.find((p) => p.id === id);
+  if (!project) return;
+  if (value === 'backup') { saveBackup([project]); return; }
+  if (value === 'remove') { remove(project.items.map((i) => i.id), `Removed ${project.head.name}`).catch(failed); return; }
+  library?.project(id, { group: /** @type {import('../lib/library.js').Group} */ (value.slice('group:'.length)) || null }).catch(failed);
+});
+
+// ==========================================================================
+// Section: the page
+// ==========================================================================
+
+function helpHTML() {
+  const entries = (/** @type {string} */ name, /** @type {readonly {value: string, label: string, title: string}[]} */ list) => list.map((o) =>
+    `<li><span class="help__entry">${menuIcon(name, o.value)}<b>${o.label}</b></span>: ${o.title}</li>`).join('');
+  return `<div class="help"><div class="help__column">
+    <p class="help__intro">The library keeps photos and scans in this browser, together with what was made from them. Nothing is uploaded, and the other apps also work without it.</p>
+    <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
+    <li><span class="toolbar__button">Add…</span>, drop or paste pictures. The same file is kept only once.</li>
+    <li>A click on a picture shows its details; a second click closes them.</li>
+    <li>JSON that the corner picker or card info saved can be added with its picture, or later: it is attached to the picture that it fits, and the app loads it when you open the picture there.</li>
+    <li><i>Open in</i> in the details opens the picture in an app. There, <i>Continue in ▾</i> keeps the result here and goes on with it in another app, or comes back for the next picture. Opening a file directly in an app keeps nothing.</li>
+    <li>A straightened card opens in the corner picker as its photo, with its points. <i>Points changed since</i> marks a card whose points you changed without keeping it again.</li>
+    <li>Notes are saved by themselves. <i>↺ Previous note</i> brings back the text from before your last change, and a second click swaps back.</li>
+    <li>Removing can be undone as long as the message is there. What was made from a removed picture stays.</li>
+    <li>If a result was kept in several versions, the newest is in front and the earlier ones lie behind it: <i>+ 2 earlier versions</i> unfolds them. An earlier one that something was made from is always shown.</li>
+    <li>An update only replaces the newest version, and only if nothing was made from it. If you change an earlier one, or one with further results, it stays, and the change becomes a new version with the next number.</li>
+    <li>The icons on the border of a picture are the apps that have saved points or corrections for it, or that attached JSON is for.</li>
+    <li>The library belongs to this browser and this address. Clearing the data of the browser removes it, so save a <i>Backup</i> of what you cannot lose. It is a ZIP file with the pictures and the JSON of the apps in folders.</li>
+    <li><i>Backup: Load…</i> adds its pictures, also in another browser or on another device. Nothing here is replaced; the newer points count, the others are a choice in the corner picker.</li></ul></div>
+    <div class="help__column"><h3 class="help__heading">Groups</h3><ul class="help__list help__list--plain">${entries('groups', SHOWN)}</ul>
+    <p>The group follows from what was done. The ⋮ of a project puts it into another one.</p>
+    <h3 class="help__heading">View</h3><ul class="help__list help__list--plain">${entries('layout', LAYOUTS)}<li>▸ and ▾ on a project do the same for this one alone</li></ul>
+    <h3 class="help__heading">Order</h3><ul class="help__list help__list--plain">${entries('order', ORDERS)}</ul>
+    <h3 class="help__heading">Search</h3><ul class="help__list help__list--plain"><li>Every word has to occur in the names or notes of a project. Upper and lower case and accents do not matter.</li></ul>
+    <h3 class="help__heading">Keys</h3><ul class="help__list help__list--plain">
+    <li><kbd>Ctrl</kbd>+<kbd>O</kbd> add · <kbd>/</kbd> search · <kbd>B</kbd> backup · <kbd>S</kbd> show · <kbd>V</kbd> view · <kbd>O</kbd> order · <kbd>P</kbd> side panel · <kbd>Del</kbd> remove the chosen picture</li>
+    <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
+}
+
+/** @type {any} */ let about = null;
+/** @type {Record<string, (el: HTMLElement) => void>} */
+const ACTIONS = {
+  add: () => $('[data-role="file"]').click(),
+  help: () => { void dialog.info('Library', helpHTML()); },
+  about: () => { openAbout(about); },
+  choose: (el) => choose(el.dataset.value || ''),
+  star: (el) => { library?.project(el.dataset.value || '', { star: el.getAttribute('aria-pressed') !== 'true' }).catch(failed); },
+  versions(el) {
+    const id = el.dataset.value || '';
+    if (!unfolded.delete(id)) unfolded.add(id);
+    render();
+    chooseVisible();
+    $$(rows, '.versions__toggle').find((b) => b.dataset.value === id)?.focus(); // it was drawn again
+  },
+  fold(el) {
+    const id = el.dataset.value || '';
+    if (!flipped.delete(id)) flipped.add(id);
+    render();
+    chooseVisible();
+    $$(rows, '.project__fold').find((b) => b.dataset.value === id)?.focus(); // it was drawn again
+  },
+  menu: (el) => menu.toggle(el, el.dataset.value || ''),
+  async download() {
+    const file = chosen && await library?.file(chosen);
+    if (file) { downloadBlob(file, file.name); toasts.show(`Saved ${file.name}`, 'ok'); } else toasts.show('The picture is no longer in the library', 'error');
+  },
+  remove() {
+    const found = find(chosen);
+    if (!found) return;
+    const stays = found.project.items.some((i) => i.parent === found.item.id); // not to be seen if the project is folded
+    remove([found.item.id], `Removed ${found.item.name}${stays ? '; what was made from it stays' : ''}`).catch(failed);
+  },
+};
+document.addEventListener('click', (e) => {
+  const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
+  if (el) ACTIONS[el.dataset.action || '']?.(el);
+});
+acceptFiles($('[data-role="drop-area"]'), $('[data-role="file"]'), (files) => { queue = queue.then(() => add(files)).catch(failed); });
+$('[data-role="backup-file"]').addEventListener('change', (/** @type {Event} */ e) => {
+  const input = /** @type {HTMLInputElement} */ (e.target), files = [...(input.files || [])];
+  input.value = ''; // the same file can be chosen again
+  queue = queue.then(async () => { for (const file of files) await backup.load(file); }).catch(failed);
+});
+$('[data-role="search"]').addEventListener('input', (/** @type {Event} */ e) => { search = /** @type {HTMLInputElement} */ (e.target).value; render(); });
+
+addEventListener('keydown', (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  if (document.querySelector('dialog[open]') || anyPopupOpen() || (keysTaken(e.target) && !mod)) return;
+  if (!mod && e.key === '?') { ACTIONS.help(document.body); return; }
+  if (!mod && !e.altKey && e.key === '/') { e.preventDefault(); $('[data-role="search"]').focus(); return; }
+  if (!mod && !e.altKey && !e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) { // only what is marked; a held key removes one
+    if (chosen && !e.repeat) { e.preventDefault(); ACTIONS.remove(document.body); }
+    return;
+  }
+  const button = buttonForKey(e, KEYS);
+  if (!button) return;
+  e.preventDefault();
+  if (!button.disabled) button.click();
+});
+const hints = createKeyHints(KEYS);
+
+// the apps change points and corrections, also in another tab or before Back leads here again
+addEventListener('storage', () => { void refresh(); });
+addEventListener('pageshow', (e) => { if (e.persisted) void refresh(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh(); });
+
+render();
+showKept(toasts);
+openLibrary(() => { void refresh(); }).then(async (opened) => {
+  library = opened;
+  await library.purge();
+  await refresh();
+}).catch((err) => { problem = err?.message || String(err); render(); }).then(() => receiveShared({
+  dialog, toasts, usable: () => !!library, known: (id) => !!find(id), busy: (text) => { adding = text; render(); },
+  add: (files) => { queue = queue.then(() => add(files)).catch(failed); return queue; },
+}));
+offerUpdates($('[data-role="toasts"]'));
+mountAbout($('[data-role="about"]')).then((a) => { about = a; });
+
+/** For the end-to-end test and the console. */
+/** @type {any} */ (globalThis).CS = { libraryApp: { get library() { return library; }, get ready() { return read && !adding; }, get projects() { return projects; }, get chosen() { return chosen; } } };

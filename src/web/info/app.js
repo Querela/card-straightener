@@ -10,19 +10,22 @@ import {
 import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
-import { sha256 } from '../lib/storage.js';
+import { attachRecords, doubts, readRecords } from '../lib/records.js';
+import { isImageFile } from '../lib/share.js';
+import { INFO_EDITS, loadInfoEdits, sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
-import { downloadBlob, stem } from '../lib/warp.js';
+import { canvasPNG, downloadBlob, stem } from '../lib/warp.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
+import { CONTINUE_HELP, createContinueIn, forgetItem, idOf, openItem } from '../ui/handover.js';
 import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import './icons.js'; // registers them
 import { createEngine } from './engine.js';
-import { applyEdits, dragBox, editedEntries, editedOf, keepEdits, keptEdits, originals, startBox, usableEdits, withEdit, without } from './edits.js';
+import { applyEdits, dragBox, editedEntries, editedOf, keepEdits, keptEdits, originals, savedEdits, startBox, usableEdits, withEdit, without } from './edits.js';
 import { createCorrections, createDrawing, createPanel, paintPiece } from './panel.js';
 import { createStage, NARROW, WHOLE } from './stage.js';
 import { GROUPS, LABELS, LINE_WIDTH, shownOf, toggleGroup, toggleOne } from './values.js';
 
-const KEY = 'cs.info', KEY_EDITS = 'cs.info.edits';
+const KEY = 'cs.info';
 const PREVIEW = { wide: { w: 260, h: 190 }, narrow: { w: 150, h: 84 }, least: 120, around: 40 }; // px: the most and the least that the content of the selected box takes, and the panel around it
 const NUDGE_GROUP_MS = 1000; // arrow keys within this time are one undo step
 const SAVES = [
@@ -38,6 +41,7 @@ const KEYS = [
   { button: '[data-action="edit"]', key: 'E', press: 'e' },
   ...MEASURE_KEYS,
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
+  { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
@@ -50,7 +54,7 @@ const $ = (sel) => document.querySelector(sel);
 // Section: state
 // ==========================================================================
 
-/** @typedef {import('./engine.js').Card & {sha: string, restored: boolean}} Card sha: of the file; restored: the corrections of the last visit were looked up */
+/** @typedef {import('./engine.js').Card & {sha: string, restored: boolean, attached: import('../lib/library.js').Attachment[], taken?: () => void}} Card sha: of the file; restored: the corrections of the last visit were looked up; attached: JSON that came with it */
 /** @type {Card | null} */ let card = null;
 /** @type {any} what was recognised (`CardInfo.record`), without the corrections; null before */ let record = null;
 /** @type {import('./values.js').Entry[]} with the corrections */ let entries = [];
@@ -148,6 +152,7 @@ const placesButton = createCheckButton($('[data-combo="places"]'), {
   },
 });
 const labelsCombo = createComboButton($('[data-combo="labels"]'), { label: 'Labels', options: LABELS, key: 'L', onSelect: (v) => { labels = v; remember(); refresh(); } });
+const continueIn = createContinueIn($('[data-combo="continue"]'), 'info', { shown, toasts });
 const saveCombo = createComboButton($('[data-combo="save"]'), { label: 'Save', options: SAVES, split: true, key: 'Ctrl+S', more: 'other files', onSelect: (v) => { void save(v); } });
 const engine = createEngine({ dialog, toasts, onState: (s) => { engineState = s; refresh(); } });
 const chip = createBackendChip($('.backend-group'), $('[data-role="engine-menu"]'), {
@@ -206,7 +211,7 @@ function corrected() {
   entries = editedEntries(record, history.state, ratio());
   if (!entries.find((e) => e.key === chosen)?.box) { chosen = ''; part = WHOLE; }
   try {
-    localStorage.setItem(KEY_EDITS, JSON.stringify(keepEdits(JSON.parse(localStorage.getItem(KEY_EDITS) || '{}'), card.sha, history.state)));
+    localStorage.setItem(INFO_EDITS, JSON.stringify(keepEdits(JSON.parse(localStorage.getItem(INFO_EDITS) || '{}'), card.sha, history.state)));
   } catch { /* private mode, or full: best effort */ }
   refresh();
 }
@@ -273,9 +278,7 @@ async function restore(c, found) {
   if (c.restored) return;
   c.restored = true;
   const from = originals(found, c.bitmap.width / c.bitmap.height);
-  let stored = null;
-  try { stored = JSON.parse(localStorage.getItem(KEY_EDITS) || '{}')?.[c.sha]; } catch { /* nothing usable */ }
-  let edits = usableEdits(stored, from), text = 'Your corrections of this card are back', label = 'corrections of the last visit';
+  let edits = usableEdits(loadInfoEdits(c.sha), from), text = 'Your corrections of this card are back', label = 'corrections of the last visit';
   if (!Object.keys(edits).length) {
     edits = keptEdits(await engine.keptBoxes(c.sha), from);
     text = 'The boxes that you kept as test data are back';
@@ -287,12 +290,41 @@ async function restore(c, found) {
   toasts.show(`${text} (${n === 1 ? '1 correction' : `${n} corrections`}). Undo takes them away.`, 'info', 6000);
 }
 
+/**
+ * Take over the corrections of JSON that came with the card. What was there before is one undo away. Asks if it may belong
+ * to another picture. @param {Card} c @param {any} found its record @param {import('../lib/library.js').Attachment[]} attached
+ */
+async function takeOver(c, found, attached) {
+  const from = originals(found, c.bitmap.width / c.bitmap.height);
+  for (const { record: saved, match, file } of attached) {
+    const edits = savedEdits(saved, from), n = Object.keys(edits).length, name = file || 'the JSON file';
+    if (!n) { toasts.show(`${name} has no corrected boxes, so there is nothing to take over.`, 'info', 6000); continue; }
+    const warnings = doubts(saved, match, { name: c.name, width: c.bitmap.width, height: c.bitmap.height }), what = n === 1 ? '1 correction' : `${n} corrections`;
+    if (warnings.length && await dialog.ask({ title: 'Import corrections?', message: `${name} holds ${what}.`, warnings,
+      buttons: [{ label: 'Import', value: 'import', primary: true }, { label: 'Cancel', value: '' }] }) !== 'import') continue;
+    if (c !== card) return; // another card was opened meanwhile
+    history.set(edits, `corrections of ${name}`, 'restore');
+    toasts.show(`Imported ${what} from ${name}. Undo takes them away.`, 'ok', 6000);
+  }
+}
+
+/** JSON for the card that is open. @param {File[]} files */
+async function importFiles(files) {
+  const c = card, found = record;
+  if (!c || !found) { toasts.show(`Open the card first, then drop ${files[0].name} on it (or drop both together).`, 'info', 6000); return; }
+  const { records, names, unusable } = await readRecords(files);
+  const attached = (attachRecords(records, [{ name: c.name, sha256: c.sha }], names).attached.get(c.sha) || []).filter((a) => a.app === 'info');
+  if (!attached.length) { toasts.show(`${unusable[0] || files[0].name} holds no boxes for ${c.name}.`, 'error', 6000); return; }
+  await takeOver(c, found, attached);
+  if (c === card) corrected();
+}
+
 // ==========================================================================
 // Section: opening and examining a card
 // ==========================================================================
 
-/** @param {File} file */
-async function openFile(file) {
+/** @param {File} file @param {Partial<import('../ui/handover.js').Arrived>} [more] JSON that came with it */
+async function openFile(file, { attached = [], taken } = {}) {
   let bitmap, sha;
   try {
     sha = await sha256(await file.arrayBuffer());
@@ -301,10 +333,20 @@ async function openFile(file) {
     toasts.show(`Could not read ${file.name} as an image`, 'error');
     return;
   }
-  card = { name: file.name, file, bitmap, sha, restored: false };
+  card = { name: file.name, file, bitmap, sha, restored: false, attached: attached.filter((a) => !a.used), taken };
   history.reset({}); // those of the card before are kept under its hash
   stage.reset();
   await examine();
+}
+
+/** A picture, JSON, or both in one drop. @param {File[]} files */
+async function openFiles(files) {
+  const image = files.find(isImageFile), others = files.filter((f) => !isImageFile(f));
+  if (!image) { await importFiles(others); return; }
+  forgetItem();
+  const sha256 = await idOf(image), { records, names, unusable } = await readRecords(others);
+  if (unusable.length) toasts.show(`${unusable[0]} holds no boxes of a card.`, 'error', 6000);
+  await openFile(image, { attached: (attachRecords(records, [{ name: image.name, sha256 }], names).attached.get(sha256) || []).filter((a) => a.app === 'info') });
 }
 
 async function examine() {
@@ -317,8 +359,14 @@ async function examine() {
   try {
     const found = await engine.inspect(c);
     if (mine !== serial || !found) return;
-    await restore(/** @type {Card} */ (c), found);
+    const own = /** @type {Card} */ (c);
+    await restore(own, found);
     if (mine !== serial) return;
+    const { attached } = own;
+    own.attached = []; // examined again: they are taken over already
+    if (attached.length) await takeOver(own, found, attached);
+    if (mine !== serial) return;
+    own.taken?.();
     record = found;
     corrected();
   } catch (err) {
@@ -338,7 +386,7 @@ async function save(what) {
   const { name, bitmap } = card, edits = history.state, found = applyEdits(record, edits);
   try {
     if (what === 'values') {
-      const text = JSON.stringify({ file: name, size: [bitmap.width, bitmap.height], ...found, ...(Object.keys(edits).length ? { edited: editedOf(edits, originals(record, ratio())) } : {}) }, null, 2);
+      const text = JSON.stringify({ file: name, sha256: card.sha, size: [bitmap.width, bitmap.height], ...found, ...(Object.keys(edits).length ? { edited: editedOf(edits, originals(record, ratio())) } : {}) }, null, 2);
       done(new Blob([text], { type: 'application/json' }), `${stem(name)}-info.json`);
       return;
     }
@@ -347,17 +395,33 @@ async function save(what) {
         : `${found.layout ? 'This is a full art card: the art fills it, there is no window to save.' : 'No art window was found on this card.'} With Edit you can add one.`, 'error', 6000);
       return;
     }
-    const [x0, y0, x1, y1] = found.layout.window, left = Math.round(x0 * bitmap.width), top = Math.round(y0 * bitmap.height);
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(x1 * bitmap.width) - left;
-    canvas.height = Math.round(y1 * bitmap.height) - top;
-    /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')).drawImage(bitmap, -left, -top);
-    const blob = await /** @type {Promise<Blob | null>} */ (new Promise((resolve) => canvas.toBlob(resolve, 'image/png')));
-    if (!blob) throw new Error('the PNG could not be encoded');
-    done(blob, `${stem(name)}-art.png`);
+    const file = await artFile(card, found.layout.window);
+    done(file, file.name);
   } catch (err) {
     toasts.show(`Could not save: ${/** @type {Error} */ (err).message}`, 'error', 9000);
   }
+}
+
+/** The art window in pixels: left, top, width, height. @param {Card} c @param {number[]} window shares of the card */
+function artPixels({ bitmap }, [x0, y0, x1, y1]) {
+  const left = Math.round(x0 * bitmap.width), top = Math.round(y0 * bitmap.height);
+  return [left, top, Math.round(x1 * bitmap.width) - left, Math.round(y1 * bitmap.height) - top];
+}
+
+/** @param {Card} c @param {number[]} window @returns {Promise<File>} */
+async function artFile(c, window) {
+  const [left, top, w, h] = artPixels(c, window), canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
+  /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')).drawImage(c.bitmap, -left, -top);
+  return new File([await canvasPNG(canvas)], `${stem(c.name)}-art.png`, { type: 'image/png' });
+}
+
+/** For Continue in: the art window, or the card itself if there is none. @returns {import('../ui/handover.js').Shown | null} */
+function shown() {
+  if (!card || working) return null;
+  const c = card, window = record && applyEdits(record, history.state).layout?.window;
+  if (!window) return { what: 'The card (no art window)', noun: 'card', source: c.file, made: null, file: async () => c.file };
+  const [, , w, h] = artPixels(c, window);
+  return { what: 'The art window', noun: 'picture', source: c.file, made: { key: JSON.stringify(window), about: `${w} × ${h} px of the card` }, file: () => artFile(c, window) };
 }
 
 /** All boxes as they are now, as test data for the recognition: this says that they are right. */
@@ -415,6 +479,7 @@ function render() {
   labelsCombo.set(labels);
   labelsCombo.setDisabled(!record);
   saveCombo.setDisabled(!record);
+  continueIn.setDisabled(!card || working);
 
   // where the card is examined
   const s = engineState, browser = s.source === 'browser', loading = browser && s.browser === 'loading';
@@ -467,20 +532,21 @@ const HELP = `<div class="help"><div class="help__column">
   <li>Below the values, <i>Line width</i> makes the boxes thinner or thicker.</li>
   <li>The dots: <span class="info-dot info-dot--clear"></span> a clear match, <span class="info-dot info-dot--weak"></span> a weaker one that is better checked, <span class="info-dot info-dot--none"></span> unknown. Values without a dot have no measure.</li>
   <li>A <span class="info-row__edited">✎</span> marks a box that was corrected by hand.</li>
-  <li>Texts are only located, not read. The set is not recognised.</li></ul></div>
+  <li>Texts are only located, not read. The set is not recognised.</li>
+    ${CONTINUE_HELP}</ul></div>
   <div class="help__column"><h3 class="help__heading">Correcting the boxes</h3><ul class="help__list help__list--plain">
   <li><b class="help__button">Edit</b> (<kbd>E</kbd>) switches from looking to editing. A click then selects a box. Only the selected box can be dragged: inside it moves, at a side or corner it changes its size. The dashed line is where it was recognised.</li>
   <li>The preview at the top left shows what is in the selected box, also while it is dragged. It can be moved by its header, and ▾ folds it.</li>
   <li>While dragging, <kbd>Shift</kbd> keeps to one direction, and <kbd>Ctrl</kbd> moves the opposite side as well, so that the middle stays. The border has one width all around.</li>
   <li><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move the box, or the side or corner used last, by 1 px, with <kbd>Shift</kbd> by 0.1 px. <kbd>Del</kbd> removes it: nothing is printed there.</li>
   <li>In the side panel: <b class="help__button">Add ▾</b> for what was not found, and ↺ to bring a box back. The corrections of a card are kept in this browser; without any, those kept as test data are used.</li>
-  <li>Both saved files use the corrected boxes; the JSON lists them under <i>edited</i>.</li>
+  <li>Both saved files use the corrected boxes; the JSON lists them under <i>edited</i>. Open or drop that JSON, alone or together with the card, and the corrections are back.</li>
   <li><b class="help__button">Keep as test data</b> (with the backend) says that <em>all</em> boxes of the card are right. They are used to check the recognition; the picture is not kept.</li></ul>
   ${measureHelp(' of the file, and how far from the chosen box, or without one from the edge of the card.')}
   <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click shows a value alone · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
   <li><kbd>H</kbd> boxes · <kbd>L</kbd> labels · <kbd>E</kbd> edit · <kbd>P</kbd> side panel · <kbd>Esc</kbd> show all</li>
-  <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo</li>
+  <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo</li>
   <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 
 /** @type {any} */ let about = null;
@@ -498,7 +564,7 @@ document.addEventListener('click', (e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
   if (el) ACTIONS[el.dataset.action || '']?.();
 });
-acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { void openFile(file); });
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), (files) => { void openFiles(files); });
 
 addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -524,6 +590,7 @@ const hints = createKeyHints(KEYS);
 offerUpdates($('[data-role="toasts"]'));
 mountAbout($('[data-role="about"]')).then((a) => { about = a; });
 engine.start();
+void openItem('info', { open: openFile, toasts });
 refresh();
 
 /** For the end-to-end test and the console. */

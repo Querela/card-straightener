@@ -3,10 +3,11 @@
  * code to copy. A new component in ui/components.js needs a section here (tests/web/structure.test.js).
  */
 import {
-  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMeasurePanel, createMiniPreview, createPopupMenu, createSettingHelp,
+  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMeasurePanel, createMiniPreview, createObjectMenu, createPopupMenu, createSettingHelp,
   createSidePanel, createStatusBar, esc, settingRow, updateBusyRing,
 } from '../ui/components.js';
 import { iconNames, menuIcon } from '../ui/icons.js';
+import { createContinueIn } from '../ui/handover.js';
 import { createPanZoom } from '../ui/stage.js';
 import { createKeyHints } from '../lib/keyhints.js';
 import '../picker/icons.js'; // the apps register their icons
@@ -89,7 +90,7 @@ export const SECTIONS = [
   },
   {
     id: 'apps', name: 'App switcher',
-    when: 'The first button of every toolbar: the icon of this app, and a list of all with real links. A new app goes into <code>APPS</code> in <code>ui/components.js</code>. Ask before leaving only if something would be lost.',
+    when: 'The first button of every toolbar: the icon of this app, and a list of all with real links, with the library (<code>LIBRARY</code>) and the home screen at the end. A new app goes into <code>APPS</code> in <code>ui/components.js</code>. Ask before leaving only if something would be lost.',
     html: row('in line art', '<div class="app-switcher" data-combo="apps"></div>'),
     code: "createAppSwitcher(root, 'lineart', async () => !marks.length || await askToLeave());",
     run(demo, page) {
@@ -97,6 +98,18 @@ export const SECTIONS = [
         const answer = await page.dialog.ask({ title: 'Leave the gallery?', message: 'An app asks like this if something would be lost.', buttons: [{ label: 'Leave', value: 'leave', primary: true }, { label: 'Stay here', value: '' }] });
         return answer === 'leave';
       });
+    },
+  },
+  {
+    id: 'continue', name: 'Continue in',
+    when: 'Before <i>Save:</i> in every app. It keeps what the app shows in the library and goes on with it elsewhere, or stays; the open picture is kept too, as its beginning. The menu says whether the result is there already. Nothing else in an app stores a picture in the library. The start of an app calls <code>openItem</code>, which opens the picture that the address names (<code>?item=</code>), and opening another file calls <code>forgetItem</code>.',
+    html: row('ready', '<div class="combo-button" data-combo="continue" data-example="ready"></div>') + row('disabled', '<div class="combo-button" data-combo="continue" data-example="disabled"></div>'),
+    code: "const continueIn = createContinueIn(root, 'bleed', { shown: () => (card ? { what: 'The card with its bleed', noun: 'card', source: file, made: { key: JSON.stringify(settings), label: '3 mm bleed' }, file: makePNG } : null), toasts });\ncontinueIn.setDisabled(!card);",
+    run(demo, page) {
+      const source = new File(['example'], 'example.png', { type: 'image/png' });
+      createContinueIn($(demo, '[data-example="ready"]'), 'bleed', { toasts: page.toasts, shown: () => ({ what: 'The card with its bleed', noun: 'card', source, made: { key: '3' },
+        file: async () => { page.toasts.show('Here the app makes its picture; the gallery keeps none.'); return null; } }) }).setDisabled(false);
+      createContinueIn($(demo, '[data-example="disabled"]'), 'bleed', { toasts: page.toasts, shown: () => null });
     },
   },
   {
@@ -165,6 +178,16 @@ view.set('result');   view.setDisabled(true);`,
         { value: 'models', label: 'Optional models…', text: 'Greyed out, and why', mod: 'disabled', icon: menuIcon('detect', 'models') },
         { value: '', label: 'A note, not choosable', mod: 'note' },
       ]);
+    },
+  },
+  {
+    id: 'object-menu', name: 'Menu of an object',
+    when: 'One menu for the <code>⋮</code> of many objects, e.g. the rows of a list. It opens at the clicked button, which may be drawn again at any time. A second click closes it.',
+    html: row('two objects', ['Apple', 'Pear'].map((f) => `${f} <button type="button" class="toolbar__button toolbar__button--icon" data-fruit="${f}" aria-haspopup="menu" aria-label="${f}: menu">⋮</button>`).join(' ')) + REPORT,
+    code: "const menu = createObjectMenu('project', 'Project', (id) => [{ value: 'remove', label: 'Remove project' }], (id, value) => {…});\nmenu.toggle(button, id);",
+    run(demo) {
+      const menu = createObjectMenu('fruit', 'Fruit', (id) => [{ value: 'eat', label: `Eat the ${id.toLowerCase()}` }, { value: 'keep', label: 'Keep it' }], (id, v) => report(demo, `${id}: ${v}`));
+      for (const b of $$(demo, '[data-fruit]')) b.addEventListener('click', () => menu.toggle(b, b.dataset.fruit));
     },
   },
   {
@@ -309,19 +332,23 @@ view.set('result');   view.setDisabled(true);`,
   },
   {
     id: 'toast', name: 'Messages',
-    when: 'For results: 3.5 s, longer for errors. A decision needs a dialog, guidance the status bar.',
-    html: ['info', 'ok', 'error'].map((k) => row(k, `<button type="button" class="toolbar__button" data-toast="${k}">Show</button>`)).join(''),
-    code: "const toasts = createToasts(root);\ntoasts.show('Saved card.png', 'ok');   toasts.show('Could not read card.png', 'error', 9000);",
-    run(demo, { toasts }) { for (const b of $$(demo, '[data-toast]')) b.addEventListener('click', () => toasts.show(`A message of the kind “${b.dataset.toast}”`, b.dataset.toast)); },
+    when: 'For results: 3.5 s, longer for errors, 10 s with <i>Undo</i>. A decision needs a dialog, guidance the status bar.',
+    html: ['info', 'ok', 'error'].map((k) => row(k, `<button type="button" class="toolbar__button" data-toast="${k}">Show</button>`)).join('') + row('with Undo', '<button type="button" class="toolbar__button" data-undo>Remove</button>') + REPORT,
+    code: "const toasts = createToasts(root);\ntoasts.show('Saved card.png', 'ok');   toasts.show('Could not read card.png', 'error', 9000);\ntoasts.show('Removed card.png', 'info', 10000, { label: 'Undo', run: undo });",
+    run(demo, { toasts }) {
+      for (const b of $$(demo, '[data-toast]')) b.addEventListener('click', () => toasts.show(`A message of the kind “${b.dataset.toast}”`, b.dataset.toast));
+      $(demo, '[data-undo]').addEventListener('click', () => { report(demo, 'Removed'); toasts.show('Removed', 'info', 10000, { label: 'Undo', run: () => report(demo, 'Brought back') }); });
+    },
   },
   {
     id: 'dialog', name: 'Dialog',
-    when: 'Only when a decision is needed, or for the help. Never open a dialog from a dialog. The focus returns to the button that opened it.',
-    html: row('ask, info, prompt', ['ask', 'info', 'prompt'].map((k) => `<button type="button" class="toolbar__button" data-dialog="${k}">${k}</button>`).join('')) + REPORT,
+    when: 'Only when a decision is needed, or for the help. Never open a dialog from a dialog. The focus returns to the button that opened it. With <code>html</code>, a question has more content; a button in it with a <code>value</code> is an answer too, <code>data-primary</code> gives it the focus.',
+    html: row('ask, with more to choose, info, prompt', ['ask', 'choice', 'info', 'prompt'].map((k) => `<button type="button" class="toolbar__button" data-dialog="${k}">${k}</button>`).join('')) + REPORT,
     code: "const dialog = createDialog(element);\nconst answer = await dialog.ask({ title, message, buttons: [{ label: 'Download', value: 'yes', primary: true }, { label: 'Cancel', value: '' }] });\nawait dialog.info('Help', html);   await dialog.prompt({ title, message, confirm: 'Save' });   // also form and panel",
     run(demo, { dialog }) {
       const open = /** @type {Record<string, () => Promise<any>>} */ ({
         ask: () => dialog.ask({ title: 'Restore the points?', message: 'There are saved points for this picture.', warnings: ['They are older than the picture.'], buttons: [{ label: 'Restore', value: 'yes', primary: true }, { label: 'Start empty', value: 'no' }] }),
+        choice: () => dialog.ask({ title: 'Open photo.jpg', html: '<p class="dialog__message"><button class="toolbar__button" value="one" data-primary>First app</button> <button class="toolbar__button" value="two">Second app</button></p>', buttons: [{ label: 'Cancel', value: '' }] }),
         info: () => dialog.info('Help', '<div class="help"><div class="help__column"><h3 class="help__heading">Keys</h3><ul class="help__list help__list--plain"><li><kbd>F</kbd> fits the picture</li></ul></div></div>'),
         prompt: () => dialog.prompt({ title: 'Note', message: 'What is unusual about this picture?', confirm: 'Save' }),
       });

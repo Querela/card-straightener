@@ -4,8 +4,9 @@
  * Pattern: create(root, store, ...) -> {update(state), ...}.
  */
 import {
-  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMeasurePanel, createMiniPreview, createPopupMenu, draggable, esc, updateBusyRing,
+  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMeasurePanel, createMiniPreview, createPopupMenu, draggable, esc, htmlUpdater, updateBusyRing,
 } from '../ui/components.js';
+import { CONTINUE_HELP } from '../ui/handover.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { stepIcon } from './icons.js';
 import {
@@ -457,50 +458,6 @@ function createRadialMenu(viewerRoot, store) {
 // ==========================================================================
 
 /**
- * Sets the HTML of a panel with controls in it that is rebuilt on every state change (a backend ping, a
- * finished detection). A click needs the same element at press and release, so nothing is replaced when
- * the HTML is the same, nor while a pointer is down in the panel (then after the click). Open <details>
- * stay open, and the keyboard focus stays on its control.
- * @param {HTMLElement} root @returns {(html: string) => void}
- */
-function htmlUpdater(root) {
-  let shown = '';
-  /** @type {string | null} the newest HTML that waits for the release */
-  let waiting = null;
-  let pressed = false;
-  /** @type {ReturnType<typeof setTimeout> | undefined} */
-  let releasing;
-
-  /** @param {string} html */
-  function set(html) {
-    if (pressed) { waiting = html; return; }
-    if (html === shown) return;
-    shown = html;
-    const open = $$(root, 'details').map((d) => /** @type {any} */ (d).open);
-    const active = /** @type {HTMLElement | null} */ (root.contains(document.activeElement) ? document.activeElement : null);
-    root.innerHTML = html;
-    $$(root, 'details').forEach((d, i) => { /** @type {any} */ (d).open = !!open[i]; });
-    if (active && active.dataset.action) {
-      const same = $$(root, '[data-action]').find((el) => el.dataset.action === active.dataset.action && el.dataset.value === active.dataset.value);
-      if (same) same.focus({ preventScroll: true });
-    }
-  }
-
-  /** @param {any} e */
-  function release(e) {
-    if (!pressed) return;
-    clearTimeout(releasing);
-    releasing = setTimeout(() => { // after the click, which on touch screens does not follow the release at once
-      pressed = false;
-      if (waiting !== null) { const html = waiting; waiting = null; set(html); }
-    }, e.pointerType === 'mouse' ? 0 : 50);
-  }
-  root.addEventListener('pointerdown', () => { clearTimeout(releasing); pressed = true; });
-  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, release, true);
-  return set;
-}
-
-/**
  * @param {HTMLElement} root the .info-panel element
  * @param {(image: any) => any} [getEntry] the backend's list entry of the open image (source links), or null
  */
@@ -672,7 +629,7 @@ function createInfoPanel(root, getEntry = () => null) {
       <li><kbd>L</kbd> help lines: fitted / neighbours · <kbd>A</kbd> next aid</li>
       <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
       <li>Tap <kbd>Alt</kbd>: show the keys on the buttons</li>
-      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
+      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
       <li><kbd>←↑→↓</kbd> nudge selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
       <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
@@ -806,7 +763,7 @@ function createPreviewPanel(root, store, getSource) {
 
   /** Re-render shortly after the last change (i.e. once a drag ends), not on every move. */
   function schedule() {
-    if (!visible) return;
+    if (!visible) { last = null; return; } // of the points before: `output` renders again
     if (timer) clearTimeout(timer);
     timer = setTimeout(render, 250);
   }
@@ -1042,6 +999,7 @@ function helpHTML() {
       <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
       <li><b>Share</b> a photo from another app (gallery, camera) to <i>Card straightener</i>: it opens here. Only in the installed app on Android (Chrome, Edge, Samsung Internet), not on iPhone or iPad. Of several shared photos the first opens. HEIC photos do not open (the browser cannot decode them): set the camera to JPEG.</li>
       <li>Drop or open a JSON from ${drawCombo('Save', 'JSON')} to restore its points (replace or add); one of another picture is flagged.</li>
+      ${CONTINUE_HELP}
       <li>Measuring (ruler button ${drawIconButton('measure-panel-toggle')}; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). ${drawCombo('Grid')} lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. ${drawCombo('Measure')} (▾ chooses the kind): ${entry('measure', 'point', '<i>Point</i>')} gives one point's coordinate, ${entry('measure', 'distance', '<i>Distance</i>')} two points' distance, ${entry('measure', 'polygon', '<i>Polygon</i>')} any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use ${drawButton('Remove last')} and ${drawButton('Clear')}. ${drawCombo('Copy')}: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. ${drawButton('Loupe')} (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. ${drawButton('Crosshair')} (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
       <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
       <li><b>Detection in this browser</b>: without the backend (e.g. the installed app), ${drawButton('Hint')} and ${drawCombo('Adopt')} run the same Python pipeline here, after a one-time download (asked first; it then works offline). The status ${CHIP} › ${entry('detect', 'models', '<i>Optional models…</i>')} adds or removes the optional models (depth, text detection, edge detector), each with what it does and its license.</li>
@@ -1050,7 +1008,7 @@ function helpHTML() {
     <ul class="help__list help__list--plain">
       <li>Tap <kbd>Alt</kbd> to show the keys on the buttons; the next key or click hides them</li>
       <li><kbd>1</kbd>–<kbd>4</kbd> active edge or corner · <kbd>B</kbd> what a click adds · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
-      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
+      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
       <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
       <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>

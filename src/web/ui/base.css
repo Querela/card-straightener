@@ -3,12 +3,13 @@
    ========================================================================== */
 
 :root {
-  /* stacking inside the viewer: canvas < panels < drag feedback < menu < key hints */
+  /* stacking inside the viewer: canvas < panels < drag feedback < messages < menu < key hints */
   --z-canvas: 0;
   --z-panel: 2;
   --z-drag: 3;
-  --z-menu: 4;
-  --z-hints: 5;
+  --z-toast: 4;
+  --z-menu: 5; /* a menu that is opened below a message is read, not the message */
+  --z-hints: 6;
 
   /* edge colours: also read by the canvas (viewer.js) */
   --edge-top: #ff6b6b;

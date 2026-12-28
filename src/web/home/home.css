@@ -1,4 +1,4 @@
-/* The home screen (index.html): a card for each app. Blocks: home, app-card. */
+/* The home screen (index.html): a card for each app and the library. Blocks: home, app-card, home-library. */
 
 .home {
   max-width: 1240px;
@@ -125,6 +125,43 @@
   font-size: var(--text-m);
 }
 
+/* the library is always the last one and fills its row, however many apps there are */
+.home-library:nth-child(3n + 2) { grid-column: span 2; }
+.home-library:nth-child(3n + 1) { grid-column: span 3; }
+.home-library .app-card__picture { padding-inline: 10px; }
+.home-library__tree { max-width: 100%; height: 170px; }
+.home-library__tree--phone { display: none; }
+.home-library__lines { fill: none; stroke: var(--color-muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+.home-library__group { margin-right: var(--space-4); }
+
+.home-library__group::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--color-warn);
+}
+
+.home-library__group--new::before { background: var(--color-accent); }
+
+.home-library__second {
+  --card-border: #6cb6e8;
+  --card-sky: #ffe3a3;
+  --card-figure: #e0705a;
+}
+
+/* three narrow cards: smaller pictures, so that they do not touch the edge */
+@media (min-width: 801px) and (max-width: 930px) {
+  .app-card__picture { gap: 8px; }
+  .app-card__card { width: 78px; }
+  .app-card__card--bleed { width: 86px; }
+  .app-card__photo { width: 104px; height: 118px; }
+  .app-card__tilted { width: 62px; }
+}
+
 /* the picture beside the text */
 @media (max-width: 800px) {
   .home__title { font-size: 24px; }
@@ -158,4 +195,9 @@
   .app-card__tilted { width: 36px; }
   .app-card__arrow { font-size: 14px; }
   .app-card__name { font-size: 16px; }
+
+  .home-library.home-library { grid-column: auto; }
+  .home-library .app-card__picture { padding: 6px 0; }
+  .home-library__tree { display: none; width: 126px; height: auto; }
+  .home-library__tree--phone { display: block; }
 }

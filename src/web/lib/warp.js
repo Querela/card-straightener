@@ -171,14 +171,18 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** @param {ImageData} img @param {string} filename @param {number} [dpi] recorded in the file @returns {Promise<void>} */
-function downloadPNG(img, filename, dpi) {
+/** @param {HTMLCanvasElement} canvas @param {number} [dpi] recorded in the file @returns {Promise<Blob>} */
+async function canvasPNG(canvas, dpi) {
+  const blob = await /** @type {Promise<Blob | null>} */ (new Promise((resolve) => canvas.toBlob(resolve, 'image/png')));
+  if (!blob) throw new Error('the PNG could not be encoded');
+  return dpi ? withDpi(blob, dpi) : blob;
+}
+
+/** @param {ImageData} img @param {number} [dpi] recorded in the file */
+function imagePNG(img, dpi) {
   const c = document.createElement('canvas');
   putImage(c, img);
-  return new Promise((resolve, reject) => c.toBlob((b) => {
-    if (!b) { reject(new Error('PNG encoding failed')); return; }
-    (dpi ? withDpi(b, dpi) : Promise.resolve(b)).then((out) => { downloadBlob(out, filename); resolve(); }, reject);
-  }, 'image/png'));
+  return canvasPNG(c, dpi);
 }
 
 /** @type {Uint32Array | null} */
@@ -229,4 +233,4 @@ function stem(name) {
 }
 
 export { CARD_RATIO, CORNER_RADIUS_RATIO, sourcePixels, dpiWidth, widthDpi, nativeWidth, withDpi, cardSize, clampMargin, outputSize, roundedCoverage, rectify, samplePixel, putImage,
-  downloadBlob, downloadPNG, downloadJSON, stem };
+  downloadBlob, canvasPNG, imagePNG, downloadJSON, stem, crc32 };

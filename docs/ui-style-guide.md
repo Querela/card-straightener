@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-27 (version 0.12.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.13.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -52,7 +52,7 @@ wide (from 801 px)                                        phone (up to 800 px)
 | 4 | Minimap | Over the picture, bottom left | The zoom factor, *Fit*, and an overview while not everything is visible | It hides while there is no picture. |
 | 5 | Side panel | Right, 340 px | Settings, layers, information and output, as tabs | It folds down to its tabs (`P`). Its content scrolls up and down; the page never does. |
 | 6 | Status bar | Bottom, full width, 25 px | What a click and the keys do right now; the version on the right | Fixed height, one line. |
-| 7 | Messages | Below the toolbar, centred, over everything | Results and errors | They go by themselves, unless they ask something. |
+| 7 | Messages | Below the toolbar, centred, over everything except an open menu | Results and errors | They go by themselves, unless they ask something. |
 | | Step bar (line art only) | Between picture and side panel, 112 px | The steps of the work, as small pictures | It folds with the same arrow as the side panel, and scrolls if the pictures would get too small. |
 | | Dialog | Over everything, centred, 480 px; the help and *About* up to 1000 px | A decision, or a long text | One at a time. Prefer a message or the side panel. |
 
@@ -61,12 +61,12 @@ wide (from 801 px)                                        phone (up to 800 px)
 1. The app switcher, *Open…*, the name of the file (in the picker the list of images), undo and redo
 2. The view, with the ruler button for measuring first or beside the eye, and what a click does
 3. Where the work is done, if there is a choice, with the buttons that start it
-4. *Save:*
+4. *Continue in ▾*, which keeps the result in the library and opens it in another app, then *Save:*
 5. `?` and `i`, at the right end; if the toolbar has to scroll, directly after *Save:*
 
 **Where does a control go?** Next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work. What changes the result is a setting in the side panel; what changes only the view is in the toolbar.
 
-**Every app also has** drop and paste, wheel and pinch, the measuring panel, the keys `Ctrl+O`, `Ctrl+S`, `Ctrl+Z`, `F`, `P` and `?`, those of measuring (`G`, `M`, `Z`, `X`, `C`), and the key hints on `Alt`. A new function gets a letter that is not among these; a test checks that no app uses one twice. See [Behaviour](#behaviour).
+**Every app also has** drop and paste, wheel and pinch, the measuring panel, the keys `Ctrl+O`, `Ctrl+S`, `I` (*Continue in*), `Ctrl+Z`, `F`, `P` and `?`, those of measuring (`G`, `M`, `Z`, `X`, `C`), and the key hints on `Alt`. A new function gets a letter that is not among these; a test checks that no app uses one twice. See [Behaviour](#behaviour).
 
 ### Widths
 
@@ -91,6 +91,7 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | Print bleed | *Save: PNG* without `▾` | There is only one kind of file |
 | Line art | The step bar | The result is made in steps that are worth looking at |
 | Card info | A click shows one entry alone, until *Edit* is switched on; the side panel has only one tab | The app is mostly for looking; the few controls for corrections stand above the values |
+| Library (`library.html`) | Toolbar, side panel, messages and status bar as in an app, but rows of pictures instead of one, so no minimap, measuring or *Save:*. *Add…* stands in the place of *Open…*. The side panel starts folded and opens with a click on a picture | It keeps pictures instead of working on one. It is not in `APPS`, but has its own entry in the switcher, and a tile on the home screen that is always the last and fills its row |
 | Home screen (`index.html`) | None of these areas: a normal page that scrolls, with *About* at the bottom | It has no picture to work on |
 
 ### A new app
@@ -128,8 +129,10 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Several independent switches | Button with a checklist. If several entries are usually changed together, the list stays open. | the eye, *Adopt* |
 | A number | Input with its unit, or a slider with its value. `↺` appears only when the value differs from the default. | *Margin*, *Smoothing* |
 | A choice in a side panel | List; with icons where a drawing explains the entries | *Corners*, *Fill* |
+| Fold rows to an overview | *View* in the toolbar for all, `▸` / `▾` on the row for one; what is hidden is counted in words | the library's *Steps* / *Originals* |
+| Go on with the result in another app | *Continue in ▾* (`createContinueIn`): the other apps and the library with their icons, and whether the result is kept already. *Open in* is for a picture of the library | before *Save:* |
 | Go to another app | App switcher: the icon of this app, `▾` lists all and the home screen as real links. It asks first only if something would be lost. | first in every toolbar |
-| Actions on one object | Small menu at the object; it closes on an outside click and on arrow-key nudges | point menu |
+| Actions on one object | Small menu at the object, or behind a `⋮` in a list; it closes on an outside click and on arrow-key nudges | point menu |
 
 - **Combo labels** are `Label: Value`, with the label in the muted colour. Menu entries have a one-line explanation below the name.
 - **Names and focus:** a button with only an icon or `▾` has an `aria-label`, as a screen reader would read out the sign and not the tooltip ([e2e_gallery.py](../tests/e2e/e2e_gallery.py) checks this). The outline of the keyboard focus is in `base.css`; do not switch it off.
@@ -152,8 +155,10 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Failed or replaced input:** clear the old result and disable its download, so it is never taken for the result of the new input or settings.
 - **Automatic or on request:** automatic when it is cheap (detection on the backend), a button when it is slow or needs a download (detection in the browser).
 - **Background updates** (a finished detection, a connection check) never swallow a click, close an open list or move the keyboard focus.
-- **Messages:** a toast for results (3.5 s, longer for errors), a dialog only when a decision is needed, the status bar for guidance. A toast with buttons stays until it is answered.
+- **Messages:** a toast for results (3.5 s, longer for errors), a dialog only when a decision is needed, the status bar for guidance. A toast with buttons stays until it is answered; one that only offers *Undo* goes after 10 s.
 - **Memory:** work is saved automatically and restoring it is offered. View settings are kept for the next image. Removing a detected result leaves the user's own points. Where applying one replaces them (*Adopt* for the corners), the toast says so and one undo brings them back.
+- **Notes** save by themselves. One visit to the field is one change, and *↺ Previous note* swaps with the text from before it; its tooltip shows that text.
+- **Search** is a filter: every word has to occur, without case and accents, and the order of the list stays. Newly added things are never hidden by it.
 - **Copying:** a value that follows the pointer needs a way to keep it: a click holds it, and a key copies it without moving the mouse.
 
 ## Text
@@ -210,10 +215,16 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Of three mockups of the card info (compact list, labels beside the card, list with pieces of the card) the last won, with the labels as an option while the side panel is closed, the compact list on a phone, and a click that shows one entry alone | Built like that; the eyes hide single entries or a group | Mockups can be combined: ask what is good in each, not only which one wins. |
 | The values of the card info had no lines between their groups, and *Save: PNG* looked different in each app | The same line as between the settings of the other apps; one icon per kind of file, the picker's | A new app looks at its neighbours first: headings, lines, icons, sliders. |
 | "Can we also put the general UI layout … into some note or `components.html` file as guideline?" | Both: the [Layout](#layout) section has the rules, the gallery a working example with the same numbers | Describe the whole as well as the parts. What the code can show is shown by the code, not by a screenshot. |
+| "I think the 'Open in' is a bit confusing. Maybe a 'Continue …'?" (the menu that hands a result on) | *Continue in ▾* in the apps, *Open in* only for a picture of the library | Name what happens to the work: going on with a result is not the same as opening a file. |
 | "Maybe we can use Shift/Ctrl to change how resizing works (similar in other editing programs)" (boxes of the card info) | `Shift` for one direction, `Ctrl` for the opposite side as well | What people know from other programs needs no learning; use the same keys for the same thing. |
 | A wrong box: "could be done by just deleting a box"; all boxes right: "implicit if I save as feedback" | No marks for *wrong* or *checked*: removing says one, keeping as test data the other | Use an action that exists before adding a state for it. |
 | "I think the picker's measurement tools are quite useful also for the other apps" | The same button, panel and keys in all apps, from one shared file; other functions gave up their letters (print bleed: *View* `V`, *Guides* `L`; line art: *Click* `K`), and the panel's *Guides* became *Crosshair* | A tool that helps in one app is offered in all, and its keys are the same everywhere. One name per concept, also across apps. |
 | "The buttons all wrap […] onto a new line. Maybe it would be better to add the buttons first" (measuring panel) | Buttons first, the readout last and with a fixed width; wrapped lines start below the first button, not below the grip, and a number stays with its unit. The edges panel has the same indent, button height (34 px) and gaps (4 px) | In a bar, what changes comes after what is clicked. Lines break between values, never inside one. |
+| "A bit fuzzy. What was the 'last change'?" (*Reset last change* for a note) | *↺ Previous note*, with the text that it brings back in the tooltip | Undo names what comes back, not what goes. |
+| *Open in* beside *Open…* was confusing | *Continue in ▾* in the apps | Two buttons side by side must not start with the same word. |
+| "Confusing and not obvious which version is the most current", and what happens if an older one is updated (library) | Numbers that stay, the newest in front of a stack; only the newest is replaced, and only while nothing was made from it | Say which one is current. Never change something that later work is based on; add a new one. |
+| "Collapse the workflows into simple input images […] to get a quicker overview" (library) | *View: Originals*: a tile per project with the original on a stack and a line per app | Offer an overview where rows grow with the work; say in words what is folded away. |
+| "The selection border around the Originals stack is too small" | The border has room for the edges of the stack | What is drawn outside an element (shadows, stacks, badges) needs room in its selection too. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

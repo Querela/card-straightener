@@ -6,11 +6,12 @@
 import {
   acceptFiles, createAppSwitcher, createComboButton, createDialog, createHistoryButton, createSettingHelp, createSidePanel, createStatusBar, createToasts, settingRow,
 } from '../ui/components.js';
+import { createContinueIn, forgetItem, openItem } from '../ui/handover.js';
 import { createPanZoom } from '../ui/stage.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
-import { downloadBlob, stem } from '../lib/warp.js';
+import { canvasPNG, downloadBlob, stem } from '../lib/warp.js';
 
 /** The keys of the buttons, for the keyboard and the hints on Alt. @type {import('../lib/keyhints.js').ButtonKey[]} */
 const KEYS = [
@@ -19,6 +20,7 @@ const KEYS = [
   { button: '[data-history="redo"]', key: 'Ctrl+Y' },
   { button: '[data-combo="numbers"]', key: 'N', press: 'n' },
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
+  { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-action="save"]', key: 'Ctrl+S', press: 's' },
   { button: '[data-action="help"]', key: '?' },
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
@@ -33,13 +35,13 @@ const $ = (sel) => document.querySelector(sel);
 // Section: state — the picture, and the settings with their history
 // ==========================================================================
 
-/** @type {{image: CanvasImageSource, w: number, h: number, name: string} | null} */ let picture = null;
+/** @type {{image: CanvasImageSource, w: number, h: number, name: string, file?: File} | null} file: missing for the example */ let picture = null;
 const history = createHistory({ border: BORDER });
 /** @type {any} */ let about = null;
 
-/** @param {CanvasImageSource} image @param {number} w @param {number} h @param {string} name */
-function show(image, w, h, name) {
-  picture = { image, w, h, name };
+/** @param {CanvasImageSource} image @param {number} w @param {number} h @param {string} name @param {File} [file] */
+function show(image, w, h, name, file) {
+  picture = { image, w, h, name, file };
   history.reset({ border: BORDER });
   refresh();
   stage.fit();
@@ -49,7 +51,7 @@ function show(image, w, h, name) {
 async function openFile(file) {
   try {
     const image = await createImageBitmap(file);
-    show(image, image.width, image.height, file.name);
+    show(image, image.width, image.height, file.name, file);
   } catch {
     toasts.show(`Could not read ${file.name} as a picture`, 'error', 6000);
   }
@@ -77,17 +79,28 @@ function paint(ctx, { scale, left, top }) {
   ctx.drawImage(picture.image, left + b, top + b, w, h);
 }
 
-async function save() {
-  if (!picture) return;
+/** @returns {Promise<File | null>} */
+async function output() {
+  if (!picture) return null;
+  const name = `${stem(picture.name)}_border.png`;
   const canvas = document.createElement('canvas');
   canvas.width = picture.w + 2 * history.state.border;
   canvas.height = picture.h + 2 * history.state.border;
   paint(/** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d')), { scale: 1, left: 0, top: 0 });
-  const blob = await new Promise((done) => canvas.toBlob(done));
-  if (!blob) { toasts.show('Could not make the PNG', 'error', 6000); return; }
-  const name = `${stem(picture.name)}_border.png`;
-  downloadBlob(blob, name);
-  toasts.show(`Saved ${name}`, 'ok');
+  return new File([await canvasPNG(canvas)], name, { type: 'image/png' });
+}
+
+async function save() {
+  const file = await output();
+  if (!file) return;
+  downloadBlob(file, file.name);
+  toasts.show(`Saved ${file.name}`, 'ok');
+}
+
+/** What Continue in keeps and hands on. @returns {import('../ui/handover.js').Shown | null} */
+function shown() {
+  const { border } = history.state;
+  return picture?.file ? { what: 'The picture with its border', noun: 'picture', source: picture.file, file: output, made: { key: `${border}`, label: `${border} px border` } } : null;
 }
 
 // ==========================================================================
@@ -98,6 +111,7 @@ const toasts = createToasts($('[data-role="toasts"]'));
 const dialog = createDialog($('[data-role="dialog"]'));
 const statusBar = createStatusBar($('[data-role="status"]'));
 createAppSwitcher($('[data-role="apps"]'), 'picker'); // a new app: its own entry in APPS (ui/components.js)
+const continueIn = createContinueIn($('[data-combo="continue"]'), 'picker', { shown, toasts }); // its own id too
 createSidePanel($('[data-role="side"]'), () => {});
 const undoButton = createHistoryButton($('[data-history="undo"]'), () => history.pastSteps, (n) => step('undo', n));
 const redoButton = createHistoryButton($('[data-history="redo"]'), () => history.futureSteps, (n) => step('redo', n));
@@ -121,6 +135,7 @@ function refresh() {
   $('[data-role="empty"]').hidden = !!picture;
   $('[data-role="panel"]').hidden = !picture;
   $('[data-action="save"]').disabled = !picture;
+  continueIn.setDisabled(!shown());
   undoButton.update(history.pastLabels);
   redoButton.update(history.futureLabels);
   slider.value = border;
@@ -152,7 +167,7 @@ document.addEventListener('click', (e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
   if (el) ACTIONS[el.dataset.action || '']?.();
 });
-acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { void openFile(file); });
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { forgetItem(); void openFile(file); });
 
 addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -166,6 +181,7 @@ addEventListener('keydown', (e) => {
   if (!button.disabled) button.click();
 });
 const hints = createKeyHints(KEYS);
+void openItem('picker', { open: openFile, toasts });
 mountAbout($('[data-role="about"]')).then((a) => { about = a; });
 
 // ==========================================================================

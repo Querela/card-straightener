@@ -1,9 +1,9 @@
-// The picker's side of the share target (src/web/picker/share.js): taking the shared files out of the
-// cache that public/share-target-sw.js fills, and what the start-up does with them.
+// The pages' side of the share target (src/web/lib/share.js): the inbox that public/share-target-sw.js fills, the
+// address, and the kinds of files. What the pages do with them: tests/e2e/e2e_library.py.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { openShared, takeSharedFiles } from '../../src/web/picker/share.js';
+import { forgetShare, isImageFile, isJSONFile, sharedFiles, sharedHere } from '../../src/web/lib/share.js';
 
 /** A minimal CacheStorage: one cache per name, entries keyed by URL in insertion order. */
 function fakeCaches() {
@@ -36,88 +36,35 @@ async function share(c, files, order = files.map((_, i) => i)) {
   }
 }
 
-const isImageFile = (/** @type {File} */ f) => f.type.startsWith('image/');
-
-/** Location and history stubs for a page opened at `search`. */
-function page(search, hash = '') {
-  const location = { search, pathname: '/app/', hash };
-  const urls = [];
-  const history = { replaceState: (_s, _t, url) => urls.push(url) };
-  return { location, history, urls };
-}
-
-test('takeSharedFiles: files in shared order, names and types kept, the inbox emptied', async () => {
-  const c = fakeCaches();
+test('sharedFiles: in shared order, names and types kept; the inbox is emptied only when they are taken', async () => {
+  const c = fakeCaches(), cachesApi = /** @type {any} */ (c);
   await share(c, [
     { name: 'IMG 1.jpg', type: 'image/jpeg', body: 'one' },
     { name: 'b.png', type: 'image/png', body: 'two' },
     { name: '', type: '', body: 'three' },
   ], [2, 0, 1]);
-  const files = await takeSharedFiles(/** @type {any} */ (c));
+  assert.equal((await sharedFiles({ cachesApi })).length, 3);
+  const files = await sharedFiles({ take: true, cachesApi });
   assert.deepEqual(files.map((f) => f.name), ['IMG 1.jpg', 'b.png', 'shared image']);
   assert.deepEqual(files.map((f) => f.type), ['image/jpeg', 'image/png', '']);
   assert.equal(await files[1].text(), 'two');
-  assert.equal(c.stores.get('cs-share-target').size, 0);
-  assert.deepEqual(await takeSharedFiles(/** @type {any} */ (c)), []);
+  assert.deepEqual(await sharedFiles({ cachesApi }), []);
 });
 
-test('takeSharedFiles: no Cache Storage (not a secure context) gives nothing', async () => {
-  assert.deepEqual(await takeSharedFiles(/** @type {any} */ (null)), []);
+test('sharedFiles: no Cache Storage (not a secure context) gives nothing', async () => {
+  assert.deepEqual(await sharedFiles({ cachesApi: /** @type {any} */ (null) }), []);
 });
 
-test('openShared: not opened by a share does nothing and keeps the URL', async () => {
-  const p = page('?x=1');
-  const opened = [];
-  const r = await openShared({ ...p, cachesApi: /** @type {any} */ (fakeCaches()), openFile: (f) => { opened.push(f); }, isImageFile, toast: () => assert.fail('no toast') });
-  assert.equal(r, 'none');
-  assert.deepEqual(p.urls, []);
-  assert.equal(opened.length, 0);
+test('sharedHere, forgetShare: the address says it, and keeps everything else', () => {
+  assert.deepEqual(['?x=1', '?share-target', '?share-target=error'].map((search) => sharedHere({ search })), [null, 'files', 'error']);
+  /** @type {string[]} */ const urls = [];
+  const history = /** @type {any} */ ({ replaceState: (/** @type {any} */ _s, /** @type {any} */ _t, /** @type {string} */ url) => urls.push(url) });
+  for (const search of ['?share-target&keep=1', '?share-target']) forgetShare(/** @type {any} */ ({ search, pathname: '/app/', hash: '#h' }), history);
+  assert.deepEqual(urls, ['/app/?keep=1#h', '/app/#h']);
 });
 
-test('openShared: opens the first image, says how many were shared, cleans the URL', async () => {
-  const c = fakeCaches();
-  await share(c, [
-    { name: 'notes.txt', type: 'text/plain', body: 'x' },
-    { name: 'a.jpg', type: 'image/jpeg', body: 'a' },
-    { name: 'b.jpg', type: 'image/jpeg', body: 'b' },
-  ]);
-  const p = page('?share-target&keep=1', '#h');
-  const opened = [];
-  const toasts = [];
-  const r = await openShared({ ...p, cachesApi: /** @type {any} */ (c), openFile: (f) => { opened.push(f.name); }, isImageFile, toast: (m, k) => toasts.push([m, k]) });
-  assert.equal(r, 'opened');
-  assert.deepEqual(p.urls, ['/app/?keep=1#h']);
-  assert.deepEqual(opened, ['a.jpg']);
-  assert.equal(toasts.length, 1);
-  assert.match(toasts[0][0], /2 pictures were shared; opened the first \(a\.jpg\)/);
-});
-
-test('openShared: a single image opens without a toast', async () => {
-  const c = fakeCaches();
-  await share(c, [{ name: 'a.jpg', type: 'image/jpeg', body: 'a' }]);
-  const p = page('?share-target');
-  const opened = [];
-  const r = await openShared({ ...p, cachesApi: /** @type {any} */ (c), openFile: (f) => { opened.push(f.name); }, isImageFile, toast: () => assert.fail('no toast') });
-  assert.equal(r, 'opened');
-  assert.deepEqual(p.urls, ['/app/']);
-  assert.deepEqual(opened, ['a.jpg']);
-});
-
-test('openShared: an empty inbox (the address opened again) does nothing', async () => {
-  const p = page('?share-target');
-  const r = await openShared({ ...p, cachesApi: /** @type {any} */ (fakeCaches()), openFile: () => assert.fail('nothing to open'), isImageFile, toast: () => assert.fail('no toast') });
-  assert.equal(r, 'empty');
-  assert.deepEqual(p.urls, ['/app/']);
-});
-
-test('openShared: no image in the share, and a failed receive, are reported', async () => {
-  const c = fakeCaches();
-  await share(c, [{ name: 'notes.txt', type: 'text/plain', body: 'x' }]);
-  const toasts = [];
-  const toast = (m, k) => toasts.push(k);
-  assert.equal(await openShared({ ...page('?share-target'), cachesApi: /** @type {any} */ (c), openFile: () => assert.fail(), isImageFile, toast }), 'no-image');
-  assert.equal(await openShared({ ...page('?share-target=error'), cachesApi: /** @type {any} */ (c), openFile: () => assert.fail(), isImageFile, toast }), 'error');
-  const broken = { open: async () => { throw new Error('refused'); } };
-  assert.equal(await openShared({ ...page('?share-target'), cachesApi: /** @type {any} */ (broken), openFile: () => assert.fail(), isImageFile, toast }), 'error');
-  assert.deepEqual(toasts, ['error', 'error', 'error']);
+test('kinds of files: by type or name, as the share sheet may not give the right type', () => {
+  const kind = (/** @type {string} */ name, type = '') => { const f = new File([], name, { type }); return isImageFile(f) ? 'image' : isJSONFile(f) ? 'json' : 'other'; };
+  assert.deepEqual([kind('a', 'image/png'), kind('a.JPG'), kind('a.json'), kind('a.jsonl', 'text/plain'), kind('a', 'application/json'), kind('a.txt', 'text/plain')],
+    ['image', 'image', 'json', 'json', 'json', 'other']);
 });

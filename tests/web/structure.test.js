@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { APPS as LISTED } from '../../src/web/ui/components.js';
+import { APPS as LISTED, LIBRARY } from '../../src/web/ui/components.js';
 import { MEASURE_KEYS } from '../../src/web/ui/measure.js';
 
 const WEB = fileURLToPath(new URL('../../src/web', import.meta.url));
@@ -56,15 +56,21 @@ test('structure: the toolbars have the order of the style guide', () => {
     const bar = /<header class="toolbar"[^>]*>(.+?)<\/header>/s.exec(readFileSync(join(WEB, file), 'utf8'))?.[1] || '';
     const all = [...bar.matchAll(/data-(?:action|combo|history)="([^"]+)"|class="[^"]*\b(backend-group) /g)].map((m) => m[1] || m[2]);
     const at = (/** @type {string[]} */ ...names) => all.findIndex((n) => names.includes(n));
-    const order = [at('apps'), at('open', 'open-file'), at('undo'), at('redo'), at('view', 'show', 'numbers', 'places'), at('backend-group'), at('save', 'export')];
+    const order = [at('apps'), at('open', 'open-file'), at('undo'), at('redo'), at('view', 'show', 'numbers', 'places'), at('backend-group'), at('continue'), at('save', 'export')];
     assert.ok(!['picker.html', 'lineart.html', 'info.html'].includes(file) || order[5] > 0, file);
     const optional = [5]; // not every app has a choice where the work is done
     const found = order.filter((v, i) => !optional.includes(i) || v >= 0);
+    assert.equal(all.indexOf('continue'), at('save', 'export') - 1, `${file}: Continue in stands before Save`);
     assert.ok(found[0] === 0 && found[1] === 1, `${file}: ${all}`);
     assert.deepEqual(found, [...found].sort((a, b) => a - b), `${file}: ${all}`);
     assert.deepEqual(all.slice(-2), ['help', 'about'], file);
     assert.equal(all.length - 3, at('save', 'export'), `${file}: only help and about after Save`);
   }
+});
+
+test('structure: the toolbar of the library, which is no app, has the common parts at the common places', () => {
+  const bar = /<header class="toolbar">(.+?)<\/header>/s.exec(readFileSync(join(WEB, 'library.html'), 'utf8'))?.[1] || '';
+  assert.deepEqual([...bar.matchAll(/data-(?:action|combo)="([^"]+)"/g)].map((m) => m[1]), ['apps', 'add', 'groups', 'layout', 'order', 'backup', 'help', 'about']);
 });
 
 test('structure: every app has the ruler button and the measuring panel', () => {
@@ -87,13 +93,13 @@ test('structure: no key is used twice within an app', () => {
   }
 });
 
-test('structure: the home screen forwards old links of the picker only', () => {
+test('structure: the home screen forwards old links of the picker, and shared pictures to the library', () => {
   const html = readFileSync(join(WEB, 'index.html'), 'utf8');
   const script = new Function('location', /** @type {RegExpMatchArray} */ (html.match(/<script>(.+?)<\/script>/s))[1]);
   const leads = (/** @type {string} */ search, /** @type {string} */ hash) => { let to = ''; script({ search, hash, replace: (/** @type {string} */ x) => { to = x; } }); return to; };
   assert.equal(leads('?image=a', '#b'), 'picker.html?image=a#b');
   assert.equal(leads('', '#transfer=x'), 'picker.html#transfer=x');
-  assert.equal(leads('?share-target', ''), 'picker.html?share-target');
+  assert.equal(leads('?share-target', ''), 'library.html?share-target');
   assert.equal(leads('', '') + leads('?utm_x=1&images=2', '#y'), '');
 });
 
@@ -101,13 +107,15 @@ test('structure: the home screen has a card for every app of the switcher', () =
   const html = readFileSync(join(WEB, 'index.html'), 'utf8');
   const cards = [...html.matchAll(/<a class="app-card" href="([^"]+)">.*?src="([^"]+)"[^>]*>([^<]+)</gs)].map((m) => m.slice(1));
   assert.deepEqual(cards, LISTED.map((a) => [a.page, a.icon, a.name]));
+  const library = /<a class="app-card home-library" href="([^"]+)">.*?src="([^"]+)"[^>]*>([^<]+)<.*?<\/a>\s*<\/main>/s.exec(html); // the last one: it fills the row
+  assert.deepEqual(library?.slice(1), [LIBRARY.page, LIBRARY.icon, LIBRARY.name]);
 });
 
 test('structure: every custom property that the styles use is defined', () => {
   const base = readFileSync(join(WEB, 'ui/base.css'), 'utf8');
   const known = new Set([...base.matchAll(/^\s*(--[\w-]+):/gm)].map((m) => m[1]));
   for (const file of scripts) for (const [, name] of readFileSync(join(WEB, file), 'utf8').matchAll(/(--[a-z][\w-]*)(?::|')/g)) known.add(name); // set by a script
-  for (const file of ['ui/components.css', 'picker/picker.css', 'bleed/bleed.css', 'lineart/lineart.css', 'info/info.css', 'home/home.css']) {
+  for (const file of ['ui/components.css', 'picker/picker.css', 'bleed/bleed.css', 'lineart/lineart.css', 'info/info.css', 'library/library.css', 'home/home.css']) {
     const css = readFileSync(join(WEB, file), 'utf8');
     const own = new Set([...css.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
     for (const [, name] of css.matchAll(/var\((--[\w-]+)\)/g)) assert.ok(known.has(name) || own.has(name), `${file}: ${name}`);

@@ -92,7 +92,7 @@ function loadLocal(sha) {
   }
 }
 
-/** @param {string} sha the image hash, or a `localKey` @param {string} name @param {{points: any, pinned: any, card?: number | null}} picks @param {string} [savedAt] */
+/** @param {string} sha the image hash, or a `localKey` @param {string} name @param {{points: any, pinned: any, card?: number | null, quad?: number[][]}} picks quad: the outline they give, if they give one @param {string} [savedAt] */
 function saveLocal(sha, name, picks, savedAt) {
   try {
     localStorage.setItem(PREFIX + sha, JSON.stringify({ ...picks, name, savedAt: savedAt || new Date().toISOString() }));
@@ -104,6 +104,22 @@ function saveLocal(sha, name, picks, savedAt) {
 /** @param {string} sha */
 function removeLocal(sha) {
   try { localStorage.removeItem(PREFIX + sha); } catch { /* ignore */ }
+}
+
+/** Where card info keeps the corrected boxes of all pictures, by hash (info/edits.js). */
+const INFO_EDITS = 'cs.info.edits';
+
+/** The corrections of a picture on the card info page, as stored: unchecked. @param {string} sha @returns {any} */
+function loadInfoEdits(sha) {
+  try { return JSON.parse(localStorage.getItem(INFO_EDITS) || '{}')?.[sha] ?? null; } catch { return null; }
+}
+
+/** Keep corrections for a picture; null: none. @param {string} sha @param {any} edits */
+function saveInfoEdits(sha, edits) {
+  try {
+    const { [sha]: _, ...others } = JSON.parse(localStorage.getItem(INFO_EDITS) || '{}') || {};
+    localStorage.setItem(INFO_EDITS, JSON.stringify(edits ? { ...others, [sha]: edits } : others));
+  } catch { /* full or disabled: best effort */ }
 }
 
 /** Number of points in stored picks. @param {any} picks */
@@ -315,6 +331,6 @@ async function probe(url = LOCAL_BRIDGE) {
 }
 
 export {
-  sha256, sha256Fallback, localKey, loadLocal, saveLocal, removeLocal, countPoints,
+  sha256, sha256Fallback, localKey, loadLocal, saveLocal, removeLocal, INFO_EDITS, loadInfoEdits, saveInfoEdits, countPoints,
   FAST_RETRIES, SLOW_RETRY, HEARTBEAT, nextDelay, statusFor, createBridge, probe, LOCAL_BRIDGE,
 };

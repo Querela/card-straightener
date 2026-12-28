@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import hashlib
 import json
 import socket
 import subprocess
@@ -30,6 +31,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
+from library_menu import keep_in_library
 from measuring import CLIPBOARD, at as card_at, check_measuring, check_phone, overlaps, state as page_state
 from page_clock import follow_page
 from PIL import Image
@@ -179,6 +181,10 @@ def backend(browser, image: Path, shots: Path | None) -> None:
         page.unroute("**/api/info")
         page.route("**/api/info", lambda r: r.fulfill(json=FULL_ART))
         open_card(page, image)
+        page.locator('.combo-button[data-combo="continue"] button').click()
+        text = page.locator('.combo-button__menu[data-combo="continue"]:not([hidden])').inner_text()
+        check("continue in: full art, the card itself, which is there since the art window was kept", text.startswith("The card (no art window)") and "Already there, unchanged" in text, text)
+        page.keyboard.press("Escape")
         choose(page, "save", "art")
         check("backend: full art has no window to save, and says so", page.locator(".toast--error", has_text="full art").count() == 1)
 
@@ -187,6 +193,8 @@ def edit(browser, image: Path, shots: Path | None) -> None:
     with served() as (url, kept):
         page = laptop(browser, url)
         page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
+        open_card(page, image)
+        json_again(page, image)
         open_card(page, image)
         editing(page, image, shots)
         adding(page, image, shots)
@@ -316,11 +324,13 @@ def labels(page: Page, shots: Path | None) -> None:
 def files(page: Page, image: Path) -> None:
     name, data = saved(page, "values")
     w, h = Image.open(image).size
-    check("save: the values as JSON", json.loads(data) == {"file": image.name, "size": [w, h], **RECORD} and name == f"{image.stem}-info.json", name)
+    check("save: the values as JSON", json.loads(data) == {"file": image.name, "sha256": hashlib.sha256(image.read_bytes()).hexdigest(), "size": [w, h], **RECORD} and name == f"{image.stem}-info.json", name)
     name, data = saved(page, "art")
     got, (x0, y0, x1, y1) = Image.open(io.BytesIO(data)).convert("RGB"), RECORD["layout"]["window"]
     box = (int(x0 * w + 0.5), int(y0 * h + 0.5), int(x1 * w + 0.5), int(y1 * h + 0.5))
     check("save: the art window in the resolution of the file", got.tobytes() == Image.open(image).convert("RGB").crop(box).tobytes() and name == f"{image.stem}-art.png", f"{got.size} {box}")
+    text, kept = keep_in_library(page)
+    check("continue in: the art window, kept with the card", text.startswith("The art window") and [(k["name"], k["source"], k["width"], k["height"]) for k in kept] == [(name, image.name, *got.size)], f"{text} {kept}")
 
 
 def at(page: Page, key: str, x: float, y: float) -> tuple[float, float]:
@@ -452,7 +462,7 @@ def editing(page: Page, image: Path, shots: Path | None) -> None:
     name, data = saved(page, "values")
     saved_values = json.loads(data)
     check("edit: the JSON has the corrected box in its place, and both in `edited`", saved_values["layout"] == RECORD["layout"] | {"window": got}
-          and saved_values["edited"] == {"layout": {"from": window, "to": got}} and saved_values["icons"] == RECORD["icons"])
+          and saved_values["edited"] == {"layout": {"from": window, "to": got}} and saved_values["sha256"] == hashlib.sha256(image.read_bytes()).hexdigest() and saved_values["icons"] == RECORD["icons"])
     layout = page.locator(f'[data-entry="{index(page, "layout")}"]')
     check("edit: the row is marked", layout.locator(".info-row__edited").count() == 1 and page.locator(".info-row--edited").count() == 1 and "1 box corrected" in page.inner_text('[data-role="count"]'))
 
@@ -540,6 +550,26 @@ def adding(page: Page, image: Path, shots: Path | None) -> None:
     check("next visit: the corrections are back, and it says so", state(page, "edits") == corrections and page.locator(".toast", has_text="3 corrections").count() == 1, f"{state(page, 'edits')} {corrections}")
     page.keyboard.press("Control+z")
     check("next visit: one undo takes them away", state(page, "edits") == {} and not state(page, "editing"))
+
+
+def json_again(page: Page, image: Path) -> None:
+    """The JSON that was saved comes back: on the open card, together with the card, and for another card."""
+    window = box(page, "layout")
+    corrected = [round(v + 0.01, 5) for v in window]
+    saved_values = {"sha256": hashlib.sha256(image.read_bytes()).hexdigest(), "edited": {"layout": {"from": window, "to": corrected}}}
+    sent = {"name": "saved-info.json", "mimeType": "application/json", "buffer": json.dumps(saved_values).encode()}
+    page.set_input_files('[data-role="file"]', [sent])
+    check("JSON: its corrections are taken over", until(page, "Object.keys(CS.info.edits).length === 1") and box(page, "layout") == corrected and page.locator("dialog[open]").count() == 0, str(box(page, "layout")))
+    page.click('[data-role="reset-all"]')
+    before = state(page, "opened")
+    page.set_input_files('[data-role="file"]', [{"name": image.name, "mimeType": "image/png", "buffer": image.read_bytes()}, sent])
+    check("JSON: together with the card", until(page, f"CS.info.opened > {before} && !CS.info.working && Object.keys(CS.info.edits).length === 1", LONG) and box(page, "layout") == corrected)
+    page.click('[data-role="reset-all"]')
+    page.set_input_files('[data-role="file"]', [sent | {"buffer": json.dumps(saved_values | {"sha256": "0" * 64}).encode()}])
+    page.wait_for_selector("dialog[open]")
+    check("JSON: of another card, it asks first", "different picture" in page.inner_text("dialog[open]"))
+    page.keyboard.press("Escape")
+    check("JSON: and Cancel takes nothing over", until(page, "!document.querySelector('dialog[open]')") and state(page, "edits") == {})
 
 
 def test_data(page: Page, image: Path, kept: Path) -> None:
