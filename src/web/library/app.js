@@ -138,7 +138,12 @@ function saveBackup(which) {
   queue = queue.then(() => backup.save(which.flatMap((p) => p.items), which.length === 1 ? which[0].head.name : undefined)).catch(failed);
 }
 const side = createSidePanel($('[data-role="side"]'), () => {});
-const rows = $('[data-role="rows"]'), setRows = htmlUpdater(rows);
+/** @type {Map<string, number>} how far each project is scrolled sideways */ let places = new Map();
+let rowsNow = ''; // the HTML of the projects; after a mouse click in them it is drawn a little later (`htmlUpdater`)
+const rows = $('[data-role="rows"]'), setRows = htmlUpdater(rows, () => {
+  for (const el of $$(rows, '[data-project]')) if (places.get(el.dataset.project)) el.querySelector('.project__tree').scrollLeft = places.get(el.dataset.project);
+  markChosen();
+});
 const details = createDetails($('[data-role="details"]'), {
   note: (id, text, start) => /** @type {NonNullable<typeof library>} */ (library).note(id, text, start).catch((err) => { failed(err); throw err; }),
   previousNote: (id) => { library?.previousNote(id).catch(failed); },
@@ -149,9 +154,9 @@ function render() {
   const shown = sorted(projects.filter((p) => (show === 'all' || (show === 'starred' ? p.star : p.group === show)) && matches(p, search)), order());
 
   // 1. The projects. Those that scroll sideways keep their place.
-  const places = new Map($$(rows, '[data-project]').map((el) => [el.dataset.project, el.querySelector('.project__tree').scrollLeft]));
-  setRows(rowsHTML(shown, { thumb: (id) => thumbs.get(id) || '', annotations: (id) => annotations.get(id) || {}, open: unfolded, folded: isFolded }));
-  for (const el of $$(rows, '[data-project]')) if (places.get(el.dataset.project)) el.querySelector('.project__tree').scrollLeft = places.get(el.dataset.project);
+  places = new Map($$(rows, '[data-project]').map((el) => [el.dataset.project, el.querySelector('.project__tree').scrollLeft]));
+  rowsNow = rowsHTML(shown, { thumb: (id) => thumbs.get(id) || '', annotations: (id) => annotations.get(id) || {}, open: unfolded, folded: isFolded });
+  setRows(rowsNow);
   if (chosen && read && !find(chosen)) chosen = null;
   markChosen();
 
@@ -201,9 +206,12 @@ function choose(id) {
   $$(rows, '.picture').find((el) => el.dataset.value === id)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); // the rows are narrower now
 }
 
-/** After folding: if the chosen picture is hidden now, choose the one in front of it, so that Del never removes a picture that is not shown. */
+/** After folding: if the chosen picture is hidden now, choose the one in front of it, so that Del never removes a picture that is not shown.
+ * Looks at `rowsNow`, as the page may not be drawn yet. */
 function chooseVisible() {
-  const found = find(chosen), el = found && $$(rows, '[data-project]').find((p) => p.dataset.project === found.project.id);
+  const next = document.createElement('template');
+  next.innerHTML = rowsNow;
+  const found = find(chosen), el = found && $$(next.content, '[data-project]').find((p) => p.dataset.project === found.project.id);
   if (!found || !el) return;
   const shown = $$(el, '.picture').map((p) => p.dataset.value);
   if (shown.includes(found.item.id)) return;

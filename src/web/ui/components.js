@@ -25,9 +25,10 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
  * finished detection). A click needs the same element at press and release, so nothing is replaced when
  * the HTML is the same, nor while a pointer is down in the panel (then after the click). Open <details>
  * stay open, and the keyboard focus stays on its control.
- * @param {HTMLElement} root @returns {(html: string) => void}
+ * `drawn` is called after each replacement, for what is not in the HTML (marks, scroll positions).
+ * @param {HTMLElement} root @param {() => void} [drawn] @returns {(html: string) => void}
  */
-function htmlUpdater(root) {
+function htmlUpdater(root, drawn = () => {}) {
   let shown = '';
   /** @type {string | null} the newest HTML that waits for the release */
   let waiting = null;
@@ -48,6 +49,7 @@ function htmlUpdater(root) {
       const same = $$(root, '[data-action]').find((el) => el.dataset.action === active.dataset.action && el.dataset.value === active.dataset.value);
       if (same) same.focus({ preventScroll: true });
     }
+    drawn();
   }
 
   /** @param {any} e */

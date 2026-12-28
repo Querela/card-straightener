@@ -31,6 +31,9 @@ from static_server import StaticServer
 NOT_HERE = ("/about.json", "/api/ping", "/offline.json", "/palettes.json")  # the pages ask for them; a static copy of the source has none
 READY = "() => !!(window.CS && CS.libraryApp && CS.libraryApp.ready)"
 
+# one picture is marked, and it is the chosen one, which Del removes
+CHOSEN = "() => { const m = [...document.querySelectorAll('.picture--chosen')]; return m.length === 1 && m[0].dataset.value === CS.libraryApp.chosen; }"
+
 SECTIONS = ("page", "handover", "sharing", "backup", "none", "full")
 results: dict[str, bool] = {}
 errors: list[str] = []
@@ -286,6 +289,13 @@ def main_page(context, url: str, args) -> None:
     tree.locator(".project__fold").click()
     check("originals: one project unfolded, the focus stays", until(page, left, 5) and page.evaluate("() => document.activeElement.className") == "project__fold")
     shot(page, args, "originals-one-open")
+    # The arrow is in the area that is drawn only after a mouse click, so the choice must not depend on what is drawn already
+    check("originals: the chosen one stays marked when its project is unfolded", page.evaluate(CHOSEN))
+    tree.locator(".picture").nth(3).click()
+    tree.locator(".project__fold").click()
+    check("originals: folded with the mouse, the choice moves from the hidden picture to the original", until(page, left, 1) and page.evaluate(CHOSEN), page.evaluate("() => CS.libraryApp.chosen"))
+    tree.locator(".project__fold").click()
+    until(page, left, 5)
     page.reload()
     page.wait_for_function(READY)
     check("originals: kept for the next visit", until(page, left, 1))
@@ -471,6 +481,13 @@ def handover(context, url: str, args) -> None:
     lib.goto(url + "library.html")
     lib.wait_for_function(READY)
     lib.locator(".versions__toggle").click()
+    lib.locator(".picture").nth(2).click()
+    lib.locator(".versions__toggle").click()
+    check("versions: folded with the mouse, the choice moves from a hidden one to the newest", until(lib, "() => document.querySelectorAll('.picture').length === 2")
+          and lib.evaluate(CHOSEN) and lib.locator(".picture").nth(1).get_attribute("aria-pressed") == "true", texts())
+    lib.locator(".versions__toggle").click()
+    check("versions: the chosen one stays marked when they are unfolded", lib.evaluate(CHOSEN))
+    lib.locator(".picture").nth(2).click()
     for left in (4, 3, 2):  # back to one version, for what follows
         lib.locator(".picture").nth(1).click()
         lib.keyboard.press("Delete")
