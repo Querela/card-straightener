@@ -1,6 +1,6 @@
 # Plan 38: a QR code with the address of the app
 
-Prompt: [38-prompt.md](38-prompt.md). Status: done (2026-12-28, version 0.13.0). Branch `plan/38-qr-code` from `main` (730a19d, version 0.12.0), in the git worktree `../card-straightener-qr`. Phase commits; at the end I ask how to merge.
+Prompt: [38-prompt.md](38-prompt.md). Status: done (2026-12-28, version 0.14.0; planned as 0.13.0, which the library got). Branch `plan/38-qr-code` from `main` (730a19d, version 0.12.0), in the git worktree `../card-straightener-qr`. Phase commits; at the end I ask how to merge.
 
 ## Progress
 
