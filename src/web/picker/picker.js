@@ -44,7 +44,7 @@ import { cardOf, CORNERS, EDGES, quadIoU, savedBend } from '../lib/records.js';
  *   outline: Point[] | null, // the detected outline (debug tile 1b) shown with the guides; not saved
  *   nextId: number,
  *   activeEdge: Edge,
- *   activeCorner: Corner, // where a click adds a corner pin or an arc guide (the edges panel in a corner kind)
+ *   activeCorner: Corner, // the edges panel's corner in a corner kind: where a click adds a pin or an arc guide when its position does not tell (cornerFor)
  *   selected: Selection | null,
  *   lineMode: 'fitted' | 'segments',
  *   mask: 'off' | 'outside' | 'inside',
@@ -185,6 +185,56 @@ function nextOpenCorner(s, kind, from) {
   return from;
 }
 
+/** How far from a detected corner a click still counts as made at it, as a share of the card's diagonal. */
+const CORNER_REACH = 0.1;
+
+/**
+ * The corner a click at p belongs to in a corner kind (Corner, Arc guide).
+ *
+ * Flow: the picked quad's nearest corner → the nearest corner of any detected card, if p is close to
+ * it → the active corner.
+ * @param {State} s @param {Point} p @returns {Corner}
+ */
+function cornerFor(s, p) {
+  // 1. the picked card: a click always means one of its corners
+  const picked = derive(s).quad;
+  if (picked) return CORNERS[nearestCorner(picked, p).i];
+
+  // 2. the detected cards, all of them: with cards side by side, the shown one alone would give the
+  //    neighbour's opposite corner. Only close to a corner, as the detection may be of another card or off
+  const hint = s.hint || {};
+  let best = Infinity, corner = s.activeCorner;
+  for (const xy of [hint.quad, ...(hint.cards || []).map((/** @type {any} */ c) => c.quad)]) {
+    if (!xy) continue;
+    const quad = xy.map((/** @type {number[]} */ q) => ({ x: q[0], y: q[1] }));
+    const { i, d } = nearestCorner(quad, p);
+    if (d <= CORNER_REACH * quadDiagonal(quad) && d < best) { best = d; corner = CORNERS[i]; }
+  }
+
+  // 3. nothing close: the corner chosen in the edges panel
+  return corner;
+}
+
+/** @param {Point[]} quad @param {Point} p @returns {{i: number, d: number}} index and distance of the corner nearest to p */
+function nearestCorner(quad, p) {
+  const ds = quad.map((c) => dist(c, p)), d = Math.min(...ds);
+  return { i: ds.indexOf(d), d };
+}
+
+/**
+ * The edges panel follows the selection: the active edge or corner becomes the selected one's. In the
+ * first annotation (adding edge points while the active edge still needs some) a finished edge does
+ * not take over, so correcting a point does not interrupt it.
+ * @param {State} s @param {Selection | null} sel @returns {State}
+ */
+function followSelection(s, sel) {
+  if (!sel) return s;
+  if (sel.kind !== 'point') return { ...s, activeCorner: sel.name };
+  const open = (/** @type {Edge} */ e) => mainCount(s.points[e]) < MIN_POINTS;
+  if (s.place === 'point' && open(s.activeEdge) && !open(sel.edge)) return s;
+  return { ...s, activeEdge: sel.edge };
+}
+
 /** Points that define the edge line (not the sample guides). @param {EdgePoint[]} pts */
 const mainPoints = (pts) => pts.filter((p) => !p.sample);
 /** @param {EdgePoint[]} pts */
@@ -321,15 +371,17 @@ function reduce(s, a) {
       const p = s.points[/** @type {Edge} */ (a.edge)].find((q) => q.id === a.id);
       if (!p) return s;
       const removed = withEdge(s, a.edge, (pts) => pts.filter((q) => q.id !== a.id));
-      return { ...withEdge(removed, a.to, (pts) => [...pts, p]), selected: { kind: 'point', edge: a.to, id: a.id } };
+      /** @type {Selection} */
+      const selected = { kind: 'point', edge: a.to, id: a.id };
+      return followSelection({ ...withEdge(removed, a.to, (pts) => [...pts, p]), selected }, selected);
     }
     case 'pinCorner':
       return { ...s, pinned: { ...s.pinned, [a.name]: { x: a.x, y: a.y } }, selected: { kind: 'corner', name: a.name }, dirty: true };
     case 'unpinCorner':
       return { ...s, pinned: { ...s.pinned, [a.name]: null }, dirty: true };
-    case 'addCorner': { // {x, y}: at the active corner, by the kind (corner: pin, arc: arc guide); none if it has one
+    case 'addCorner': { // {x, y}: at the corner the click belongs to (cornerFor), by the kind (corner: pin, arc: arc guide); none if it has one
       if (!placesCorner(s)) return s;
-      const c = s.activeCorner, arc = s.place === 'arc';
+      const c = cornerFor(s, a), arc = s.place === 'arc';
       if (cornerFilled(s, s.place, c)) return s;
       const next = arc ? { ...s, arcs: { ...s.arcs, [c]: { x: a.x, y: a.y } } } : { ...s, pinned: { ...s.pinned, [c]: { x: a.x, y: a.y } } };
       const group = PLACE_GROUP[s.place];
@@ -409,7 +461,7 @@ function reduce(s, a) {
     case 'setActiveEdge':
       return { ...s, activeEdge: a.edge };
     case 'select':
-      return { ...s, selected: a.selection };
+      return followSelection({ ...s, selected: a.selection }, a.selection);
     case 'setLineMode':
       return { ...s, lineMode: a.mode };
     case 'toggleLineMode':
@@ -819,7 +871,11 @@ function statusHint(s, ctx = {}) {
   const hidden = off.length ? [seg(`Hidden: ${off.map((g) => g.label.toLowerCase()).join(', ')} (▾ next to the eye)`)] : [];
   if (placesCorner(s)) {
     const c = s.activeCorner, arc = s.place === 'arc', click = touch ? 'Tap' : 'Click';
-    const first = cornerFilled(s, s.place, c)
+    // with the quad known the click decides the corner; a filled one says so once it is selected
+    const filled = cornerFilled(s, s.place, c);
+    const told = filled && s.selected && s.selected.kind === (arc ? 'arc' : 'corner') && s.selected.name === c;
+    const first = derive(s).quad && !told ? seg(arc ? `${click} adds the arc guide of the nearest corner (a point on its rounded edge)` : `${click} pins the nearest corner`)
+      : filled
       ? seg(`${c} ${arc ? 'has its arc guide' : 'is pinned'} already: drag it, or choose another corner`)
       : seg(arc ? `${click} adds the arc guide of the ${c} corner (a point on its rounded edge)` : `${click} pins the ${c} corner`);
     return touch
@@ -873,7 +929,7 @@ function createStore(init) {
       else if (UNDOABLE.has(action.type) && !action.transient) {
         const label = action.type === 'addPoint' && !action.edge
           ? `add ${action.sample ?? addsGuide(state) ? 'bend guide' : 'point'} (${state.activeEdge})`
-          : action.type === 'addCorner' ? (state.place === 'arc' ? `add arc guide ${state.activeCorner}` : `pin corner ${state.activeCorner}`)
+          : action.type === 'addCorner' ? `${state.place === 'arc' ? 'add arc guide' : 'pin corner'} ${cornerFor(state, action)}`
             : describe(action);
         history.push(state, label, stepOf(action, state));
       }
@@ -984,7 +1040,7 @@ function matchCards(detected, saved, min = 0.5) {
 }
 
 export {
-  EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, nextOpenCorner, UNDOABLE, GRID_MODES, offsetToOutline, measureReference, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
+  EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, cornerFor, nextOpenCorner, UNDOABLE, GRID_MODES, offsetToOutline, measureReference, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
   initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks,
   reduce, derive, deriveBend, bendRecord, cornerRecord, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
   cardOf, matchCards, adoptedState,

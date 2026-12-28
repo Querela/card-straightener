@@ -410,6 +410,26 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
           f"max {maxdist(q, truth):.2f} px at scale {scale:.2f}" if q else "")
     check("the active edge advances after 2 points", counts(page) == [2, 2, 2, 2], str(counts(page)))
 
+    # the edges panel follows a dragged point: the next click adds to its edge
+    box = page.locator(".viewer__canvas").bounding_box()
+    before = page.evaluate("() => CS.picker.picks(CS.app.store.getState())")
+    for edge in ("right", "top"):
+        s = page.evaluate("(e) => CS.app.viewer.toScreen(CS.app.store.getState().points[e][0])", edge)
+        page.mouse.move(box["x"] + s["x"], box["y"] + s["y"])
+        page.mouse.down()
+        page.mouse.move(box["x"] + s["x"] + 10, box["y"] + s["y"] + 10, steps=4)
+        page.mouse.up()
+        settle(page, f'.edge-panel [data-edge="{edge}"].edge-panel__button--active')
+        check(f"dragging a point of the {edge} edge makes that edge active in the panel",
+              page.locator(f'.edge-panel [data-edge="{edge}"].edge-panel__button--active').count() == 1)
+    mid = page.evaluate("() => { const [a, b] = CS.app.store.getState().points.top; return CS.app.viewer.toScreen({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}); }")
+    page.mouse.click(box["x"] + mid["x"], box["y"] + mid["y"])
+    wait_points(page, 9)
+    check("the next click adds to the edge of the dragged point", counts(page) == [3, 2, 2, 2], str(counts(page)))
+    for _ in range(3):
+        page.keyboard.press("Control+z")
+    check("three undos take the drags and the point back", page.evaluate("() => CS.picker.picks(CS.app.store.getState())") == before)
+
     pick_aid(page, "outside+preview")
     check("the aid menu sets mask and preview", page.evaluate("() => { const s = CS.app.store.getState(); return [s.mask, s.preview]; }") == ["outside", True])
     page.wait_for_timeout(600)
@@ -969,10 +989,31 @@ def corner_kinds(browser, image: Path, truth, shots: Path | None) -> None:
     page.keyboard.press("1")
     cx = sum(p[0] for p in truth) / 4
     cy = sum(p[1] for p in truth) / 4
-    for x, y in truth:
+    def arc_click(i, inward=7):
+        x, y = truth[i]
         dx, dy = cx - x, cy - y
         n = math.hypot(dx, dy)
-        click_at(x + 7 * dx / n, y + 7 * dy / n)
+        click_at(x + inward * dx / n, y + inward * dy / n)
+
+    def wait_state(expr):
+        try:
+            page.wait_for_function(f"() => {{ const s = CS.app.store.getState(); return {expr}; }}", timeout=3000)
+            return True
+        except PlaywrightTimeout:
+            return False
+
+    # Top left is active, the first click is at the top right: the position decides
+    arc_click(1)
+    check("an arc guide goes to the corner nearest to the click, not to the active one",
+          wait_state("s.arcs.TR && !s.arcs.TL && s.activeCorner === 'BR'"), f"{state('s.arcs')} {state('s.activeCorner')}")
+    guide = state("s.arcs.TR")
+    arc_click(1, inward=60)
+    selected = wait_state("s.selected?.kind === 'arc' && s.selected.name === 'TR' && s.activeCorner === 'TR'")
+    settle(page, ".status-bar:has-text('TR has its arc guide already')")
+    check("a click near a corner with an arc guide selects that one and moves nothing", selected and state("s.arcs.TR") == guide
+          and "TR has its arc guide already" in (page.text_content(".status-bar") or ""), str(state("s.selected")))
+    for i in (0, 2, 3):
+        arc_click(i)
     arcs = page.evaluate("() => CS.picker.CORNERS.filter(c => CS.app.store.getState().arcs[c]).length")
     page.click('[data-tab-button="info"]')
     settle(page, ".info-panel:has-text('arc r')")

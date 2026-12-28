@@ -9,7 +9,7 @@ import { createWheelReader } from '../lib/wheel.js';
 import { createLoupe } from '../ui/components.js';
 import { drawCrossGuides, drawGrid, drawMeasure, outlinedText, snapView, toImage, toScreen } from '../ui/measure.js';
 import {
-  cardOf, constrainMeasure, CORNER_EDGES, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
+  cardOf, constrainMeasure, CORNER_EDGES, cornerFilled, cornerFor, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
   measureLive, measureReference, placesCorner,
 } from './picker.js';
 
@@ -721,7 +721,10 @@ function createViewer(root, store, env) {
     }
     if (!s.showPicks) { if (s.image && env.onHiddenTap) env.onHiddenTap(); return; }
     if (s.image && ip.x >= -0.5 && ip.y >= -0.5 && ip.x <= s.image.width - 0.5 && ip.y <= s.image.height - 0.5) {
-      store.dispatch({ type: placesCorner(s) ? 'addCorner' : 'addPoint', x: ip.x, y: ip.y });
+      const corner = placesCorner(s) ? cornerFor(s, ip) : null;
+      if (corner && cornerFilled(s, s.place, corner)) { // it has one: select that, so the panel and the status bar say so
+        store.dispatch({ type: 'select', selection: { kind: s.place === 'arc' ? 'arc' : 'corner', name: corner } });
+      } else store.dispatch({ type: corner ? 'addCorner' : 'addPoint', x: ip.x, y: ip.y });
     }
   }
   canvas.addEventListener('pointerleave', (e) => {

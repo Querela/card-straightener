@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.15.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.17.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -148,6 +148,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 
 - **Pointer:** left click acts, right or middle drag pans, wheel zooms, a trackpad swipe pans and a pinch zooms. Touch: tap acts, drag pans, pinch zooms. The browser's context menu is off over the canvas.
 - **Dragging boxes:** only the selected one can be dragged, by its inside, sides and corners; a drag anywhere else moves the picture. As in drawing programs, `Shift` keeps to one direction and `Ctrl` mirrors to the opposite side, also when pressed on the way.
+- **Active item in a panel:** it follows what was last selected in the picture, so the next click continues there, but it does not interrupt a guided sequence (the first two points per edge). Where the position of a click already says what is meant, it beats the preselected button.
 - **Precision:** a magnifier while dragging, arrow keys for 1 px and `Shift` for 0.1 px, `Shift` to lock an axis. Use a crosshair where the exact position matters.
 - **Keys:** single letters for modes, the usual `Ctrl` combinations for undo, redo, open and save. Single letters are ignored in input fields, all keys in dialogs. A letter is the first one of the label where possible, and keys that are standard in other programs keep their meaning. Buttons that write data or remove everything (*Annotate*, *Clear*) have no key. Keys with `Alt` are left to the browser. `Esc` goes back one level at a time. Keys are listed in the help and in the tooltips, a tap on `Alt` shows them on the buttons (drawn by [lib/keyhints.js](../src/web/lib/keyhints.js); each page has its own list), and what a key does can also be done with the mouse.
 - **Undo:** the tooltip names the step (*Undo: add point (top)*), `▾` jumps several steps, and a drag or a held arrow key is one step.
@@ -228,6 +229,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Separate workflows in a row "run together", the images do not stand on one line, and the way to a chosen picture is hard to see (library) | A line between workflows; pictures of a row stand on one line, whatever text is below them; what does not belong to the chosen picture fades | Align what is compared by its content, not by its box. Show how things belong together before asking to read it. |
 | Rows aligned left, with a fixed width, or as they are? (three mockups, also with one wide picture) | Pictures stay centred over their text, and each is as wide as it needs | A grid of columns pays only if all entries are about equally wide: one wide picture would break it or stretch every row. |
 | "5-3-2-1 looks a bit weird with the distances" (stack of versions) | 4, 3, 2 and 1 px, chosen from three variants side by side | Show variants of small visual choices next to each other instead of describing them. |
+| "automatically switch the Left/Right/Top/[Bottom] based on what edge/bend point I last selected"; "accidentally starting at another corner than the automatically selected button would choose" (picker) | The edges panel follows the selected point, except during the first annotation; corner pins and arc guides go to the corner nearest to the click | A preselection is a guess: what the user does in the picture is the better evidence |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

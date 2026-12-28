@@ -10,7 +10,7 @@ import {
   neighbourLines, orderCorners, pathLength, polygonArea, polygonOffset, signedDistance, sortAlong,
 } from '../../src/web/lib/geometry.js';
 import {
-  adoptedState, addsGuide, cardOf, matchCards, constrainMeasure, cornerPie, CORNERS, createStore, derive, deriveBend, EDGES, fromPicks,
+  adoptedState, addsGuide, cardOf, matchCards, constrainMeasure, cornerFor, cornerPie, CORNERS, createStore, derive, deriveBend, EDGES, fromPicks,
   guideCount, initialState, LINE_SCALE, mainCount, measureJSON, measureLive, measureText, offsetToOutline,
   picks as picksOf, PLACE_KINDS, placesCorner, reduce, sampleCount, SHOW_GROUPS,
   statusHint,
@@ -881,6 +881,82 @@ test('arc guides by hand: added per corner, moved, removed; their own selection;
   store.dispatch({ type: 'removeGuides' });
   assert.equal(st().arcs.TL, null);
   assert.equal(st().selected, null);
+});
+
+const hintText = (s) => statusHint(s).flat().map((x) => x.text || x.kbd).join('');
+
+test('the active edge follows the selected point; the first annotation is not interrupted', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  const select = (edge, i = 0) => store.dispatch({ type: 'select', selection: { kind: 'point', edge, id: st().points[edge][i].id } });
+  store.dispatch({ type: 'addPoint', x: 200, y: 100 });
+  store.dispatch({ type: 'addPoint', x: 600, y: 100 });
+  store.dispatch({ type: 'addPoint', x: 700, y: 200 });
+  select('top'); // finished, while right still needs a point
+  assert.equal(st().activeEdge, 'right');
+  store.dispatch({ type: 'setActiveEdge', edge: 'bottom' });
+  select('right'); // not finished: it takes over
+  assert.equal(st().activeEdge, 'right');
+  store.dispatch({ type: 'setPlace', kind: 'guide' }); // bend guides: always
+  select('top');
+  assert.equal(st().activeEdge, 'top');
+  // all edges done: it follows edge points and bend guides, and the kind to add stays
+  store.dispatch({ type: 'clearPoints' });
+  store.dispatch({ type: 'setPlace', kind: 'point' });
+  pickRectangle(store);
+  for (const e of EDGES) { select(e); assert.equal(st().activeEdge, e); }
+  store.dispatch({ type: 'addPoint', edge: 'bottom', x: 400, y: 905, sample: true });
+  select('top');
+  select('bottom', 2);
+  assert.equal(st().activeEdge, 'bottom');
+  assert.equal(st().place, 'point');
+  store.dispatch({ type: 'select', selection: null });
+  assert.equal(st().activeEdge, 'bottom');
+  // a point moved to another edge takes the panel along
+  store.dispatch({ type: 'setPointEdge', edge: 'bottom', id: st().points.bottom[2].id, to: 'left' });
+  assert.equal(st().activeEdge, 'left');
+  // a corner or an arc guide sets the active corner
+  store.dispatch({ type: 'select', selection: { kind: 'corner', name: 'BR' } });
+  assert.equal(st().activeCorner, 'BR');
+  assert.equal(st().activeEdge, 'left');
+});
+
+test('corner clicks go to the nearest corner of the picked card, not to the active one', () => {
+  const store = storeWithImage();
+  const st = () => store.getState();
+  pickRectangle(store);
+  store.dispatch({ type: 'setPlace', kind: 'arc' });
+  assert.equal(st().activeCorner, 'TL');
+  assert.match(hintText(st()), /arc guide of the nearest corner/);
+  store.dispatch({ type: 'addCorner', x: 690, y: 110 });
+  assert.deepEqual(st().arcs, { TL: null, TR: pt(690, 110), BR: null, BL: null });
+  assert.equal(store.history.undoLabel, 'add arc guide TR');
+  assert.equal(st().activeCorner, 'BR'); // the next open one after it
+  // a corner that has one is left alone; selecting it says why
+  const before = st();
+  store.dispatch({ type: 'addCorner', x: 680, y: 120 });
+  assert.equal(st(), before);
+  store.dispatch({ type: 'select', selection: { kind: 'arc', name: 'TR' } });
+  assert.match(hintText(st()), /TR has its arc guide already/);
+  // corner pins: the same rule
+  store.dispatch({ type: 'setPlace', kind: 'corner' });
+  store.dispatch({ type: 'addCorner', x: 120, y: 880 });
+  assert.deepEqual(st().pinned.BL, pt(120, 880));
+  assert.equal(store.history.undoLabel, 'pin corner BL');
+});
+
+test('corner clicks without points: the nearest corner of a detected card, else the active corner', () => {
+  const a = [[0, 0], [300, 0], [300, 400], [0, 400]], b = [[320, 0], [620, 0], [620, 400], [320, 400]];
+  const s = { ...initialState(), place: 'arc', activeCorner: 'BL' };
+  assert.equal(cornerFor(s, pt(295, 5)), 'BL'); // nothing known
+  const one = { ...s, hint: { quad: a } };
+  assert.equal(cornerFor(one, pt(295, 5)), 'TR');
+  assert.equal(cornerFor(one, pt(150, 200)), 'BL'); // not at a corner
+  // side by side: the second card's top left is not the first one's top right
+  const two = { ...s, hint: { quad: a, card: 1, cards: [{ rank: 1, quad: a }, { rank: 2, quad: b }] } };
+  assert.equal(cornerFor(two, pt(325, 5)), 'TL');
+  assert.equal(cornerFor(two, pt(295, 5)), 'TR');
+  assert.equal(cornerFor({ ...s, hint: { error: 'no card' } }, pt(5, 5)), 'BL');
 });
 
 test('corner kinds follow the checklist in their family: corner <-> arc guide', () => {
