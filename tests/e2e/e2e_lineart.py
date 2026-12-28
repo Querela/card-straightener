@@ -319,6 +319,32 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: the marks can be switched off without drawing again", state(page, "settings.mark_poor") is False and not state(page, "working"))
     texts = list(ElementTree.fromstring(saved(page, "numbers.svg")[1]).itertext())
     check("numbers: the codes are in the saved legend", any(t.startswith(("K1", "W1")) for t in texts), str(texts[-6:]))
+
+    # coloured in, and without numbers
+    def saved_page() -> np.ndarray:
+        return cv2.imdecode(np.frombuffer(saved(page, "numbers.png")[1], np.uint8), cv2.IMREAD_COLOR)
+
+    plain = saved_page()
+    page.check('[name="painted"]')
+    wait_drawn(page, "CS.lineart.settings.painted && CS.lineart.pictures.includes('numbers')")
+    painted, h = saved_page(), state(page, "info.size")[1]
+    found = {f"{r:02x}{g:02x}{b:02x}" for b, g, r in painted[8:h:16, 8::16].reshape(-1, 3).tolist()}
+    used = {c["pen_color"] for c in state(page, "legend.colors")}
+    check("numbers: coloured in with the pens, the legend stays", used <= found and painted.shape == plain.shape and np.array_equal(painted[h + 4:], plain[h + 4:]), f"{used} {found}")
+    if shots:
+        page.screenshot(path=str(shots / "lineart-painted.png"))
+    page.uncheck('[name="numbered"]')
+    wait_drawn(page, "!CS.lineart.settings.numbered && CS.lineart.pictures.includes('numbers')")
+    texts = [t.strip() for t in ElementTree.fromstring(saved(page, "numbers.svg")[1]).itertext() if t.strip()]
+    check("numbers: without them only the pens are listed", texts and all(t.startswith(("K", "W", "R", "B", "Y", "G")) for t in texts), str(texts))
+    page.click("[data-show-palette]")
+    check("numbers: the window with the palette marks the used pens without them", set(page.locator(".pen__number").all_inner_texts()) == {"✓"})
+    page.keyboard.press("Escape")
+    if shots:
+        page.screenshot(path=str(shots / "lineart-painted-plain.png"))
+    page.click('[data-reset="numbered"]')
+    page.click('[data-reset="painted"]')
+    check("numbers: both can be reset", wait_drawn(page, "CS.lineart.settings.numbered && !CS.lineart.settings.painted && CS.lineart.pictures.includes('numbers')") and np.array_equal(saved_page(), plain))
     page.select_option('[name="pens_only"]', "paint")
     check("numbers: painting only with the pens", wait_drawn(page, "CS.lineart.settings.pens_only && new Set(CS.lineart.legend.colors.map((c) => c.pen)).size === CS.lineart.legend.colors.length"))
 
@@ -361,9 +387,12 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: switched off, the result shows", wait_drawn(page, "!CS.lineart.settings.numbers") and state(page, "shown") == 6)
     page.check('[name="numbers"]')
     wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend")
+    page.check('[name="painted"]')
+    wait_drawn(page, "CS.lineart.settings.painted")
     page.reload()
     page.wait_for_function("() => window.CS && CS.lineart", timeout=20_000)
     check("numbers: off at the next visit, the palette is kept", not state(page, "settings.numbers") and not page.is_checked('[name="numbers"]') and state(page, "settings.palette") == "names")
+    check("numbers: that it is coloured in is kept, too", state(page, "settings.painted") is True)
     page.set_input_files('[data-role="file"]', str(image))
     wait_drawn(page)
     page.keyboard.press("7")  # opens its settings

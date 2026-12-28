@@ -100,21 +100,22 @@ export function createPalettes(env) {
 }
 
 /** The window with a palette: what it is, and its pens with a tick for those that are there.
- * @param {Palette} p @param {Set<string>} owned codes @param {Legend | null} legend of the drawing, to mark the pens it uses */
-export function paletteHTML(p, owned, legend) {
+ * @param {Palette} p @param {Set<string>} owned codes @param {Legend | null} legend of the drawing, to mark the pens it uses
+ * @param {boolean} [numbered] the drawing shows its numbers */
+export function paletteHTML(p, owned, legend, numbered = true) {
   /** @type {Map<string, number[]>} */ const numbers = new Map();
   for (const c of legend?.colors || []) if (c.pen) numbers.set(c.pen, [...(numbers.get(c.pen) || []), c.number]);
   const rows = [['Brand', p.brand], ['Series', p.series], ['Kind', p.kind], ['Pens', `<span data-role="pen-count">${countText(owned.size, p.colors.length)}</span>`], ['Colours from', p.source],
     ['Page', p.url && /^https?:\/\//i.test(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.url)}</a>` : p.url]];
   return `<div class="palette" data-palette="${esc(p.id)}">
     <dl class="palette__about">${rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${k === 'Pens' || (k === 'Page' && v?.startsWith('<a ')) ? v : esc(String(v))}</dd>`).join('')}</dl>
-    <p class="palette__hint">Take the tick off pens that you do not have; the drawing then does without them. A number shows where the current drawing uses a pen. Colours on the screen only come close to those on paper.</p>
+    <p class="palette__hint">Take the tick off pens that you do not have; the drawing then does without them. ${numbered ? 'A number shows where the current drawing uses a pen.' : 'A ✓ marks the pens that the current drawing uses.'} Colours on the screen only come close to those on paper.</p>
     <div class="palette__tools"><button type="button" class="dialog__button" data-pens="all">Tick all</button><button type="button" class="dialog__button" data-pens="none">Tick none</button>
       ${p.id.startsWith('file:') ? '<button type="button" class="dialog__button" data-pens="remove">Remove this palette</button>' : ''}</div>
     <div class="palette__pens">${p.colors.map((c) => {
       const used = numbers.get(c.code);
-      return `<label class="pen${used ? ' pen--used' : ''}" title="${esc([c.code, c.name, `#${c.hex}`].filter(Boolean).join(' · '))}${used ? `, number ${used.join(', ')} in the drawing` : ''}">
-        <span class="pen__color" style="background:#${c.hex}">${used ? `<b class="pen__number">${used.join(', ')}</b>` : ''}</span>
+      return `<label class="pen${used ? ' pen--used' : ''}" title="${esc([c.code, c.name, `#${c.hex}`].filter(Boolean).join(' · '))}${used ? (numbered ? `, number ${used.join(', ')} in the drawing` : ', used in the drawing') : ''}">
+        <span class="pen__color" style="background:#${c.hex}">${used ? `<b class="pen__number">${numbered ? used.join(', ') : '✓'}</b>` : ''}</span>
         <span class="pen__code"><input type="checkbox" data-pen="${esc(c.code)}"${owned.has(c.code) ? ' checked' : ''}> ${esc(c.code)}</span>${c.name ? `<span class="pen__name">${esc(c.name)}</span>` : ''}</label>`;
     }).join('')}</div></div>`;
 }
@@ -122,12 +123,13 @@ export function paletteHTML(p, owned, legend) {
 /** @param {number} owned @param {number} all */
 export const countText = (owned, all) => (owned === all ? `${all}` : `${owned} of ${all} ticked`);
 
-/** What the section says about the legend. @param {Legend} legend */
-export function legendNotes(legend) {
+/** What the section says about the legend. @param {Legend} legend @param {boolean} [numbered] the page shows its numbers; else only the pens are named */
+export function legendNotes(legend, numbered = true) {
   const n = legend.colors.length, notes = [`${n} colour${n === 1 ? '' : 's'} on the page.`];
   if (!legend.colors.some((c) => c.pen)) return notes;
   const poor = legend.colors.filter((c) => c.poor);
-  notes.push(poor.length ? `No good match (${Math.round(legend.poor_share * 100)} % of the picture): ${poor.map((c) => `${c.number} (${c.pen})`).join(', ')}.` : 'Every colour has a good match.');
+  notes.push(poor.length ? `No good match (${Math.round(legend.poor_share * 100)} % of the picture): ${(numbered ? poor.map((c) => `${c.number} (${c.pen})`) : [...new Set(poor.map((c) => c.pen))]).join(', ')}.` : 'Every colour has a good match.');
+  if (!numbered) return notes;
   /** @type {Map<string, number[]>} */ const by = new Map();
   for (const c of legend.colors) by.set(c.pen || '', [...(by.get(c.pen || '') || []), c.number]);
   const shared = [...by].filter(([, list]) => list.length > 1);

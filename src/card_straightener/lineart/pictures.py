@@ -52,9 +52,9 @@ def picture(r: LineartResult, name: str) -> np.ndarray:
     if name == "colors" and r.colors is not None:
         return _solid(r.colors)
     if name == "numbers" and r.flat is not None:
-        return _solid(numbers.picture(r.numbers(), r.options.px(1), r.legend()))
+        return _solid(numbers.picture(r.numbers(), r.options.px(1), r.legend(), r.options.painted, r.options.numbered))
     if name == "poor" and r.flat is not None and r.options.pens:
-        return numbers.poor(r.numbers(), r.poor_areas(), r.options.px(1), r.legend())
+        return numbers.poor(r.numbers(), r.poor_areas(), r.options.px(1), r.legend(), r.options.numbered)
     if name in r.strengths:
         return _ink(np.clip(r.strengths[name] * 255, 0, 255).astype(np.uint8))
     raise KeyError(name)
@@ -79,7 +79,7 @@ def svg(r: LineartResult, name: str, dpi: float = 300) -> str:
     if name in ("colors", "numbers") and r.flat is None:
         raise KeyError(name)
     if name == "numbers":
-        return numbers.svg(r.numbers(), r.options.px(1), dpi, r.legend())
+        return numbers.svg(r.numbers(), r.options.px(1), dpi, r.legend(), r.options.painted, r.options.numbered)
     if name in ("result", "colors"):
         return r.svg(dpi, colors=name == "colors")
     raise KeyError(name)

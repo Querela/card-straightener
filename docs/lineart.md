@@ -13,7 +13,7 @@ Tools: `card-straightener lineart` (batch, all presets side by side with `--grid
 | Flat colours with the lines | `--colors-image` | *Colours PNG*, *Colours SVG* |
 | Colour by numbers with a legend | `--numbers` | *Numbers PNG*, *Numbers SVG* |
 
-In the SVG of colour by numbers the solution is included as the hidden group `colours`.
+In the SVG of colour by numbers the solution is included as the hidden group `colours`, in the colours that the legend gives for painting. *Colour it in* shows it.
 
 ## Steps
 
@@ -37,6 +37,17 @@ The areas come from the flat colours, so they are always closed, and neighbours 
 In the page it is a section of its own (*7. Colour by numbers*), off at every visit, as it takes a few seconds per change; the palette and the other choices are kept. It is made from the flat colours only, so the number of numbers is set by *Colours* in step 4; subject, lines and widths have no influence.
 
 *Colour names* (`--color-names`) writes a name beside each number, the nearest one of [a list of our own](../src/card_straightener/lineart/color_names.py).
+
+### Coloured in, and without numbers
+
+Two switches in step 7 change how the page looks, not its areas, so they take no new computation. Both are kept for the next visit and also work without a palette; what is saved looks like the picture on the page.
+
+| Page | Command | Effect |
+| --- | --- | --- |
+| *Colour it in* | `--painted` | A preview of the finished page: every area has the colour that the legend gives for painting it, the pen's or, without pens, the card's. The borders show through like print under ink, as a darker tone of the colour. Numbers are dark or white, whichever can be read. |
+| *Show the numbers* off | `--no-numbered` | No numbers in the areas and the legend. The legend stays as a palette with the codes or names; entries that would look the same are listed once. With *Card's colour beside the pen's* a pen can still appear more than once, as the card's colours differ. |
+
+The colours are those of the screen. Real pens differ from them, and a program that cannot blend (`mix-blend-mode`) shows the borders of the coloured SVG in plain grey.
 
 ### Pens
 

@@ -69,6 +69,8 @@ class LineartOptions:
     small_details: float = 50  # 0: only the size counts; more: small areas stay if they stand out (eyes, mouths)
 
     # Colour by numbers.
+    painted: bool = False  # the areas in the colour to paint them with, as a preview
+    numbered: bool = True  # numbers in the areas and in the legend
     color_names: bool = False  # names beside the numbers in the legend; with `pens` their codes
     pens: tuple[Pen, ...] = ()  # the legend names the closest of these
     pens_only: bool = False  # paint only with the colours of `pens`

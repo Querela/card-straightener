@@ -11,7 +11,7 @@ import numpy as np
 from . import vector as vc
 from .flatten import merge_small
 from .pens import Pen, colors as pen_colors, difference, lab as to_lab, match
-from .render import SCALE
+from .render import SCALE, over_colors
 
 SMALLEST_NUMBER = 9.0  # px at the working size, height of the digits: about 1.5 mm in print
 LARGEST_NUMBER = 20.0
@@ -20,6 +20,9 @@ PAINTABLE = 3.0  # px, radius: a narrower area (1 mm in print) is too small for 
 BESIDE = 70  # px, how far beside it
 SAME = 9.0  # Lab difference below which two colours are one
 GREY = 150  # of the borders, so that they vanish under the colour
+TEXT = 85  # grey of the numbers on white
+ON_LIGHT, ON_DARK = 30, 255  # and on a painted area
+DARK = 140  # brightness (0-255) of a colour below which it counts as dark
 LEGEND = 46  # px, height of a row of the legend
 BOX = 0.72  # of the row: side of the coloured boxes in the legend
 STRIKING = 36.0  # Lab difference (lightness counts half) to the whole palette from which a small colour gets its own entry
@@ -44,7 +47,7 @@ class Numbers:
 
 @dataclass
 class Legend:
-    """What stands beside the numbers; everything per entry of the palette."""
+    """What stands beside the numbers; everything per entry of the palette. The last box is the colour to paint with."""
     texts: list[str]
     boxes: np.ndarray | None = None  # n x 1 or 2 x 3, BGR: the colours shown; None: the palette
 
@@ -55,6 +58,25 @@ def _label(n: int) -> str:
 
 def _width(text: str) -> float:
     return 0.62 * len(text)  # of the digits' height
+
+
+def _paint(n: Numbers, legend: Legend | None) -> np.ndarray:
+    """n x 3, BGR: what each entry of the palette is painted with, as the legend shows it."""
+    return legend.boxes[:, -1] if legend and legend.boxes is not None else n.palette
+
+
+def _ink(color: np.ndarray) -> int:
+    """The grey of a number that can be read on this colour (BGR)."""
+    return ON_DARK if float(color @ np.array([0.114, 0.587, 0.299])) < DARK else ON_LIGHT
+
+
+def _inks(n: Numbers, paint: np.ndarray | None) -> tuple[dict[int, int], dict[int, int]]:
+    """Per area the grey of its number and of its leader's line, and that of the dot at the leader's
+    end. The number of a small area stands in another one, whose colour counts for it."""
+    if paint is None:
+        return {a: TEXT for a, *_ in n.places}, {a: TEXT for a, *_ in n.leaders}
+    return ({a: _ink(paint[n.color[n.areas[int(y), int(x)]]]) for a, x, y, _ in n.places},
+            {a: _ink(paint[n.color[a]]) for a, *_ in n.leaders})
 
 
 def _palette(flat: np.ndarray, colors: int) -> np.ndarray:
@@ -247,10 +269,10 @@ def matches(n: Numbers, pens: tuple[Pen, ...]) -> tuple[np.ndarray, np.ndarray, 
     return n.pens, difference(to_lab(n.card), paint), difference(to_lab(n.area_card), paint[n.color])
 
 
-def poor(n: Numbers, bad: np.ndarray, px: float = 1.0, legend: Legend | None = None) -> np.ndarray:
-    """Stripes over the areas in `bad` (per area), RGBA, as large as `picture` with this legend."""
+def poor(n: Numbers, bad: np.ndarray, px: float = 1.0, legend: Legend | None = None, numbered: bool = True) -> np.ndarray:
+    """Stripes over the areas in `bad` (per area), RGBA, as large as `picture` with this legend and `numbered`."""
     h, w = n.areas.shape
-    below = _legend(n, w, px, legend)[1]
+    below = _legend(n, w, px, legend, numbered)[1]
     out = np.zeros((SCALE * h + SCALE * below, SCALE * w, 4), np.uint8)
     inside = cv2.resize(bad[n.areas].astype(np.uint8), None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_NEAREST)
     ys, xs = np.indices(inside.shape, np.int32)
@@ -286,7 +308,7 @@ def nearest_label(areas: np.ndarray, label: np.ndarray) -> np.ndarray:
 @dataclass
 class _Entry:
     """A colour in the legend; places in px of the working picture, `y` of the row's boxes."""
-    number: str
+    number: str  # empty: without numbers
     text: str
     boxes: np.ndarray  # colours side by side, BGR
     x: float  # left edge of the boxes
@@ -305,42 +327,54 @@ class _Entry:
         return [[(self.x, half), (self.x, bottom), (right, bottom), (right, half)], [(middle, half), (middle, bottom)]]
 
 
-def _legend(n: Numbers, width: int, px: float, legend: Legend | None) -> tuple[list[_Entry], int]:
-    """Every colour that is painted, and the height of the legend."""
+def _legend(n: Numbers, width: int, px: float, legend: Legend | None, numbered: bool = True) -> tuple[list[_Entry], int]:
+    """Every colour that is painted, and the height of the legend. Without numbers, entries that
+    look the same (one pen for two colours) are listed once."""
     row = LEGEND * px
     used = sorted({int(n.color[a]) for a, *_ in n.places})
     texts = {k: legend.texts[k] if legend else "" for k in used}
     boxes = legend.boxes if legend and legend.boxes is not None else n.palette[:, None]
-    number_right = BOX * boxes.shape[1] + 0.25 + 0.39 * max((len(_label(k)) for k in used), default=0)
+    if not numbered:
+        used = list({(texts[k], boxes[k].tobytes()): k for k in reversed(used)}.values())[::-1]  # the first of each
+    labels = {k: _label(k) if numbered else "" for k in used}
+    number_right = BOX * boxes.shape[1] + (0.25 + 0.39 * max((len(v) for v in labels.values()), default=0) if numbered else 0)
     longest = max((sum(0.37 if c.islower() or c == " " else 0.41 for c in t) for t in texts.values()), default=0)
     cell = number_right + 0.35 + (longest + 0.3 if longest else 0)
     columns = max(1, int((width - 10 * px) // (cell * row)))
     entries = []
     for i, k in enumerate(used):
         x, y = 10 * px + (i % columns) * cell * row, 10 * px + (i // columns) * row
-        entries.append(_Entry(_label(k), texts[k], boxes[k], x, y, x + number_right * row, x + (number_right + 0.35) * row))
+        entries.append(_Entry(labels[k], texts[k], boxes[k], x, y, x + number_right * row, x + (number_right + 0.35) * row))
     return entries, round((10 + LEGEND * -(-len(used) // columns)) * px)
 
 
-def svg(n: Numbers, px: float = 1.0, dpi: float = 300, legend: Legend | None = None) -> str:
-    """The page to paint, with the solution as a hidden group (`colours`)."""
+def svg(n: Numbers, px: float = 1.0, dpi: float = 300, legend: Legend | None = None, painted: bool = False, numbered: bool = True) -> str:
+    """The page to paint, with the solution as a group (`colours`) that is hidden unless `painted`."""
     h, w = n.areas.shape
     borders = vc.trace_borders(n.areas)
-    colors = n.palette[n.color]
-    entries, below = _legend(n, w, px, legend)
+    paint = _paint(n, legend)
+    ink, dot = _inks(n, paint if painted else None)
+    entries, below = _legend(n, w, px, legend, numbered)
     grey = f"#{GREY:02x}{GREY:02x}{GREY:02x}"
 
-    def text(x: float, y: float, height: float, label: str, anchor: str = "") -> str:
-        return f'<text{anchor} x="{x:.1f}" y="{y + 0.36 * height:.1f}" font-size="{height / 0.72:.1f}">{label}</text>'
-    body = ['<g display="none">' + vc.fill_group("colours", n.areas, colors, borders) + "</g>"]
-    body.append(vc.line_group("borders", borders, 1.6 * px, grey))
-    if n.leaders:
+    def tone(value: int) -> str:
+        """The colour as an attribute, where it is not the group's."""
+        return "" if value == TEXT else f' fill="#{value:02x}{value:02x}{value:02x}"'
+
+    def text(x: float, y: float, height: float, label: str, more: str = "") -> str:
+        return f'<text{more} x="{x:.1f}" y="{y + 0.36 * height:.1f}" font-size="{height / 0.72:.1f}">{label}</text>'
+    fills, lines = vc.fill_group("colours", n.areas, paint[n.color], borders), vc.line_group("borders", borders, 1.6 * px, grey)
+    # Painted, the borders look like print under ink; a program that cannot blend shows them in grey.
+    body = [fills, f'<g style="mix-blend-mode:multiply">{lines}</g>'] if painted else [f'<g display="none">{fills}</g>', lines]
+    if n.leaders and numbered:
         body.append(f'<g id="leaders" stroke="#555" stroke-width="{px:.1f}" fill="#555">')
-        for _, x0, y0, x1, y1 in n.leaders:
-            body.append(f'<path d="M{x0:.1f} {y0:.1f}L{x1:.1f} {y1:.1f}"/><circle cx="{x1:.1f}" cy="{y1:.1f}" r="{1.3 * px:.1f}" stroke="none"/>')
+        for a, x0, y0, x1, y1 in n.leaders:
+            body.append(f'<path d="M{x0:.1f} {y0:.1f}L{x1:.1f} {y1:.1f}"{tone(ink[a]).replace("fill", "stroke")}/>'
+                        f'<circle cx="{x1:.1f}" cy="{y1:.1f}" r="{1.3 * px:.1f}" stroke="none"{tone(dot[a])}/>')
         body.append("</g>")
-    body.append('<g id="numbers" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" fill="#555">')
-    body += [text(x, y, size, _label(n.color[a])) for a, x, y, size in n.places] + ["</g>"]
+    if numbered:
+        body.append('<g id="numbers" font-family="Arial, Helvetica, sans-serif" text-anchor="middle" fill="#555">')
+        body += [text(x, y, size, _label(n.color[a]), tone(ink[a])) for a, x, y, size in n.places] + ["</g>"]
     body.append('<g id="legend" font-family="Arial, Helvetica, sans-serif" text-anchor="start" fill="#000">')
     box = BOX * LEGEND * px
     for one in entries:
@@ -349,26 +383,44 @@ def svg(n: Numbers, px: float = 1.0, dpi: float = 300, legend: Legend | None = N
         for points in one.border(box):
             line = " ".join(f"{x:.1f},{h + y:.1f}" for x, y in points)
             body.append(f'<polyline points="{line}" fill="none" stroke="#000" stroke-width="{1.2 * px:.1f}"/>')
-        body.append(text(one.number_right, h + one.y + box / 2, 0.5 * LEGEND * px, one.number, ' text-anchor="end"'))
+        if one.number:
+            body.append(text(one.number_right, h + one.y + box / 2, 0.5 * LEGEND * px, one.number, ' text-anchor="end"'))
         if one.text:
             body.append(text(one.text_left, h + one.y + box / 2, 0.5 * LEGEND * px, escape(one.text)))
     return vc.document([*body, "</g>"], (w, h + below), dpi)
 
 
-def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None) -> np.ndarray:
-    """The same page as pixels, `SCALE` times the working size."""
+def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None, painted: bool = False, numbered: bool = True) -> np.ndarray:
+    """The same page as pixels, `SCALE` times the working size.
+
+    Flow:
+      1. The borders on white paper.
+      2. If `painted`: the colours on top, through which the borders show as print does under ink.
+      3. If `numbered`: the lines to small areas, and the numbers.
+      4. The legend.
+    """
     h, w = n.areas.shape
-    entries, below = _legend(n, w, px, legend)
+    entries, below = _legend(n, w, px, legend, numbered)
     out = np.full((SCALE * h + SCALE * below, SCALE * w, 3), 255, np.uint8)
     page = out[:SCALE * h]
     fine = 16  # the coordinates are given in 1/16 px
+
+    # 1. Borders.
     for b in vc.trace_borders(n.areas):
         points = np.rint(b.points * SCALE * fine).astype(np.int32)
         cv2.polylines(page, [points], b.closed, (GREY,) * 3, max(1, round(1.6 * px * SCALE)), cv2.LINE_AA, 4)
-    for _, x0, y0, x1, y1 in n.leaders:
+
+    # 2. Colours.
+    paint = _paint(n, legend)
+    if painted:
+        page[:] = over_colors(paint[n.color][n.areas], cv2.cvtColor(page, cv2.COLOR_BGR2GRAY))
+
+    # 3. Numbers.
+    ink, dot = _inks(n, paint if painted else None)
+    for a, x0, y0, x1, y1 in n.leaders if numbered else ():
         start, end = ((round(SCALE * x * fine), round(SCALE * y * fine)) for x, y in ((x0, y0), (x1, y1)))
-        cv2.line(page, start, end, (85,) * 3, max(1, round(SCALE * px)), cv2.LINE_AA, 4)
-        cv2.circle(page, end, round(1.3 * px * SCALE * fine), (85,) * 3, -1, cv2.LINE_AA, 4)
+        cv2.line(page, start, end, (ink[a],) * 3, max(1, round(SCALE * px)), cv2.LINE_AA, 4)
+        cv2.circle(page, end, round(1.3 * px * SCALE * fine), (dot[a],) * 3, -1, cv2.LINE_AA, 4)
 
     def text(x: float, y: float, height: float, label: str, color: int, before: float = 0.5) -> None:
         """`before`: how much of the text stands left of x."""
@@ -377,8 +429,10 @@ def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None) -> np.nda
         (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
         cv2.putText(out, label, (round(SCALE * x - before * tw), round(SCALE * y + th / 2)), cv2.FONT_HERSHEY_SIMPLEX, scale, (color,) * 3, 1, cv2.LINE_AA)
 
-    for a, x, y, size in n.places:
-        text(x, y, size, _label(n.color[a]), 85)
+    for a, x, y, size in n.places if numbered else ():
+        text(x, y, size, _label(n.color[a]), ink[a])
+
+    # 4. Legend.
     box = BOX * LEGEND * px
     for one in entries:
         for i, color in enumerate(one.boxes):
@@ -386,7 +440,8 @@ def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None) -> np.nda
             cv2.rectangle(out, *corner, [int(v) for v in color], -1)
         lines = [np.array([(round(SCALE * x), round(SCALE * (h + y))) for x, y in points], np.int32) for points in one.border(box)]
         cv2.polylines(out, lines, False, (0, 0, 0), max(1, round(1.2 * SCALE * px)))
-        text(one.number_right, h + one.y + box / 2, 0.5 * LEGEND * px, one.number, 0, before=1)
+        if one.number:
+            text(one.number_right, h + one.y + box / 2, 0.5 * LEGEND * px, one.number, 0, before=1)
         if one.text:
             text(one.text_left, h + one.y + box / 2, 0.5 * LEGEND * px, one.text, 0, before=0)
     return out

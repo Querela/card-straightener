@@ -18,6 +18,7 @@ Examples:
   uv run card-straightener lineart examples/2M6P_Classic_EN_12-2x.png --remove-stamps
   uv run card-straightener lineart card.png --svg --numbers --colors 10       # paths, colour by numbers
   uv run card-straightener lineart card.png --numbers --pens data/pens/ohuhu-kahuku-120.json --pens-only   # paint with these pens
+  uv run card-straightener lineart card.png --numbers --pens data/pens/ohuhu-kahuku-120.json --painted --no-numbered   # how it will look, with the pens below
   uv run card-straightener lineart examples --grid                     # compare the presets in out/lineart/grid.jpg
 """
 
@@ -102,6 +103,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--colors-image", action="store_true", help="also write <name>.colors.png: flat colours with the lines")
     p.add_argument("--svg", action="store_true", help="also write <name>.svg: the lines as paths; together with --colors-image and --numbers these as SVG, too")
     p.add_argument("--numbers", action="store_true", help="also write <name>.numbers.png: colour by numbers, with a legend; --colors sets how many colours")
+    p.add_argument("--painted", action="store_true", default=None, help="with --numbers: the areas in the colours of the legend, as a preview")
+    p.add_argument("--numbered", action=argparse.BooleanOptionalAction, default=None, help="with --numbers: show the numbers in the areas and the legend (default: yes)")
     p.add_argument("--color-names", action="store_true", default=None, help="with --numbers: names of the colours in the legend")
     p.add_argument("--pens", type=Path, metavar="FILE", help="with --numbers: a palette of pens (JSON, see docs/lineart.md); the legend names the closest pen, `?` marks a poor match")
     p.add_argument("--pens-only", action="store_true", default=None, help="with --pens: paint only with their colours")
@@ -135,7 +138,7 @@ def steps_row(card: Lineart, options, r: LineartResult) -> np.ndarray:
 
 def main() -> int:
     args = parse_args()
-    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
+    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "painted", "numbered", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
     changes["marks"] = tuple(args.marks) if args.marks else None
     try:
         changes["pens"] = pens.load(args.pens).pens if args.pens else None
@@ -167,10 +170,10 @@ def main() -> int:
             if args.colors_image:
                 (args.output / f"{stem}.colors.svg").write_text(result.svg(args.dpi, colors=True), encoding="utf-8")
         if args.numbers:
-            page, px = result.numbers(), options.px(1)
-            save_image(args.output / f"{stem}.numbers.png", numbers.picture(page, px, result.legend()), dpi=args.dpi)
+            page, px, look = result.numbers(), options.px(1), {"painted": options.painted, "numbered": options.numbered}
+            save_image(args.output / f"{stem}.numbers.png", numbers.picture(page, px, result.legend(), **look), dpi=args.dpi)
             if args.svg:
-                (args.output / f"{stem}.numbers.svg").write_text(numbers.svg(page, px, args.dpi, result.legend()), encoding="utf-8")
+                (args.output / f"{stem}.numbers.svg").write_text(numbers.svg(page, px, args.dpi, result.legend(), **look), encoding="utf-8")
             if options.pens:
                 record["legend"] = result.legend_json()
         if args.debug:

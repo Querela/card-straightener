@@ -116,13 +116,15 @@ test('pens are sent only for colour by numbers with a palette', () => {
   const s = { ...DEFAULTS, ...PAGE_DEFAULTS, palette: 'x', pens_only: true, poor_match: 12 };
   assert.deepEqual(toOptions(s, [PEN]), {}); // switched off
   assert.deepEqual(toOptions({ ...s, numbers: true }, [PEN]), { pens: [PEN], pens_only: true, poor_match: 12 });
+  assert.deepEqual(toOptions({ ...s, painted: true, numbered: false }, [PEN]), {}); // the drawing alone does not depend on them
+  assert.deepEqual(toOptions({ ...s, numbers: true, painted: true, numbered: false }, []), { painted: true, numbered: false }); // also without pens
   assert.deepEqual(toOptions({ ...s, numbers: true }, []), {}); // the palette is not here
   assert.deepEqual(toOptions({ ...s, numbers: true, palette: 'names' }, []), { color_names: true });
 });
 
 test('the choice of the legend is kept, also that of older versions, but not that it is on', () => {
-  const s = { ...DEFAULTS, ...PAGE_DEFAULTS, numbers: true, palette: 'ohuhu', pens_only: true, mark_poor: false };
-  assert.deepEqual(toStored(s), { palette: 'ohuhu', pens_only: true, mark_poor: false });
+  const s = { ...DEFAULTS, ...PAGE_DEFAULTS, numbers: true, palette: 'ohuhu', painted: true, numbered: false, pens_only: true, mark_poor: false };
+  assert.deepEqual(toStored(s), { palette: 'ohuhu', painted: true, numbered: false, pens_only: true, mark_poor: false });
   assert.deepEqual(fromStored(toStored(s)), { ...s, numbers: false });
   assert.equal(fromStored({ numbers: true }).numbers, false); // stored before 0.9
   assert.equal(fromStored({ color_names: true }).palette, 'names');
@@ -147,6 +149,8 @@ test('the notes name poor matches and shared pens', () => {
   const c = (number, pen, poor) => ({ number, color: '000000', share: 0.1, pen, pen_color: '000000', difference: 1, poor });
   assert.deepEqual(legendNotes({ colors: [c(1, 'A', false), c(2, 'B', true), c(3, 'A', false)], poor_share: 0.123 }),
     ['3 colours on the page.', 'No good match (12 % of the picture): 2 (B).', 'The same pen for: 1 and 3 (A).']);
+  assert.deepEqual(legendNotes({ colors: [c(1, 'A', false), c(2, 'B', true), c(3, 'A', false), c(4, 'B', true)], poor_share: 0.123 }, false),
+    ['4 colours on the page.', 'No good match (12 % of the picture): B.']); // no numbers that are not on the page
   assert.deepEqual(legendNotes({ colors: [{ number: 1, color: '000000', share: 1 }], poor_share: 0 }), ['1 colour on the page.']);
 });
 

@@ -215,7 +215,7 @@ function change(name, value, label, step, done) {
 /** @param {string} id see `palette` in settings.js, or "load" for a file */
 function setPalette(id) {
   if (id === 'load') { refresh(); $('[data-role="palette-file"]').click(); return; } // refresh: the list shows the old choice again
-  const label = id === '' ? 'numbers only' : id === 'names' ? 'colour names' : palettes.get(id)?.name || id;
+  const label = id === '' ? (history.state.numbered ? 'numbers only' : 'colours only') : id === 'names' ? 'colour names' : palettes.get(id)?.name || id;
   history.set({ ...history.state, numbers: true, palette: id }, `legend: ${label}`, 'legend');
   shown = 7;
   ownLayers = null;
@@ -248,7 +248,7 @@ async function showPalette() {
   };
   el.addEventListener('click', onClick);
   el.addEventListener('change', count);
-  await dialog.info(p.name, paletteHTML(p, new Set(before), working ? null : legend));
+  await dialog.info(p.name, paletteHTML(p, new Set(before), working ? null : legend, history.state.numbered));
   el.removeEventListener('click', onClick);
   el.removeEventListener('change', count);
   if (removed) {
@@ -701,7 +701,8 @@ const HELP = `<div class="help"><div class="help__column">
   <li>View: ${entry('view', 'result', 'Result')} is the drawing, ${entry('view', 'side', 'Side by side')} has the art beside it, ${entry('view', 'colors', 'Colours and lines')} puts it on the flat colours.</li>
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
-    With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.</li>
+    With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.
+    <i>Colour it in</i> shows how the finished page will look, and without <i>Show the numbers</i> the legend is a plain palette. What is saved looks the same, but without the stripes.</li>
   <li><i>Save: Settings</i> writes them as JSON, with the marks, the frame and the pens. Open or drop that file here to use them again; for another card without marks and frame. In the library every drawing keeps its settings: open it in line art to get its card with them.</li>
     ${CONTINUE_HELP}</ul></div>
   <div class="help__column">${measureHelp(' of the opened card (also when the drawing is larger, and in both pictures of <i>Side by side</i>), and how far from the edge of the card.')}

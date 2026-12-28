@@ -69,7 +69,7 @@ def test_a_drawn_outline_gives_one_line(card):
 # All values, as kept drawings have them: another default is no other drawing.
 KEPT = {"size": 1024, "window": None, "subject_only": False, "upscale": None, "overflow": False, "text_fill": 100, "artwork_text": False, "find_subject": True,
         "remove_stamps": False, "remove_icons": False, "marks": [], "detail_subject": 50, "detail_background": 50, "edges": 100, "drawing": 0, "ink": None, "borders": None,
-        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "color_names": False, "pens": [], "pens_only": False,
+        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "painted": False, "numbered": True, "color_names": False, "pens": [], "pens_only": False,
         "compare_pens": True, "poor_match": 9, "width": 100, "width_outline": 5, "width_inner": 3, "width_background": 2}
 
 
@@ -761,10 +761,79 @@ def test_poor_matches_are_marked_on_the_page(card):
     assert "poor" not in pictures.names(Lineart(card).run(LineartOptions(), colors=True))
 
 
+@pytest.mark.parametrize("change", [{}, {"pens": PENS}, {"pens": PENS, "compare_pens": False}, {"pens": PENS, "pens_only": True}, {"color_names": True}])
+def test_painted_areas_have_the_colour_of_the_legend(card, change):
+    r = Lineart(card).run(LineartOptions(painted=True, numbered=False, **change), colors=True)
+    n, page = r.numbers(), cv2.cvtColor(pictures.picture(r, "numbers"), cv2.COLOR_RGBA2BGR)
+    paint = r.legend().boxes[:, -1] if "pens" in change else n.palette
+    if "pens" in change:
+        assert {tuple(c) for c in paint.tolist()} <= {tuple(c) for c in pens.colors(PENS).tolist()}
+    leaders = {a: (x, y) for a, _, _, x, y in n.leaders}
+    for a, x, y, _ in n.places:
+        x, y = leaders.get(a, (x, y))
+        assert np.array_equal(page[int(2 * y), int(2 * x)], paint[n.color[a]])
+    # the borders are darker than what is on both sides, not grey
+    row = page[2 * n.areas.shape[0] // 2]
+    assert row.astype(int).sum(1).min() < paint.astype(int).sum(1).min() * 0.7 + 1
+
+
+def test_the_numbers_can_be_left_out(card):
+    r = Lineart(card).run(LineartOptions(numbered=False), colors=True)
+    root = ElementTree.fromstring(pictures.svg(r, "numbers"))
+    ids = {e.get("id") for e in root.iter()}
+    assert "borders" in ids and not ids & {"numbers", "leaders"} and not [e for e in root.iter() if e.tag.endswith("text")]
+    h = 2 * r.numbers().areas.shape[0]
+    assert set(np.unique(numbers.picture(r.numbers(), numbered=False)[:h])) >= {150, 255}
+    assert numbers.picture(r.numbers(), numbered=False)[:h].min() >= 149  # only borders
+
+
+def test_without_numbers_a_pen_is_listed_once(card):
+    few = PENS[2:4]  # two pens for more colours
+    def texts(**change) -> list[str]:
+        r = Lineart(card).run(LineartOptions(pens=few, poor_match=50, **change), colors=True)
+        group = {e.get("id"): e for e in ElementTree.fromstring(pictures.svg(r, "numbers")).iter() if e.get("id")}
+        return [e.text for e in group["legend"] if e.tag.endswith("text")]
+    listed = texts(compare_pens=False)[1::2]
+    assert len(listed) > len(set(listed)) == 2
+    assert sorted(texts(compare_pens=False, numbered=False)) == sorted(set(listed))
+    assert texts(numbered=False) == listed  # the card's colours beside them differ
+
+
+def test_marks_fit_every_kind_of_page(card):
+    art = Lineart(card)
+    for painted in (False, True):
+        for numbered in (False, True):
+            r = art.run(LineartOptions(pens=PENS[2:3], painted=painted, numbered=numbered, compare_pens=False), colors=True)
+            assert pictures.picture(r, "numbers").shape == pictures.picture(r, "poor").shape
+
+
+def test_the_solution_in_the_svg_is_hidden_until_painted(card):
+    for painted in (False, True):
+        r = Lineart(card).run(LineartOptions(pens=PENS, painted=painted), colors=True)
+        root = ElementTree.fromstring(pictures.svg(r, "numbers"))
+        hidden = [g for e in root.iter() if e.get("display") == "none" for g in e.iter() if g.get("id") == "colours"]
+        assert bool(hidden) is not painted
+        fills = {e.get("fill") for g in root.iter() if g.get("id") == "colours" for e in g}
+        assert fills <= {f"#{p.hex}" for p in PENS}
+
+
+def test_numbers_can_be_read_on_every_colour():
+    """The number of a dark pupil stands in the light eye around it; the end of its line in the pupil."""
+    flat = np.full((300, 300, 3), (20, 20, 20), np.uint8)
+    cv2.circle(flat, (150, 150), 60, (200, 230, 240), -1)
+    cv2.circle(flat, (150, 150), 4, (20, 20, 160), -1)
+    areas = numbers._connected(np.unique(flat.reshape(-1, 3), axis=0, return_inverse=True)[1].reshape(300, 300))[0]
+    n = numbers.make(areas, flat, 6)
+    ink, dot = numbers._inks(n, n.palette)
+    pupil, eye, around = (int(n.areas[150, x]) for x in (150, 110, 10))
+    assert (ink[pupil], ink[eye], ink[around], dot[pupil]) == (numbers.ON_LIGHT, numbers.ON_LIGHT, numbers.ON_DARK, numbers.ON_DARK)
+
+
 def test_the_areas_are_computed_once_for_all_pictures(card):
     art = Lineart(card)
     first = art.run(LineartOptions(pens=PENS), colors=True).numbers()
     assert art.run(LineartOptions(pens=PENS[1:], poor_match=20), colors=True).numbers() is first
+    assert art.run(LineartOptions(pens=PENS, painted=True, numbered=False), colors=True).numbers() is first
     assert art.run(LineartOptions(pens=PENS, pens_only=True), colors=True).numbers() is not first
 
 

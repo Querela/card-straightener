@@ -12,7 +12,7 @@ export const DEFAULTS = Object.freeze(/** @type {Settings} */ ({
   size: 1024, window: null, subject_only: false, upscale: null, overflow: false, text_fill: 100, artwork_text: false,
   find_subject: true, remove_stamps: false, remove_icons: false, marks: [], detail_subject: 50, detail_background: 50,
   edges: 100, drawing: 0, ink: null, borders: null, shortest: 100, gap: 6,
-  colors: 14, smoothing: 4, min_area: 800, small_details: 50, color_names: false, pens: [], pens_only: false, compare_pens: true, poor_match: 9,
+  colors: 14, smoothing: 4, min_area: 800, small_details: 50, painted: false, numbered: true, color_names: false, pens: [], pens_only: false, compare_pens: true, poor_match: 9,
   width: 100, width_outline: 5, width_inner: 3, width_background: 2,
 }));
 
@@ -21,6 +21,8 @@ export const PAGE_DEFAULTS = Object.freeze(/** @type {Settings} */ ({ numbers: f
 const ALL = Object.freeze(/** @type {Settings} */ ({ ...DEFAULTS, ...PAGE_DEFAULTS }));
 /** @param {string} name */
 export const defaultOf = (name) => ALL[name];
+/** Only sent with colour by numbers, so that the drawing alone has the same settings with and without them. */
+const NUMBER_SETTINGS = ['painted', 'numbered'];
 const PEN_SETTINGS = ['pens', 'pens_only', 'compare_pens', 'poor_match'];
 
 export const PRESETS = /** @type {Record<string, Settings>} */ ({
@@ -94,6 +96,8 @@ export const FIELDS = [
   { name: 'width_background', step: 6, kind: 'range', label: 'Background', min: 1, max: 12, by: 0.5, unit: 'px', title: 'Width of the lines in the background' },
 
   { name: 'numbers', step: 7, kind: 'check', label: 'Colour by numbers', title: 'Also make a page with a number in every area and a legend. Takes a few seconds more per change.' },
+  { name: 'painted', step: 7, kind: 'check', label: 'Colour it in', title: 'The areas in the colours that the legend gives for them, to see how the finished page will look. With a palette these are its pens.' },
+  { name: 'numbered', step: 7, kind: 'check', label: 'Show the numbers', title: 'Off: no numbers in the areas and in the legend, which still lists the colours, every pen once' },
   { name: 'pens_only', step: 7, kind: 'select', label: 'Use the pens', title: 'To name them: the areas and colours of the card stay, the legend names the closest pen. To paint: only their colours are used, and neighbouring areas with the same pen become one.', pens: true,
     options: [['name', 'to name the colours'], ['paint', 'to paint only with them']], values: { name: false, paint: true } },
   { name: 'compare_pens', step: 7, kind: 'check', label: 'Card’s colour beside the pen’s', title: 'Two colours per entry of the legend: left what the card shows, right the pen', pens: true },
@@ -110,7 +114,7 @@ export const usesPens = (s) => s.numbers && !['', 'names'].includes(s.palette);
  * @param {Settings} s @param {{code: string, hex: string, name?: string}[]} [pens] of the chosen palette @returns {Settings} */
 export function toOptions(s, pens = []) {
   /** @type {Settings} */ const all = { ...s, color_names: !!s.numbers && s.palette === 'names', pens: usesPens(s) ? pens : [] };
-  return Object.fromEntries(Object.entries(all).filter(([k, v]) => k in DEFAULTS && !same(v, DEFAULTS[k]) && (all.pens.length || !PEN_SETTINGS.includes(k))));
+  return Object.fromEntries(Object.entries(all).filter(([k, v]) => k in DEFAULTS && !same(v, DEFAULTS[k]) && (all.pens.length || !PEN_SETTINGS.includes(k)) && (s.numbers || !NUMBER_SETTINGS.includes(k))));
 }
 
 /** What to keep for the next visit. @param {Settings} s @returns {Settings} */

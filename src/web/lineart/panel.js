@@ -42,9 +42,9 @@ export const LAYERS = [
  */
 export function createPanel(settingsRoot, layersRoot, on) {
   const rows = (/** @type {number} */ step) => FIELDS.filter((f) => f.step === step).map(settingRow);
-  const [numbersOn, ...penRows] = rows(7);
+  const [numbersOn, painted, numbered, ...penRows] = rows(7);
   // The legend is chosen from a list that changes; what is about pens hides without them.
-  const numbersGroup = `${numbersOn}<div class="setting setting--select" title="What stands beside the numbers"><label class="setting__label" for="field-palette">Legend</label>
+  const numbersGroup = `${numbersOn}${painted}${numbered}<div class="setting setting--select" title="What stands beside the colours below the picture"><label class="setting__label" for="field-palette">Legend</label>
       <select id="field-palette" class="field-select setting__select" data-role="palette"></select><span></span></div>
     <div data-role="pens"><div class="setting setting--select"><span></span><button type="button" class="setting__button" data-show-palette title="What the palette is and its pens; take the tick off those that you do not have">Show the palette…</button></div>${penRows.join('')}</div>`;
   const quick = FIELDS.filter((f) => f.step === 0);
@@ -150,7 +150,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
     // Colour by numbers: the palettes, and the settings about pens only with one.
     const known = ['', 'names'].includes(settings.palette) || palettes.some((p) => p.id === settings.palette);
     const select = $('[data-role="palette"]');
-    put(select, `<option value="">numbers only</option><option value="names">colour names</option>
+    put(select, `<option value="">${settings.numbered ? 'numbers only' : 'colours only'}</option><option value="names">colour names</option>
       ${palettes.length || !known ? `<optgroup label="Pens">${palettes.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}${known ? '' : `<option value="${esc(settings.palette)}">${esc(settings.palette.replace(/^file:/, ''))} (not here)</option>`}</optgroup>` : ''}
       <option value="load">load a palette…</option>`);
     select.value = settings.palette;
@@ -175,9 +175,9 @@ export function createPanel(settingsRoot, layersRoot, on) {
       if (info.sources.length) notes[5] += hint(`Used: ${info.sources.map((/** @type {string} */ n) => (LAYERS.find((l) => l.name === n)?.label || n).toLowerCase()).join(', ')}.`);
     }
     if (settings.numbers) {
-      if (!known) notes[7] += hint('This palette is not here: it belongs to a backend that is not connected, or to another browser. The page has numbers only.');
-      else if (usesPens(settings) && !pens) notes[7] += hint('No pen of this palette is ticked, so the page has numbers only.');
-      if (legend) notes[7] += hint(`${legendNotes(legend).map(esc).join('<br>')}<br>More or fewer colours: <button type="button" class="setting__link" data-go-step="4">Colours in step 4</button>`);
+      if (!known) notes[7] += hint('This palette is not here: it belongs to a backend that is not connected, or to another browser. The legend has no pens.');
+      else if (usesPens(settings) && !pens) notes[7] += hint('No pen of this palette is ticked, so the legend has none.');
+      if (legend) notes[7] += hint(`${legendNotes(legend, settings.numbered).map(esc).join('<br>')}<br>More or fewer colours: <button type="button" class="setting__link" data-go-step="4">Colours in step 4</button>`);
     } else notes[7] += hint('Switch it on for a page with a number in every area, to paint with pens or pencils.');
     notes[3] += settings.marks.map((/** @type {any} */ m, /** @type {number} */ i) => `<div class="mark-row"><span class="mark-row__name">${i + 1}. ${MARK_NAMES[m.kind]}</span>
       <label class="mark-row__size" title="A point can mean the eye, the head or the whole figure">object <select class="field-select" data-mark-size="${i}">${MARK_SIZES.map(([v, l]) => `<option value="${v}"${v === (m.size || 'auto') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
