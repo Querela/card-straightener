@@ -81,6 +81,14 @@
         <button type="button" class="edge-panel__button edge-panel__button--left" data-action="slot" data-slot="3" data-edge="left" data-corner="BL" title="Left edge (4)"><span data-role="label">Left</span> <span class="edge-panel__count" data-role="count">0</span></button>
         <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="image-edges" title="Put all four edges on the image border, 2 points each (for a scan that fills the image; replaces points, pins and guides) (E)">Image edges</button>
         <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="clear" title="Remove all points and pins">Clear</button>
+        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="helpers-toggle" aria-pressed="false" title="Helpers for placing edge points, e.g. on a hidden edge: expected side, corner angles, parallels, snapping (S)">Helpers</button>
+      </section>
+
+      <section class="helper-panel" data-role="helpers" aria-label="Helpers" hidden>
+        <span class="edge-panel__grip" data-role="grip" title="Drag to move the panel" aria-hidden="true">⠿</span>
+        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="helper" data-value="expected" title="Where the active edge should be, from the other three and the size of a real card (63 × 88 mm). The first point snaps to it (Ctrl: not)">Expected side</button>
+        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="helper" data-value="angles" title="The angles at both corners of the active edge and their difference to 90°">Corner angles</button>
+        <button type="button" class="edge-panel__button edge-panel__button--plain" data-action="helper" data-value="parallels" title="Lines through the points of the active edge, parallel to the opposite one. Further points snap to them (Ctrl: not)">Parallels</button>
       </section>
 
       <section class="measure-panel" data-role="measure" aria-label="Measuring" hidden></section>

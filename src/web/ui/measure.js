@@ -5,7 +5,7 @@
  * Image coordinates follow the pipeline (OpenCV): pixel i has its centre at coordinate i.
  */
 import { CARD_W_MM } from '../lib/bleed.js';
-import { gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
+import { clipSegment, gridSteps, pathLength, polygonArea } from '../lib/geometry.js';
 import {
   areaText, constrained, GRID_MODES, isLive, lengthText, measureHints, measurementJSON, measurementText, offsetMark, scaledBy, withMode, withoutLast, withoutPoints, withPoint,
 } from '../lib/measure.js';
@@ -24,6 +24,22 @@ const toImage = (v, s) => ({ x: (s.x - v.tx) / v.scale, y: (s.y - v.ty) / v.scal
 function outlinedText(ctx, /** @type {string} */ text, /** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ color) {
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.strokeText(text, x, y);
   ctx.fillStyle = color; ctx.fillText(text, x, y);
+}
+
+/**
+ * The text of a line, beside the part of it that is seen: zoomed in, its middle can be far outside.
+ * @param {CanvasRenderingContext2D} ctx with the font and textAlign @param {string} text
+ * @param {Point} a @param {Point} b the ends on the screen @param {{w: number, h: number}} box
+ * @param {string} color @param {{t?: number, dx?: number, dy?: number}} [place] t: where along the seen part, 0 to 1; dx, dy: from there
+ */
+function lineText(ctx, text, a, b, box, color, { t = 0.5, dx = 0, dy = 0 } = {}) {
+  const seen = clipSegment(a, b, { x0: 0, y0: 0, x1: box.w, y1: box.h });
+  if (!seen) return;
+  const [p, q] = seen, width = ctx.measureText(text).width, left = ctx.textAlign === 'center' ? width / 2 : 0;
+  // the text itself also stays inside, 4 px from the border
+  const x = Math.max(left + 4, Math.min(box.w - (width - left) - 4, p.x + t * (q.x - p.x) + dx));
+  const y = Math.max(10, Math.min(box.h - 10, p.y + t * (q.y - p.y) + dy));
+  outlinedText(ctx, text, x, y, color);
 }
 
 /**
@@ -104,10 +120,10 @@ function drawGrid(ctx, v, box, area, mode) {
  * line to the pointer. Polygon: the closed shape (light fill), points numbered 1…n, perimeter and
  * area at the centroid; while measuring, live lines from the last point to the pointer and back to
  * the first.
- * @param {CanvasRenderingContext2D} ctx @param {View} v @param {import('../lib/measure.js').Measurement} m
+ * @param {CanvasRenderingContext2D} ctx @param {View} v @param {{w: number, h: number}} box @param {import('../lib/measure.js').Measurement} m
  * @param {import('../lib/measure.js').Reference} ref @param {Point | null} pointer
  */
-function drawMeasure(ctx, v, m, ref, pointer) {
+function drawMeasure(ctx, v, box, m, ref, pointer) {
   if (!m.points.length) return;
   const pts = m.points;
   const live = isLive(m) ? pointer : null;
@@ -165,7 +181,7 @@ function drawMeasure(ctx, v, m, ref, pointer) {
     stroke([A, B], !b);
     const dx = end.x - a.x, dy = end.y - a.y;
     ctx.textAlign = 'center';
-    outlinedText(ctx, lengthText(Math.hypot(dx, dy), ref), (A.x + B.x) / 2, (A.y + B.y) / 2 - 12, yellow);
+    lineText(ctx, lengthText(Math.hypot(dx, dy), ref), A, B, box, yellow, { dy: -12 });
   }
   ctx.textAlign = 'left';
   const named = /** @type {[Point | null, string][]} */ (m.mode === 'point' ? [[a, '']] : [[a, 'A'], [b, 'B']]);
@@ -280,7 +296,7 @@ function createMeasuring(root, button, opts) {
     marks();
     for (const { view } of views) {
       if (guides && measure.on && cross && p && !held) drawCrossGuides(ctx, view, box, p);
-      drawMeasure(ctx, view, measure, ref, p);
+      drawMeasure(ctx, view, box, measure, ref, p);
     }
   }
 
@@ -446,4 +462,4 @@ function measureHelp(what) {
     <li><kbd>G</kbd> grid · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> crosshair while measuring · <kbd>C</kbd> copies the position under the pointer. <b class="help__button">Copy ▾</b> copies the measurement as text, or its points as JSON.</li></ul>`;
 }
 
-export { cardView, createMeasuring, MEASURE_KEYS, measureHelp, crispLine, drawCrossGuides, drawGrid, drawMeasure, outlinedText, snapView, toImage, toScreen };
+export { cardView, createMeasuring, MEASURE_KEYS, measureHelp, crispLine, drawCrossGuides, drawGrid, drawMeasure, lineText, outlinedText, snapView, toImage, toScreen };

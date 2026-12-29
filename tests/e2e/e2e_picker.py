@@ -10,7 +10,7 @@ Setup once:   uv run --group e2e playwright install --only-shell chromium
 Run:          uv run --group e2e tests/e2e/e2e_picker.py [--synthetic | --image examples/image07.jpg] [--sections NAME ...] [--skip-reconnect] [--shots DIR]
 
 Sections: bridge mode (restore, hint, clicks, menu, trash, pin, layers, minimap, exports,
-save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, static mode (no backend), corner kinds, the Edges tab, navigation (drag, touch, trackpad
+save, restore by content), measuring (grid, readout, measure, copy), upload of a picture opened from disk, static mode (no backend), corner kinds, helpers for hidden edges, the Edges tab, navigation (drag, touch, trackpad
 swipe and pinch, mouse wheel), laptop width (toolbar fits, combo buttons, help, negative
 margin), phone layout with touch, and the
 bridge reconnect schedule (~40 s; skip with --skip-reconnect).
@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 photos = ROOT / "examples"  # the folder the bridge serves, with its links.jsonl (--synthetic: a temporary one)
 static_url = ""  # the pages without the bridge (static mode), set in main
 # the parts of the check, in order; each works on its own (--sections), so they can run in parallel
-SECTIONS = ("bridge", "measuring", "upload", "static", "corners", "cards", "saved", "edges", "navigation", "laptop", "keys", "phone", "reconnect")
+SECTIONS = ("bridge", "measuring", "upload", "static", "corners", "helpers", "cards", "saved", "edges", "navigation", "laptop", "keys", "phone", "reconnect")
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -960,12 +960,26 @@ def corner_kinds(browser, image: Path, truth, shots: Path | None) -> None:
     slot_counts = lambda: page.locator('.edge-panel [data-action="slot"] [data-role="count"]').all_inner_texts()  # noqa: E731
     first = page.evaluate("() => document.querySelector('.edge-panel').children[1].dataset.combo")
     check("the edges panel starts with Add", first == "place", str(first))
+    # per slot: the edges whose colour is a stripe on their own side, and the number of border colours
+    stripes = lambda: page.evaluate("""() => {
+        const root = getComputedStyle(document.documentElement), probe = document.body.appendChild(document.createElement('i'));
+        const rgb = (e) => { probe.style.color = root.getPropertyValue(`--edge-${e}`); return getComputedStyle(probe).color; };
+        const at = { top: '0px 3px', right: '-4px 0px', bottom: '0px -3px', left: '4px 0px' };
+        const out = [...document.querySelectorAll('.edge-panel [data-action="slot"]')].map((b) => {
+            const c = getComputedStyle(b), own = Object.keys(at).filter((e) => c.boxShadow.includes(`${rgb(e)} ${at[e]} 0px 0px inset`));
+            const drawn = c.boxShadow.split('inset').length - 1;
+            return `${own.join('+')}/${drawn} ${new Set([c.borderLeftColor, c.borderTopColor, c.borderRightColor, c.borderBottomColor]).size}`; });
+        probe.remove();
+        return out; }""")  # noqa: E731
     check("Edge point: the slots are the edges", labels() == ["Top", "Right", "Bottom", "Left"], str(labels()))
+    check("each edge button has its colour on the side it names", stripes() == ["top/1 1", "right/1 1", "bottom/1 1", "left/1 1"], str(stripes()))
 
     choose("corner")
     check("Corner: the slots become the corners with 0 counts", labels() == ["Top left", "Top right", "Bottom right", "Bottom left"]
           and slot_counts() == ["0"] * 4 and page.locator('.edge-panel [data-corner="TL"].edge-panel__button--active').count() == 1,
           f"{labels()} {slot_counts()}")
+    check("each corner button has the colours of its two edges on their sides",
+          stripes() == ["top+left/2 1", "top+right/2 1", "right+bottom/2 1", "bottom+left/2 1"], str(stripes()))
     for x, y in truth:
         click_at(x, y)
     pinned = page.evaluate("() => CS.picker.CORNERS.map(c => CS.app.store.getState().pinned[c])")
@@ -1361,6 +1375,162 @@ def boxes_overlap(page, a: str, b: str) -> bool:
         return p.width > 0 && q.width > 0 && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom; }""", [a, b])
 
 
+def boxes_apart(page, selectors: list[str]) -> bool:
+    """Are all of these visible, and does none cover another?"""
+    return (all(page.locator(s).is_visible() for s in selectors)
+            and not any(boxes_overlap(page, a, b) for i, a in enumerate(selectors) for b in selectors[i + 1:]))
+
+
+def helpers(browser, image: Path, truth, shots: Path | None) -> None:
+    """Plan 42: the helpers panel for an edge that is hidden: what new and dragged points snap to."""
+    ctx = browser.new_context(viewport={"width": 1280, "height": 760})
+    page = ctx.new_page()
+    watch(page, expect_network_errors=True)  # static mode, as in corner_kinds
+    page.goto(static_url + "picker.html")
+    page.evaluate("() => localStorage.clear()")
+    page.set_input_files('[data-role="file"]', str(image))
+    page.wait_for_function("() => !!CS.app.store.getState().image", timeout=10000)
+    box = page.locator(".viewer__canvas").bounding_box()
+    points = lambda: page.evaluate("() => CS.app.store.getState().points.right.map(p => [p.x, p.y])")  # noqa: E731
+    status = lambda: page.text_content('[data-role="status"]') or ""  # noqa: E731
+
+    def on_screen(p, dx=0.0):
+        s = page.evaluate("([x, y]) => CS.app.viewer.toScreen({x, y})", list(p))
+        return box["x"] + s["x"] + dx, box["y"] + s["y"]
+
+    def off_line(p, a, b) -> float:
+        """Distance of p to the line through a and b, image px."""
+        return abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / math.dist(a, b)
+
+    def turn() -> float:
+        """Degrees between the right and the left edge line."""
+        return page.evaluate("""() => { const { left, right } = CS.picker.derive(CS.app.store.getState()).lines;
+            return Math.acos(Math.min(1, Math.abs(left.line[0] * right.line[0] + left.line[1] * right.line[1]))) * 180 / Math.PI; }""")
+
+    # three edges are known; the right one is still to be placed
+    pts = side_points(truth)
+    for key, i in (("1", 0), ("3", 4), ("4", 6)):
+        for p in pts[i:i + 2]:
+            page.keyboard.press(key)
+            page.mouse.click(*on_screen(p))
+    page.keyboard.press("2")
+    check("the helpers panel starts closed", page.locator(".helper-panel").is_hidden() and counts(page) == [2, 0, 2, 2], str(counts(page)))
+    height = page.locator(".edge-panel").bounding_box()["height"]
+    check("the edges panel with Helpers is one line at 1280 px", height < 60, f"{height}")
+    page.keyboard.press("s")
+    settle(page, ".helper-panel")
+    check("S opens the helpers panel below the edges panel", boxes_apart(page, [".edge-panel", ".helper-panel"])
+          and page.get_attribute('[data-action="helpers-toggle"]', "aria-pressed") == "true")
+    borders = page.evaluate("""() => [...document.querySelectorAll('[data-action="helpers-toggle"], .helper-panel [data-action="helper"]')]
+        .map(e => { const c = getComputedStyle(e); return new Set([c.borderLeftColor, c.borderTopColor, c.borderRightColor, c.borderBottomColor]).size; })""")
+    check("switched on, these buttons have the same border on all sides", borders == [1] * 4, str(borders))
+    check("the status bar says how to place freely", "turns snapping off" in status(), status())
+
+    # the expected edge, worked out here: a card width from the left edge, along the top and the bottom one
+    a, b = page.evaluate("""() => { const { lines } = CS.picker.derive(CS.app.store.getState()), G = CS.geometry;
+        const [t, l, b] = ['top', 'left', 'bottom'].map(e => lines[e].line), tl = G.intersect(t, l), bl = G.intersect(b, l), w = G.dist(tl, bl) * 63 / 88;
+        const m = CS.app.store.getState().points.top[0], side = Math.sign(G.signedDistance(l, m)), right = [l[0], l[1], l[2] - side * w];
+        const p = G.intersect(right, t), q = G.intersect(right, b);
+        return [0.25, 0.75].map(k => [p.x + k * (q.x - p.x), p.y + k * (q.y - p.y)]); }""")
+
+    # new points: the first to the expected edge, the second to the parallel
+    page.keyboard.press("2")
+    x, y = on_screen(a, 6)
+    page.mouse.move(x, y)
+    if shots:
+        page.screenshot(path=str(shots / "17_helpers_first.png"))
+    page.mouse.click(x, y)
+    wait_points(page, 7)
+    check("the status bar still says so for the second point", "turns snapping off" in status(), status())
+    check("the first point snaps to the expected edge", off_line(points()[0], a, b) < 0.01, f"{off_line(points()[0], a, b):.3f} px")
+    page.keyboard.press("Control+z")
+    wait_points(page, 6)
+    page.keyboard.press("2")
+    page.keyboard.down("Control")
+    page.mouse.click(x, y)
+    page.keyboard.up("Control")
+    wait_points(page, 7)
+    free = off_line(points()[0], a, b)
+    check("with Ctrl it stays where it was clicked", free > 1, f"{free:.2f} px")
+    x, y = on_screen(b, 2)  # nearer to the expected edge than to the parallel
+    page.mouse.move(x, y)
+    if shots:
+        page.screenshot(path=str(shots / "18_helpers_second.png"))
+    page.mouse.click(x, y)
+    wait_points(page, 8)
+    check("the second one snaps to the parallel through the first, not to the expected edge",
+          turn() < 0.01 and abs(off_line(points()[1], a, b) - free) < 0.05, f"{turn():.3f}° {off_line(points()[1], a, b):.2f} px")
+
+    # dragging, with Ctrl pressed and released on the way
+    page.keyboard.press("2")
+    x, y = on_screen(points()[1])
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 7, y + 20, steps=4)
+    snapped = turn()
+    page.keyboard.down("Control")
+    page.wait_for_timeout(50)
+    loose = turn()
+    if shots:
+        page.screenshot(path=str(shots / "19_helpers_drag.png"))
+    page.keyboard.up("Control")
+    page.wait_for_timeout(50)
+    again = turn()
+    page.mouse.up()
+    check("a dragged point snaps, Ctrl lets it go at once and back", snapped < 0.01 < 0.2 < loose and again < 0.01, f"{snapped:.3f}° {loose:.3f}° {again:.3f}°")
+
+    # zoomed in, the texts of the lines stay on the screen (the canvas is asked what it draws)
+    page.evaluate("""() => { const draw = CanvasRenderingContext2D.prototype.fillText; window.texts = {};
+        CanvasRenderingContext2D.prototype.fillText = function (t, x, y) {
+          if (this.canvas.classList.contains('viewer__canvas')) { const left = this.textAlign === 'center' ? this.measureText(t).width / 2 : 0;
+            window.texts[t] = [x - left, y, x - left + this.measureText(t).width]; }
+          return draw.call(this, t, x, y); }; }""")
+    mid = page.evaluate("() => CS.app.viewer.getView().scale")
+    page.evaluate("([p, z]) => { window.texts = {}; CS.app.viewer.zoomTo(z, { x: p[0], y: p[1] }); }", [points()[0], mid * 12])
+    page.wait_for_function("() => Object.keys(window.texts).some(t => t.startsWith('expected side'))")
+    texts = page.evaluate("() => window.texts")
+    seen = {t: 0 <= x0 and x1 <= box["width"] and 0 <= y <= box["height"] for t, (x0, y, x1) in texts.items() if t.startswith(("expected side", "parallel to"))}
+    check("zoomed in, the texts of the helper lines are on the screen", len(seen) == 2 and all(seen.values()), str(texts))
+    page.keyboard.press("m")
+    for p in (side_points(truth)[0], side_points(truth)[1]):
+        page.evaluate("([x, y]) => CS.app.store.dispatch({ type: 'measurePoint', x, y })", list(p))
+    a0, b0 = side_points(truth)[:2]
+    page.evaluate("([p, z]) => { window.texts = {}; CS.app.viewer.zoomTo(z, { x: p[0], y: p[1] }); }", [a0, mid * 12])
+    text = f"{math.dist(a0, b0):.1f} px"
+    page.wait_for_function("() => Object.keys(window.texts).length > 0")
+    x0, y, x1 = page.evaluate("t => window.texts[t] || [-1, -1, -1]", text)
+    check("zoomed in, a measured distance is on the screen", 0 <= x0 and x1 <= box["width"] and 0 <= y <= box["height"], f"{text}: {x0:.0f} {y:.0f} {x1:.0f}")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.click('[data-action="measure-panel-toggle"]')
+    page.keyboard.press("f")
+    page.keyboard.press("2")
+
+    # the switches, and where there are no helpers
+    page.click('.helper-panel [data-value="parallels"]')
+    x, y = on_screen(points()[1])
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 7, y, steps=4)
+    page.mouse.up()
+    check("with Parallels off it does not snap", turn() > 0.2, f"{turn():.3f}°")
+    for key, times in (("b", 4), ("m", 1)):  # Add: the three other kinds and back; measuring
+        for i in range(times):
+            page.keyboard.press(key)
+            back = key == "b" and i == 3
+            settle(page, ".helper-panel", state="visible" if back else "hidden")
+            name = "Edge point" if back else "measuring" if key == "m" else page.evaluate("() => CS.app.store.getState().place")
+            check(f"{name}: the helpers are {'there again' if back else 'hidden'}", page.locator(".helper-panel").is_visible() == back
+                  and page.locator('[data-action="helpers-toggle"]').is_visible() == back)
+    page.keyboard.press("Escape")
+    settle(page, ".helper-panel")
+    check("the measure panel opens below the helpers", boxes_apart(page, [".edge-panel", ".helper-panel", ".measure-panel"]))
+    page.keyboard.press("s")
+    settle(page, ".helper-panel", state="hidden")
+    check("S closes the helpers panel", page.locator(".helper-panel").is_hidden() and page.locator('[data-action="helpers-toggle"]').is_visible())
+    ctx.close()
+
+
 def measuring(browser, base: str, image: str, truth, shots: Path | None) -> None:
     """Measuring grid, pointer readout, measure kinds (point, distance, polygon), copy as text and JSON, status bar
     (http: the clipboard needs a secure context)."""
@@ -1636,6 +1806,14 @@ def phone_mode(browser, image: Path, truth, shots: Path | None) -> None:
         check_lines(page, check, panel)
     if shots:
         page.screenshot(path=str(shots / "11_phone.png"))
+    page.tap('[data-action="helpers-toggle"]')
+    settle(page, ".helper-panel")
+    check("phone: the helpers panel fits between the edges and the measure panel",
+          boxes_apart(page, [".edge-panel", ".helper-panel", ".measure-panel", ".mini-preview", ".toolbar"]))
+    if shots:
+        page.screenshot(path=str(shots / "11_phone_helpers.png"))
+    page.tap('[data-action="helpers-toggle"]')
+    settle(page, ".helper-panel", state="hidden")
     # measuring by tap: Remove last and Clear stand in for the right click and Esc
     n0 = counts(page)
     page.tap('.measure-panel [data-combo="measure"] [data-role="main"]')
@@ -1813,7 +1991,7 @@ def button_keys_in(name: str, browser, image: Path, truth, shots: Path | None) -
     page.wait_for_selector('.minimap [data-action="fit"]')
     key.press("Alt")
     shown = hints()
-    ok("a tap on Alt shows the keys on the buttons", {"Ctrl+O", "Ctrl+Z", "Ctrl+S", "H", "L", "A", "?", "B", "1", "4", "E", "G", "M", "Z", "X", "C", "F", "P"} <= set(shown), str(shown))
+    ok("a tap on Alt shows the keys on the buttons", {"Ctrl+O", "Ctrl+Z", "Ctrl+S", "H", "L", "A", "?", "B", "1", "4", "E", "S", "G", "M", "Z", "X", "C", "F", "P"} <= set(shown), str(shown))
     ok("a disabled button shows none", "Ctrl+Y" not in shown and "Ctrl+Z / Y" not in shown)
     apart = page.evaluate("""() => { const r = [...document.querySelectorAll('.key-hints__key')].map(e => [e.textContent, e.getBoundingClientRect()]);
         return r.filter(([, a]) => a.left < 0 || a.right > innerWidth || a.bottom > innerHeight).map(x => x[0]).concat(
@@ -1958,6 +2136,64 @@ def navigation(browser, image: Path) -> None:
                 page.keyboard.up("Control")
             f, d = step(pinch)
             check("trackpad pinch (ctrl+wheel) zooms", f > 1.05, f"x{f:.3f}")
+
+        # the menu of a point goes as soon as the photo or the point moves away from under it
+        page.evaluate("() => CS.app.viewer.fit()")
+        tap = page.touchscreen.tap if touch else page.mouse.click
+        tap(cx, cy)
+        wait_points(page, 1)
+
+        def spot():
+            p = page.evaluate("() => CS.app.viewer.toScreen(Object.values(CS.app.store.getState().points).flat()[0])")
+            return box["x"] + p["x"], box["y"] + p["y"]
+
+        def opened() -> bool:
+            """Whether the menu is there and stays: its buttons are in place, a late click of the tap is over."""
+            settle(page, ".radial-menu--open .radial-menu__item")
+            page.wait_for_function("() => document.querySelector('.radial-menu').getAnimations({ subtree: true }).length === 0")
+            page.wait_for_timeout(300)
+            return page.locator(".radial-menu--open").count() == 1
+
+        def drag(x, y, button="left"):
+            """A drag of 60, 40 px from there: one finger, or the mouse."""
+            if touch:
+                send("touchStart", [(x, y)])
+                for k in range(1, 6):
+                    send("touchMove", [(x + 12 * k, y + 8 * k)])
+                send("touchEnd", [])
+            else:
+                page.mouse.move(x, y)
+                page.mouse.down(button=button)
+                page.mouse.move(x + 60, y + 40, steps=5)
+                page.mouse.up(button=button)
+
+        def two_fingers():
+            for t, d in (("touchStart", 40), ("touchMove", 50), ("touchMove", 60)):
+                send(t, [(cx - d, cy + 150), (cx + d, cy + 150)])
+            send("touchEnd", [])
+
+        moves = {"a swipe": lambda: drag(cx - 100, cy + 150), "a pinch": two_fingers} if touch else {
+            "a right drag": lambda: drag(cx - 100, cy + 150, "right"),
+            "a wheel zoom": lambda: (page.mouse.move(cx - 100, cy + 150), page.mouse.wheel(0, -100)),
+            "a trackpad swipe": lambda: (page.mouse.move(cx - 100, cy + 150), page.wait_for_timeout(400), page.mouse.wheel(30, 20))}
+        moves |= {"dragging the point": lambda: drag(*spot()), "undo in the toolbar": lambda: page.click('[data-action="undo"]')}
+        # touch: the browser sends a click after the tap, when the opening menu's buttons are still at the finger
+        n = counts(page)
+        tap(*spot())
+        check(f"{kind}: the tap that opens a point's menu presses none of its buttons", opened() and counts(page) == n, f"{n} -> {counts(page)}")
+        page.keyboard.press("Escape")
+        for what, move in moves.items():
+            tap(*spot())
+            opened()
+            before = spot()
+            move()
+            try:
+                page.wait_for_function("() => !document.querySelector('.radial-menu--open')", timeout=2000)
+                closed = True
+            except PlaywrightTimeout:
+                closed = False
+                page.keyboard.press("Escape")
+            check(f"{kind}: {what} closes the point's menu", closed and spot() != before, f"closed: {closed}, {before} -> {spot()}")
         ctx.close()
 
 
@@ -2050,7 +2286,8 @@ def main() -> int:
         if not image.exists() or truth is None:
             print(f"needs {args.image} in examples/ and in data/annotations.jsonl (or --synthetic)", file=sys.stderr)
             return 2
-        shutil.copy(reference, ann)
+        # without the saved cards of the photo with two cards: the sections cards and saved annotate it from the start
+        ann.write_text("".join(line for line in reference.read_text().splitlines(keepends=True) if f'"{two_cards}"' not in line))
 
         port = free_port()
         srv = start_server(port, ann)
@@ -2064,6 +2301,7 @@ def main() -> int:
                     "upload": lambda: upload_mode(browser, base, image),
                     "static": lambda: static_mode(browser, image, truth, tmp, args.shots),
                     "corners": lambda: corner_kinds(browser, image, truth, args.shots),
+                    "helpers": lambda: helpers(browser, image, truth, args.shots),
                     "cards": lambda: several_cards(browser, base, two_cards),
                     "saved": lambda: saved_cards(browser, base, ann, two_cards),
                     "edges": lambda: edge_grid(browser, image, truth, args.shots),

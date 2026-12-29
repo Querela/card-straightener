@@ -25,6 +25,7 @@ export const BUTTON_KEYS = [
   { button: '[data-slot="2"]', key: '3' },
   { button: '[data-slot="3"]', key: '4' },
   { button: '[data-action="image-edges"]', key: 'E', press: 'e' },
+  { button: '[data-action="helpers-toggle"]', key: 'S', press: 's' },
   ...MEASURE_KEYS,
   // minimap and side panel
   { button: '.minimap [data-action="fit"]', key: 'F' },

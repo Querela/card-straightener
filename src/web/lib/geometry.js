@@ -107,6 +107,19 @@ function clipLine(l, r) {
   return best;
 }
 
+/** The part of the segment ab inside a rectangle, null if it is all outside. @param {Point} a @param {Point} b @param {{x0: number, y0: number, x1: number, y1: number}} r @returns {[Point, Point] | null} */
+function clipSegment(a, b, r) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  let t0 = 0, t1 = 1;
+  // each side of the rectangle: how fast the segment leaves through it, and how far inside a is
+  for (const [out, inside] of [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]]) {
+    if (out === 0) { if (inside < 0) return null; continue; }
+    if (out < 0) t0 = Math.max(t0, inside / out);
+    else t1 = Math.min(t1, inside / out);
+  }
+  return t0 > t1 ? null : [{ x: a.x + t0 * dx, y: a.y + t0 * dy }, { x: a.x + t1 * dx, y: a.y + t1 * dy }];
+}
+
 /** @param {Point} p @param {Point} q */
 function dist(p, q) {
   return Math.hypot(p.x - q.x, p.y - q.y);
@@ -357,7 +370,7 @@ function pathLength(pts, closed = false) {
 }
 
 export {
-  EPS, normalizeLine, lineThrough, fitLine, signedDistance, intersect, clipLine, dist, sortAlong, neighbourLines,
+  EPS, normalizeLine, lineThrough, fitLine, signedDistance, intersect, clipLine, clipSegment, dist, sortAlong, neighbourLines,
   orderCorners, isConvex, quadDiagonal, sidePoints, solve, homography, applyH, invert3,
   niceStep, gridSteps, closestOnSegment, insidePolygon, polygonOffset, nearestSide, polygonArea, pathLength,
 };

@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Placement helpers mockup</title>
+<meta name="claude:search" content="Interactive mockup of a corner picker for photos of trading cards. Tries out helpers for placing points on a card side that is hidden behind another card: the expected side, corner angles, helper lines, copying a side and parallels. Dark image editor with a photo canvas, floating panels and a side panel to compare variants.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/*CSS*/
+/* only for the mockup */
+.app { height: 100%; }
+.viewer { cursor: crosshair; }
+.stack { position: absolute; z-index: var(--z-panel); top: var(--space-2); left: var(--space-3); right: var(--space-3); display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); pointer-events: none; }
+.stack > section { position: relative; top: auto; left: auto; max-width: 100%; pointer-events: auto; }
+.measure-panel, .edge-panel { background: rgb(0 0 0 / 0.72); padding-left: var(--space-1); }
+#measure { display: grid; justify-items: start; }
+.helpers { display: grid; gap: var(--space-1); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.measure-panel__button:disabled, .edge-panel__button:disabled { opacity: 0.45; cursor: default; }
+.menu { position: relative; }
+.menu > div { position: absolute; top: calc(100% + 4px); left: 0; width: 330px; padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.6); font-size: var(--text-s); }
+.lines { display: grid; gap: var(--space-1); }
+.lines:empty { display: none; }
+.lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--color-border); }
+.lines b { min-width: 5.2em; font-weight: 600; color: #ffe066; }
+.lines input, .offset { width: 70px; min-height: 30px; padding: 2px 6px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg); font-variant-numeric: tabular-nums; }
+.lines .measure-panel__button { min-height: 30px; }
+.side { flex: none; width: var(--side-w); overflow-y: auto; border-left: 1px solid var(--color-border); background: var(--color-surface); padding: var(--space-3); }
+.side h2 { margin: var(--space-4) 0 var(--space-1); font-size: var(--text-l); }
+.side h2:first-child { margin-top: 0; }
+.side p { margin: 0 0 var(--space-2); color: var(--color-muted); font-size: var(--text-m); }
+.side fieldset { margin: 0 0 var(--space-2); padding: 0; border: 0; }
+.side legend { padding: 0; font-size: var(--text-s); color: var(--color-muted); }
+.side fieldset label { display: flex; gap: 6px; align-items: baseline; padding: 3px 0; font-size: var(--text-m); cursor: pointer; }
+.side input[type=radio] { accent-color: var(--color-accent); translate: 0 2px; margin: 0; }
+.result { padding: var(--space-2); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg); font-size: var(--text-m); min-height: 5.6em; font-variant-numeric: tabular-nums; }
+.result .warn { color: var(--color-warn); }
+.toolbar h1 { margin: 0; font-size: var(--text-l); white-space: nowrap; }
+@media (max-width: 800px) {
+  .app__main { flex-direction: column; }
+  .side { width: auto; height: 38%; border-left: 0; border-top: 1px solid var(--color-border); }
+  .menu > div { width: 290px; }
+}
+</style>
+</head>
+<body class="app">
+<header class="toolbar">
+  <div class="toolbar__group"><h1>Placement helpers · mockup</h1></div>
+  <div class="toolbar__group" role="group" aria-label="Scene">
+    <button class="toolbar__button" data-scene="photo" title="image24: only rotated">Photo</button>
+    <button class="toolbar__button" data-scene="tilt" title="The same picture seen at an angle, computed; the true hidden side is known">Tilted card</button>
+  </div>
+  <div class="toolbar__group">
+    <button class="toolbar__button toolbar__button--icon" data-do="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+    <button class="toolbar__button toolbar__button--icon" data-do="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+    <button class="toolbar__button" data-do="restart" title="Three sides placed, the right one empty, no helper lines">Start again</button>
+    <button class="toolbar__button" data-do="fit" title="Show the whole card (F)">Fit</button>
+    <button class="toolbar__button" data-do="zoomin" title="Zoom in" aria-label="Zoom in">+</button>
+    <button class="toolbar__button" data-do="zoomout" title="Zoom out" aria-label="Zoom out">−</button>
+  </div>
+</header>
+<main class="app__main">
+  <div class="viewer" id="viewer">
+    <canvas class="viewer__canvas" id="canvas" tabindex="0" aria-label="Photo with the points"></canvas>
+    <div class="stack">
+      <section class="edge-panel" aria-label="Edges" id="edges"></section>
+      <section class="measure-panel" aria-label="Measuring" id="measure"></section>
+      <section class="measure-panel" aria-label="Helpers" id="own" hidden></section>
+    </div>
+  </div>
+  <aside class="side" id="side">
+    <h2>Result</h2>
+    <div class="result" id="result" aria-live="polite"></div>
+    <h2>Compare the variants</h2>
+    <p>These choices are only for the mockup. The buttons on the photo are what the picker could get.</p>
+    <div id="variants"></div>
+    <h2>Mouse and keys</h2>
+    <p>Click adds a point to the active side, drag moves one. Right drag pans, the wheel zooms. Arrow keys move the selected point by 1 px, with <kbd>Shift</kbd> by 0.1 px. <kbd>Del</kbd> removes it. <kbd>1</kbd>–<kbd>4</kbd> choose the side. <kbd>Ctrl</kbd> pauses snapping.</p>
+  </aside>
+</main>
+<footer class="status-bar"><span class="status-bar__text" id="status"></span></footer>
+<script type="module">
+/*GEOMETRY*/
+/*SCENES*/
+
+// ==========================================================================
+// Section: calculations — pure, without the page; could move to src/web/lib/
+// A frame says where lengths and angles are taken: in the photo as it is, or on the plane of a card
+// whose four corners are known. `to` and `from` map points between the photo and the frame.
+// ==========================================================================
+
+const EDGES = ['top', 'right', 'bottom', 'left'];
+const OPPOSITE = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+const NEIGHBOURS = { top: ['left', 'right'], right: ['top', 'bottom'], bottom: ['left', 'right'], left: ['top', 'bottom'] };
+const CORNERS = { TL: ['top', 'left'], TR: ['top', 'right'], BR: ['bottom', 'right'], BL: ['bottom', 'left'] };
+const CARD = 63 / 88;
+const DEG = 180 / Math.PI;
+const PHOTO_FRAME = { to: (p) => p, from: (p) => p };
+
+const add = (p, d, k = 1) => ({ x: p.x + d.x * k, y: p.y + d.y * k });
+const sub = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
+const dot = (p, q) => p.x * q.x + p.y * q.y;
+const unit = (d) => { const n = Math.hypot(d.x, d.y) || 1; return { x: d.x / n, y: d.y / n }; };
+const mean = (pts) => ({ x: pts.reduce((t, p) => t + p.x, 0) / pts.length, y: pts.reduce((t, p) => t + p.y, 0) / pts.length });
+const dirOf = (l) => ({ x: -l[1], y: l[0] });
+/** The line through p with direction d. */
+const lineAt = (p, d) => lineThrough(p, add(p, unit(d)));
+const project = (l, p) => { const d = signedDistance(l, p); return { x: p.x - d * l[0], y: p.y - d * l[1] }; };
+/** Angle from line direction a to b, in degrees, −90 to 90. */
+const between = (a, b) => { let t = (Math.atan2(b.y, b.x) - Math.atan2(a.y, a.x)) * DEG; t = ((t % 180) + 180) % 180; return t > 90 ? t - 180 : t; };
+
+/** The plane of a saved card: its corners become a rectangle of real proportions, about as large as in the photo. */
+function planeOf(quad) {
+  const [a, b, c, d] = quad, h = (dist(a, d) + dist(b, c)) / 2, w = h * CARD;
+  const H = homography(quad, [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }]), back = invert3(H);
+  return { to: (p) => applyH(H, p), from: (p) => applyH(back, p) };
+}
+
+/** Width : height of a card as it is in the photo. */
+const proportions = ([a, b, c, d]) => (dist(a, b) + dist(d, c)) / (dist(a, d) + dist(b, c));
+
+/** The lines of all sides with 2 or more points, in the frame. */
+function sideLines(points, frame) {
+  const out = {};
+  for (const e of EDGES) if (points[e].length > 1) out[e] = fitLine(points[e].map(frame.to))?.line;
+  return out;
+}
+
+/**
+ * Where a side should be, from the other three.
+ *
+ * Flow: the length of the opposite side → the distance by the proportions → the direction → the line.
+ * @returns the line in the frame with its two corners, or null; `diverge`: angle between the neighbours, degrees
+ */
+function expectedSide(lines, edge, ratio, direction) {
+  const opp = lines[OPPOSITE[edge]], [n1, n2] = NEIGHBOURS[edge].map((e) => lines[e]);
+  if (!opp || !n1 || !n2) return null;
+  // 1. the opposite side ends at the neighbours
+  const a = intersect(opp, n1), b = intersect(opp, n2);
+  if (!a || !b) return null;
+  // 2. a missing left or right side is a card width away, top or bottom a card height
+  const upright = edge === 'left' || edge === 'right';
+  const away = dist(a, b) * (upright ? ratio : 1 / ratio);
+  // 3. parallel to the opposite side, or at 90° to the mean direction of the neighbours
+  const d1 = dirOf(n1), d2 = dirOf(n2), across = unit(dot(d1, d2) < 0 ? sub(d1, d2) : add(d1, d2));
+  const dir = direction === 'parallel' ? unit(sub(b, a)) : { x: -across.y, y: across.x };
+  // 4. away from the card's opposite side: right and bottom lie at higher x and y
+  let n = { x: -dir.y, y: dir.x };
+  const outward = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }[edge];
+  if (dot(n, outward) < 0) n = { x: -n.x, y: -n.y };
+  const line = lineAt(add(mean([a, b]), n, away), dir);
+  const c1 = intersect(line, n1), c2 = intersect(line, n2);
+  return c1 && c2 ? { line, ends: [c1, c2], diverge: Math.abs(between(d1, d2)) } : null;
+}
+
+/** Interior angle at each corner whose two sides have lines, with the directions along both sides. */
+function cornerAngles(lines, points, frame) {
+  const out = {};
+  const near = EDGES.filter((e) => points[e].length).map((e) => mean(points[e].map(frame.to)));
+  for (const [name, [e1, e2]] of Object.entries(CORNERS)) {
+    if (!lines[e1] || !lines[e2]) continue;
+    const at = intersect(lines[e1], lines[e2]);
+    if (!at || near.length < 3) continue;
+    const [u, v] = [e1, e2].map((e) => { const d = dirOf(lines[e]), m = mean(points[e].map(frame.to)); return dot(d, sub(m, at)) < 0 ? { x: -d.x, y: -d.y } : d; });
+    out[name] = { at, u, v, edges: [e1, e2], angle: Math.acos(Math.max(-1, Math.min(1, dot(unit(u), unit(v))))) * DEG };
+  }
+  return out;
+}
+
+/** The second end of a helper line with a fixed length and/or angle; `base`: direction that 0° stands for. */
+function lockedEnd(a, b, { len, angle }, base) {
+  let d = sub(b, a);
+  if (angle !== null) {
+    const t = Math.atan2(base.y, base.x) + angle / DEG, u = { x: Math.cos(t), y: Math.sin(t) }, k = dot(d, u);
+    d = { x: u.x * k, y: u.y * k };
+    if (Math.hypot(d.x, d.y) < 1e-6) d = u;
+  }
+  return len === null ? add(a, d) : add(a, unit(d), len);
+}
+
+/**
+ * Where a point goes with snapping on. Everything in px of the screen.
+ * @param targets {line?, at?, name}: lines, and single places such as ends @param reach px
+ */
+function snap(p, targets, reach) {
+  const lines = targets.filter((t) => t.line && Math.abs(signedDistance(t.line, p)) <= reach);
+  // 1. places first: ends of helper lines, and crossings at a clear angle (nearly parallel lines meet anywhere)
+  const places = targets.filter((t) => t.at);
+  lines.forEach((s, i) => lines.slice(i + 1).forEach((t) => {
+    const at = Math.abs(between(dirOf(s.line), dirOf(t.line))) > 10 && intersect(s.line, t.line);
+    if (at) places.push({ at, name: `${s.name} × ${t.name}` });
+  }));
+  const best = (list, d) => list.map((t) => ({ t, d: d(t) })).sort((s, t) => s.d - t.d)[0];
+  const place = best(places, (t) => dist(t.at, p));
+  if (place && place.d <= reach) return { p: place.t.at, name: place.t.name };
+  // 2. then the nearest line
+  const line = best(lines, (t) => Math.abs(signedDistance(t.line, p)));
+  return line ? { p: project(line.t.line, p), name: line.t.name } : { p, name: '' };
+}
+
+// ==========================================================================
+// Section: state
+// ==========================================================================
+
+const XY = (list) => list.map(([x, y]) => ({ x, y }));
+const fresh = () => ({
+  scene: 'photo', active: 'right', points: Object.fromEntries(EDGES.map((e) => [e, XY(SCENES.photo.points[e])])),
+  helpers: [], count: 0,
+});
+let S = fresh();                       // what undo covers
+let sel = null;                        // {edge, i} | {helper, end: 'a' | 'b'}
+const on = { expected: true, angles: true, parallels: true, snap: false, lines: false }; // lines: their tools are open, the lines themselves are always drawn
+const variant = { place: 'measure', reference: 'saved', direction: 'parallel', angles: 'all', parallels: 'points', copy: 'expected' };
+let past = [], future = [];
+let tool = null;                       // null | {kind: 'measure', a, b} | {kind: 'group', src, dst, start, by}
+let hover = null, snapped = null, drag = null, ctrl = false, shift = false, menuOpen = false, angleTo = 'photo', offsetPx = 100;
+let view = { scale: 1, tx: 0, ty: 0 };
+const $ = (id) => document.getElementById(id);
+const canvas = $('canvas'), ctx = canvas.getContext('2d'), viewer = $('viewer');
+const NAME = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
+const colour = Object.fromEntries(EDGES.map((e) => [e, getComputedStyle(document.documentElement).getPropertyValue(`--edge-${e}`).trim()]));
+const YELLOW = '#ffe066', WARN = '#ffb300', OK = '#7ddc82', WHITE = '#fff';
+const pictures = Object.fromEntries(Object.entries(SCENES).map(([k, s]) => { const i = new Image(); i.onload = () => redraw(); i.src = s.src; return [k, i]; }));
+
+const copyOf = (o) => JSON.parse(JSON.stringify(o));
+/** Call before a change: one undo step. */
+function remember() { past.push(copyOf(S)); if (past.length > 200) past.shift(); future = []; }
+function step(from, to) { if (!from.length) return; to.push(copyOf(S)); S = from.pop(); sel = null; tool = null; redraw(); }
+
+const saved = () => XY(SCENES[S.scene].saved);
+const frame = () => (variant.reference === 'plane' ? planeOf(saved()) : PHOTO_FRAME);
+const ratio = () => (variant.reference === 'saved' ? proportions(saved()) : CARD);
+const toS = (p) => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty });
+const toI = (p) => ({ x: (p.x - view.tx) / view.scale, y: (p.y - view.ty) / view.scale });
+
+/** The points with the one that a click would add now, so that angles and parallels react before the click. */
+function livePoints() {
+  const e = S.active;
+  if (tool || drag || !hover || S.points[e].length !== 1) return S.points;
+  return { ...S.points, [e]: [...S.points[e], snapped?.p || hover] };
+}
+
+/** What a point can snap to, on the screen. @param own points of the same side that stay where they are */
+function targets(edge, own, forHelper = null) {
+  const F = frame(), lines = sideLines(S.points, F), out = [];
+  /** A line of the frame, as it lies on the screen. */
+  const line = (l, at, name) => { const d = dirOf(l), p = project(l, at); out.push({ line: lineThrough(toS(F.from(add(p, d, -200))), toS(F.from(add(p, d, 200)))), name }); };
+  if (edge) {
+    const x = on.expected && expectedSide(lines, edge, ratio(), variant.direction), opp = lines[OPPOSITE[edge]];
+    if (x) line(x.line, mean(x.ends), 'expected side');
+    if (on.parallels && opp && own.length) { const m = mean(own.map(F.to)); line(lineAt(m, dirOf(opp)), m, `parallel to ${OPPOSITE[edge]}`); }
+    if (on.angles && own.length) for (const n of NEIGHBOURS[edge]) if (lines[n]) { const m = mean(own.map(F.to)), d = dirOf(lines[n]); line(lineAt(m, { x: -d.y, y: d.x }), m, `90° to ${n}`); }
+  } else { // helper lines start at what is there
+    for (const e of EDGES) { if (lines[e]) line(lines[e], F.to(S.points[e][0]), `${e} side`); for (const p of S.points[e]) out.push({ at: toS(p), name: `${e} point` }); }
+    for (const c of Object.values(cornerAngles(lines, S.points, F))) out.push({ at: toS(F.from(c.at)), name: 'corner' });
+  }
+  for (const h of S.helpers) {
+    if (h === forHelper) continue;
+    out.push({ line: lineThrough(toS(h.a), toS(h.b)), name: h.name.toLowerCase() }, { at: toS(h.a), name: `end of ${h.name.toLowerCase()}` }, { at: toS(h.b), name: `end of ${h.name.toLowerCase()}` });
+  }
+  return out;
+}
+
+function snapTo(p, edge, own, forHelper) {
+  if (!on.snap || ctrl) return { p, name: '' };
+  const r = snap(toS(p), targets(edge, own, forHelper).filter((t) => t.at || t.line), 10);
+  return r.name ? { p: toI(r.p), name: r.name } : { p, name: '' };
+}
+
+/** 0° for helper lines: along the photo, or along a side. */
+function baseDir(to = angleTo) {
+  const l = to !== 'photo' && sideLines(S.points, frame())[to];
+  if (!l) return { x: 1, y: 0 };
+  const d = dirOf(l), along = to === 'top' || to === 'bottom' ? d.x : d.y; // sides run right and down
+  return along < 0 ? { x: -d.x, y: -d.y } : d;
+}
+/** Length and angle of a helper line, as shown. */
+function sizes(h) {
+  const F = frame(), a = F.to(h.a), b = F.to(h.b), d = sub(b, a), z = baseDir(h.to);
+  let t = (Math.atan2(d.y, d.x) - Math.atan2(z.y, z.x)) * DEG;
+  t = ((t % 180) + 180) % 180;
+  return { len: Math.hypot(d.x, d.y), angle: t > 179.95 ? 0 : t };
+}
+function fixEnd(h, moved) {
+  const F = frame(), a = F.to(h.a), b = F.to(moved), s = sizes(h);
+  return F.from(lockedEnd(a, b, { len: h.lockLen ? h.len ?? s.len : null, angle: h.lockAngle ? h.angle ?? s.angle : null }, baseDir(h.to)));
+}
+function addHelper(a, b, to = angleTo) {
+  remember();
+  S.count += 1;
+  S.helpers.push({ name: `Line ${S.count}`, a, b, to, pinned: true, lockLen: false, lockAngle: false });
+}
+
+/** The side that a group move starts from and where it goes. */
+function groupPlan() {
+  const e = S.active, o = OPPOSITE[e];
+  return S.points[e].length >= 2 ? { src: e, dst: o } : S.points[o].length >= 2 ? { src: o, dst: e } : null;
+}
+function startGroup(src, dst) {
+  tool = { kind: 'group', src, dst, start: null, base: { x: 0, y: 0 }, by: { x: 0, y: 0 }, name: '' };
+  if (src !== dst && variant.copy === 'expected') {
+    const F = frame(), lines = sideLines(S.points, F), x = expectedSide(lines, dst, ratio(), variant.direction);
+    if (x) { const m = mean(S.points[src].map(F.to)); tool.base = tool.by = sub(project(x.line, m), m); }
+  }
+  S.active = dst;
+}
+function moveGroup(p) {
+  const F = frame(), t = tool;
+  if (!t.start) t.start = p;
+  let by = add(t.base, sub(F.to(p), F.to(t.start)));
+  const pts = S.points[t.src].map(F.to), l = fitLine(pts).line, n = { x: l[0], y: l[1] };
+  t.name = '';
+  if (shift) { const k = dot(by, n); by = { x: n.x * k, y: n.y * k }; }
+  if (on.snap && !ctrl) { // the middle of the group snaps
+    const m = mean(pts), at = F.from(add(m, by)), r = snapTo(at, t.dst, []);
+    if (r.name) { by = sub(F.to(r.p), m); t.name = r.name; }
+  }
+  t.by = by;
+}
+const groupPoints = (t) => { const F = frame(); return S.points[t.src].map((p) => F.from(add(F.to(p), t.by))); };
+function dropGroup() {
+  const pts = groupPoints(tool), { dst } = tool;
+  remember(); S.points[dst] = pts; S.active = dst; tool = null; sel = null;
+}
+
+// ==========================================================================
+// Section: drawing
+// ==========================================================================
+
+function stroke(pts, color, width = 1.5, dash = [], halo = true) {
+  ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.setLineDash(dash);
+  if (halo) { ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = width + 2; ctx.stroke(); }
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); ctx.setLineDash([]);
+}
+function text(s, p, color, align = 'left') {
+  ctx.font = '600 12px system-ui, sans-serif'; ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3.5; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.strokeText(s, p.x, p.y); ctx.fillStyle = color; ctx.fillText(s, p.x, p.y);
+}
+const signed = (v, n = 1) => (Math.abs(v) < 0.5 / 10 ** n ? (0).toFixed(n) : `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(n)}`);
+/** A line of the frame across the whole view. */
+function frameLine(F, l, near, color, width, dash) {
+  const p = project(l, near), d = dirOf(l), s = lineThrough(toS(F.from(add(p, d, -200))), toS(F.from(add(p, d, 200))));
+  const seg = s && clipLine(s, { x0: -5, y0: -5, x1: canvas.clientWidth + 5, y1: canvas.clientHeight + 5 });
+  if (seg) stroke(seg, color, width, dash);
+}
+
+/**
+ * The parallels of the active side: how far it turns away from the opposite one.
+ * Flow: the two directions → the gap at the ends of the side → the lines of the chosen variant → the text.
+ */
+function drawParallels(F, lines, points) {
+  const e = S.active, opp = lines[OPPOSITE[e]], own = lines[e], c = colour[OPPOSITE[e]];
+  if (!opp || !points[e].length) return;
+  const pts = points[e].map(F.to), dir = dirOf(opp), m = mean(pts);
+  // 1. one point: only the direction to aim for
+  if (!own) { frameLine(F, lineAt(pts[0], dir), pts[0], c, 1.25, [7, 5]); return; }
+  // 2. the gap over the whole side, between its corners where the neighbours are known
+  const turn = between(dir, dirOf(own)), ends = NEIGHBOURS[e].map((n) => lines[n] && intersect(own, lines[n])).filter(Boolean);
+  const [p, q] = ends.length === 2 ? ends : [pts[0], pts[pts.length - 1]];
+  const da = Math.abs(signedDistance(opp, p)), db = Math.abs(signedDistance(opp, q)), gap = Math.abs(da - db);
+  // 3. the lines
+  if (variant.parallels === 'points') for (const x of pts) frameLine(F, lineAt(x, dir), x, c, 1.25, [7, 5]);
+  if (variant.parallels === 'middle') frameLine(F, lineAt(m, dir), m, c, 1.25, [7, 5]);
+  if (variant.parallels === 'wedge') {
+    const l = lineAt(p, dir), far = project(l, q), W = [p, q, far].map((x) => toS(F.from(x)));
+    ctx.beginPath(); W.forEach((x, i) => (i ? ctx.lineTo(x.x, x.y) : ctx.moveTo(x.x, x.y))); ctx.closePath();
+    ctx.fillStyle = 'rgba(255,179,0,0.4)'; ctx.fill();
+    frameLine(F, l, p, c, 1.25, [7, 5]);
+  }
+  // 4. in words, beside the middle of the side
+  const wide = da > db ? NEIGHBOURS[e][0] : NEIGHBOURS[e][1];
+  const s = Math.abs(turn) < 0.05 ? `parallel to ${OPPOSITE[e]}` : `${Math.abs(turn).toFixed(2)}° to ${OPPOSITE[e]} · ${gap.toFixed(1)} px wider at the ${wide}`;
+  const at = toS(F.from(m));
+  text(s, { x: at.x + 14, y: at.y }, Math.abs(turn) < 0.25 ? OK : WARN);
+}
+
+function drawAngles(F, lines, points) {
+  for (const c of Object.values(cornerAngles(lines, points, F))) {
+    if (variant.angles === 'side' && !c.edges.includes(S.active)) continue;
+    const at = toS(F.from(c.at)), [u, v] = [c.u, c.v].map((d) => unit(sub(toS(F.from(add(c.at, d, 40))), at)));
+    const off = c.angle - 90, color = Math.abs(off) <= 0.3 ? OK : WARN, r = 34, a0 = Math.atan2(u.y, u.x), a1 = Math.atan2(v.y, v.x);
+    let sweep = a1 - a0; while (sweep > Math.PI) sweep -= 2 * Math.PI; while (sweep < -Math.PI) sweep += 2 * Math.PI;
+    for (const [w, k] of [[4, 'rgba(0,0,0,0.6)'], [2, color]]) { ctx.beginPath(); ctx.arc(at.x, at.y, r, a0, a1, sweep < 0); ctx.strokeStyle = k; ctx.lineWidth = w; ctx.stroke(); }
+    const mid = unit(add(u, v)), t = add(at, mid, r + 12);
+    text(`${c.angle.toFixed(1)}°`, { x: t.x, y: t.y - 7 }, color, mid.x < 0 ? 'right' : 'left');
+    text(`${signed(off)}°`, { x: t.x, y: t.y + 8 }, '#d5d8de', mid.x < 0 ? 'right' : 'left');
+  }
+}
+
+function drawHelper(h, live) {
+  const a = toS(h.a), b = toS(h.b), l = lineThrough(a, b);
+  if (!l) return;
+  const seg = clipLine(l, { x0: -5, y0: -5, x1: canvas.clientWidth + 5, y1: canvas.clientHeight + 5 });
+  if (seg && !live) stroke(seg, 'rgba(255,224,102,0.75)', 1, [2, 5]);
+  stroke([a, b], YELLOW, 1.75, live ? [5, 4] : []);
+  for (const [k, p] of [['a', a], ['b', b]]) {
+    ctx.beginPath();
+    if (h.pinned) ctx.rect(p.x - 4, p.y - 4, 8, 8); else ctx.arc(p.x, p.y, 5.5, 0, 7);
+    const chosen = sel?.helper === h && sel.end === k;
+    ctx.fillStyle = h.pinned ? YELLOW : 'rgba(0,0,0,0.6)'; ctx.fill(); ctx.strokeStyle = chosen ? WHITE : h.pinned ? '#000' : YELLOW; ctx.lineWidth = h.pinned ? 1 : 2; ctx.stroke();
+  }
+  const s = sizes(h), m = mean([a, b]);
+  text(`${h.name ? `${h.name} · ` : ''}${s.len.toFixed(1)} px · ${s.angle.toFixed(1)}° to ${h.to}`, { x: m.x + 10, y: m.y - 12 }, YELLOW);
+}
+
+/** Flow: photo → saved card → sides → aids → helper lines → points → what a click or drag does now. */
+function draw() {
+  const dpr = devicePixelRatio || 1, w = viewer.clientWidth, h = viewer.clientHeight, sc = SCENES[S.scene];
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); canvas.style.width = `${w}px`; canvas.style.height = `${h}px`; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  // 1. the photo, pixel centres at whole numbers as in the picker
+  const o = toS({ x: -0.5, y: -0.5 });
+  ctx.imageSmoothingEnabled = view.scale < 2;
+  if (pictures[S.scene].complete) ctx.drawImage(pictures[S.scene], o.x, o.y, sc.w * view.scale, sc.h * view.scale);
+  // 2. the saved card
+  const quad = saved().map(toS); stroke([...quad, quad[0]], 'rgba(238,240,244,0.8)', 1.25, [2, 4], false);
+  text('Saved card 1', add(mean(quad), { x: 0, y: 48 }), '#eef0f4', 'center');
+  // 3. the sides
+  const F = frame(), points = livePoints(), lines = sideLines(points, F);
+  for (const e of EDGES) if (lines[e]) frameLine(F, lines[e], F.to(points[e][0]), colour[e], e === S.active ? 2 : 1.5, points === S.points || e !== S.active ? [] : [3, 4]);
+  // 4. the aids
+  const x = on.expected && expectedSide(sideLines(S.points, F), S.active, ratio(), variant.direction);
+  if (x) {
+    const [p, q] = x.ends.map((c) => toS(F.from(c)));
+    stroke([p, q], colour[S.active], 2.5, [12, 7]);
+    const at = add(p, sub(q, p), 0.72);
+    text('expected side', { x: at.x + 12, y: at.y }, colour[S.active]);
+  }
+  if (on.parallels && tool?.kind !== 'group') drawParallels(F, lines, points);
+  if (on.angles) drawAngles(F, lines, points);
+  // 5. helper lines, and the measurement
+  for (const l of S.helpers) drawHelper(l);
+  if (tool?.kind === 'measure' && tool.a) drawHelper({ name: '', a: tool.a, b: tool.b || snapped?.p || hover || tool.a, to: angleTo, pinned: false }, !tool.b);
+  // 6. the points
+  for (const e of EDGES) S.points[e].forEach((p, i) => {
+    const q = toS(p), chosen = sel?.edge === e && sel.i === i;
+    ctx.beginPath(); ctx.arc(q.x, q.y, chosen ? 7 : 5.5, 0, 7); ctx.fillStyle = colour[e]; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = chosen ? WHITE : 'rgba(0,0,0,0.8)'; ctx.stroke();
+  });
+  // 7. a moving group: ghosts, and how far it is from where it came
+  if (tool?.kind === 'group') {
+    const g = groupPoints(tool), c = colour[tool.dst], gs = g.map(toS), l = lineThrough(gs[0], gs[1]);
+    const seg = clipLine(l, { x0: -5, y0: -5, x1: w + 5, y1: h + 5 }); if (seg) stroke(seg, c, 1.5, [4, 4]);
+    for (const p of gs) { ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 7); ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = c; ctx.stroke(); }
+    const from = toS(mean(S.points[tool.src])), to = toS(mean(g));
+    stroke([from, to], WHITE, 1.25, [5, 4]);
+    text(`${Math.hypot(tool.by.x, tool.by.y).toFixed(1)} px${tool.name ? ` · ${tool.name}` : ''}`, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 - 12 }, WHITE, 'center');
+  }
+  // 8. what a point has snapped to
+  if (snapped?.name && tool?.kind !== 'group') {
+    const q = toS(snapped.p);
+    ctx.beginPath(); ctx.arc(q.x, q.y, 10, 0, 7); ctx.strokeStyle = WHITE; ctx.lineWidth = 1.5; ctx.stroke();
+    text(snapped.name, { x: q.x + 15, y: q.y - 15 }, WHITE);
+  }
+}
+
+// ==========================================================================
+// Section: controls
+// ==========================================================================
+
+const SWITCHES = [
+  ['expected', 'Expected side', 'Dashed line where the active side should be, from the other three and the proportions'],
+  ['angles', 'Corner angles', 'The angle at each corner and its difference to 90°'],
+  ['parallels', 'Parallels', 'Dashed lines through the points of the active side, parallel to the opposite one'],
+  ['snap', 'Snap', 'Points jump to the lines shown when they are near (Ctrl pauses it)'],
+  ['lines', 'Helper lines', 'Shows the tools for lines of your own that points can snap to'],
+];
+const VARIANTS = [
+  ['place', 'Place of the controls', [['measure', 'In the measuring panel, as a second row'], ['menu', 'Helpers ▾ in the edges panel'], ['own', 'A panel of their own']]],
+  ['reference', 'Expected size and angles from', [['card', 'A real card, 63 × 88 mm'], ['saved', 'The proportions of saved card 1'], ['plane', 'Saved card 1 as a ruler: also corrects a tilt if both cards lie flat']]],
+  ['direction', 'Direction of the expected side', [['parallel', 'Parallel to the opposite side'], ['right', 'At 90° to the neighbours']]],
+  ['angles', 'Corner angles', [['all', 'At all corners'], ['side', 'Only at the active side']]],
+  ['parallels', 'Parallels', [['points', 'Through every point of the side'], ['middle', 'One through the middle'], ['wedge', 'The gap filled']]],
+  ['copy', 'Copy a side: starts', [['expected', 'At the expected side'], ['original', 'On the original']]],
+];
+const button = (act, label, title, { active = false, off = false } = {}) => `<button type="button" class="measure-panel__button${active ? ' measure-panel__button--active' : ''}" data-do="${act}" title="${title}"${off ? ' disabled' : ''}>${label}</button>`;
+
+function helpersHTML() {
+  const g = groupPlan(), F = frame(), x = on.expected && expectedSide(sideLines(S.points, F), S.active, ratio(), variant.direction);
+  const bases = ['photo', ...EDGES].map((e) => `<option value="${e}"${angleTo === e ? ' selected' : ''}>${e === 'photo' ? 'the photo' : NAME[e]}</option>`).join('');
+  return `<div class="row">${SWITCHES.map(([k, label, title]) => button(`switch:${k}`, label, title, { active: on[k] }).replace('<button', `<button aria-pressed="${on[k]}"`)).join('')}</div><div class="row">`
+    + button('place', 'Place 2 points', 'Puts the active side on the expected line', { off: !x })
+    + button('copy', g ? `Copy ${NAME[g.src]} to ${NAME[g.dst]}` : 'Copy side', 'Moves a copy of the points as one group to the opposite side', { off: !g, active: tool?.kind === 'group' && tool.src !== tool.dst })
+    + button('move', `Move ${NAME[S.active]}`, 'Moves all points of the active side together', { off: S.points[S.active].length < 2, active: tool?.kind === 'group' && tool.src === tool.dst }) + '</div>'
+    + (on.lines ? '<div class="row">' + button('offset', `Line parallel to ${NAME[S.active]}`, 'A helper line beside the active side, at this distance (− : to the other side)', { off: S.points[S.active].length < 2 })
+    + `<label>at <input class="offset" id="offset" type="number" step="1" value="${offsetPx}" aria-label="Distance in px"> px</label>`
+    + `<label title="What 0° means for new helper lines">0° along <select class="toolbar__select" id="angle-to">${bases}</select></label></div>`
+    + `<div class="lines">${S.helpers.map((h, i) => { const s = sizes(h); return `<div><b>${h.name}</b>`
+      + `<label><input type="number" step="1" id="len-${i}" data-set="len" data-i="${i}" value="${s.len.toFixed(1)}" aria-label="Length of ${h.name}"> px</label>${button(`lockLen:${i}`, h.lockLen ? 'Fixed' : 'Free', 'Fixed: the length stays while the end is dragged', { active: h.lockLen })}`
+      + `<label><input type="number" step="0.1" id="ang-${i}" data-set="angle" data-i="${i}" value="${s.angle.toFixed(1)}" aria-label="Angle of ${h.name}">° to ${h.to}</label>${button(`lockAngle:${i}`, h.lockAngle ? 'Fixed' : 'Free', `Fixed: the angle to ${h.to === 'photo' ? 'the photo' : h.to} stays while the end is dragged`, { active: h.lockAngle })}`
+      + `${button(`pin:${i}`, h.pinned ? 'Pinned' : 'Unpinned', 'Pinned: it cannot be moved, clicks go through it', { active: h.pinned })}${button(`drop:${i}`, '✕', `Remove ${h.name}`)}</div>`; }).join('')}</div>` : '');
+}
+
+/** Sets the HTML only if it changed, and never under a pressed button or a field in use. */
+const shown = new Map();
+function html(el, s) {
+  if (shown.get(el) === s || el.contains(document.activeElement) && document.activeElement.matches('input,select')) return;
+  const focus = el.contains(document.activeElement) && document.activeElement.dataset.do;
+  el.innerHTML = s; shown.set(el, s);
+  if (focus) el.querySelector(`[data-do="${focus}"]`)?.focus();
+}
+
+function update() {
+  const where = variant.place;
+  html($('edges'), EDGES.map((e) => `<button type="button" class="edge-panel__button edge-panel__button--${e}${e === S.active ? ' edge-panel__button--active' : ''}${S.points[e].length > 1 ? ' edge-panel__button--done' : ''}" data-do="edge:${e}">${NAME[e]} <span class="edge-panel__count">${S.points[e].length}</span></button>`).join('')
+    + `<button type="button" class="edge-panel__button edge-panel__button--plain" data-do="clear" title="Removes the points of the active side">Clear ${NAME[S.active]}</button>`
+    + (where === 'menu' ? `<div class="menu"><button type="button" class="measure-panel__button${menuOpen ? ' measure-panel__button--active' : ''}" data-do="menu" aria-expanded="${menuOpen}">Helpers ▾</button>${menuOpen ? `<div class="helpers">${helpersHTML()}</div>` : ''}</div>` : ''));
+  const m = tool?.kind === 'measure', d = m && tool.a && (tool.b || snapped?.p || hover);
+  const s = d && sizes({ a: tool.a, b: d, to: angleTo });
+  const read = s ? `Distance ${s.len.toFixed(1)} px · ${s.angle.toFixed(1)}°` : m ? 'Click the first point' : hover ? `(${hover.x.toFixed(1)}, ${hover.y.toFixed(1)})` : 'Point at the photo';
+  html($('measure'), button('measure', 'Measure: Distance', 'Click two points (M)', { active: m }).replace(/^/, '<div class="row">') + button('keep', 'Keep as helper line', 'Keeps the measured distance as a line that points can snap to', { off: !(m && tool.b) }) + `<span class="measure-panel__readout"></span></div>` + (where === 'measure' ? `<div class="helpers">${helpersHTML()}</div>` : ''));
+  $('measure').querySelector('.measure-panel__readout').textContent = read;
+  $('own').hidden = where !== 'own';
+  html($('own'), where === 'own' ? `<div class="helpers">${helpersHTML()}</div>` : '');
+  document.querySelectorAll('[data-scene]').forEach((b) => { b.classList.toggle('toolbar__button--active', b.dataset.scene === S.scene); b.setAttribute('aria-pressed', b.dataset.scene === S.scene); });
+  document.querySelector('[data-do="undo"]').disabled = !past.length; document.querySelector('[data-do="redo"]').disabled = !future.length;
+  $('result').innerHTML = resultHTML();
+  $('status').textContent = tool?.kind === 'group' ? 'Move the mouse · click: set down · Shift: only at 90° to the side · Ctrl: no snapping · Esc: cancel'
+    : m ? (tool.b ? 'Keep as helper line keeps it · click: measure again · Esc: end' : tool.a ? 'Click the second point · Esc: cancel' : 'Click the first point · Esc: end')
+      : sel ? 'Drag or arrow keys: move · Del: remove · Esc: deselect' : `Click: add a point to ${NAME[S.active]} · drag: move a point · right drag: pan · wheel: zoom`;
+}
+
+/** How far the right side and the expected one are from what is known about the hidden side. */
+function resultHTML() {
+  const F = frame(), lines = sideLines(S.points, F), sc = SCENES[S.scene], check = XY(sc.check), out = [];
+  const off = (l) => { const p = F.from(project(l, { x: 0, y: 0 })), q = F.from(add(project(l, { x: 0, y: 0 }), dirOf(l), 300)), k = lineThrough(p, q); return Math.max(...check.map((c) => Math.abs(signedDistance(k, c)))); };
+  const x = expectedSide(lines, 'right', ratio(), variant.direction);
+  out.push(`Compared with ${sc.checkLabel}:`);
+  out.push(x ? `Expected side: <b>${off(x.line).toFixed(1)} px</b> off` : 'Expected side: needs the other three sides');
+  out.push(lines.right ? `Your right side: <b>${off(lines.right).toFixed(1)} px</b> off` : 'Your right side: not placed yet');
+  const y = expectedSide(lines, S.active, ratio(), variant.direction);
+  if (y && y.diverge > 0.5) out.push(`<span class="warn">${NEIGHBOURS[S.active].map((e) => NAME[e]).join(' and ')} diverge by ${y.diverge.toFixed(1)}°: the card is tilted, so the expected side is only approximate.</span>`);
+  return out.join('<br>');
+}
+
+let queued = false;
+function redraw() { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; draw(); update(); }); }
+
+function fit() {
+  const w = viewer.clientWidth, h = viewer.clientHeight, all = [...EDGES.flatMap((e) => XY(SCENES[S.scene].points[e])), ...saved(), ...XY(SCENES[S.scene].check)];
+  const xs = all.map((p) => p.x), ys = all.map((p) => p.y), x0 = Math.min(...xs) - 30, x1 = Math.max(...xs) + 30, y0 = Math.min(...ys) - 30, y1 = Math.max(...ys) + 30;
+  // below the panels, as far as that leaves enough room
+  const top = Math.min(document.querySelector('.stack').offsetHeight + 8, h * 0.4), s = Math.min(w / (x1 - x0), (h - top) / (y1 - y0));
+  view = { scale: s, tx: (w - s * (x0 + x1)) / 2, ty: top + (h - top - s * (y0 + y1)) / 2 };
+  redraw();
+}
+function zoom(k, at = { x: viewer.clientWidth / 2, y: viewer.clientHeight / 2 }) {
+  const s = Math.min(24, Math.max(0.1, view.scale * k)); k = s / view.scale;
+  view = { scale: s, tx: at.x - (at.x - view.tx) * k, ty: at.y - (at.y - view.ty) * k }; redraw();
+}
+
+const ACTIONS = {
+  undo: () => step(past, future), redo: () => step(future, past), fit, zoomin: () => zoom(1.4), zoomout: () => zoom(1 / 1.4),
+  restart: () => { const scene = S.scene; remember(); S = fresh(); S.scene = scene; for (const e of EDGES) S.points[e] = XY(SCENES[scene].points[e]); sel = tool = null; },
+  edge: (e) => { S.active = e; sel = null; if (tool?.kind === 'group') tool = null; },
+  clear: () => { if (!S.points[S.active].length) return; remember(); S.points[S.active] = []; sel = null; },
+  menu: () => { menuOpen = !menuOpen; },
+  switch: (k) => { on[k] = !on[k]; },
+  measure: () => { tool = tool?.kind === 'measure' ? null : { kind: 'measure', a: null, b: null }; sel = null; },
+  keep: () => { addHelper(tool.a, tool.b); tool = null; on.lines = true; },
+  place: () => {
+    const F = frame(), x = expectedSide(sideLines(S.points, F), S.active, ratio(), variant.direction), [p, q] = x.ends;
+    remember(); S.points[S.active] = [0.25, 0.75].map((t) => F.from(add(p, sub(q, p), t)));
+  },
+  copy: () => { const g = groupPlan(); startGroup(g.src, g.dst); }, move: () => startGroup(S.active, S.active),
+  offset: () => {
+    const F = frame(), e = S.active, lines = sideLines(S.points, F), n = NEIGHBOURS[e].map((k) => lines[k] && intersect(lines[e], lines[k]));
+    const [p, q] = n[0] && n[1] ? n : S.points[e].map(F.to), l = lines[e], others = mean(EDGES.filter((k) => k !== e).flatMap((k) => S.points[k].map(F.to)));
+    const inward = Math.sign(signedDistance(l, others)) || 1, by = { x: l[0] * inward * offsetPx, y: l[1] * inward * offsetPx };
+    addHelper(F.from(add(p, by)), F.from(add(q, by)), e);
+  },
+  pin: (i) => { remember(); S.helpers[i].pinned = !S.helpers[i].pinned; },
+  drop: (i) => { remember(); S.helpers.splice(i, 1); sel = null; },
+  lockLen: (i) => { remember(); const h = S.helpers[i]; h.lockLen = !h.lockLen; h.len = sizes(h).len; },
+  lockAngle: (i) => { remember(); const h = S.helpers[i]; h.lockAngle = !h.lockAngle; h.angle = sizes(h).angle; },
+};
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-do],[data-scene]');
+  if (!b) return;
+  if (b.dataset.scene) { if (b.dataset.scene !== S.scene) { S = { ...fresh(), scene: b.dataset.scene, points: Object.fromEntries(EDGES.map((k) => [k, XY(SCENES[b.dataset.scene].points[k])])) }; past = []; future = []; sel = tool = null; fit(); } return; }
+  const [name, arg] = b.dataset.do.split(':');
+  ACTIONS[name](arg); redraw();
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.type === 'radio') { variant[t.name] = t.value; if (t.name === 'place') { menuOpen = t.value === 'menu'; update(); fit(); } }
+  if (t.id === 'offset') offsetPx = Number(t.value) || 0;
+  if (t.id === 'angle-to') angleTo = t.value;
+  if (t.dataset.set) { // a typed length or angle moves the second end and is fixed from then on
+    const h = S.helpers[t.dataset.i], v = Number(t.value), F = frame();
+    if (Number.isFinite(v) && (t.dataset.set === 'angle' || v > 0)) {
+      remember();
+      const s = sizes(h), was = S.helpers[t.dataset.i], angle = t.dataset.set === 'angle' ? v : s.angle, len = t.dataset.set === 'len' ? v : s.len;
+      was.b = F.from(lockedEnd(F.to(was.a), F.to(was.b), { len, angle }, baseDir(was.to)));
+      if (t.dataset.set === 'len') { was.lockLen = true; was.len = v; } else { was.lockAngle = true; was.angle = v; }
+    }
+  }
+  if (t.closest('.helpers')) t.blur();
+  redraw();
+});
+
+// ==========================================================================
+// Section: pointer and keys
+// ==========================================================================
+
+const at = (e) => { const r = canvas.getBoundingClientRect(); return toI({ x: e.clientX - r.left, y: e.clientY - r.top }); };
+/** Point or free helper end under the pointer. */
+function hit(p, reach) {
+  const s = toS(p); let best = null, d = reach;
+  const test = (q, what) => { const k = dist(toS(q), s); if (k < d) { d = k; best = what; } };
+  for (const h of S.helpers) if (!h.pinned) { test(h.a, { helper: h, end: 'a' }); test(h.b, { helper: h, end: 'b' }); }
+  for (const e of EDGES) S.points[e].forEach((q, i) => test(q, { edge: e, i }));
+  if (best) return best;
+  for (const h of S.helpers) if (!h.pinned && dist(closestOnSegment(s, toS(h.a), toS(h.b)), s) < reach) return { helper: h, end: 'both' };
+  return null;
+}
+function hoverAt(p) {
+  hover = p; snapped = null;
+  if (tool?.kind === 'group') moveGroup(p);
+  else if (tool?.kind === 'measure') { if (!tool.b) snapped = snapTo(p, null, []); }
+  else if (!hit(p, 12)) snapped = snapTo(p, S.active, S.points[S.active]);
+}
+const fingers = new Map();
+let pinch = null;
+canvas.addEventListener('pointerdown', (e) => {
+  canvas.focus({ preventScroll: true }); canvas.setPointerCapture(e.pointerId);
+  if (menuOpen) { menuOpen = false; redraw(); return; } // the first click only closes the menu
+  const p = at(e);
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size === 2) { const [a, b] = [...fingers.values()]; pinch = dist(a, b); drag = null; return; }
+  if (e.button) { drag = { pan: true, x: e.clientX, y: e.clientY }; return; }
+  if (tool) { hoverAt(p); drag = { click: true }; redraw(); return; }
+  const h = hit(p, e.pointerType === 'touch' ? 22 : 12);
+  if (h) { sel = h; if (h.edge) S.active = h.edge; drag = { what: h, from: p, was: copyOf(S), a: h.helper && { ...h.helper.a }, b: h.helper && { ...h.helper.b } }; } else drag = { click: true, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' };
+  redraw();
+});
+canvas.addEventListener('pointermove', (e) => {
+  const p = at(e); ctrl = e.ctrlKey; shift = e.shiftKey;
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && fingers.size === 2) { const [a, b] = [...fingers.values()], d = dist(a, b), r = canvas.getBoundingClientRect(); zoom(d / pinch, { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top }); pinch = d; return; }
+  if (drag?.touch && !drag.pan && dist(drag, { x: e.clientX, y: e.clientY }) > 8) drag = { pan: true, x: e.clientX, y: e.clientY };
+  if (drag?.pan) { view = { ...view, tx: view.tx + e.clientX - drag.x, ty: view.ty + e.clientY - drag.y }; drag.x = e.clientX; drag.y = e.clientY; redraw(); return; }
+  if (drag?.what) {
+    if (!drag.moved) { if (dist(toS(p), toS(drag.from)) < 2) return; drag.moved = true; past.push(drag.was); future = []; }
+    const { edge, i, helper, end } = drag.what;
+    if (edge) { snapped = snapTo(p, edge, S.points[edge].filter((_, k) => k !== i)); S.points[edge][i] = snapped.p; }
+    else if (end === 'both') { const by = sub(p, drag.from); helper.a = add(drag.a, by); helper.b = add(drag.b, by); }
+    else { // a fixed length or angle beats snapping
+      snapped = helper.lockLen || helper.lockAngle ? null : snapTo(p, null, [], helper);
+      const to = snapped?.p || p;
+      if (end === 'b') helper.b = fixEnd(helper, to);
+      else if (helper.lockLen || helper.lockAngle) { const by = sub(to, drag.a); helper.a = add(drag.a, by); helper.b = add(drag.b, by); }
+      else helper.a = to;
+    }
+    hover = p; redraw(); return;
+  }
+  hoverAt(p); redraw();
+});
+canvas.addEventListener('pointerup', (e) => {
+  fingers.delete(e.pointerId);
+  if (pinch) { if (!fingers.size) pinch = null; drag = null; return; }
+  const d = drag, p = at(e); drag = null;
+  if (d?.click) {
+    ctrl = e.ctrlKey; shift = e.shiftKey; hoverAt(p);
+    const to = snapped?.p || p;
+    if (tool?.kind === 'group') dropGroup();
+    else if (tool?.kind === 'measure') { if (!tool.a || tool.b) tool = { kind: 'measure', a: snapTo(p, null, []).p, b: null }; else tool.b = to; }
+    else { remember(); S.points[S.active].push(to); sel = { edge: S.active, i: S.points[S.active].length - 1 }; }
+  }
+  snapped = null;
+  if (e.pointerType === 'touch') hover = null;
+  redraw();
+});
+canvas.addEventListener('pointercancel', () => { fingers.clear(); pinch = drag = null; });
+canvas.addEventListener('pointerleave', () => { if (!drag) { hover = snapped = null; redraw(); } });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect(); zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), { x: e.clientX - r.left, y: e.clientY - r.top });
+}, { passive: false });
+
+let nudged = 0; // a held arrow key is one undo step
+document.addEventListener('keydown', (e) => {
+  ctrl = e.ctrlKey; shift = e.shiftKey;
+  if (e.target.matches?.('input:not([type=radio]),select')) return;
+  const k = e.key.toLowerCase(), move = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+  if (e.ctrlKey || e.metaKey) { if (k === 'z') step(past, future); else if (k === 'y') step(future, past); else { if (hover) { hoverAt(hover); redraw(); } return; } e.preventDefault(); return; }
+  if (move && e.target.type === 'radio') return; // they choose the variant there
+  if (move && sel && !(sel.helper?.pinned)) {
+    e.preventDefault();
+    if (Date.now() - nudged > 700) remember(); nudged = Date.now();
+    const by = { x: move[0], y: move[1] }, n = e.shiftKey ? 0.1 : 1;
+    if (sel.edge) S.points[sel.edge][sel.i] = add(S.points[sel.edge][sel.i], by, n);
+    else { const h = sel.helper; if (sel.end !== 'b') h.a = add(h.a, by, n); if (sel.end === 'both') h.b = add(h.b, by, n); if (sel.end === 'b') h.b = fixEnd(h, add(h.b, by, n)); }
+    snapped = null;
+  } else if ('1234'.includes(k) && k.length === 1) ACTIONS.edge(EDGES[k - 1]);
+  else if (k === 'm') ACTIONS.measure();
+  else if (k === 'f') fit();
+  else if ((k === 'delete' || k === 'backspace') && sel) { remember(); if (sel.edge) S.points[sel.edge].splice(sel.i, 1); else S.helpers = S.helpers.filter((h) => h !== sel.helper); sel = null; }
+  else if (k === 'escape') { if (tool?.kind === 'measure' && tool.a) tool = { kind: 'measure', a: null, b: null }; else if (tool) tool = null; else if (menuOpen) menuOpen = false; else sel = null; }
+  else if (k === 'shift' && tool?.kind === 'group' && hover) moveGroup(hover);
+  else return;
+  redraw();
+});
+document.addEventListener('keyup', (e) => { ctrl = e.ctrlKey; shift = e.shiftKey; if ((e.key === 'Control' || e.key === 'Shift') && hover && !drag) { hoverAt(hover); redraw(); } });
+
+// ==========================================================================
+// Section: start
+// ==========================================================================
+
+function start(kept) {
+  if (kept?.S) { S = kept.S; Object.assign(on, kept.on); Object.assign(variant, kept.variant); } // after a new version of the page
+  $('variants').innerHTML = VARIANTS.map(([name, legend, list]) => `<fieldset><legend>${legend}</legend>${list.map(([v, label]) => `<label><input type="radio" id="${name}-${v}" name="${name}" value="${v}"${variant[name] === v ? ' checked' : ''}><span>${label}</span></label>`).join('')}</fieldset>`).join('');
+  new ResizeObserver(() => redraw()).observe(viewer);
+  update(); // the panels need their size before the card is placed below them
+  fit();
+}
+const hot = window.claude?.hot;
+hot?.snapshot?.(() => ({ S, on, variant }));
+if (hot?.ready) hot.ready(start); else start(hot?.data);
+window.mockup = { get state() { return S; }, get tool() { return tool; }, get view() { return view; }, on, variant, expectedSide, sideLines, planeOf, PHOTO_FRAME, proportions, SCENES }; // for the checks
+</script>
+</body>
+</html>

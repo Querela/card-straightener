@@ -6,15 +6,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
-  applyH, clipLine, fitLine, gridSteps, homography, intersect, invert3, isConvex, lineThrough, nearestSide,
+  applyH, clipLine, clipSegment, fitLine, gridSteps, homography, intersect, invert3, isConvex, lineThrough, nearestSide,
   neighbourLines, orderCorners, pathLength, polygonArea, polygonOffset, signedDistance, sortAlong,
 } from '../../src/web/lib/geometry.js';
 import {
   adoptedState, addsGuide, cardOf, matchCards, constrainMeasure, cornerFor, cornerPie, CORNERS, createStore, derive, deriveBend, EDGES, fromPicks,
   guideCount, initialState, LINE_SCALE, mainCount, measureJSON, measureLive, measureText, offsetToOutline,
   picks as picksOf, PLACE_KINDS, placesCorner, reduce, sampleCount, SHOW_GROUPS,
-  statusHint,
+  statusHint, helperSides, snapPoint,
 } from '../../src/web/picker/picker.js';
+import { expectedSide, sideAngles, sideParallels } from '../../src/web/picker/helpers.js';
 import { findRecord, overlappingCard, parseCornerFile, quadIoU, recordPicks } from '../../src/web/lib/records.js';
 import { countPoints, HEARTBEAT, localKey, nextDelay, sha256Fallback, statusFor } from '../../src/web/lib/storage.js';
 import fixtures from '../fixtures/picker-fixtures.json' with { type: 'json' };
@@ -1143,4 +1144,93 @@ test('detected and saved cards: matched one to one by overlap (plan 24)', () => 
   assert.equal(matchCards([{ rank: 1, quad: sq(800, 0) }], [saved[2]]).cardToRank.get(1).rank, 1);
   assert.equal(matchCards([], saved).rankToCard.size, 0);
   assert.equal(matchCards(detected, null).rankToCard.size, 0);
+});
+
+test('clipSegment: the part inside, all of it, or nothing', () => {
+  const r = { x0: 0, y0: 0, x1: 100, y1: 50 };
+  assert.deepEqual(clipSegment(pt(-100, 25), pt(300, 25), r), [pt(0, 25), pt(100, 25)]);
+  assert.deepEqual(clipSegment(pt(10, 10), pt(20, 40), r), [pt(10, 10), pt(20, 40)]);
+  assert.deepEqual(clipSegment(pt(50, 25), pt(50, 500), r), [pt(50, 25), pt(50, 50)]);
+  assert.equal(clipSegment(pt(-10, 60), pt(200, 60), r), null);
+  assert.equal(clipSegment(pt(-50, 20), pt(20, -50), r), null); // passes the corner outside
+});
+
+// ---------------------------------------------------------------- helpers for placing edge points (plan 42)
+
+/** A 63 × 88 card, ×10, turned by `deg` around (1000, 1000): its corners TL TR BR BL. */
+const turnedCard = (deg) => {
+  const t = (deg * Math.PI) / 180;
+  return [[-315, -440], [315, -440], [315, 440], [-315, 440]].map(([x, y]) => pt(1000 + x * Math.cos(t) - y * Math.sin(t), 1000 + x * Math.sin(t) + y * Math.cos(t)));
+};
+/** The state with 2 points on each side of a quad, but not on `without`; helpers on, that edge active. */
+const helped = (quad, without) => {
+  let s = reduce(initialState(), { type: 'loadImage', image: { name: 'a.jpg', sha256: 'x', width: 2000, height: 2000 } });
+  s = reduce(s, { type: 'adoptQuad', quad, detected: false });
+  s = { ...s, points: { ...s.points, [without]: [] }, activeEdge: without };
+  return reduce(s, { type: 'setHelpers', on: true });
+};
+const along = (quad, edge, t, out = 0) => { // a place on a side, `out` px outside of it
+  const i = EDGES.indexOf(edge), a = quad[i], b = quad[(i + 1) % 4], n = Math.hypot(b.x - a.x, b.y - a.y);
+  return pt(a.x + t * (b.x - a.x) + (out * (b.y - a.y)) / n, a.y + t * (b.y - a.y) - (out * (b.x - a.x)) / n);
+};
+
+test('helpers: the expected side of a card, for every side and however it lies', () => {
+  for (const deg of [0, -5, 90, 200]) for (const edge of EDGES) {
+    const quad = turnedCard(deg), side = expectedSide(helperSides(helped(quad, edge)), edge), i = EDGES.indexOf(edge);
+    [quad[i], quad[(i + 1) % 4]].forEach((c, k) => { close(side.ends[k].x, c.x, 1e-6, `${edge} ${deg}°`); close(side.ends[k].y, c.y, 1e-6); });
+    close(side.diverge, 0, 1e-4);
+  }
+  const s = helped(turnedCard(0), 'right');
+  assert.equal(expectedSide(helperSides({ ...s, points: { ...s.points, top: [] } }), 'right'), null);
+});
+
+test('helpers: angles at the corners, and how far a side is from parallel', () => {
+  const quad = turnedCard(0); // right side: 40 px further out at the bottom
+  const sides = helperSides(reduce({ ...helped(quad, 'top'), points: helped([quad[0], quad[1], pt(quad[2].x + 40, quad[2].y), quad[3]], 'top').points }, { type: 'setActiveEdge', edge: 'right' }));
+  const [bottom] = sideAngles(sides, 'right'), lean = (Math.atan(40 / 880) * 180) / Math.PI;
+  close(bottom.angle, 90 - lean, 1e-6);
+  const p = sideParallels(sides, 'right');
+  assert.equal(p.to, 'left');
+  assert.equal(p.lines.length, 2);
+  close(p.turn, lean, 1e-6);
+  assert.equal(p.wider, null); // the top is missing: no corner there
+
+  const whole = helperSides({ ...helped([quad[0], quad[1], pt(quad[2].x + 40, quad[2].y), quad[3]], 'top'), ...reduce(helped(quad, 'top'), { type: 'adoptQuad', quad: [quad[0], quad[1], pt(quad[2].x + 40, quad[2].y), quad[3]] }) });
+  assert.deepEqual(sideAngles(whole, 'right').map((c) => Math.round(c.angle * 10) / 10), [92.6, 87.4]);
+  assert.equal(sideParallels(whole, 'right').wider, 'bottom');
+  close(sideParallels(whole, 'right').gap, 40, 1e-6);
+});
+
+test('helpers: the first point snaps to the expected side, the next one to the parallel through it', () => {
+  const quad = turnedCard(-5);
+  let s = helped(quad, 'right');
+  const first = snapPoint(s, along(quad, 'right', 0.2, 6), 10);
+  assert.equal(first.name, 'expected side');
+  close(first.p.x, along(quad, 'right', 0.2).x, 1e-6);
+  assert.equal(snapPoint(s, along(quad, 'right', 0.2, 12), 10).name, ''); // out of reach
+
+  // the first point 8 px outside: the second one goes 8 px outside as well, although the expected side is near
+  const at = along(quad, 'right', 0.1, 8);
+  s = reduce(s, { type: 'addPoint', x: at.x, y: at.y });
+  const second = snapPoint(s, along(quad, 'right', 0.8, 3), 10);
+  assert.equal(second.name, 'parallel to left');
+  close(second.p.x, along(quad, 'right', 0.8, 8).x, 1e-6);
+  close(second.p.y, along(quad, 'right', 0.8, 8).y, 1e-6);
+
+  // a dragged point does not count itself: alone on its side, it is a first point
+  const moved = { edge: 'right', id: s.points.right[0].id };
+  assert.equal(snapPoint(s, at, 10, moved).name, 'expected side');
+  // each needs its switch, and nothing snaps without the panel, for other kinds or while measuring
+  assert.equal(snapPoint(reduce(s, { type: 'setHelpers', parallels: false }), at, 10).name, '');
+  assert.equal(snapPoint(reduce(s, { type: 'setHelpers', expected: false }), at, 10, moved).name, '');
+  for (const a of [{ type: 'setHelpers', on: false }, { type: 'setPlace', kind: 'guide' }, { type: 'setPlace', kind: 'corner' }, { type: 'setMeasureMode', on: true }, { type: 'setShowPicks', show: false }]) {
+    assert.equal(snapPoint(reduce(s, a), at, 10).name, '', JSON.stringify(a));
+  }
+});
+
+test('helpers: kept for the next image, never saved', () => {
+  let s = reduce(helped(turnedCard(0), 'right'), { type: 'setHelpers', angles: false });
+  assert.ok(!('helpers' in picksOf(s)));
+  s = reduce(s, { type: 'loadImage', image: { name: 'b.jpg', sha256: 'y', width: 10, height: 10 } });
+  assert.deepEqual(s.helpers, { on: true, expected: true, angles: false, parallels: true });
 });

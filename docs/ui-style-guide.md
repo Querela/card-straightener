@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.17.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-29 (version 0.18.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -48,7 +48,7 @@ wide (from 801 px)                                        phone (up to 800 px)
 | --- | --- | --- | --- | --- |
 | 1 | Toolbar | Top, full width, 48 px | Actions for the whole app, in groups (order below) | One row. If it does not fit, it scrolls sideways; it never wraps. Only *Open…* is a primary button. |
 | 2 | Picture | Centre, all remaining space | The content. While there is none: what to open, and what the app does with it, in two or three sentences | It opens fitted and centred. Only another picture or *Fit* resets the view. |
-| 3 | Floating panel (optional) | Over the picture, top left | Tools for direct work on the picture: measuring in every app, edges in the picker | Movable by a grip (`⠿`). It disappears when its tool has nothing to act on, and other things at the top left move below it. |
+| 3 | Floating panel (optional) | Over the picture, top left | Tools for direct work on the picture: measuring in every app, edges and helpers in the picker | Movable by a grip (`⠿`). It disappears when its tool has nothing to act on, and other things at the top left move below it. |
 | 4 | Minimap | Over the picture, bottom left | The zoom factor, *Fit*, and an overview while not everything is visible | It hides while there is no picture. |
 | 5 | Side panel | Right, 340 px | Settings, layers, information and output, as tabs | It folds down to its tabs (`P`). Its content scrolls up and down; the page never does. |
 | 6 | Status bar | Bottom, full width, 25 px | What a click and the keys do right now; the version on the right | Fixed height, one line. |
@@ -83,7 +83,7 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | App | Difference | Reason |
 | --- | --- | --- |
 | Corner picker | Moves the picture with the right or middle button, not the left one | A left click places points |
-| Corner picker | Has a second floating panel, for the edges, and on request (*Aid: Preview*) a small live preview at the top right. Card info has the same preview at the top left while a box is edited | It is the app where most of the work is done on the picture itself |
+| Corner picker | Has two more floating panels, for the edges and, opened from there, the helpers for hidden edges, and on request (*Aid: Preview*) a small live preview at the top right. Card info has the same preview at the top left while a box is edited | It is the app where most of the work is done on the picture itself |
 | Corner picker | Measures in px only; the other apps also in mm | In a photo the card is tilted, so a px has no fixed size |
 | Print bleed | No measuring in *Compare methods* | There is no single picture |
 | Corner picker | Starts with the side panel folded on a phone | Placing points needs the space; the other apps are mostly settings |
@@ -132,7 +132,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Go on with the result in another app | *Continue in ▾* (`createContinueIn`): the other apps and the library with their icons, and whether the result is kept already. *Open in* is for a picture of the library | before *Save:* |
 | Use settings again | *Save: Settings* as JSON; *Open…*, dropping and sharing take it back; the library keeps them with each result. Loaded settings are one step of *Undo*, and the message says so | print bleed, line art |
 | Go to another app | App switcher: the icon of this app, `▾` lists all and the home screen as real links. It asks first only if something would be lost. | first in every toolbar |
-| Actions on one object | Small menu at the object, or behind a `⋮` in a list; it closes on an outside click and on arrow-key nudges | point menu |
+| Actions on one object | Small menu at the object, or behind a `⋮` in a list; it closes on an outside click and as soon as the object moves: pan, zoom, drag, nudge, undo | point menu |
 
 - **Combo labels** are `Label: Value`, with the label in the muted colour. Menu entries have a one-line explanation below the name.
 - **Names and focus:** a button with only an icon or `▾` has an `aria-label`, as a screen reader would read out the sign and not the tooltip ([e2e_gallery.py](../tests/e2e/e2e_gallery.py) checks this). The outline of the keyboard focus is in `base.css`; do not switch it off.
@@ -149,6 +149,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Pointer:** left click acts, right or middle drag pans, wheel zooms, a trackpad swipe pans and a pinch zooms. Touch: tap acts, drag pans, pinch zooms. The browser's context menu is off over the canvas.
 - **Dragging boxes:** only the selected one can be dragged, by its inside, sides and corners; a drag anywhere else moves the picture. As in drawing programs, `Shift` keeps to one direction and `Ctrl` mirrors to the opposite side, also when pressed on the way.
 - **Active item in a panel:** it follows what was last selected in the picture, so the next click continues there, but it does not interrupt a guided sequence (the first two points per edge). Where the position of a click already says what is meant, it beats the preselected button.
+- **Snapping** has no switch of its own: it belongs to the lines that are shown, and `Ctrl` places freely while held, also pressed on the way. A point has only one target at a time, which is named beside it, so it never jumps between two that are close together.
 - **Precision:** a magnifier while dragging, arrow keys for 1 px and `Shift` for 0.1 px, `Shift` to lock an axis. Use a crosshair where the exact position matters.
 - **Keys:** single letters for modes, the usual `Ctrl` combinations for undo, redo, open and save. Single letters are ignored in input fields, all keys in dialogs. A letter is the first one of the label where possible, and keys that are standard in other programs keep their meaning. Buttons that write data or remove everything (*Annotate*, *Clear*) have no key. Keys with `Alt` are left to the browser. `Esc` goes back one level at a time. Keys are listed in the help and in the tooltips, a tap on `Alt` shows them on the buttons (drawn by [lib/keyhints.js](../src/web/lib/keyhints.js); each page has its own list), and what a key does can also be done with the mouse.
 - **Undo:** the tooltip names the step (*Undo: add point (top)*), `▾` jumps several steps, and a drag or a held arrow key is one step.
@@ -191,7 +192,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | *Adopt* opened its menu, but the detection menu beside it stayed open | A menu ignores outside clicks only on its own button, not on the whole button group | Opening a menu closes every other one. |
 | Keys are hard to learn from tooltips, one at a time | A tap on `Alt` shows them on the buttons, as in Microsoft Word; the next key still does its normal job | Show keys where they are used, without a mode to leave. |
 | Clicking outside a menu also placed a point | The first click only closes the menu | Dismissing is not acting. |
-| The point menu covered the point during nudging, and two rings marked it | The menu closes on a nudge; one ring | Remove overlays as soon as they are in the way. |
+| The point menu covered the point during nudging, stayed open when the photo was swiped or the point dragged, and two rings marked it | The menu closes on a nudge, pan, zoom, drag and undo; one ring | Remove overlays as soon as they are in the way. |
 | The magnifier cursor hid the exact spot | Crosshair | The cursor must not cover the target. |
 | "I need to move my mouse … and that changes the readout" | Click to keep, *Copy* button, `C` | Try the whole task, including getting the result out. |
 | The readout scrolled out of view | The head of the panel is sticky | Keep values visible next to what changes them. |
@@ -230,6 +231,12 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Rows aligned left, with a fixed width, or as they are? (three mockups, also with one wide picture) | Pictures stay centred over their text, and each is as wide as it needs | A grid of columns pays only if all entries are about equally wide: one wide picture would break it or stretch every row. |
 | "5-3-2-1 looks a bit weird with the distances" (stack of versions) | 4, 3, 2 and 1 px, chosen from three variants side by side | Show variants of small visual choices next to each other instead of describing them. |
 | "automatically switch the Left/Right/Top/[Bottom] based on what edge/bend point I last selected"; "accidentally starting at another corner than the automatically selected button would choose" (picker) | The edges panel follows the selected point, except during the first annotation; corner pins and arc guides go to the corner nearest to the click | A preselection is a guess: what the user does in the picture is the better evidence |
+| *Copy Left to Right* is "clunky and unwieldy": I click the button, "but then have to leave the panel", and the line "is always offset to the cursor" (mockup of the helpers) | Dropped; two clicks near the expected side do the same | Do not start a drag from a button in a panel. What a button starts should end with the button, or be done at the thing itself. |
+| Snapping "with ctrl to override, no extra button to toggle" (helpers) | No *Snap* button; it comes with the lines shown | A held key for the exception is better than a switch for a mode. |
+| "Would be confusing if there are multiple cards or not all are flat" (another card as the reference for the expected side) | Always the size of a real card | Prefer one rule that can be explained in a sentence to a more exact one with conditions. |
+| *Helpers* "should likely also only be visible in the Edge point mode" | The button is the last one of the panel and disappears with the other kinds; the panel comes back as it was | Hide what makes no sense in a mode, at the end of its bar, so that nothing else moves. |
+| The texts of lines "are centered. In high zoom levels, this can lead to text being out of screen" (measuring, helpers) | They stand at the part of the line that is seen (`lineText`) | Place a label by what is visible, not by the whole object. |
+| A button to place both points on the expected side "is a bit redundant, clicking twice is not that much effort" | Removed again; the points snap there anyway | A button has to save more than a click or two. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

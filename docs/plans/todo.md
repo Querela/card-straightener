@@ -2,6 +2,13 @@
 
 Collected from the plans, which now link here. Each section names the plan the items came from. Raw ideas that are not planned yet stay in [02-ideas.md](02-ideas.md).
 
+## 42 — Placement aids ([42-placement-aids.md](42-placement-aids.md))
+
+- Helper lines: lines of the user's own that points snap to, pinned or free, with a fixed length or angle. Tried in the mockup, still confusing to operate.
+- A saved card as the reference for the expected side: its proportions (exact for image24), or its corners as the plane of a tilted photo (1.2 instead of 81 px off in the mockup). Dropped for now, as it is confusing with several cards or if not all lie flat.
+- Corner angles while a corner is pinned.
+- The perimeter and area of a measured polygon still stand at its centre, which can be outside when zoomed in (the texts of lines no longer do).
+
 ## 39 — Library structure and settings ([39-library-structure.md](39-library-structure.md))
 
 - Use the measured needs of the tests (`tests/resources.json`) to run the parts that fit side by side. In one trial with a single file, one thread for OpenBLAS and two to four for OpenCV saved about 30 % of the processor time at the same duration (`OPENBLAS_NUM_THREADS`, `OPENCV_FOR_THREADS_NUM`); files that use many cores, such as `test_icons.py`, are not tried.

@@ -15,6 +15,7 @@ import {
   constrained, GRID_MODES, isLive, measureHints, measurementJSON, measurementText, withMode, withoutLast, withoutPoints, withPoint,
 } from '../lib/measure.js';
 import { cardOf, CORNERS, EDGES, quadIoU, savedBend } from '../lib/records.js';
+import { pulled, snapLine } from './helpers.js';
 
 /** @typedef {{x: number, y: number}} Point */
 /**
@@ -56,6 +57,7 @@ import { cardOf, CORNERS, EDGES, quadIoU, savedBend } from '../lib/records.js';
  *   lineScale: number, // width factor of the drawn lines (edge lines, curves, outlines), the Layers tab's Lines; kept for the next image
  *   place: PlaceKind, // what a click on the photo adds (the edges panel's Add); kept for the next image
  *   show: Record<ShowGroup, boolean>, // which groups are drawn while showPicks is on; kept when showPicks toggles and for the next image
+ *   helpers: {on: boolean, expected: boolean, angles: boolean, parallels: boolean}, // the helpers panel (plan 42) and what it draws at the active edge; view only, kept for the next image
  *   layers: Record<string, {on: boolean, opacity: number}>, // 'photo': the photo itself (the base layer); the rest from the bridge
  *   grid: GridMode, // measuring grid over the photo; kept for the next image
  *   showMeasure: boolean, // the measure panel (readout, grid, measure, copy) is shown; kept for the next image
@@ -140,6 +142,7 @@ function initialState() {
     lineScale: 1,
     place: 'point',
     show: { points: true, lines: true, guides: true, curves: true, outline: true, saved: true },
+    helpers: { on: false, expected: true, angles: true, parallels: true },
     layers: { photo: { on: true, opacity: 1 } },
     grid: 'off',
     showMeasure: false,
@@ -343,7 +346,7 @@ function isSample(s, sel) {
 function reduce(s, a) {
   switch (a.type) {
     case 'loadImage': // serial: tells a newly loaded image from the same one with server info added
-      return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, cards: s.cards, show: s.show, place: s.place, lineScale: s.lineScale, bridge: s.bridge, detect: s.detect,
+      return { ...initialState(), lineMode: s.lineMode, mask: s.mask, preview: s.preview, showHint: s.showHint, cards: s.cards, show: s.show, place: s.place, helpers: s.helpers, lineScale: s.lineScale, bridge: s.bridge, detect: s.detect,
         grid: s.grid, showMeasure: s.showMeasure, hoverLoupe: s.hoverLoupe, crossGuides: s.crossGuides, measure: { ...s.measure, points: [] },
         nextId: s.nextId, image: { ...a.image, serial: ((s.image && s.image.serial) || 0) + 1 } };
     case 'setImagePath': // a picture opened from disk was uploaded to the bridge
@@ -503,6 +506,8 @@ function reduce(s, a) {
       const activeCorner = corner && cornerFilled(s, kind, s.activeCorner) ? nextOpenCorner(s, kind, s.activeCorner) : s.activeCorner;
       return { ...s, place: kind, activeCorner, show: s.show[group] ? s.show : { ...s.show, [group]: true } };
     }
+    case 'setHelpers': // {on?, expected?, angles?, parallels?}
+      return { ...s, helpers: { on: a.on ?? s.helpers.on, expected: a.expected ?? s.helpers.expected, angles: a.angles ?? s.helpers.angles, parallels: a.parallels ?? s.helpers.parallels } };
     case 'setLineScale': { // {value}: clamped to LINE_SCALE
       const v = Math.min(LINE_SCALE.max, Math.max(LINE_SCALE.min, +a.value || 1));
       return v === s.lineScale ? s : { ...s, lineScale: v };
@@ -808,6 +813,43 @@ function stepOf(a, s) {
 }
 
 // ==========================================================================
+// Section: helpers — the state's part of them; the calculations are in helpers.js
+// ==========================================================================
+
+/** Whether the helpers can be used: they are for edge points, while these are seen and clicks edit. @param {State} s */
+const canHelp = (s) => !!s.image && s.showPicks && s.show.points && s.place === 'point' && !s.measure.on;
+
+/**
+ * The sides for the helpers: the edge points and their lines.
+ * @param {State} s @param {{without?: number, extra?: Point | null}} [change] of the active edge: a point that is
+ *   being moved (its id) left out, or the place under the mouse added
+ * @returns {import('./helpers.js').Sides}
+ */
+function helperSides(s, { without, extra } = {}) {
+  const { lines } = derive(s);
+  const sides = /** @type {import('./helpers.js').Sides} */ ({});
+  for (const e of EDGES) sides[e] = { line: lines[e]?.line || null, points: mainPoints(s.points[e]) };
+  if (without === undefined && !extra) return sides;
+  /** @type {Point[]} */
+  const points = sides[s.activeEdge].points.filter((p) => /** @type {EdgePoint} */ (p).id !== without);
+  if (extra) points.push(extra);
+  sides[s.activeEdge] = { line: fitLine(points)?.line || null, points };
+  return sides;
+}
+
+/**
+ * Where an edge point at p goes: onto the line it snaps to, if that is near.
+ * @param {State} s @param {Point} p @param {number} reach image px @param {{edge: Edge, id: number}} [moved] the point that is dragged; without: a new one
+ * @returns {{p: Point, name: string}} name: what it snapped to, '' if nothing
+ */
+function snapPoint(s, p, reach, moved) {
+  const active = !moved || (moved.edge === s.activeEdge && !s.points[moved.edge].find((q) => q.id === moved.id)?.sample); // only at the side whose helpers are drawn
+  const to = s.helpers.on && canHelp(s) && active ? snapLine(helperSides(s, { without: moved?.id }), s.activeEdge, s.helpers) : null;
+  const at = to && pulled(to.line, p, reach);
+  return at ? { p: at, name: to.name } : { p, name: '' };
+}
+
+// ==========================================================================
 // Section: measuring — offset to the outline; the rest is shared: lib/measure.js
 // ==========================================================================
 
@@ -858,7 +900,8 @@ function statusHint(s, ctx = {}) {
   if (!s.image) return [seg('Open an image (Open…, drop or paste) to start')];
   if (ctx.dragging) {
     const release = ctx.drag === 'arc' ? 'Release to place the arc guide here' : ctx.drag === 'point' ? 'Release to place the point here' : 'Release to pin the corner here';
-    return [seg(ctx.trash ? 'Drop on the trash at the bottom to delete' : release),
+    const free = !touch && ctx.drag === 'point' && s.helpers.on && canHelp(s) ? [seg(['Ctrl'], ' turns snapping off')] : [];
+    return [seg(ctx.trash ? 'Drop on the trash at the bottom to delete' : release), ...free,
       touch ? seg('Undo takes the drag back') : seg(['Ctrl'], '+', ['Z'], ' takes the drag back')];
   }
   if (s.measure.on) return measureHints(s.measure, { touch, cross: s.crossGuides });
@@ -883,9 +926,10 @@ function statusHint(s, ctx = {}) {
       : [first, ...hidden, seg(['1'], '–', ['4'], ' choose the corner'), seg('right drag pans · wheel zooms'), seg(['M'], ' measures'), seg(['?'], ' help')];
   }
   const what = addsGuide(s) ? 'bend guide' : 'point';
+  const snaps = s.helpers.on && canHelp(s) && snapLine(helperSides(s), s.activeEdge, s.helpers) ? [seg(['Ctrl'], ' turns snapping off')] : [];
   return touch
     ? [seg(`Tap adds a ${what} to the ${edge} edge`), ...hidden, seg('drag pans · pinch zooms')]
-    : [seg(`Click adds a ${what} to the ${edge} edge`), ...hidden, seg(['1'], '–', ['4'], ' choose the edge'), seg('right drag pans · wheel zooms'),
+    : [seg(`Click adds a ${what} to the ${edge} edge`), ...snaps, ...hidden, seg(['1'], '–', ['4'], ' choose the edge'), seg('right drag pans · wheel zooms'),
       seg(['M'], ' measures'), seg(['?'], ' help')];
 }
 
@@ -1043,5 +1087,5 @@ export {
   EDGES, CORNERS, CORNER_EDGES, MIN_POINTS, SHOW_GROUPS, LINE_SCALE, PLACE_KINDS, PLACE_GROUP, PLACE_PAIR, addsGuide, placesCorner, cornerFilled, cornerFor, nextOpenCorner, UNDOABLE, GRID_MODES, offsetToOutline, measureReference, measureText, measureJSON, measureLive, constrainMeasure, statusHint,
   initialState, emptyPoints, emptyPinned, nextOpenEdge, edgeOf, mainCount, sampleCount, guideCount, picks, fromPicks,
   reduce, derive, deriveBend, bendRecord, cornerRecord, cornerPie, MAX_BEND, cardCentre, describe, createHistory, createStore,
-  cardOf, matchCards, adoptedState,
+  cardOf, matchCards, adoptedState, canHelp, helperSides, snapPoint,
 };

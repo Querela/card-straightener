@@ -16,7 +16,7 @@ import { downloadBlob, downloadJSON, imagePNG, sourcePixels, stem } from '../lib
 import { acceptFiles, anyPopupOpen, createAppSwitcher, createDialog, createSidePanel, createStatusBar, createToasts } from '../ui/components.js';
 import { createContinueIn, forgetItem, idOf, openItem } from '../ui/handover.js';
 import {
-  AIDS, aidValue, createEdgePanel, createInfoPanel, createPhotoMeasurePanel, createCardPreview, createPreviewPanel, createRadialMenu,
+  AIDS, aidValue, createEdgePanel, createHelperPanel, createInfoPanel, createPhotoMeasurePanel, createCardPreview, createPreviewPanel, createRadialMenu,
   createStatusChip, createToolbar, helpHTML,
 } from './ui.js';
 import { createImageMinimap, createViewer } from './viewer.js';
@@ -111,23 +111,30 @@ let minimap = null;
 let measurePanel = null;
 /** @type {any} */
 let statusBar = null;
+/** @type {any} the view (replaced on every pan and zoom) in which the menu of a point was opened */
+let menuView = null;
 const viewer = createViewer(viewerRoot, store, {
   getImage,
   getOverlays: () => layerPanel.overlays(),
-  onTapHit: (/** @type {any} */ hit, /** @type {any} */ at) => menu.open(hit, at),
+  onTapHit: (/** @type {any} */ hit, /** @type {any} */ at) => { menuView = viewer.getView(); menu.open(hit, at); },
   isMenuOpen: anyPopupOpen,
   onTapEmpty: () => {
     if (menu.isOpen) { menu.close(); return true; }
     return false;
   },
   onHiddenTap: () => toasts.show('Points and lines are hidden: press H or the eye to edit them again.', 'info'),
-  onViewChange: () => { if (minimap) minimap.update(); if (measurePanel) measurePanel.update(); },
+  onViewChange: () => {
+    if (minimap) minimap.update();
+    if (measurePanel) measurePanel.update();
+    if (menu.isOpen && viewer.getView() !== menuView) menu.close(); // the point has moved away from under it
+  },
   onPointer: (/** @type {any} */ p) => { if (measurePanel) measurePanel.setPointer(p); },
   onHintContext: () => scheduleUI(),
 });
 minimap = createImageMinimap(viewerRoot, store, viewer, getImage);
 
 const edgePanel = createEdgePanel($('[data-role="edges"]'), store, onAction);
+const helperPanel = createHelperPanel($('[data-role="helpers"]'), store, onAction);
 measurePanel = createPhotoMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
 statusBar = createStatusBar($('[data-role="status"]'));
 const toolbar = createToolbar($('[data-role="toolbar"]'), store, onAction);
@@ -180,14 +187,18 @@ const side = createSidePanel($('[data-role="side"]'), (/** @type {string} */ tab
   scheduleUI();
 });
 
-/** The measure panel opens just below the edges panel, unless either was moved by hand. */
+/** The panels stand below each other: edges, helpers, measuring. One that was moved by hand stays where it is. */
 function stackPanels() {
-  const edges = $('[data-role="edges"]'), measure = $('[data-role="measure"]');
-  if (measure.dataset.moved) return;
-  const below = !edges.hidden && !edges.dataset.moved;
-  measure.style.top = below ? `${edges.offsetTop + edges.offsetHeight + 6}px` : '';
+  /** @type {HTMLElement | null} */
+  let above = null;
+  for (const panel of ['edges', 'helpers', 'measure'].map((role) => $(`[data-role="${role}"]`))) {
+    if (panel.hidden || panel.dataset.moved) continue;
+    if (above || panel.dataset.role !== 'edges') panel.style.top = above ? `${above.offsetTop + above.offsetHeight + 6}px` : '';
+    above = panel;
+  }
 }
-new ResizeObserver(() => stackPanels()).observe($('[data-role="edges"]')); // it wraps on narrow screens
+const panelSizes = new ResizeObserver(() => stackPanels()); // they wrap on narrow screens
+for (const role of ['edges', 'helpers']) panelSizes.observe($(`[data-role="${role}"]`));
 
 // DOM updates are batched per frame (the canvas has its own loop)
 let uiFrame = 0;
@@ -200,6 +211,7 @@ function updateUI() {
   toolbar.update(s);
   continueIn.setDisabled(!canStraighten(s));
   edgePanel.update();
+  helperPanel.update();
   measurePanel.update();
   statusBar.update(statusHint(s, viewer.getHintContext()));
   stackPanels();
@@ -215,9 +227,11 @@ store.subscribe((/** @type {any} */ s, /** @type {any} */ prev, /** @type {any} 
   if (!action || !action.nudge) nudgeGroup = null; // anything else (an undo too) ends the group
   scheduleUI();
   mini.update();
-  if (s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs || s.image !== prev.image) { preview.update(); edgeGrid.update(); }
-  if (s.image && s.image === prev.image && (s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs)) autosave();
-  if (menu.isOpen && (s.image !== prev.image || s.measure.on)) menu.close(); // measure mode edits nothing
+  const edited = s.points !== prev.points || s.pinned !== prev.pinned || s.arcs !== prev.arcs;
+  if (edited || s.image !== prev.image) { preview.update(); edgeGrid.update(); }
+  if (s.image && s.image === prev.image && edited) autosave();
+  // a drag or an undo can move or remove the menu's point; measure mode edits nothing
+  if (menu.isOpen && (edited || s.image !== prev.image || s.measure.on)) menu.close();
 });
 
 // ==========================================================================
@@ -1002,6 +1016,8 @@ async function onAction(action, el, value) {
     case 'about': openAbout(aboutInfo); break;
     case 'picks-toggle': togglePicks(); break;
     case 'place': store.dispatch({ type: 'setPlace', kind: value }); break;
+    case 'helpers-toggle': store.dispatch({ type: 'setHelpers', on: !s.helpers.on }); break;
+    case 'helper': if (value) store.dispatch({ type: 'setHelpers', [value]: !s.helpers[/** @type {'expected'} */ (value)] }); break;
     case 'show-group': {
       const group = /** @type {import('./picker.js').ShowGroup} */ (value);
       if (group && group in s.show) store.dispatch({ type: 'setShow', group, on: !s.show[group] });

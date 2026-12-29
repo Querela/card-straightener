@@ -7,10 +7,11 @@ import { clipLine } from '../lib/geometry.js';
 import { createMinimap } from '../lib/minimap.js';
 import { createWheelReader } from '../lib/wheel.js';
 import { createLoupe } from '../ui/components.js';
-import { drawCrossGuides, drawGrid, drawMeasure, outlinedText, snapView, toImage, toScreen } from '../ui/measure.js';
+import { drawCrossGuides, drawGrid, drawMeasure, lineText, outlinedText, snapView, toImage, toScreen } from '../ui/measure.js';
+import { expectedSide, sideAngles, sideParallels } from './helpers.js';
 import {
-  cardOf, constrainMeasure, CORNER_EDGES, cornerFilled, cornerFor, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, mainCount,
-  measureLive, measureReference, placesCorner,
+  canHelp, cardOf, constrainMeasure, CORNER_EDGES, cornerFilled, cornerFor, cornerPie, CORNERS, derive, deriveBend, describe, EDGES, helperSides, mainCount,
+  measureLive, measureReference, placesCorner, snapPoint,
 } from './picker.js';
 
 /** @typedef {{x: number, y: number}} Point */
@@ -20,6 +21,7 @@ import {
 const MIN_SCALE = 0.02, MAX_SCALE = 40;
 const DRAG_SLOP = { mouse: 4, pen: 6, touch: 8 };
 const HIT_RADIUS = { mouse: 10, pen: 14, touch: 22 };
+const SNAP_REACH = 10; // screen px
 
 // ==========================================================================
 // Section: view math
@@ -51,6 +53,7 @@ function readColors() {
     bottom: v('--edge-bottom', '#ffd54f'), left: v('--edge-left', '#81c784'),
     quad: v('--color-quad', '#ffffff'), bad: v('--color-bad', '#ff4d4d'),
     hint: v('--color-hint', '#e0e0ff'), text: v('--color-text', '#f2f2f2'),
+    ok: v('--color-ok', '#4caf50'), warn: v('--color-warn', '#ffb300'),
   };
 }
 
@@ -58,7 +61,7 @@ function readColors() {
  * @param {CanvasRenderingContext2D} ctx
  * @param {View} v
  * @param {{w: number, h: number, dpr: number}} box CSS size of the target
- * @param {any} env {state, derived, image, overlays, colors, loupe?, drag?, photoAlpha? (overrides the photo layer)}
+ * @param {any} env {state, derived, image, overlays, colors, loupe?, drag?, photoAlpha? (overrides the photo layer), extra? and snapped? (see drawHelpers)}
  */
 function drawScene(ctx, v, box, env) {
   v = snapView(v, box.dpr); // photo, grid and points move together, in whole device pixels
@@ -270,6 +273,8 @@ function drawScene(ctx, v, box, env) {
     }
   }
 
+  if (s.helpers.on && canHelp(s)) drawHelpers(ctx, v, box, env, drawLine, label);
+
   // pinned corners: dashed connector to the intersection of the edge lines, with the distance
   for (const c of CORNERS) {
     const pin = s.pinned[c], x = d.intersections[c];
@@ -370,6 +375,71 @@ function drawScene(ctx, v, box, env) {
   }
 }
 
+/**
+ * The helpers at the active edge (the helpers panel). The magnifier shows their lines without texts.
+ *
+ * Flow: the expected side → the parallels → the corner angles → what the point under the mouse has snapped to.
+ * @param {CanvasRenderingContext2D} ctx @param {View} v @param {{w: number, h: number}} box
+ * @param {any} env as in drawScene; extra: the place under the mouse that would be the edge's second point, so that
+ *   parallels and angles are seen before the click; snapped: {p, name} what a point has snapped to
+ * @param {(l: [number, number, number], color: string, width: number, dash?: number[]) => void} drawLine
+ * @param {(text: string, x: number, y: number, color: string) => void} label
+ */
+function drawHelpers(ctx, v, box, { state: s, colors: C, loupe, extra, snapped }, drawLine, label) {
+  const e = /** @type {import('./picker.js').Edge} */ (s.activeEdge), sides = helperSides(s, { extra });
+  /** A line with a dark edge below it, to be seen on any photo. @param {string} color @param {number} width @param {number[]} dash */
+  const stroke = (color, width, dash) => {
+    ctx.setLineDash(dash);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = width + 2; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+    ctx.setLineDash([]);
+  };
+
+  // 1. the expected side, from corner to corner
+  const side = s.helpers.expected ? expectedSide(sides, e) : null;
+  if (side) {
+    const [p, q] = side.ends.map((c) => toScreen(v, c));
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+    stroke(C[e], 2.5, [12, 7]);
+    if (!loupe) lineText(ctx, side.diverge > 1 ? 'expected side (tilted card: approximate)' : 'expected side', p, q, box, C[e], { t: 0.7, dx: 12, dy: 12 });
+  }
+
+  // 2. parallels to the opposite edge, in its colour
+  const par = s.helpers.parallels ? sideParallels(sides, e) : null;
+  if (par) {
+    for (const l of par.lines) drawLine(l, C[par.to], 1.25, [7, 5]);
+    ctx.setLineDash([]);
+    if (par.turn !== null && !loupe) {
+      const corners = sideAngles(sides, e).map((c) => c.at), pts = sides[e].points; // along the side, or between its points
+      const [p, q] = (corners.length === 2 ? corners : [pts[0], pts[pts.length - 1]]).map((c) => toScreen(v, c));
+      const text = par.turn < 0.05 ? `parallel to ${par.to}`
+        : `${par.turn.toFixed(1)}° to ${par.to}${par.wider ? ` · ${par.gap.toFixed(1)} px wider at the ${par.wider}` : ''}`;
+      lineText(ctx, text, p, q, box, par.turn < 0.25 ? C.text : C.warn, { t: 0.4, dx: 14, dy: -12 });
+    }
+  }
+
+  // 3. the angles at its two corners; in a tilted photo they are not 90°, so that is no error
+  if (s.helpers.angles && !loupe) for (const c of sideAngles(sides, e)) {
+    const at = toScreen(v, c.at), [a0, a1] = [c.own, c.other].map((p) => Math.atan2(p.y - c.at.y, p.x - c.at.x));
+    const turn = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)), mid = a0 + turn / 2, off = c.angle - 90;
+    const color = Math.abs(off) <= 0.3 ? C.ok : C.warn;
+    ctx.beginPath(); ctx.arc(at.x, at.y, 32, a0, a1, turn < 0);
+    stroke(color, 2, []);
+    const x = at.x + 44 * Math.cos(mid), y = at.y + 44 * Math.sin(mid);
+    ctx.textAlign = Math.cos(mid) < 0 ? 'right' : 'left';
+    label(`${c.angle.toFixed(1)}°`, x, y - 7, color === C.ok ? C.text : color); // the green is too dark for small text on a photo
+    label(`${off < -0.05 ? '−' : off >= 0.05 ? '+' : ''}${Math.abs(off).toFixed(1)}°`, x, y + 7, C.text);
+    ctx.textAlign = 'start';
+  }
+
+  // 4. what a click or the dragged point has snapped to
+  if (snapped?.name) {
+    const q = toScreen(v, snapped.p);
+    ctx.beginPath(); ctx.arc(q.x, q.y, 10, 0, 2 * Math.PI); stroke('#fff', 1.5, []);
+    if (!loupe) label(snapped.name, q.x + 16, q.y + 14, '#fff');
+  }
+}
+
 // ==========================================================================
 // Section: viewer — canvas, render loop, gestures
 // ==========================================================================
@@ -408,6 +478,10 @@ function createViewer(root, store, env) {
   let hoverScreen = null;
   /** Shift is held: the next measure point is kept horizontal or vertical to the last one. */
   let shiftHeld = false;
+  /** Ctrl (Cmd on a Mac) is held: edge points do not snap to the helpers. */
+  let freeHeld = false;
+  /** @type {{p: Point, name: string} | null} what the dragged point has snapped to */
+  let dragSnap = null;
   /** The pointer as the next measure point would be placed (Shift constrains it). @param {Point | null} p */
   const measured = (p) => (p && shiftHeld ? constrainMeasure(store.getState(), p) : p);
   /** @param {boolean} on */
@@ -419,9 +493,27 @@ function createViewer(root, store, env) {
       if (pointer && env.onPointer) env.onPointer(measured(pointer));
     }
   }
-  addEventListener('keydown', (e) => { if (e.key === 'Shift') setShift(true); });
-  addEventListener('keyup', (e) => { if (e.key === 'Shift') setShift(false); });
-  addEventListener('blur', () => setShift(false));
+  /** @param {boolean} on */
+  function setFree(on) {
+    if (on === freeHeld) return;
+    freeHeld = on;
+    if (!store.getState().helpers.on) return;
+    if (gesture && gesture.mode === 'drag') moveDrag(); // also without moving the mouse
+    requestDraw();
+  }
+  addEventListener('keydown', (e) => { if (e.key === 'Shift') setShift(true); if (e.key === 'Control' || e.key === 'Meta') setFree(true); });
+  addEventListener('keyup', (e) => { if (e.key === 'Shift') setShift(false); if (e.key === 'Control' || e.key === 'Meta') setFree(false); });
+  addEventListener('blur', () => { setShift(false); setFree(false); });
+  /** Where an edge point at p goes with the helpers on. @param {Point} p @param {{edge: any, id: number}} [moved] the dragged point */
+  const snap = (p, moved) => (freeHeld ? { p, name: '' } : snapPoint(store.getState(), p, SNAP_REACH / view.scale, moved));
+  /** What the helpers show of the mouse while nothing is dragged: the place a click would take. */
+  function hovered() {
+    const s = store.getState();
+    if (gesture) return dragSnap ? { snapped: dragSnap } : {};
+    if (!s.helpers.on || !canHelp(s) || !pointer || !hoverScreen || hintCtx.hover) return {};
+    const snapped = snap(pointer);
+    return { snapped, extra: mainCount(s.points[s.activeEdge]) === 1 ? snapped.p : null };
+  }
   /** What the status bar hints depend on besides the state: kept here, not in the store, like the pointer. */
   let hintCtx = { hover: /** @type {'point' | 'corner' | 'arc' | null} */ (null), dragging: false,
     drag: /** @type {'point' | 'corner' | 'arc' | null} */ (null), trash: false, touch: false };
@@ -446,7 +538,7 @@ function createViewer(root, store, env) {
 
   function sceneEnv(extra = {}) {
     const s = store.getState();
-    return { state: s, derived: derive(s), image: env.getImage(), overlays: env.getOverlays(), colors, ...extra };
+    return { state: s, derived: derive(s), image: env.getImage(), overlays: env.getOverlays(), colors, ...hovered(), ...extra };
   }
 
   function draw() {
@@ -458,7 +550,7 @@ function createViewer(root, store, env) {
       if (env.onPointer && !gesture) env.onPointer(measured(pointer));
     }
     if (env_.state.measure.on && env_.state.crossGuides && pointer && hoverScreen && !gesture) drawCrossGuides(ctx, view, box, /** @type {Point} */ (measured(pointer)));
-    drawMeasure(ctx, view, env_.state.measure, measureReference(env_.state), measured(pointer));
+    drawMeasure(ctx, view, box, env_.state.measure, measureReference(env_.state), measured(pointer));
     if (gesture && gesture.mode === 'drag') loupe.draw(view, sceneEnv({ loupe: true }), gesture.target);
     else if (hoverLoupeOn() && pointer) {
       loupe.place(/** @type {Point} */ (hoverScreen), 'mouse', box);
@@ -614,7 +706,8 @@ function createViewer(root, store, env) {
         pointer = toImage(view, p);
         setShift(e.shiftKey);
         if (env.onPointer) env.onPointer(measured(pointer));
-        if (s.hoverLoupe || measureLive(s) || (s.measure.on && s.crossGuides)) requestDraw(); // loupe, live line or guide lines at the pointer
+        setFree(e.ctrlKey || e.metaKey);
+        if (s.hoverLoupe || (s.helpers.on && canHelp(s)) || measureLive(s) || (s.measure.on && s.crossGuides)) requestDraw(); // loupe, live line or guide lines at the pointer
       }
       return;
     }
@@ -642,19 +735,27 @@ function createViewer(root, store, env) {
       gesture.last = p;
       requestDraw();
     } else if (gesture.mode === 'drag' && gesture.hit) {
-      const ip = toImage(view, p);
-      const target = { x: ip.x + gesture.offset.x, y: ip.y + gesture.offset.y };
-      gesture.target = target;
       gesture.last = p;
-      const h = gesture.hit;
-      if (h.kind === 'point') store.dispatch({ type: 'movePoint', edge: h.edge, id: h.id, x: target.x, y: target.y, transient: true });
-      else if (h.kind === 'arc') store.dispatch({ type: 'setArc', name: h.name, x: target.x, y: target.y, transient: true });
-      else store.dispatch({ type: 'pinCorner', name: h.name, x: target.x, y: target.y, transient: true });
+      freeHeld = e.ctrlKey || e.metaKey;
+      moveDrag();
       trash.hover(e.clientX, e.clientY);
       loupe.place(p, gesture.type, box);
       requestDraw();
     }
   });
+
+  /** Moves what is dragged to where the pointer is, or to what it snaps to there. */
+  function moveDrag() {
+    if (!gesture || !gesture.hit) return;
+    const ip = toImage(view, gesture.last), h = gesture.hit;
+    let target = { x: ip.x + gesture.offset.x, y: ip.y + gesture.offset.y };
+    if (h.kind === 'point') {
+      dragSnap = snap(target, h);
+      target = dragSnap.p;
+      store.dispatch({ type: 'movePoint', edge: h.edge, id: h.id, x: target.x, y: target.y, transient: true });
+    } else store.dispatch({ type: h.kind === 'arc' ? 'setArc' : 'pinCorner', name: h.name, x: target.x, y: target.y, transient: true });
+    gesture.target = target;
+  }
 
   function beginDrag() {
     if (!gesture || !gesture.hit) return;
@@ -675,6 +776,7 @@ function createViewer(root, store, env) {
 
   /** @param {NonNullable<typeof gesture>} g the finished drag @param {boolean} allowTrash */
   function endDrag(g, allowTrash) {
+    dragSnap = null;
     if (!g.hit) return;
     const h = g.hit;
     if (allowTrash && trash.isHover()) {
@@ -711,7 +813,7 @@ function createViewer(root, store, env) {
     if (g.dismiss) return; // the tap closed a ▾ list
     if (g.hit) { env.onTapHit(g.hit, toScreen(view, g.hit)); return; } // centred on the point, not on the click
     if (env.onTapEmpty()) return; // e.g. a menu was closed by this tap
-    const ip = toImage(view, g.start);
+    let ip = toImage(view, g.start);
     const s = store.getState();
     if (s.image && s.measure.on) {
       const mp = e.shiftKey ? constrainMeasure(s, ip) : ip; // Shift: horizontal or vertical to the last point
@@ -720,6 +822,8 @@ function createViewer(root, store, env) {
       return;
     }
     if (!s.showPicks) { if (s.image && env.onHiddenTap) env.onHiddenTap(); return; }
+    freeHeld = e.ctrlKey || e.metaKey;
+    ip = snap(ip).p;
     if (s.image && ip.x >= -0.5 && ip.y >= -0.5 && ip.x <= s.image.width - 0.5 && ip.y <= s.image.height - 0.5) {
       const corner = placesCorner(s) ? cornerFor(s, ip) : null;
       if (corner && cornerFilled(s, s.place, corner)) { // it has one: select that, so the panel and the status bar say so
@@ -789,7 +893,7 @@ function paintLoupe(ctx, size, dpr, v, sceneEnv, center) {
   const lv = { scale, tx: size / 2 - center.x * scale, ty: size / 2 - center.y * scale };
   drawScene(ctx, lv, { w: size, h: size, dpr }, { ...sceneEnv, photoAlpha: 1 }); // the loupe is for placing points: always the full photo
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawMeasure(ctx, lv, sceneEnv.state.measure, measureReference(sceneEnv.state), sceneEnv.measurePointer || center);
+  drawMeasure(ctx, lv, { w: size, h: size }, sceneEnv.state.measure, measureReference(sceneEnv.state), sceneEnv.measurePointer || center);
 }
 
 // ==========================================================================

@@ -107,7 +107,8 @@
    Block: edge-panel — Add, the active edge or corner (with counts), Image edges and Clear
    ========================================================================== */
 
-.edge-panel {
+.edge-panel,
+.helper-panel { /* opened by Helpers, below it */
   position: absolute;
   z-index: var(--z-panel);
   top: var(--space-2);
@@ -125,7 +126,8 @@
   font-size: 12.5px;
 }
 
-.edge-panel[hidden] {
+.edge-panel[hidden],
+.helper-panel[hidden] {
   display: none;
 }
 
@@ -146,9 +148,8 @@
 
 .edge-panel__button {
   min-height: 34px; /* like the combo, for even gaps between the lines */
-  padding: var(--space-1) 8px;
+  padding: var(--space-1) 10px; /* room for a stripe on either side */
   border: 1px solid var(--color-border);
-  border-left-width: 4px;
   border-radius: var(--radius);
   background: var(--color-surface-2);
   color: var(--color-text);
@@ -156,29 +157,32 @@
   white-space: nowrap;
 }
 
-.edge-panel__button:hover {
+.edge-panel__button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.edge-panel__button:hover:not(:disabled) {
   border-color: var(--color-muted);
 }
 
-.edge-panel__button--top { border-left-color: var(--edge-top); }
-.edge-panel__button--right { border-left-color: var(--edge-right); }
-.edge-panel__button--bottom { border-left-color: var(--edge-bottom); }
-.edge-panel__button--left { border-left-color: var(--edge-left); }
-/* corners: each edge's colour on its own side; the right edge as an inset stripe, so the active
-   state (accent border on top, right, bottom) keeps it visible */
-.edge-panel__button--TL { border-left-color: var(--edge-left); box-shadow: inset 0 3px 0 var(--edge-top); }
-.edge-panel__button--TR { border-left-width: 1px; border-left-color: var(--color-border); padding-right: 11px; box-shadow: inset -4px 0 0 var(--edge-right), inset 0 3px 0 var(--edge-top); }
-.edge-panel__button--BR { border-left-width: 1px; border-left-color: var(--color-border); padding-right: 11px; box-shadow: inset -4px 0 0 var(--edge-right), inset 0 -3px 0 var(--edge-bottom); }
-.edge-panel__button--BL { border-left-color: var(--edge-left); box-shadow: inset 0 -3px 0 var(--edge-bottom); }
+/* the edge's colour on the side it names, a corner has both of its edges; inset stripes, so the
+   border stays free for hover and the active state */
+.edge-panel__button--top { box-shadow: inset 0 3px 0 var(--edge-top); }
+.edge-panel__button--right { box-shadow: inset -4px 0 0 var(--edge-right); }
+.edge-panel__button--bottom { box-shadow: inset 0 -3px 0 var(--edge-bottom); }
+.edge-panel__button--left { box-shadow: inset 4px 0 0 var(--edge-left); }
+.edge-panel__button--TL { box-shadow: inset 4px 0 0 var(--edge-left), inset 0 3px 0 var(--edge-top); }
+.edge-panel__button--TR { box-shadow: inset -4px 0 0 var(--edge-right), inset 0 3px 0 var(--edge-top); }
+.edge-panel__button--BR { box-shadow: inset -4px 0 0 var(--edge-right), inset 0 -3px 0 var(--edge-bottom); }
+.edge-panel__button--BL { box-shadow: inset 4px 0 0 var(--edge-left), inset 0 -3px 0 var(--edge-bottom); }
 
-.edge-panel__button--plain { /* Image edges, Clear: no edge colour */
-  border-left-width: 1px;
+.edge-panel__button--plain { /* Image edges, Clear, Helpers: no stripe */
+  padding-inline: 8px;
 }
 
 .edge-panel__button--active {
-  border-top-color: var(--color-accent);
-  border-right-color: var(--color-accent);
-  border-bottom-color: var(--color-accent);
+  border-color: var(--color-accent);
   background: color-mix(in srgb, var(--color-accent) 35%, var(--color-surface-2));
 }
 
@@ -209,7 +213,8 @@
 
 /* narrow viewers: below the centred "points hidden" badge */
 @media (max-width: 760px) {
-  .edge-panel {
+  .edge-panel,
+  .helper-panel {
     max-width: calc(100% - 143px); /* room for the live preview at the top right */
   }
 

@@ -10,7 +10,7 @@ import { CONTINUE_HELP } from '../ui/handover.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { stepIcon } from './icons.js';
 import {
-  adoptedState, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, measureReference, MIN_POINTS,
+  adoptedState, canHelp, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, measureReference, MIN_POINTS,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
 } from './picker.js';
 import { CORNER_RADIUS_RATIO, dpiWidth, nativeWidth, outputSize, putImage, rectify, widthDpi } from '../lib/warp.js';
@@ -380,6 +380,7 @@ function createRadialMenu(viewerRoot, store) {
   viewerRoot.appendChild(el);
   /** @type {any} */
   let target = null;
+  let pressed = false; // a press started on the menu since it was opened
 
   function close() {
     el.classList.remove('radial-menu--open');
@@ -428,13 +429,18 @@ function createRadialMenu(viewerRoot, store) {
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     target = hit;
+    pressed = false;
     el.classList.add('radial-menu--open');
     store.dispatch({ type: 'select', selection: hit.kind === 'point' ? { kind: 'point', edge: hit.edge, id: hit.id } : { kind: hit.kind, name: hit.name } });
   }
 
+  el.addEventListener('pointerdown', () => { pressed = true; });
   el.addEventListener('click', (e) => {
     const btn = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
     if (!btn || !target) return;
+    // The browser sends the click of a finger tap after the tap has opened the menu, to the button
+    // that is under the finger by then (they start there). A click by keyboard has no press either, but detail 0.
+    if (!pressed && e.detail) return;
     const t = target;
     switch (btn.dataset.action) {
       case 'menu-delete': store.dispatch({ type: 'deletePoint', edge: t.edge, id: t.id }); break;
@@ -629,7 +635,7 @@ function createInfoPanel(root, getEntry = () => null) {
       <li><kbd>L</kbd> help lines: fitted / neighbours · <kbd>A</kbd> next aid</li>
       <li><kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
       <li>Tap <kbd>Alt</kbd>: show the keys on the buttons</li>
-      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
+      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges · <kbd>S</kbd> helpers (<kbd>Ctrl</kbd> while placing: no snapping)</li>
       <li><kbd>←↑→↓</kbd> nudge selection 1 px (<kbd>Shift</kbd> 0.1 px)</li>
       <li><kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
@@ -899,6 +905,10 @@ function createEdgePanel(root, store, onAction) {
     placeEl.classList.toggle('edge-panel__combo--guide', s.place !== 'point'); // not the default kind: stands out
     const corners = placesCorner(s);
     root.classList.toggle('edge-panel--corners', corners);
+    const helpers = $(root, '[data-action="helpers-toggle"]');
+    helpers.hidden = !canHelp(s); // they are for edge points; last in the panel, so nothing moves
+    helpers.classList.toggle('edge-panel__button--active', s.helpers.on);
+    helpers.setAttribute('aria-pressed', String(s.helpers.on));
     $$(root, '[data-action="slot"]').forEach((btn, i) => {
       const e = EDGES[i], c = CORNERS[i];
       // edge kinds: the edge's points (≥ 2 done) or bend guides (≥ 1); corner kinds: its pin or arc guide (0/1)
@@ -916,6 +926,31 @@ function createEdgePanel(root, store, onAction) {
       btn.title = corners ? `${CORNER_NAME[c]} corner (${i + 1})${n ? (s.place === 'arc' ? ': has its arc guide' : ': pinned') : ''}`
         : `${EDGE_NAME[e]} edge (${i + 1})`;
     });
+  }
+  return { update };
+}
+
+/**
+ * The helpers panel, opened by *Helpers* in the edges panel: what is drawn at the active edge, and with it
+ * what its points snap to. Only there while edge points are added.
+ * @param {HTMLElement} root the .helper-panel element (inside the viewer) @param {any} store
+ * @param {(action: string, el: HTMLElement, value?: string) => void} onAction
+ */
+function createHelperPanel(root, store, onAction) {
+  draggable(root, $(root, '[data-role="grip"]'));
+  root.addEventListener('click', (e) => {
+    const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
+    if (el) onAction(/** @type {string} */ (el.dataset.action), el, el.dataset.value);
+  });
+  function update() {
+    const s = store.getState();
+    root.hidden = !s.helpers.on || !canHelp(s);
+    if (root.hidden) return;
+    for (const btn of $$(root, '[data-action="helper"]')) {
+      const on = s.helpers[/** @type {string} */ (btn.dataset.value)];
+      btn.classList.toggle('edge-panel__button--active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    }
   }
   return { update };
 }
@@ -1014,6 +1049,7 @@ function helpHTML() {
     <ul class="help__list help__list--plain">
       <li>Click or tap to add a point to the active edge; drag a point or corner to move it (a magnifier appears).</li>
       <li>The edges panel at the top left (drag it by ⠿) starts with ${drawCombo('Add')} (<kbd>B</kbd>): what a click adds. ${entry('place', 'point', '<i>Edge point</i>')} (the default) and ${entry('place', 'guide', '<i>Bend guide</i>')} go to the active edge; ${entry('place', 'corner', '<i>Corner</i>')} pins a corner where you click, and ${entry('place', 'arc', '<i>Arc guide</i>')} places a corner's arc guide (a point on its rounded edge): both go to the corner nearest to the click, or to the active corner while the card's corners are not known. The four buttons after it follow that choice: the edges with their count of edge points or bend guides, or the corners with 0 or 1. Selecting or dragging a point makes its edge or corner active; while you add the first two points per edge, a finished edge does not take over. After a corner gets its pin or arc guide, the next open corner becomes active; a click at a corner that has one only selects it (drag it, or delete it first). ${drawButton('Image edges')} puts all four edges on the image border, for a scan that fills the image (it replaces points, pins and guides). ${drawButton('Clear')} removes all points. The panel shows and hides with the points (${drawIconButton('picks-toggle')}) and is hidden in measure mode, where clicks only measure.</li>
+      <li>${drawButton('Helpers')} (<kbd>S</kbd>, with <i>Edge point</i>) is for an edge that is hard to see, e.g. under another card. ${drawButton('Expected side')} shows where the active edge should be, from the other three and the size of a real card. ${drawButton('Corner angles')} and ${drawButton('Parallels')} show how far it is from 90° and from the opposite edge. The first point of an edge snaps to the expected side, the next to the parallel through the first; hold <kbd>Ctrl</kbd> to place freely. If a piece of the hidden edge is visible, put the first point there. For a tilted card all this is only approximate.</li>
       <li>The eye ${drawIconButton('picks-toggle')} (<kbd>H</kbd>) hides or shows all points and lines. Its ▾ shows or hides ${entry('show', 'points', '<i>Edge points</i>')} (with the corners), ${entry('show', 'lines', '<i>Edge lines</i>')}, ${entry('show', 'guides', '<i>Bend guides</i>')} (with the arc guides), ${entry('show', 'curves', '<i>Bend curves</i>')} (the fitted bent edges with the corner arcs: the outline the output uses), the dashed ${entry('show', 'outline', '<i>Detected outline</i>')} and the ${entry('show', 'saved', '<i>Saved cards</i>')} on their own, e.g. to move bend guides without the edge lines on top. Hidden points cannot be dragged. Unticking <i>Edge points</i> (with the bend guides shown) switches the edges panel's ${drawCombo('Add')} to <i>Bend guide</i> (from <i>Corner</i>: to <i>Arc guide</i>), ticking them switches it back. With both off, ticking one of them switches ${drawCombo('Add')} to that kind. While ${drawCombo('Add')} is <i>Arc guide</i>, the corner markers do not catch clicks, so an arc guide can be placed right next to a corner. A click that adds a hidden kind shows it again.</li>
       <li><b>Layers</b> tab (also without the backend): fade out the <i>photo</i> to see the lines better, and set the width of all drawn lines with <i>Lines</i> (↺ back to 1×; the points keep their size). The pipeline's debug layers come with the detection, on the backend or in this browser.</li>
       <li><b>Edges</b> tab: one side of the straightened card (<i>Top</i>, <i>Right</i>, <i>Bottom</i>, <i>Left</i>) as 5 zoomed tiles, its two corners and its ¼, ½ and ¾ points, like <code>edge_grid.jpg</code> from <code>--debug</code>. The numbers are output pixels at the Output tab's card width: yellow the distance from the output outline (red; + = outward), white the position along the side from the tile's centre. Point at a tile to read both (e.g. <i>top 25% from left: -6 at +20</i>: the card's edge is 6 px inside the outline there); <kbd>C</kbd> copies it. A click keeps the value in the field (to select or ${drawButton('Copy')} it) and zooms the photo to that spot. <i>Window</i> sets how much a tile shows. The tiles follow the points.</li>
@@ -1029,7 +1065,7 @@ function helpHTML() {
     <ul class="help__list help__list--plain">
       <li>Tap <kbd>Alt</kbd> to show the keys on the buttons; the next key or click hides them</li>
       <li><kbd>1</kbd>–<kbd>4</kbd> active edge or corner · <kbd>B</kbd> what a click adds · <kbd>L</kbd> help lines · <kbd>A</kbd> next aid · <kbd>F</kbd> fit view · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
-      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges</li>
+      <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges · <kbd>S</kbd> helpers (<kbd>Ctrl</kbd> while placing: no snapping)</li>
       <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
       <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
@@ -1038,5 +1074,5 @@ function helpHTML() {
 }
 
 export { createToolbar, createStatusChip, createRadialMenu, createInfoPanel, createPreviewPanel, createCardPreview,
-  createEdgePanel, createPhotoMeasurePanel, helpHTML, candidateTitle, candidateNote,
+  createEdgePanel, createHelperPanel, createPhotoMeasurePanel, helpHTML, candidateTitle, candidateNote,
   BRIDGE_ACTIONS, LINE_MODES, AIDS, EXPORTS, ADOPTS, aidValue };
