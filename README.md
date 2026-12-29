@@ -72,8 +72,8 @@ Developer scripts, run with `uv run scripts/<name>.py`:
 | `scripts/cards.py` | Card count per example photo against the tags in `examples/links.jsonl` (`multiple` + `number`, else 1): extra cards on single-card photos (must stay 0) and cards found on multi-card photos, compared with the previous run (`data/cards/`). |
 | `scripts/benchmark.py` | Corner accuracy on synthetic scenes and annotated photos, compared with the previous run; `--occlusion` also scores the occlusion mask (synthetic masks, and real photos against the hand-painted `examples/<stem>.occlusion.png` / `.cards.png`). Real photos are also scored per annotated card (every found card paired with an annotation by overlap; missed and extra cards counted, plan 23); `--recall` prints whether each annotated card's outline was among the candidates at all (best IoU, rank, score), `--recall-images DIR` draws it. |
 | `scripts/ablation.py` | Contribution and cost of each pipeline step: error, edge residual and time with each step switched off, plus every annotated card of the real photos (found share, per-card error; [plan 25](docs/plans/25-ablation-cards.md)) and the masked pass as a variant ([docs/ablation.md](docs/ablation.md)). |
-| `scripts/run_tests.py` | Run the lint (`ruff check`, configured in `pyproject.toml`) and the test suites (`uv run pytest`, and `npm test` when node is installed), also from another folder. |
-| `scripts/measure_tests.py` | Measure what each part of the tests needs (time, processor, memory, threads) into `tests/resources.json` (`measure [names]`, about 13 minutes for all; Linux only) and list it (`show --by memory_mb`). Tells which parts may run side by side on a small computer. |
+| `scripts/run_tests.py` | Run the lint (`ruff check`, configured in `pyproject.toml`), the test suites, the types of the web code and the list of unused code, side by side as far as memory allows. `--changed` or `--since REF`: only what the changes can affect; `--browser`: with the browser checks; `--resume`: what the last run left open; `--list`: only show it. Options of pytest (`-k bleed`) run the Python tests in one process instead. The parts and the rules for `--changed` are in `scripts/test_parts.py`. |
+| `scripts/measure_tests.py` | Measure what each part of the tests needs (time, processor, memory, threads) into `tests/resources.json` (`measure [names]`, about 13 minutes for all; Linux only) and list it (`show --by memory_mb`). Tells `run_tests.py` which parts may run side by side on a small computer. |
 
 Every command and script has `--help` with examples.
 
@@ -327,7 +327,10 @@ uv run scripts/regression.py record --depth examples/image26.webp
 Typical loop after a code change:
 
 ```bash
-# ruff, pytest and the web tests (npm test); lists unused code at the end
+# while working: only the tests that the changes since the last commit can affect
+uv run scripts/run_tests.py --since HEAD
+
+# ruff, Python tests, web tests and types; lists unused code at the end
 uv run scripts/run_tests.py
 
 # confirmed results must not move (about 2 min)

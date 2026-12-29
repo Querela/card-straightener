@@ -16,10 +16,10 @@ The style guides are defaults, not limits: deviate when there is a reason, and s
 ## Checks
 
 ```bash
-# lint, Python tests, web tests, list of unused code
+# while working: only what the changes since the last commit can affect (--changed: since main)
+uv run scripts/run_tests.py --since HEAD
+# before finishing: lint, Python tests, web tests, types, list of unused code
 uv run scripts/run_tests.py
-# types of the web code
-npm run check
 # picker in the browser, after changes to its interface (without --synthetic: with the example photos)
 uv run --group e2e tests/e2e/e2e_picker.py --synthetic --skip-reconnect
 # confirmed detection results, after changes to the pipeline (about 2 min)
@@ -27,3 +27,5 @@ uv run scripts/regression.py check
 ```
 
 The last one needs the example photos, which are not in git.
+
+`run_tests.py` runs the parts side by side and looks at the free memory and at other programs, so do not start several pytest processes by hand. Browser checks by name (`uv run --group e2e scripts/run_tests.py e2e_library`), or all that fit the changes with `--changed --browser`. Exit code 75 means that parts were not run for lack of memory: run `--resume --wait 2h` in the background. The result of each part is in `out/tests/last-run.json`, its output beside it. If it says that `tests/resources.json` is outdated, measure those parts again when the computer is quiet.

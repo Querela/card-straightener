@@ -418,12 +418,6 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 - **Reference outlines made from the photo itself,** not adopted from the pipeline, so that known errors such as image01's bottom right show in `--compare`. `photos` [10](10-picks-cli.md)
 - **`benchmark.py` and `regression.py` with the whole outline** (bend, corners) of the comparisons, not only the corners. [10](10-picks-cli.md)
 - **`data/regression.jsonl` as input for `--picks` and `--compare`;** its bend has no card size. [10](10-picks-cli.md)
-- **Run test files side by side** where the measured needs in `tests/resources.json` allow it. [39](39-library-structure.md)
-  <details><summary>Details</summary>
-
-  - In one trial with a single file, one thread for OpenBLAS and two to four for OpenCV saved about 30 % processor time at the same duration (`OPENBLAS_NUM_THREADS`, `OPENCV_FOR_THREADS_NUM`). Files that use many cores, such as `test_icons.py`, are not tried.
-
-  </details>
 - **Type check of `tests/web/`,** probably with its own config and `strict: false`. On 2026-12-22 it gave 27 errors without strict, 182 with it. [16](16-build.md)
 - **Shared types as `.d.ts` files,** if the JSDoc gets heavy. [16](16-build.md)
   <details><summary>Details</summary>

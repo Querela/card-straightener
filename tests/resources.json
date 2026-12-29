@@ -1,176 +1,176 @@
 {
- "about": "Made by scripts/measure_tests.py on Linux, 12 cores, 6 GB. Memory and threads: the most at one moment, with all child processes.",
+ "about": "Made by scripts/measure_tests.py on Linux, 12 cores, 6 GB. Memory and threads: the most at one moment, with all child processes. With OPENBLAS_NUM_THREADS=1, OPENCV_FOR_THREADS_NUM=2.",
  "parts": {
   "e2e_bleed": {
-   "seconds": 34.2,
-   "cpu_seconds": 37.8,
-   "cores": 1.1,
-   "memory_mb": 1016,
-   "threads": 151,
+   "seconds": 24.5,
+   "cpu_seconds": 24.4,
+   "cores": 1.0,
+   "memory_mb": 1052,
+   "threads": 121,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_gallery": {
-   "seconds": 8.5,
-   "cpu_seconds": 12.4,
-   "cores": 1.4,
-   "memory_mb": 565,
-   "threads": 118,
+   "seconds": 6.7,
+   "cpu_seconds": 9.7,
+   "cores": 1.5,
+   "memory_mb": 557,
+   "threads": 121,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_home": {
-   "seconds": 5.3,
-   "cpu_seconds": 8.8,
-   "cores": 1.7,
-   "memory_mb": 465,
-   "threads": 131,
+   "seconds": 5.0,
+   "cpu_seconds": 5.5,
+   "cores": 1.1,
+   "memory_mb": 492,
+   "threads": 112,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_info/backend": {
-   "seconds": 8.4,
-   "cpu_seconds": 23.0,
-   "cores": 2.7,
-   "memory_mb": 602,
-   "threads": 169,
+   "seconds": 7.6,
+   "cpu_seconds": 8.9,
+   "cores": 1.2,
+   "memory_mb": 609,
+   "threads": 102,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_info/edit": {
-   "seconds": 15.7,
-   "cpu_seconds": 31.6,
-   "cores": 2.0,
-   "memory_mb": 657,
-   "threads": 180,
+   "seconds": 14.5,
+   "cpu_seconds": 16.8,
+   "cores": 1.2,
+   "memory_mb": 667,
+   "threads": 117,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_info/measuring": {
-   "seconds": 11.4,
-   "cpu_seconds": 15.2,
-   "cores": 1.3,
-   "memory_mb": 561,
-   "threads": 165,
+   "seconds": 10.7,
+   "cpu_seconds": 8.9,
+   "cores": 0.8,
+   "memory_mb": 543,
+   "threads": 100,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/backup": {
    "seconds": 3.3,
-   "cpu_seconds": 4.7,
-   "cores": 1.4,
-   "memory_mb": 471,
-   "threads": 115,
+   "cpu_seconds": 4.9,
+   "cores": 1.5,
+   "memory_mb": 456,
+   "threads": 114,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/full": {
    "seconds": 1.9,
-   "cpu_seconds": 2.7,
+   "cpu_seconds": 2.6,
    "cores": 1.4,
-   "memory_mb": 368,
-   "threads": 98,
+   "memory_mb": 378,
+   "threads": 102,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/handover": {
-   "seconds": 9.4,
-   "cpu_seconds": 13.7,
-   "cores": 1.5,
-   "memory_mb": 546,
-   "threads": 113,
+   "seconds": 9.0,
+   "cpu_seconds": 13.0,
+   "cores": 1.4,
+   "memory_mb": 549,
+   "threads": 110,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/none": {
    "seconds": 1.8,
-   "cpu_seconds": 2.2,
+   "cpu_seconds": 2.1,
    "cores": 1.2,
-   "memory_mb": 413,
-   "threads": 97,
+   "memory_mb": 418,
+   "threads": 95,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/page": {
-   "seconds": 10.7,
-   "cpu_seconds": 8.7,
+   "seconds": 10.6,
+   "cpu_seconds": 8.1,
    "cores": 0.8,
-   "memory_mb": 495,
-   "threads": 125,
+   "memory_mb": 498,
+   "threads": 124,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/settings": {
-   "seconds": 7.1,
-   "cpu_seconds": 10.0,
+   "seconds": 6.7,
+   "cpu_seconds": 9.5,
    "cores": 1.4,
-   "memory_mb": 564,
-   "threads": 107,
+   "memory_mb": 546,
+   "threads": 106,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/sharing": {
-   "seconds": 5.1,
-   "cpu_seconds": 10.1,
+   "seconds": 4.8,
+   "cpu_seconds": 9.8,
    "cores": 2.0,
-   "memory_mb": 556,
+   "memory_mb": 554,
    "threads": 100,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_library/structure": {
    "seconds": 3.7,
-   "cpu_seconds": 4.2,
+   "cpu_seconds": 4.1,
    "cores": 1.1,
-   "memory_mb": 521,
-   "threads": 99,
+   "memory_mb": 514,
+   "threads": 96,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_lineart/backend": {
-   "seconds": 72.5,
-   "cpu_seconds": 464.9,
-   "cores": 6.4,
-   "memory_mb": 2298,
-   "threads": 279,
+   "seconds": 61.2,
+   "cpu_seconds": 376.9,
+   "cores": 6.2,
+   "memory_mb": 2329,
+   "threads": 216,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_lineart/measuring": {
-   "seconds": 29.4,
-   "cpu_seconds": 163.2,
-   "cores": 5.6,
-   "memory_mb": 1996,
-   "threads": 227,
+   "seconds": 25.7,
+   "cpu_seconds": 129.6,
+   "cores": 5.0,
+   "memory_mb": 1703,
+   "threads": 166,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_lineart/numbers": {
-   "seconds": 49.9,
-   "cpu_seconds": 155.0,
-   "cores": 3.1,
-   "memory_mb": 2051,
-   "threads": 261,
+   "seconds": 44.8,
+   "cpu_seconds": 126.7,
+   "cores": 2.8,
+   "memory_mb": 1996,
+   "threads": 194,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_lineart/settings": {
-   "seconds": 58.7,
-   "cpu_seconds": 444.0,
-   "cores": 7.6,
-   "memory_mb": 1630,
-   "threads": 246,
+   "seconds": 55.8,
+   "cpu_seconds": 397.5,
+   "cores": 7.1,
+   "memory_mb": 1769,
+   "threads": 181,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "e2e_picker": {
-   "seconds": 102.1,
-   "cpu_seconds": 115.2,
-   "cores": 1.1,
-   "memory_mb": 1474,
-   "threads": 325,
+   "seconds": 114.1,
+   "cpu_seconds": 112.4,
+   "cores": 1.0,
+   "memory_mb": 1668,
+   "threads": 263,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "lint": {
    "seconds": 0.1,
@@ -179,250 +179,286 @@
    "memory_mb": 2,
    "threads": 1,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_ablation": {
-   "seconds": 0.5,
-   "cpu_seconds": 2.7,
-   "cores": 5.1,
-   "memory_mb": 55,
-   "threads": 23,
+   "seconds": 0.8,
+   "cpu_seconds": 0.5,
+   "cores": 0.6,
+   "memory_mb": 57,
+   "threads": 1,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_about": {
    "seconds": 0.3,
    "cpu_seconds": 0.2,
-   "cores": 0.6,
-   "memory_mb": 24,
+   "cores": 0.7,
+   "memory_mb": 26,
    "threads": 1,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_bleed": {
-   "seconds": 1.6,
-   "cpu_seconds": 3.6,
-   "cores": 2.3,
-   "memory_mb": 135,
-   "threads": 23,
+   "seconds": 1.5,
+   "cpu_seconds": 1.4,
+   "cores": 1.0,
+   "memory_mb": 139,
+   "threads": 1,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_borders": {
    "seconds": 0.5,
-   "cpu_seconds": 2.6,
-   "cores": 5.0,
-   "memory_mb": 64,
-   "threads": 34,
+   "cpu_seconds": 0.5,
+   "cores": 0.9,
+   "memory_mb": 66,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_boxes": {
-   "seconds": 1.7,
-   "cpu_seconds": 14.5,
-   "cores": 8.8,
-   "memory_mb": 96,
-   "threads": 34,
+   "seconds": 1.4,
+   "cpu_seconds": 1.6,
+   "cores": 1.2,
+   "memory_mb": 99,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_browser": {
-   "seconds": 18.2,
-   "cpu_seconds": 33.5,
-   "cores": 1.8,
-   "memory_mb": 391,
-   "threads": 34,
+   "seconds": 17.1,
+   "cpu_seconds": 18.2,
+   "cores": 1.1,
+   "memory_mb": 404,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_candidates": {
-   "seconds": 0.6,
-   "cpu_seconds": 2.9,
-   "cores": 4.4,
-   "memory_mb": 50,
-   "threads": 23,
+   "seconds": 0.4,
+   "cpu_seconds": 0.3,
+   "cores": 0.8,
+   "memory_mb": 53,
+   "threads": 1,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_card_straightener": {
-   "seconds": 22.8,
-   "cpu_seconds": 42.0,
-   "cores": 1.8,
-   "memory_mb": 261,
-   "threads": 46,
+   "seconds": 21.0,
+   "cpu_seconds": 26.3,
+   "cores": 1.3,
+   "memory_mb": 229,
+   "threads": 14,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   },
   "python/test_cards": {
-   "seconds": 104.4,
-   "cpu_seconds": 171.5,
-   "cores": 1.6,
-   "memory_mb": 401,
-   "threads": 57,
+   "seconds": 45.6,
+   "cpu_seconds": 48.6,
+   "cores": 1.1,
+   "memory_mb": 368,
+   "threads": 3,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
+  },
+  "python/test_cards_choice": {
+   "seconds": 52.2,
+   "cpu_seconds": 61.8,
+   "cores": 1.2,
+   "memory_mb": 400,
+   "threads": 17,
+   "passed": true,
+   "date": "2026-12-30"
   },
   "python/test_fields": {
-   "seconds": 1.5,
-   "cpu_seconds": 7.9,
-   "cores": 5.3,
-   "memory_mb": 67,
-   "threads": 34,
+   "seconds": 1.2,
+   "cpu_seconds": 1.6,
+   "cores": 1.4,
+   "memory_mb": 84,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_icons": {
-   "seconds": 9.6,
-   "cpu_seconds": 109.6,
-   "cores": 11.4,
-   "memory_mb": 108,
-   "threads": 34,
+   "seconds": 9.2,
+   "cpu_seconds": 9.1,
+   "cores": 1.0,
+   "memory_mb": 116,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_info": {
-   "seconds": 2.3,
-   "cpu_seconds": 21.4,
-   "cores": 9.1,
-   "memory_mb": 90,
-   "threads": 34,
+   "seconds": 1.8,
+   "cpu_seconds": 2.2,
+   "cores": 1.2,
+   "memory_mb": 105,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_lineart": {
-   "seconds": 36.2,
-   "cpu_seconds": 155.5,
-   "cores": 4.3,
-   "memory_mb": 262,
-   "threads": 34,
+   "seconds": 46.3,
+   "cpu_seconds": 57.2,
+   "cores": 1.2,
+   "memory_mb": 268,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_lineart_browser": {
    "seconds": 9.0,
-   "cpu_seconds": 29.1,
-   "cores": 3.2,
-   "memory_mb": 241,
-   "threads": 34,
+   "cpu_seconds": 10.5,
+   "cores": 1.2,
+   "memory_mb": 251,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_lineart_page": {
-   "seconds": 0.6,
-   "cpu_seconds": 2.9,
-   "cores": 4.5,
-   "memory_mb": 82,
-   "threads": 40,
+   "seconds": 0.5,
+   "cpu_seconds": 0.5,
+   "cores": 1.0,
+   "memory_mb": 61,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_models_optional": {
-   "seconds": 30.5,
-   "cpu_seconds": 47.1,
-   "cores": 1.5,
-   "memory_mb": 352,
-   "threads": 34,
+   "seconds": 26.4,
+   "cpu_seconds": 28.0,
+   "cores": 1.1,
+   "memory_mb": 370,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_occlusion": {
-   "seconds": 34.4,
-   "cpu_seconds": 61.0,
-   "cores": 1.8,
-   "memory_mb": 300,
-   "threads": 47,
+   "seconds": 31.6,
+   "cpu_seconds": 38.0,
+   "cores": 1.2,
+   "memory_mb": 321,
+   "threads": 14,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_outline": {
-   "seconds": 5.6,
-   "cpu_seconds": 10.2,
-   "cores": 1.8,
-   "memory_mb": 293,
-   "threads": 34,
+   "seconds": 5.4,
+   "cpu_seconds": 5.6,
+   "cores": 1.0,
+   "memory_mb": 301,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_picks": {
-   "seconds": 22.2,
-   "cpu_seconds": 69.4,
-   "cores": 3.1,
-   "memory_mb": 284,
-   "threads": 80,
+   "seconds": 19.1,
+   "cpu_seconds": 43.0,
+   "cores": 2.2,
+   "memory_mb": 290,
+   "threads": 16,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
+  },
+  "python/test_prints": {
+   "seconds": 10.0,
+   "cpu_seconds": 12.2,
+   "cores": 1.2,
+   "memory_mb": 317,
+   "threads": 2,
+   "passed": true,
+   "date": "2026-12-30"
   },
   "python/test_rarity": {
-   "seconds": 4.0,
-   "cpu_seconds": 22.3,
-   "cores": 5.5,
-   "memory_mb": 85,
-   "threads": 34,
+   "seconds": 3.1,
+   "cpu_seconds": 3.5,
+   "cores": 1.1,
+   "memory_mb": 96,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
+  },
+  "python/test_run_tests": {
+   "seconds": 7.1,
+   "cpu_seconds": 1.5,
+   "cores": 0.2,
+   "memory_mb": 46,
+   "threads": 3,
+   "passed": true,
+   "date": "2026-12-30"
   },
   "python/test_steps": {
-   "seconds": 21.3,
-   "cpu_seconds": 36.5,
-   "cores": 1.7,
-   "memory_mb": 301,
-   "threads": 34,
+   "seconds": 16.9,
+   "cpu_seconds": 18.2,
+   "cores": 1.1,
+   "memory_mb": 313,
+   "threads": 2,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_third_party": {
-   "seconds": 0.5,
-   "cpu_seconds": 2.0,
-   "cores": 3.8,
-   "memory_mb": 42,
-   "threads": 23,
+   "seconds": 0.4,
+   "cpu_seconds": 0.3,
+   "cores": 0.8,
+   "memory_mb": 53,
+   "threads": 1,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
+  },
+  "python/test_threads": {
+   "seconds": 17.6,
+   "cpu_seconds": 86.5,
+   "cores": 4.9,
+   "memory_mb": 1078,
+   "threads": 57,
+   "passed": true,
+   "date": "2026-12-30"
   },
   "python/test_unused": {
    "seconds": 0.3,
    "cpu_seconds": 0.2,
    "cores": 0.7,
-   "memory_mb": 23,
+   "memory_mb": 25,
    "threads": 1,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
   },
   "python/test_webapp_bridge": {
-   "seconds": 31.7,
-   "cpu_seconds": 58.4,
-   "cores": 1.8,
-   "memory_mb": 394,
-   "threads": 62,
-   "passed": true,
-   "date": "2026-12-28"
-  },
-  "types": {
-   "seconds": 0.6,
-   "cpu_seconds": 2.0,
-   "cores": 3.0,
-   "memory_mb": 203,
-   "threads": 32,
-   "passed": true,
-   "date": "2026-12-28"
-  },
-  "unused": {
-   "seconds": 3.3,
-   "cpu_seconds": 4.0,
-   "cores": 1.2,
-   "memory_mb": 219,
+   "seconds": 40.4,
+   "cpu_seconds": 51.9,
+   "cores": 1.3,
+   "memory_mb": 415,
    "threads": 31,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-30"
+  },
+  "types": {
+   "seconds": 0.5,
+   "cpu_seconds": 1.8,
+   "cores": 3.3,
+   "memory_mb": 190,
+   "threads": 37,
+   "passed": true,
+   "date": "2026-12-29"
+  },
+  "unused": {
+   "seconds": 2.6,
+   "cpu_seconds": 3.8,
+   "cores": 1.5,
+   "memory_mb": 214,
+   "threads": 32,
+   "passed": true,
+   "date": "2026-12-29"
   },
   "web": {
-   "seconds": 0.9,
-   "cpu_seconds": 6.3,
-   "cores": 7.0,
-   "memory_mb": 236,
-   "threads": 95,
+   "seconds": 0.8,
+   "cpu_seconds": 5.4,
+   "cores": 6.7,
+   "memory_mb": 249,
+   "threads": 98,
    "passed": true,
-   "date": "2026-12-28"
+   "date": "2026-12-29"
   }
  }
 }
