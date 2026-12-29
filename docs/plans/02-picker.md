@@ -122,7 +122,7 @@ Changes in `src/card_straightener/feedback.py`: extend `upsert_annotation` with 
 
 ## Later (not v1)
 
-Moved to [todo.md](todo.md#02--interactive-edgecorner-picker-02-pickermd).
+Moved to [todo.md](todo.md).
 
 ## Verification
 

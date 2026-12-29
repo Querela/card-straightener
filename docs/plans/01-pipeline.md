@@ -50,4 +50,4 @@ A card is a rectangle with four long, straight, high-contrast edges. Detect *lin
 
 ## Out of scope / later
 
-Moved to [todo.md](todo.md#01--detection-pipeline-01-pipelinemd).
+Moved to [todo.md](todo.md).

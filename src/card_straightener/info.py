@@ -97,10 +97,6 @@ def inspect(card: np.ndarray) -> CardInfo:
         for place, at in [seen[kind] for kind in ("type", "stage") if kind in seen][:1]:
             off = at[1] - (place[1] * lies.scale + lies.dy)
             top = replace(lies, dy=lies.dy + off) if MOVED / 2 < abs(off) < fields.SHIFT else None
-    stage = found["stage"].name if "stage" in found else None
-    if era and ((era.category == "Energy" and found.keys() & {"stage", "rule", "delta"}) or (
-            era.category == "Sideways" and stage != "BREAK" and ("rule" in found or "type" in found or stage not in (None, "Basic")))):
-        era = replace(era, category="Pokemon")  # full art is easily taken for something else
     if era is None:
         return CardInfo(layout, border, found, stamps.find(card))
 

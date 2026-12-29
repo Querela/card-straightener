@@ -141,7 +141,7 @@ Corner error on cards that were not used to set limits:
   | `extract --official` | 65 → 77 % | 56 → 63 % | 31 → 33 % | 38 → 41 % |
   | plain crop, 12 px per side | 75 → 79 % | 63 → 65 % | 31 → 32 % | 40 → 40 % |
 
-  Half of these cards were used to set the limits; on the other half the gain is the same (era 63 → 75 % for `extract --official`, 36 gained, none lost). On 2,440 scans that were not used for learning: 3 gained, 2 lost.
+  Half of these cards were used to set the limits; on the other half the gain is the same (era 63 → 75 % for `extract --official`, 36 gained, none lost). On 2,440 scans that were not used for learning: 3 gained, 2 lost. Replaced by a new model in version 0.20.0 ([plan 45](45-era-model.md)).
 - On the sample of 57 the candidates for tight crops brought two cards more (61 → 65 %); the correction for tighter scans cost one (63 %).
 - **Examples** (42 photos, with `--official`): better are foto02 4.2 → 0.1 %, image26 3.3 → 0.1 %, image25 2.7 → 0.2 %, foto01's second card 9.7 → 3.3 %, two cards of foto11. Worse are the custom cards image13 (0.01 → 0.6 %) and image08 (0.5 → 1.0 %), which look enough like a known design. This is why the option is off by default.
 - **Without the option nothing changed**: `regression.py check` reports 0 changes, worst deviation 0.001 %.

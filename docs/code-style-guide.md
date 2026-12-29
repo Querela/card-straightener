@@ -1,6 +1,6 @@
 # Code style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-28 (version 0.15.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-29 (version 0.19.1). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 >
 > The exception is the README's [code conventions](../README.md#code-conventions) (documented steps in long functions, unused code). They are agreed rules for this project: follow them unless the user says otherwise. They are kept only there, not repeated here.
 
@@ -125,7 +125,7 @@ uv run --group e2e tests/e2e/e2e_picker.py --skip-reconnect
 
 ## Working method
 
-- **Plans** are stored in [docs/plans/](plans/README.md) with their prompt before the work starts, and get an outcome section on what turned out differently. Later items go to [todo.md](plans/todo.md).
+- **Plans** are stored in [docs/plans/](plans/README.md) with their prompt before the work starts, and get an outcome section on what turned out differently. Later items go to [todo.md](plans/todo.md), under their topic, as one short line with keywords and the number of the plan, the rest in a `<details>` block; finished ones are deleted there.
 - **Branches:** plan work happens on its own branch in small steps with passing tests. The user decides how it is merged.
 - **Docs change with the code:** help dialog, README and reference docs belong to the same change.
 - **Versions:** a fix raises the patch number, a feature the minor number; documentation and refactoring raise nothing. A test checks that the number is the same everywhere.
@@ -153,6 +153,7 @@ uv run --group e2e tests/e2e/e2e_picker.py --skip-reconnect
 | "Wasn't there a memory about timing stuff?" The rule existed, but 38 older checks broke it | A shared helper applies it to every action | A rule that keeps being broken belongs in code, not only in a note. |
 | Large logs went into the git history | Raw logs are ignored | Decide what is committed before the first commit. |
 | "I don't want to clutter my git history" | Work branches; the user merges | The history of `main` is for readers. |
+| The todo list "is getting quite long and going over everything takes time" | Grouped by topic instead of by plan, a bold line per item, keywords, a section for parked ideas | A list for review shows the point first and folds the details away. |
 | Saving a second card replaced the first | A record is replaced only if the outlines overlap; replaced ones go to a history file | Keep what a save overwrites. |
 
 ## Using this for another web app

@@ -27,7 +27,7 @@ Prompt: [34-prompt.md](34-prompt.md). Status: **in progress**. Branch `plan/34-f
 
 Different from the plan:
 
-- The **set is not recognised**: its symbol is about 10 px wide, and even on large images only a third was right. The page shows its place, and that of the regulation mark. The way to the official identity is the number and the picture itself (see [todo.md](todo.md#card-info-webapp)).
+- The **set is not recognised**: its symbol is about 10 px wide, and even on large images only a third was right. The page shows its place, and that of the regulation mark. The way to the official identity is the number and the picture itself (see [todo.md](todo.md#card-info)).
 - **LEGEND and BREAK** cards only get a warning, as they are printed sideways.
 - *Card minus frame* finds texts clearly better than the line art does, but only on the frame, where the line art removes nothing; so it stays in the lab ([numbers](../../lab/layouts/README.md)).
 - Downloads grew from about 300 MB to about 2.8 GB, with the agreement of the user, for sharper frames of the older series.

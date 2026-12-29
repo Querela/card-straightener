@@ -1,6 +1,6 @@
 # Plan 07: occlusion mask
 
-Prompt: [07-prompt.md](07-prompt.md). Result: `--occlusion` for `extract_card.py` and `serve_picker.py`, described in [../occlusion.md](../occlusion.md); clear stands from their edges since [07b](#extension-07b-edge-crossings-2026-12-19). Later items: [todo.md](todo.md#07--occlusion-mask-07-occlusionmd).
+Prompt: [07-prompt.md](07-prompt.md). Result: `--occlusion` for `extract_card.py` and `serve_picker.py`, described in [../occlusion.md](../occlusion.md); clear stands from their edges since [07b](#extension-07b-edge-crossings-2026-12-19). Later items: [todo.md](todo.md).
 
 ## Context
 
@@ -60,7 +60,7 @@ Tests: `tests/test_occlusion.py` (a finger over the edge is found with recall > 
 
 ## Extension 07b: edge crossings (2026-12-19)
 
-Prompt: the second part of [07-prompt.md](07-prompt.md#extension-07b-edge-crossings). The colour crossings missed the clear acrylic stands (image01, image13, image14). In colour Canny, though, their hooks and feet are lines that cross the card's bottom edge at a slant and continue on both sides. The user's idea: take the fit outline as given and look for edge shapes that cross it at an unnatural angle. Models were to be researched, but only noted for later (see [todo.md](todo.md#07--occlusion-mask-07-occlusionmd)).
+Prompt: the second part of [07-prompt.md](07-prompt.md#extension-07b-edge-crossings). The colour crossings missed the clear acrylic stands (image01, image13, image14). In colour Canny, though, their hooks and feet are lines that cross the card's bottom edge at a slant and continue on both sides. The user's idea: take the fit outline as given and look for edge shapes that cross it at an unnatural angle. Models were to be researched, but only noted for later (see [todo.md](todo.md)).
 
 Plan:
 - a wider perspective-corrected canvas (50 % context instead of 15 %), so the stands appear as whole objects;

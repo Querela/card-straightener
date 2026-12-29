@@ -30,9 +30,6 @@ SAME = 2.0  # px of SIZE, how exactly the place of an icon is found
 GAIN = 0.01  # similarity that a move has to gain
 MAPS = (31, 42)  # width, height of the edge maps for the model
 SURE = 0.05  # lead over the second best era from which an answer counts; EX and its first sets are one here
-UNCLEAR = 0.3  # lead below which the card is also looked at without its outer edge …
-CROP = 0.018  # … this share of its width per side: the outline of a card from a photo often lies a little outside
-CLEARER = 0.25  # how much larger the lead has to be then
 INK = 24.0  # how much darker or lighter (0..255) letters are than what is around them
 CLEAR = 0.4  # share of the strongest contrast in the place that a letter has
 STROKE = 15  # px of SIZE, thicker than any stroke of a letter
@@ -205,39 +202,29 @@ class Field:
 
 
 def features(card: np.ndarray) -> np.ndarray:
-    """What the model sees: the edges of the card, coarse."""
-    return np.concatenate([cv2.resize(e, MAPS, interpolation=cv2.INTER_AREA).ravel() for e in edge_maps(card)])
+    """What the model sees: the edges of the card, coarse. Centred and of the same spread, as edges are weaker in a soft photo than in a scan."""
+    x = np.concatenate([cv2.resize(e, MAPS, interpolation=cv2.INTER_AREA).ravel() for e in edge_maps(card)])
+    x -= x.mean()
+    return x / max(float(x.std()), 1e-3)
 
 
 @cache
-def _model() -> tuple[np.ndarray, dict[str, tuple[list[str], np.ndarray]]]:
+def _model() -> tuple[np.ndarray, list[tuple[str, str]], np.ndarray]:
+    """Mean features, the classes (era, category) and their weights."""
     with np.load(DATA) as d:
-        return d["mean"].astype(np.float32) / 255, {k: ([str(n) for n in d[f"{k}-names"]], d[f"{k}-weights"] * d[f"{k}-scale"]) for k in ("era", "category")}
-
-
-def _answers(card: np.ndarray) -> list[tuple[str, float]]:
-    """The best era and the best category, each with its lead over the second best."""
-    mean, parts = _model()
-    x = features(card) - mean
-    best = []
-    for names, weights in parts.values():
-        score = x @ weights
-        order = np.argsort(-score)
-        rival = next(i for i in order[1:] if {names[i], names[order[0]]} != {"ex", "ex-e"})
-        best.append((names[order[0]], float(score[order[0]] - score[rival])))
-    return best
+        classes = [(era, category) for era, category in (str(n).split("/") for n in d["names"])]
+        return d["mean"].astype(np.float32), classes, d["weights"] * d["scale"]
 
 
 def recognise(card: np.ndarray, sure: float = SURE) -> Era | None:
-    """Era and category of a card, or None. If the era is unclear, the card without its outer edge is tried as well."""
-    era, category = _answers(card)
-    if era[1] < UNCLEAR:
-        h, w = card.shape[:2]
-        d = round(CROP * w)
-        inner, kind = _answers(card[d:h - d, d:w - d])
-        if inner[1] >= era[1] + CLEARER:
-            era, category = inner, max(category, kind, key=lambda a: a[1])
-    return Era(era[0], category[0], era[1]) if era[1] >= sure else None
+    """Era and category of a card, or None. Each era has frames of its own for every category, so both are one answer."""
+    mean, classes, weights = _model()
+    score = (features(card) - mean) @ weights
+    best = int(score.argmax())
+    era, category = classes[best]
+    same = {"ex", "ex-e"} if era in ("ex", "ex-e") else {era}
+    lead = float(score[best] - max(s for s, c in zip(score, classes) if c[0] not in same))
+    return Era(era, category, lead) if lead >= sure else None
 
 
 @dataclass(frozen=True)

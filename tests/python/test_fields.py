@@ -18,7 +18,7 @@ def printed(era: str, category: str) -> np.ndarray:
 
 def test_every_era_has_places_on_the_card_and_an_average():
     with np.load(fields.DATA) as d:
-        eras = [str(n) for n in d["era-names"]]
+        eras = {str(n).split("/")[0] for n in d["names"]}
         assert {k.split("-")[-1] for k in d if k.startswith("mean-")} == {"Pokemon", "Trainer"}
         assert all(d[k].ndim <= 2 for k in d)  # weights and edges, no pictures
         for era in eras:
@@ -149,20 +149,35 @@ def test_set_and_regulation_mark_of_sword_and_shield_are_apart(which):
     assert small.x * 600 <= x0 and (small.x + small.w) * 600 >= x1  # not told apart, so it holds both
 
 
-def test_a_card_with_too_much_around_it_is_looked_at_without_its_edge(monkeypatch):
-    """A second look is taken only if the first is unclear, and counts only if it is much clearer."""
-    card, seen = np.zeros((840, 600, 3), np.uint8), []
+def test_the_model_answers_era_and_category_together():
+    mean, classes, weights = fields._model()
+    places = 2 * fields.MAPS[0] * fields.MAPS[1]
+    assert mean.shape == (places,) and weights.shape == (places, len(classes))
+    assert {c for _, c in classes} == {"Pokemon", "Trainer", "Energy", "Sideways"}
+    assert {(e, c) for e in fields.ICONS if e != "gym" for c in ("Pokemon", "Trainer", "Energy")} <= set(classes)
 
-    def looks(first, second):
-        answers = iter((first, second))
-        monkeypatch.setattr(fields, "_answers", lambda c: seen.append(c.shape[:2]) or next(answers))
-        seen.clear()
-        return fields.recognise(card)
 
-    unclear, clear = [("sv", 0.1), ("Trainer", 0.2)], [("dp", 0.5), ("Pokemon", 0.4)]
-    assert looks(unclear, clear) == fields.Era("dp", "Pokemon", 0.5)
-    assert seen == [(840, 600), (818, 578)]
-    assert looks(unclear, [("dp", 0.5), ("Pokemon", 0.1)]) == fields.Era("dp", "Trainer", 0.5), "the category of the look that is clearer about it"
-    assert looks(unclear, [("dp", 0.3), ("Pokemon", 0.4)]) == fields.Era("sv", "Trainer", 0.1), "only a little clearer"
-    assert looks([("sv", 0.35), ("Trainer", 0.2)], clear) == fields.Era("sv", "Trainer", 0.35) and len(seen) == 1
-    assert looks([("sv", 0.01), ("Trainer", 0.2)], [("dp", 0.02), ("Pokemon", 0.4)]) is None
+def test_a_soft_picture_has_the_features_of_a_sharp_one():
+    """Half the contrast, as in a photo in a sleeve. Weak edges looked like an energy card before."""
+    card = np.full((840, 600, 3), 100, np.uint8)
+    cv2.rectangle(card, (60, 90), (540, 400), (128, 128, 128), 6)
+    weak = (card.astype(np.float32) * 0.5 + 50).astype(np.uint8)
+    a, b = fields.features(card), fields.features(weak)
+    assert abs(a.mean()) < 1e-4 and abs(a.std() - 1) < 1e-3
+    assert float(np.corrcoef(a, b)[0, 1]) > 0.99 and abs(b.std() - 1) < 1e-3
+    assert np.isfinite(fields.features(np.zeros((840, 600, 3), np.uint8))).all()
+
+
+def test_the_lead_is_over_another_era(monkeypatch):
+    """Two categories of the same era, or EX and its first sets, do not make the era unsure."""
+    card = np.zeros((840, 600, 3), np.uint8)
+
+    def era(**scores):
+        classes = [tuple(k.replace("_", "-").split("0")) for k in scores]
+        monkeypatch.setattr(fields, "features", lambda _: np.ones(1, np.float32))
+        monkeypatch.setattr(fields, "_model", lambda: (np.zeros(1, np.float32), classes, np.array([list(scores.values())], np.float32)))
+        return fields.recognise(card, sure=0.1)
+
+    assert era(sv0Trainer=0.5, sv0Pokemon=0.49, dp0Energy=0.2) == fields.Era("sv", "Trainer", pytest.approx(0.3))
+    assert era(ex0Trainer=0.5, ex_e0Trainer=0.49, dp0Energy=0.2) == fields.Era("ex", "Trainer", pytest.approx(0.3))
+    assert era(sv0Trainer=0.5, swsh0Trainer=0.45, dp0Energy=0.2) is None
