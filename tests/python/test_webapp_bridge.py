@@ -122,6 +122,27 @@ def test_bridge_images_official_and_links(scene_dir, tmp_path):
     assert images["scan.jpg"]["tags"] == [] and images["scan.jpg"]["number"] is None
 
 
+def test_bridge_lists_only_the_named_pictures(tmp_path):
+    mod = load_server_module()
+    photos = tmp_path / "photos"
+    photos.mkdir()
+    for name in ("a.png", "b.png"):
+        cv2.imwrite(str(photos / name), np.zeros((20, 20, 3), np.uint8))
+    names = [i["name"] for i in mod.Bridge([photos], tmp_path / "ann.jsonl", only={"b.png"}).images()["images"]]
+    assert names == ["b.png"]
+
+
+def test_bridge_official_is_a_detection_of_its_own(scene_dir, tmp_path):
+    mod = load_server_module()
+    d, _ = scene_dir
+    bridge = mod.Bridge([d], tmp_path / "ann.jsonl")
+    path = str(d / "scene.jpg")
+    layers = [[x["name"] for x in bridge.detect(path, bridge.choice(q))["layers"]] for q in ({}, {"official": "1"}, {})]
+    assert ["known print" in names for names in layers] == [False, True, False]
+    assert len(bridge._detections) == 2
+    assert bridge.layer_png(path, "known print", bridge.choice({"official": "1"})).startswith(b"\x89PNG")
+
+
 def test_bridge_paths_detect_and_save(scene_dir, tmp_path):
     mod = load_server_module()
     d, truth = scene_dir

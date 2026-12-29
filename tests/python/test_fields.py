@@ -147,3 +147,22 @@ def test_set_and_regulation_mark_of_sword_and_shield_are_apart(which):
     assert found["regulation"].x * 600 == pytest.approx(x0) and found["set"].x + found["set"].w <= found["regulation"].x + 0.002
     small = fields.find(cv2.resize(card, (245, 337), interpolation=cv2.INTER_AREA), "swsh", "Pokemon")["regulation"]
     assert small.x * 600 <= x0 and (small.x + small.w) * 600 >= x1  # not told apart, so it holds both
+
+
+def test_a_card_with_too_much_around_it_is_looked_at_without_its_edge(monkeypatch):
+    """A second look is taken only if the first is unclear, and counts only if it is much clearer."""
+    card, seen = np.zeros((840, 600, 3), np.uint8), []
+
+    def looks(first, second):
+        answers = iter((first, second))
+        monkeypatch.setattr(fields, "_answers", lambda c: seen.append(c.shape[:2]) or next(answers))
+        seen.clear()
+        return fields.recognise(card)
+
+    unclear, clear = [("sv", 0.1), ("Trainer", 0.2)], [("dp", 0.5), ("Pokemon", 0.4)]
+    assert looks(unclear, clear) == fields.Era("dp", "Pokemon", 0.5)
+    assert seen == [(840, 600), (818, 578)]
+    assert looks(unclear, [("dp", 0.5), ("Pokemon", 0.1)]) == fields.Era("dp", "Trainer", 0.5), "the category of the look that is clearer about it"
+    assert looks(unclear, [("dp", 0.3), ("Pokemon", 0.4)]) == fields.Era("sv", "Trainer", 0.1), "only a little clearer"
+    assert looks([("sv", 0.35), ("Trainer", 0.2)], clear) == fields.Era("sv", "Trainer", 0.35) and len(seen) == 1
+    assert looks([("sv", 0.01), ("Trainer", 0.2)], [("dp", 0.02), ("Pokemon", 0.4)]) is None

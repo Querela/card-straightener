@@ -214,8 +214,8 @@ export function createEngine(opts) {
     clearFailed(name) { if (name) failed.delete(name); else failed.clear(); },
     /**
      * @param {string} key the picture's sha256 @param {Uint8Array | Uint8ClampedArray} rgba @param {number} width @param {number} height
-     * @param {{occlusion?: boolean, edgeModel?: boolean, name?: string, single?: boolean, card?: number}} [o]
-     *   single: forced single card mode; card: rank of the card to give (plan 20)
+     * @param {{occlusion?: boolean, edgeModel?: boolean, name?: string, single?: boolean, official?: boolean, card?: number}} [o]
+     *   single: forced single card mode; official: use the known designs of official cards; card: rank of the card to give (plan 20)
      */
     async detect(key, rgba, width, height, o = {}) {
       await load();
@@ -231,7 +231,7 @@ export function createEngine(opts) {
         depth = await runModel('depth', 0, floats(x.data), x.shape).catch(() => null);
         if (depth) steps.depth = (Date.now() - t) / 1000;
       }
-      const optsJSON = JSON.stringify({ occlusion: !!o.occlusion, edge_model: !!o.edgeModel, single: !!o.single, card: o.card || 1 });
+      const optsJSON = JSON.stringify({ occlusion: !!o.occlusion, edge_model: !!o.edgeModel, single: !!o.single, official: !!o.official, card: o.card || 1 });
       const args = [key, optsJSON, depth ? bytes(depth.data) : undefined, depth ? depth.dims : undefined]; // undefined: Python None
       // TEED runs inside the pipeline: only with stack switching (JSPI); otherwise it is skipped and noted
       const hint = JSON.parse(o.occlusion && o.edgeModel && usable('edges') && jspi

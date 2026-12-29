@@ -57,6 +57,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--debug-dir", type=Path, default=Path("out/debug"))
     p.add_argument("--stress", action="store_true",
                    help="add a bend-stress heat map to the debug grid (implies --debug)")
+    p.add_argument("--official", action="store_true",
+                   help="the photos show official cards only: compare the outline with the known card designs and correct it where "
+                        "that is clear (~1-2 s). Not for custom or painted cards. (--skip-official is about scans, not photos)")
     p.add_argument("--depth", action="store_true", help="use a depth map as extra outline evidence, shown in the debug grid (needs: card-straightener models depth; ~0.7 s)")
     p.add_argument("--occlusion", action="store_true",
                    help="detect what covers the card (fingers, stands): writes <name>_occlusion.png if something is found (white = covered, "
@@ -246,7 +249,7 @@ def main() -> int:
                    rotate=args.rotate // 90,
                    flat=args.flat, depth=args.depth, occlusion=args.occlusion,
                    edge_model=args.edge_model, single=args.single, card=args.card, at=args.at,
-                   masked_pass=args.masked_pass)
+                   masked_pass=args.masked_pass, official=args.official)
     rows = []
     failures = 0
     manifest = (args.output / "manifest.jsonl").open("a", encoding="utf-8")

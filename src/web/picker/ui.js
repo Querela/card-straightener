@@ -537,7 +537,7 @@ function createInfoPanel(root, getEntry = () => null) {
       <table class="info-panel__table"><tbody>${cornerRows}</tbody></table>
       <p class="info-panel__status">Quad: ${quadState}</p>
       ${savedInfo(s)}
-      ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true }, s.savedCards || [])}
+      ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true }, s.savedCards || [], !!(s.detect && s.detect.official))}
       ${shortcuts()}`);
   }
 
@@ -611,10 +611,11 @@ function createInfoPanel(root, getEntry = () => null) {
       ${look(true)}`;
   }
 
-  /** @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view the Cards row's settings @param {any[]} saved the saved cards */
-  function hintInfo(hint, view, saved) {
+  /** @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view the Cards row's settings @param {any[]} saved the saved cards @param {boolean} official the setting of that name */
+  function hintInfo(hint, view, saved, official) {
     if (!hint) return '';
-    if (hint.error) return `<h4 class="info-panel__heading">Detection</h4><p class="info-panel__warn">${esc(hint.error)}</p>`;
+    const officialOnly = `<label class="info-panel__check" title="Compares the outline with the known designs of official cards and corrects it where that is clear (1-2 s more). Leave it off for custom or painted cards."><input type="checkbox" data-action="detect-official"${official ? ' checked' : ''}> Official cards only</label>`;
+    if (hint.error) return `<h4 class="info-panel__heading">Detection</h4><p class="info-panel__warn">${esc(hint.error)}</p>${officialOnly}`;
     const m = hint.metrics || {};
     const warn = (hint.warnings || []).map((/** @type {any} */ w) => `<li class="info-panel__item"><code>${esc(w.code)}</code> ${esc(w.message || '')}</li>`).join('');
     const cand = (hint.candidates || []).map((/** @type {any} */ c) =>
@@ -624,6 +625,7 @@ function createInfoPanel(root, getEntry = () => null) {
     return `<h4 class="info-panel__heading">Detection (pipeline, ${esc(where)})</h4>
       <p class="info-panel__meta">ratio ${fmt(m.ratio, 3)} · confidence ${fmt(m.confidence, 2)} · ${hint.timings ? `${fmt(hint.timings.browser_total || hint.timings.total, 1)} s` : ''}</p>
       ${warn ? `<ul class="info-panel__list">${warn}</ul>` : '<p class="info-panel__meta">no warnings</p>'}
+      ${officialOnly}
       ${cardsInfo(hint, view, saved)}
       ${cand ? `<h4 class="info-panel__heading" title="rank · score (higher = better) · generator; hover a row for details">Candidate outlines</h4>
         <ul class="info-panel__list">${cand}</ul>` : ''}`;

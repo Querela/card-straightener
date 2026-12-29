@@ -1244,6 +1244,18 @@ def several_cards(browser, base: str, image: str) -> None:
     page.click('.info-panel [data-action="cards-look"]')
     page.wait_for_selector(".info-panel__cards", timeout=30000)
     check("cards: Look for other cards brings the list back", state()["n"] == 2)
+
+    # official cards only (plan 43): detects again, with a layer of its own
+    names = "() => { const h = CS.app.store.getState().hint; return h && (h.layers || []).map((l) => l.name); }"
+    check("official: off by default, no layer", "known print" not in page.evaluate(names)
+          and not page.locator('.info-panel [data-action="detect-official"]').is_checked())
+    page.click('.info-panel [data-action="detect-official"]')
+    page.wait_for_function(f"() => (({names})() || []).includes('known print')", timeout=60000)
+    page.wait_for_selector('.info-panel [data-action="detect-official"]:checked', timeout=10000)
+    check("official: kept in localStorage", page.evaluate("() => JSON.parse(localStorage.getItem('cs.detect')).official") is True)
+    page.click('.info-panel [data-action="detect-official"]')
+    page.wait_for_function(f"() => {{ const n = ({names})(); return n && !n.includes('known print'); }}", timeout=60000)
+    check("official: off again, the layer is gone", True)
     page.close()
 
 

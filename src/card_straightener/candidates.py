@@ -52,7 +52,7 @@ DEPTH_FLOOR = 0.4  # score factor of a quad without any depth step (1.0 with a f
 class Decision:
     """A rule that put this candidate in the place of another one (for the debug pictures)."""
 
-    rule: str  # complete | promote_outer | single_card | inner_card
+    rule: str  # complete | promote_outer | single_card | inner_card; prints.py: known_print | moved_to_print
     before: Candidate  # the candidate it came from or replaced
     quad: np.ndarray  # the outline chosen instead
     side: int | None = None  # complete: the side placed by the card ratio (top, right, bottom, left)

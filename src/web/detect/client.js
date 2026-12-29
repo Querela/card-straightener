@@ -135,7 +135,7 @@ export function createLocalDetector(opts = {}) {
     async setModels(names, clearFailed = false) { if (worker && loading) { await loading; return call('models', { names, clear: clearFailed }); } return []; },
     /**
      * @param {string} sha @param {ImageBitmap | HTMLImageElement} img
-     * @param {{models: string[], occlusion?: boolean, edgeModel?: boolean, name?: string, single?: boolean, card?: number}} o
+     * @param {{models: string[], occlusion?: boolean, edgeModel?: boolean, name?: string, single?: boolean, official?: boolean, card?: number}} o
      */
     async detect(sha, img, o) {
       await load();
@@ -144,7 +144,7 @@ export function createLocalDetector(opts = {}) {
       const px = pixels(img);
       const buf = px.data.buffer;
       return call('detect', { key: sha, pixels: buf, width: px.width, height: px.height,
-        options: { occlusion: o.occlusion, edgeModel: o.edgeModel, name: o.name, single: o.single, card: o.card } }, [buf]);
+        options: { occlusion: o.occlusion, edgeModel: o.edgeModel, name: o.name, single: o.single, official: o.official, card: o.card } }, [buf]);
     },
     /**
      * Another card of the last detection of this picture (plan 20), without detecting again.

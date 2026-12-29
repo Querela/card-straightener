@@ -12,13 +12,14 @@ import { createModels } from '../detect/models.js';
 import { megabytes, missingBytes } from '../detect/offline.js';
 
 const KEY = 'cs.detect';
-/** @typedef {{source: 'auto' | 'browser', use: Record<string, boolean>, occlusion: boolean, cards: boolean}} Settings
- *  cards: look for other cards in the photo (plan 20); off is the forced single card mode, for bridge and browser alike */
+/** @typedef {{source: 'auto' | 'browser', use: Record<string, boolean>, occlusion: boolean, cards: boolean, official: boolean}} Settings
+ *  cards: look for other cards in the photo (plan 20); off is the forced single card mode, for bridge and browser alike;
+ *  official: all cards are official ones, their known designs help to find the outline (plan 43) */
 
 /** @returns {Settings} */
 function loadSettings() {
   /** @type {Settings} */
-  const s = { source: 'auto', use: {}, occlusion: false, cards: true };
+  const s = { source: 'auto', use: {}, occlusion: false, cards: true, official: false };
   try { Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* defaults */ }
   return s;
 }
@@ -187,7 +188,7 @@ export function createDetection(env) {
     detect(sha, img, name, card = 1) {
       const use = models.inUse();
       return local.detect(sha, img, { models: use, occlusion: settings.occlusion, edgeModel: settings.occlusion && use.includes('edges'), name,
-        single: !settings.cards, card });
+        single: !settings.cards, official: settings.official, card });
     },
     /** Another card of the browser's last detection of this picture. @param {string} sha @param {number} card rank */
     select(sha, card) {
@@ -197,5 +198,8 @@ export function createDetection(env) {
     /** Look for other cards in the photo (off: forced single card mode); kept in localStorage. */
     get lookForCards() { return settings.cards !== false; },
     set lookForCards(on) { settings.cards = !!on; save(); },
+    /** Official cards only: compare the outline with the known designs; kept in localStorage. */
+    get official() { return settings.official === true; },
+    set official(on) { settings.official = !!on; save(); },
   };
 }

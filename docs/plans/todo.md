@@ -1,6 +1,15 @@
 # To do: out of scope and later items
 
-Collected from the plans, which now link here. Each section names the plan the items came from. Raw ideas that are not planned yet stay in [02-ideas.md](02-ideas.md).
+Collected from the plans, which now link here. Each section names the plan the items came from.
+
+## 43 — Official cards ([43-official-cards.md](43-official-cards.md))
+
+- New candidates for photos where none fits the card (foto03, foto10): choosing by the print cannot fix them.
+- Average prints made from photos instead of scans.
+- Strongly overlapping cards stay 10–40 % off with `--official` too: the part of a card that is covered counts against the match. Comparing only the visible part might help.
+- Full-art cards in binder pages: some stay 6–13 % off.
+- The model for era and category (`eras.npz`) could be learned from scans with slightly different cuts, so that it needs no second look at the card. It could also help the category, which is right on only 54 % of the Miror cards.
+- Trainer cards from tight crops: category right on 56 % after `--official`, 74 % with a plain crop (before `info` took a second look).
 
 ## 42 — Placement aids ([42-placement-aids.md](42-placement-aids.md))
 
@@ -39,6 +48,8 @@ Kept in [02-ideas.md](02-ideas.md) order.
 - A mesh warp (piecewise affine over the triangles of [../outline.md](../outline.md#triangle-mesh)) for strongly bent cards, as an alternative to homography + bend.
 - Curve editing in the picker: drag Bézier handles and corner arcs (the 8-segment form of [../outline.md](../outline.md#bézier-segments)).
 - Snap to grid / snap to line intersections. Automatic corner detection from a sharp angle change.
+
+* switching to a new image should reset "Add: Edge point" (and not keep bend guide etc.), other options like "Aid: ..." can be kept
 
 ## 03 — Print bleed ([03-bleed.md](03-bleed.md))
 

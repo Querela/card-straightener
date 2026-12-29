@@ -230,7 +230,7 @@ def _ratio_dev(fits: list[SideFit], image_size: tuple[int, int]) -> float:
 
 
 def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, int], passes: int = 2,
-                ratio_ok: float = 0.015, referee: bool = True) -> Refinement:
+                ratio_ok: float = 0.015, referee: bool = True, reach: float = 0.06) -> Refinement:
     """Iteratively snap the quad's sides to the strongest nearby straight edges.
 
     The first pass searches further outwards than inwards (candidates often sit on an
@@ -239,7 +239,8 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
     (e.g. a top-loader or sleeve edge was taken for the card edge). Its swaps are a guess:
     a wrong ratio can also come from sides on the inner border line, which the pipeline's
     border snap fixes later. So when it swaps, the result carries the refinement without the
-    swaps as `alternative` (`referee=False` computes that one).
+    swaps as `alternative` (`referee=False` computes that one). `reach`: how far outwards the first
+    pass searches, as a share of the longer side.
 
     Flow:
     1. Per pass: fit a line to each side, with wide search windows first and tight ones after.
@@ -258,7 +259,7 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
         radius = CORNER_RADIUS_RATIO * width
         # Search windows (px across the side): wide in the first pass, tight in the second one.
         search = max(4.0, (0.02 if it == 0 else 0.007) * lens.max())
-        outward = max(4.0, (0.06 if it == 0 else 0.007) * lens.max())
+        outward = max(4.0, (reach if it == 0 else 0.007) * lens.max())
         # Skip the rounded corners: 1.6 corner radii at each end, as a fraction of the side length.
         zones = [float(np.clip(1.6 * radius / lens[i], 0.04, 0.2)) for i in range(4)]
         turn = 1.5 if it == 0 else 0.75  # max side rotation in degrees (see fit_side)
@@ -295,7 +296,7 @@ def refine_quad(field: GradientField, quad: np.ndarray, image_size: tuple[int, i
     diag = float(np.linalg.norm(initial[2] - initial[0]))
     if moved > 0.06 * diag:
         return Refinement(initial, fits, initial, False, f"refinement moved corners by {moved:.0f}px")
-    alternative = refine_quad(field, initial, image_size, passes, ratio_ok, referee=False) if note else None
+    alternative = refine_quad(field, initial, image_size, passes, ratio_ok, referee=False, reach=reach) if note else None
     if alternative is not None and not alternative.accepted:
         alternative = None
     return Refinement(cur, fits, initial, True, note.strip(), alternative)

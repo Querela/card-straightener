@@ -258,6 +258,7 @@ def main() -> int:
     p.add_argument("--occlusion", action="store_true",
                    help="also score the occlusion mask (synthetic scenes and the real photos in --examples)")
     p.add_argument("--edge-model", action="store_true", help="occlusion with the learned edge detector (implies --occlusion)")
+    p.add_argument("--official", action="store_true", help="use the known designs of official cards (extract --official)")
     p.add_argument("--depth", action="store_true", help="use the depth model (outline evidence and occlusion)")
     p.add_argument("--examples", type=Path, default=ROOT / "examples", help="real photos for the occlusion score")
     p.add_argument("--links", type=Path, default=ROOT / "examples" / "links.jsonl",
@@ -291,7 +292,7 @@ def main() -> int:
     cards_found = {}  # real photo name -> per-card info (plan 23)
     for key, path, truth, occluder in todo:
         opts = Options(dewarp="off", align="edges", classify=False, depth=args.depth,
-                       occlusion=occlusion, edge_model=args.edge_model)
+                       occlusion=occlusion, edge_model=args.edge_model, official=args.official)
         try:
             if key.startswith("real/"):
                 # every card of the list (the primary first: the same result as `process`)

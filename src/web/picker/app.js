@@ -163,6 +163,7 @@ const layerPanel = createLayerPanel($('.layer-panel'), store, {
 });
 det = createDetection({ store, bridge, dialog, toasts, onChange: () => scheduleUI(), onSettingsChanged: () => settingsChanged() });
 store.dispatch({ type: 'setCards', look: need(det).lookForCards });
+store.dispatch({ type: 'setDetect', detect: { official: need(det).official } });
 // the info panel's Cards row (plan 20): choose a card, show the other cards, single card mode
 $('.info-panel').addEventListener('click', (/** @type {Event} */ e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
@@ -316,14 +317,14 @@ function keyFor(src) {
  * The hint keeps its key and source, so a hint of another image or source is never shown.
  * `card`: which card of the photo (plan 20, rank; 1 = primary). Another card of the shown detection
  * does not detect again: the bridge caches the detection, the browser only re-runs the steps after it.
- * The hint keeps the choice (card, single card mode) for its outline and layers.
+ * The hint keeps the choice (card, single card mode, official cards) for its outline and layers.
  * @param {string} key @param {'bridge' | 'browser'} src @param {number} [card]
  */
 function detect(key, src, card = 1) {
   if (detecting && detecting.key === key && detecting.card === card) return detecting.promise;
   const prev = store.getState().hint;
   const reuse = src === 'browser' && prev && !prev.error && prev.key === key && prev.source === 'browser' && prev.card !== card;
-  const choice = { card, single: !need(det).lookForCards };
+  const choice = { card, single: !need(det).lookForCards, official: need(det).official };
   store.dispatch({ type: 'setHint', hint: null });
   /** @type {Promise<void> | undefined} */
   let promise; // declared first: the finally below compares against it
@@ -346,6 +347,16 @@ function detect(key, src, card = 1) {
   layerPanel.clear(); // its images belong to the previous result
   store.dispatch({ type: 'setDetect', detect: src === 'browser' ? { running: true, stale: false } : { running: true } });
   return promise;
+}
+
+/** Run the shown detection again, after one of its settings changed. */
+async function detectAgain() {
+  await onceAtATime('detect', async () => {
+    const found = await detectionKey();
+    if (!found) return;
+    store.dispatch({ type: 'setHint', hint: null });
+    await detect(found.key, found.src);
+  });
 }
 
 /** Detect without asking on a connected backend (cheap there). In the browser it runs when asked: Detect
@@ -1070,13 +1081,14 @@ async function onAction(action, el, value) {
       const on = /** @type {HTMLInputElement} */ (el).checked;
       need(det).lookForCards = on;
       store.dispatch({ type: 'setCards', look: on });
-      if (!s.image || !s.hint || s.hint.error) break;
-      await onceAtATime('detect', async () => {
-        const found = await detectionKey();
-        if (!found) return;
-        store.dispatch({ type: 'setHint', hint: null });
-        await detect(found.key, found.src);
-      });
+      if (s.image && s.hint && !s.hint.error) await detectAgain();
+      break;
+    }
+    case 'detect-official': { // compare with the known designs (plan 43); also after a detection that found nothing
+      const on = /** @type {HTMLInputElement} */ (el).checked;
+      need(det).official = on;
+      store.dispatch({ type: 'setDetect', detect: { official: on } });
+      if (s.image && s.hint) await detectAgain();
       break;
     }
     case 'hint-adopt': // value: 'corners' | 'outline' (toggles from the list) or 'corners-on' (the button)

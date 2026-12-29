@@ -137,7 +137,8 @@ class Bridge:
 
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
                  cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False, edge_model: bool = False,
-                 masked_pass: str = "auto", palettes: Path = PALETTES_DIR, info_boxes: Path = boxes.INFO_BOXES_FILE):
+                 masked_pass: str = "auto", palettes: Path = PALETTES_DIR, info_boxes: Path = boxes.INFO_BOXES_FILE,
+                 only: set[str] | None = None):
         self.dirs = [d.resolve() for d in dirs]
         # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
         self.keep_uploads = uploads is not None
@@ -149,11 +150,12 @@ class Bridge:
         else:
             self.uploads = Path(tempfile.mkdtemp(prefix="card-picker-uploads-")).resolve()
         self.annotations = annotations
+        self.only = only  # names of the pictures to list; None: all
         self.info_boxes = info_boxes
         self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model, masked_pass=masked_pass)
         self.cache_size = cache_size
-        self._detections: OrderedDict[tuple, Detection] = OrderedDict()  # per (path, single): steps 1-3, shared by its cards
-        self._results: OrderedDict[tuple, Result] = OrderedDict()  # per (path, single, card, at)
+        self._detections: OrderedDict[tuple, Detection] = OrderedDict()  # per (path, single, official): steps 1-3, shared by its cards
+        self._results: OrderedDict[tuple, Result] = OrderedDict()  # per (path, single, card, at, official)
         self._outlines: dict[tuple, dict[str, Any]] = {}  # per result key, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
@@ -206,9 +208,9 @@ class Bridge:
         return rows
 
     @staticmethod
-    def choice(q: dict[str, str]) -> tuple[bool, int, tuple[float, float] | None]:
+    def choice(q: dict[str, str]) -> tuple[bool, int, tuple[float, float] | None, bool]:
         """Which card a request asks for (plan 20): single=1 (forced single card mode), card=N
-        (rank), at=X,Y (photo px). BridgeError for malformed values."""
+        (rank), at=X,Y (photo px), official=1 (known designs of official cards). BridgeError for malformed values."""
         try:
             at = tuple(float(v) for v in q["at"].split(",")) if q.get("at") else None
             card = int(q.get("card") or 1)
@@ -216,20 +218,20 @@ class Bridge:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "card=N or at=X,Y expected") from None
         if at is not None and len(at) != 2 or card < 1:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "card=N (from 1) or at=X,Y expected")
-        return q.get("single") in ("1", "true"), card, at
+        return q.get("single") in ("1", "true"), card, at, q.get("official") in ("1", "true")
 
-    def result(self, p: Path, choice: tuple[bool, int, tuple[float, float] | None] = (False, 1, None)) -> Result:
+    def result(self, p: Path, choice: tuple[bool, int, tuple[float, float] | None, bool] = (False, 1, None, False)) -> Result:
         """The pipeline's result for the chosen card; detections and results are cached, so choosing
         another card of the same picture does not detect again."""
-        single, card, at = choice
-        dkey, key = (str(p), single), (str(p), single, card, at)
+        single, card, at, official = choice
+        dkey, key = (str(p), single, official), (str(p), single, card, at, official)
         with self._lock:  # one detection at a time
             if key in self._results:
                 self._results.move_to_end(key)
                 return self._results[key]
             det = self._detections.get(dkey)
             if det is None:
-                opts = Options(**{**self.options.__dict__, "single": single})
+                opts = Options(**{**self.options.__dict__, "single": single, "official": official})
                 t0 = time.perf_counter()
                 image = load_image(p, opts.work_size)
                 det = detect(image, opts, load_s=time.perf_counter() - t0)
@@ -325,6 +327,8 @@ class Bridge:
         links: dict[Path, dict[str, dict[str, Any]]] = {}
         out = []
         for p in iter_images(self.dirs):
+            if self.only is not None and p.name not in self.only and self.uploads not in p.parents:
+                continue
             if p.parent not in links:
                 links[p.parent] = {str(r.get("name")): r for r in read_jsonl(p.parent / "links.jsonl")}
             meta = links[p.parent].get(p.name) or {}
@@ -387,7 +391,7 @@ class Bridge:
     def image_png(self, path: str | None) -> bytes:
         return encode_png(load_image(self.resolve(path)).bgr)
 
-    def detect(self, path: str | None, choice=(False, 1, None)) -> dict[str, Any]:
+    def detect(self, path: str | None, choice=(False, 1, None, False)) -> dict[str, Any]:
         p = self.resolve(path)
         try:
             r = self.result(p, choice)
@@ -395,7 +399,7 @@ class Bridge:
             return {"error": str(exc), "layers": []}
         return detect_json(r, rel_path(p))
 
-    def outline(self, path: str | None, choice=(False, 1, None)) -> dict[str, Any]:
+    def outline(self, path: str | None, choice=(False, 1, None, False)) -> dict[str, Any]:
         """The detected outline as guides to adopt ("Adopt: outline"): see `outline_guides`."""
         p = self.resolve(path)
         try:
@@ -409,7 +413,7 @@ class Bridge:
                 self._outlines[key] = outline_json(r, rel_path(p))
             return self._outlines[key]
 
-    def layer_png(self, path: str | None, name: str | None, choice=(False, 1, None)) -> bytes:
+    def layer_png(self, path: str | None, name: str | None, choice=(False, 1, None, False)) -> bytes:
         r = self.result(self.resolve(path), choice)
         try:
             return encode_png(render_layer(r, name or ""))
@@ -532,7 +536,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     * GET /api/detect?path=: run the pipeline: quad, side hints, candidates, cards, warnings, layer names.
     * GET /api/outline?path=: the detected outline as guides ("Adopt: outline").
     * GET /api/layer?path=&name=: one debug layer as PNG.
-      All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, and &single=1.
+      All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, &single=1 and &official=1.
     * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
     * POST /api/info: {path}: what a flat card shows and where (plan 34).
     * POST /api/info-boxes: {path, name, boxes}: keep the checked boxes of a flat card as test data (plan 35).
@@ -708,6 +712,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="several cards: look again with the found cards masked out, as extract --masked-pass "
                         "(auto = when at least two cards were found)")
     p.add_argument("--annotations", type=Path, default=ANNOTATIONS_FILE, help="where saved corners go")
+    p.add_argument("--only", type=Path, metavar="LIST", help="list only the pictures named in this text file "
+                   "(one per line; what follows the name, and lines with #, are ignored)")
     p.add_argument("--info-boxes", type=Path, default=boxes.INFO_BOXES_FILE, help="where the card info page keeps checked boxes as test data")
     p.add_argument("--uploads", type=Path, help="keep pictures uploaded from the browser in this folder "
                    "(default: a temporary folder, removed on exit; uploads cannot be annotated then)")
@@ -717,8 +723,13 @@ def main(argv: list[str] | None = None) -> int:
     dirs = [d for d in args.dirs if d.is_dir()]
     if not dirs:
         p.error("no existing image folder given")
+    only = None
+    if args.only:
+        if not args.only.is_file():
+            p.error(f"no such file: {args.only}")
+        only = {line.split()[0] for line in args.only.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")}
     bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion,
-                    edge_model=args.edge_model, masked_pass=args.masked_pass, palettes=args.pens, info_boxes=args.info_boxes)
+                    edge_model=args.edge_model, masked_pass=args.masked_pass, palettes=args.pens, info_boxes=args.info_boxes, only=only)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))

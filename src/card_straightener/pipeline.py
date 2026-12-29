@@ -23,7 +23,7 @@ from .cards import CardHypothesis, MaskRound, card_at, find_cards, primary_card
 from .corners import Anchor, CornerCheck, card_radius, corner_anchors, evaluate_corners
 from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
 from .imageio import LoadedImage, load_image
-from . import models
+from . import models, prints
 from .layout import Layout, classify_layout
 from .models import ModelFailed
 from .occlusion import Occlusion, detect_occlusion
@@ -92,6 +92,7 @@ class Options:
     single: bool = False  # forced single card mode: no card list, no multiple_cards warning (the primary card is the same)
     card: int = 1  # which card to extract: rank in the card list (1 = primary)
     at: tuple[float, float] | None = None  # or the card at this point (photo px, EXIF applied)
+    official: bool = False  # all cards are official ones: their known designs help to find the outline (prints.py)
     masked_pass: str = "auto"  # auto | always | off: look again with the found cards masked (auto: when >= 2 were found)
 
 
@@ -845,12 +846,20 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
         t = time.perf_counter()
         candidates = generate_candidates(signals, opts.skip)
         timings["candidates"] = time.perf_counter() - t
+        if opts.official:
+            t = time.perf_counter()
+            candidates = prints.prefer_known_print(candidates, image.work, signals)
+            timings["known_print"] = time.perf_counter() - t
         t = time.perf_counter()
         h_w, w_w = signals.mag.shape
         # the masked pass appends its candidates to the list (after all others: the primary is unchanged)
         cards = (primary_card(candidates) if opts.single
                  else find_cards(candidates, math.hypot(w_w, h_w), signals, opts.masked_pass, mask_rounds, opts.skip))
         timings["cards"] = time.perf_counter() - t
+        if opts.official:
+            t = time.perf_counter()
+            prints.prefer_known_cards(cards, candidates, image.work, signals)
+            timings["known_print"] += time.perf_counter() - t
         if not candidates:
             if not card_shaped(image):
                 raise DetectionError(f"no card-like quadrilateral found in {path}")
@@ -892,6 +901,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
         t = time.perf_counter()
         initial = image.to_original(candidates[0].quad)
         refinement = refine_quad(det.field(), initial, (w, h))
+        if opts.official:
+            refinement = prints.refine_by_print(image.bgr, det.field(), initial, refinement)
         quad = refinement.quad
         timings["refine"] = time.perf_counter() - t
 
@@ -1027,6 +1038,9 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     if candidates and candidates[0].terms.get("demoted") is not None:
         analysis.warn("card_in_frame", "the card sits in a larger card-shaped frame (image box, window): "
                                        "took the card inside it", "info")
+    if candidates and candidates[0].terms.get("print_before") is not None:
+        analysis.warn("known_print", "the outline was chosen or moved so that the print fits a known card design "
+                                     f"(similarity {candidates[0].terms['print_before']:.2f} -> {candidates[0].terms['print']:.2f})", "info")
 
     # Parts of the card outside the photo.
     if not flat:

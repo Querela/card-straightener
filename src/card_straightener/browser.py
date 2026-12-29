@@ -151,7 +151,7 @@ def select(key: str, options: str = "{}") -> str:
 
 
 def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = None) -> str:
-    """The detection; `options` JSON: occlusion, edge_model, single (bool), card (rank) or at ([x, y]).
+    """The detection; `options` JSON: occlusion, edge_model, single, official (bool), card (rank) or at ([x, y]).
     `depth`: the depth model's output for `depth_input`. Returns the hint JSON (or {"error": ...})."""
     e = _entry(key)
     o = json.loads(options or "{}")
@@ -160,7 +160,8 @@ def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = Non
         h, w = e.image.work.shape[:2]
         depth_map = depth_mod.depth_from_output(_array(depth, depth_shape)[0], (w, h))
     opts = Options(depth=depth_map is not None, classify=False, occlusion=bool(o.get("occlusion")),
-                   edge_model=bool(o.get("occlusion") and o.get("edge_model")), single=bool(o.get("single")))
+                   edge_model=bool(o.get("occlusion") and o.get("edge_model")), single=bool(o.get("single")),
+                   official=bool(o.get("official")))
     try:
         e.detection = detect(e.image, opts, depth_map=depth_map)
     except DetectionError as exc:

@@ -20,6 +20,7 @@ from .debug import (CYAN, FONT, GRAY, GREEN, MAGENTA, ORANGE, RANK_COLORS, RED, 
                     put_text)
 from .outline import CORNERS, SIDES
 from .pipeline import Result
+from .prints import LEAST, print_edges
 from .steps import AnchorRecord, Frame, SnapRecord
 from .warp import rectify
 
@@ -32,6 +33,7 @@ LAYER_INFO = {  # name -> short description for the layer panel
     "contours": "contours and hulls: edges cyan, grabcut yellow, fg magenta",
     "candidates": "top candidate quads (rank colours)",
     "decisions": "outlines the chosen one (green) came from or replaced (yellow), and why; dashed: side placed by the card ratio",
+    "known print": "official cards: edges of the most similar known design (cyan) over the card; where the outline is right they lie on the print",
     "cards": "the cards in the photo and the masked pass: each card in its colour, the area masked for it filled; "
              "labels say where it was found and in which rounds it was masked",
     "border snap": "sides moved onto the card edge: before yellow, after green; edge strength cyan, expected border line dashed, "
@@ -51,6 +53,7 @@ LAYER_GROUPS = {  # name -> group heading in the layer panel (signals, then outl
     "depth": "signals",
     "candidates": "outline",
     "decisions": "outline",
+    "known print": "outline",
     "cards": "outline",
     "refined": "outline",
     "border snap": "adjustments",
@@ -416,6 +419,8 @@ def draw_glare(v: View, r: Result) -> float:
 
 DECISIONS = {  # rule -> text for the status lines, with the candidate before
     "complete": "{side} side placed by the card ratio (hidden or without an edge)",
+    "known_print": "outline taken instead under which the card looks like a known design (official cards)",
+    "moved_to_print": "outline moved until the card looks like a known design (official cards)",
     "promote_outer": "larger outline with parallel sides taken instead (an inner frame of the card)",
     "single_card": "one card taken out of a pair side by side",
     "inner_card": "card inside a card-shaped frame taken instead",
@@ -454,6 +459,38 @@ def layer_decisions(r: Result) -> np.ndarray:
     c = Canvas(r.image.size)
     draw_decisions(c, r)
     c.status(decisions_text(r))
+    return c.img
+
+
+def print_text(r: Result, similarity: float) -> list[str]:
+    terms = r.candidates[0].terms
+    if "print_before" in terms:
+        did = f"outline chosen or moved by the print: similarity {terms['print_before']:.2f} before, {terms['print']:.2f} after"
+    elif similarity < LEAST:
+        did = "outline not changed: no known design is clearly similar"
+    else:
+        did = "outline not changed: no other one fits the print clearly better"
+    return [f"similarity of the final outline {similarity:.2f} (0.2: not alike, 0.6: clearly alike)", did]
+
+
+def draw_print(v: View, r: Result) -> list[str]:
+    """The edges of the most similar design, laid on the final outline; returns the text for it."""
+    final = Frame(r.quad, r.card_size, r.bend)
+    edges, similarity = print_edges(r.image.bgr, r.quad)
+    w, h = r.card_size
+    corners = v.photo(r.quad) * v.c.s
+    m = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), corners.astype(np.float32))
+    large = cv2.resize(edges, (w, h), interpolation=cv2.INTER_CUBIC)
+    alpha = cv2.warpPerspective(np.clip(large * 230, 0, 230).astype(np.uint8), m, (v.c.img.shape[1], v.c.img.shape[0]))
+    v.c.img[alpha > 0] = (*CYAN, 0)
+    v.c.img[..., 3] = np.maximum(v.c.img[..., 3], alpha)
+    v.outline(final, GREEN, 2)
+    return print_text(r, similarity)
+
+
+def layer_print(r: Result) -> np.ndarray:
+    c = Canvas(r.image.size)
+    c.status(draw_print(View(c), r))
     return c.img
 
 
@@ -525,7 +562,7 @@ def layer_depth(r: Result) -> np.ndarray:
 LAYERS: dict[str, Callable[[Result], np.ndarray]] = {
     "edges": layer_edges, "lines": layer_lines, "refined": layer_refined, "foreground": layer_foreground,
     "contours": layer_contours, "candidates": layer_candidates, "cards": layer_cards, "fit": layer_fit, "depth": layer_depth,
-    "decisions": layer_decisions, "border snap": layer_snap, "align": layer_align, "corner anchor": layer_anchor,
+    "decisions": layer_decisions, "known print": layer_print, "border snap": layer_snap, "align": layer_align, "corner anchor": layer_anchor,
     "glare": layer_glare, "occlusion": layer_occlusion,
 }
 
@@ -547,6 +584,8 @@ def available_layers(r: Result) -> list[str]:
             names.append("candidates")
         if r.decisions:
             names.append("decisions")
+        if r.options.official and r.candidates:
+            names.append("known print")
         if len(r.cards) > 1 or r.mask_rounds:
             names.append("cards")
     if r.refinement.sides or r.refinement.initial is not None:

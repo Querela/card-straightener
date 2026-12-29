@@ -452,6 +452,13 @@ def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
         photo = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         panels.append(framed(photo, "candidate decisions: before yellow (numbered), chosen green", L.decisions_text(r)))
 
+    # Official cards: the most similar known design on the final outline.
+    if r.options.official and r.candidates:
+        text: list[str] = []
+        shown = panel(Frame(r.quad, r.card_size, r.bend), "known print: edges of the most similar design cyan", [],
+                      lambda v: text.extend(L.draw_print(v, r)))
+        panels.append(framed(shown, "", text))
+
     # Border snap: the moved sides, and the edge strength profiles they were chosen from.
     if st.snap is not None:
         panels.append(panel(st.snap.frame, "border snap: before yellow, after green, edge strength cyan", L.snap_text(st.snap),

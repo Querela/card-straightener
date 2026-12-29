@@ -37,6 +37,8 @@ examples/*.jpg
 examples/*.jpeg
 examples/*.webp
 examples/*.avif
+# private examples
+examples_*/
 
 # Windows download markers
 *Zone.Identifier
