@@ -614,6 +614,17 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
           and page.evaluate("() => JSON.parse(localStorage.getItem('cs.lineart')).clicks") == "off")
     choose(page, "click", "subject")
 
+    # the eye hides the tags of the marks; it is a view setting, so nothing else changes
+    page.evaluate("() => { window.wasDrawn = CS.lineart.info; }")
+    before = [state(page, what) for what in ("shown", "view")]
+    page.click('[data-action="marks-toggle"]')
+    page.wait_for_function("() => document.querySelector('[data-role=\"marks\"]').hidden", timeout=5000)
+    check("backend: the eye hides the marks, and nothing is drawn again", [state(page, what) for what in ("shown", "view")] == before and page.evaluate("() => window.wasDrawn === CS.lineart.info && !CS.lineart.working")
+          and page.get_attribute('[data-action="marks-toggle"]', "aria-pressed") == "true" and page.evaluate("() => JSON.parse(localStorage.getItem('cs.lineart')).marksShown") is False)
+    page.keyboard.press("h")
+    page.wait_for_function("() => !document.querySelector('[data-role=\"marks\"]').hidden", timeout=5000)
+    check("backend: H shows them again", state(page, "marksShown") is True)
+
     # a click marks an object, a click on the mark removes it
     if models.available("click"):
         page.keyboard.press("6")
@@ -624,6 +635,18 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
         page.wait_for_function("() => getComputedStyle(document.querySelector('.mark-chip')).pointerEvents === 'none'", timeout=5000)
         check("backend: with Off the mark stays and cannot be clicked away", True)
         choose(page, "click", "remove")
+        page.keyboard.press("h")
+        page.locator(".mark-chip").wait_for(state="hidden", timeout=5000)
+        if shots:
+            page.screenshot(path=str(shots / "lineart-marks-hidden.png"))
+        check("backend: a hidden mark still counts", len(state(page, "settings.marks")) == 1)
+        page.locator('[data-role="canvas"]').click(position={"x": box["width"] / 2, "y": box["height"] / 2 + 80})
+        check("backend: another mark shows them again", wait_drawn(page, "CS.lineart.settings.marks.length === 2") and state(page, "marksShown") is True
+              and [chip.is_visible() for chip in page.locator(".mark-chip").all()] == [True, True])
+        if shots:
+            page.screenshot(path=str(shots / "lineart-marks.png"))
+        page.locator(".mark-chip").last.click()
+        wait_drawn(page, "CS.lineart.settings.marks.length === 1")
         page.click(".mark-chip")
         check("backend: a click on the mark removes it", wait_drawn(page, "CS.lineart.settings.marks.length === 0") and page.locator(".mark-chip").count() == 0)
     else:
@@ -668,10 +691,13 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.set_viewport_size({"width": 1280, "height": 760})
 
     # the next visit
+    page.keyboard.press("h")
+    page.wait_for_function("() => !CS.lineart.marksShown", timeout=5000)
     page.reload()
     page.wait_for_function("() => window.CS && CS.lineart", timeout=20_000)
     kept = state(page, "settings")
     check("backend: the settings are kept, marks and window are not", kept["colors"] == 8 and kept["shortest"] == 200 and not kept["marks"] and not kept["window"], json.dumps(kept))
+    check("backend: hidden marks stay hidden at the next visit", state(page, "marksShown") is False and page.locator('[data-role="marks"]').get_attribute("hidden") is not None)
 
 
 def static(browser, image: Path, shots: Path | None) -> None:

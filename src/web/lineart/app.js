@@ -13,7 +13,7 @@ import { settingsRecord, takenText, warningText } from '../lib/settings-record.j
 import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
 import { canvasPNG, downloadBlob, downloadJSON, stem } from '../lib/warp.js';
-import { menuIcon } from '../ui/icons.js';
+import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { CONTINUE_HELP, createContinueIn, forgetItem, openItem, sortFiles } from '../ui/handover.js';
 import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import './icons.js'; // registers them
@@ -61,6 +61,7 @@ const KEYS = [
   { button: '[data-action="open"]', key: 'Ctrl+O', press: 'o' },
   { button: '[data-history="undo"]', key: 'Ctrl+Z', joined: { button: '[data-history="redo"]', key: 'Ctrl+Z / Y' } },
   { button: '[data-history="redo"]', key: 'Ctrl+Y' },
+  { button: '[data-action="marks-toggle"]', key: 'H', press: 'h' },
   { button: '[data-combo="view"]', key: 'V', press: 'v' },
   { button: '[data-combo="click"]', key: 'K', press: 'k' },
   ...MEASURE_KEYS,
@@ -91,6 +92,7 @@ let view = 'result'; // of step 6
 /** @type {Record<string, number> | null} own choice in the Layers tab; null: the shown step's */ let ownLayers = null;
 let below = 0; // opacity of the card below the result
 let clicks = 'subject';
+let marksShown = true; // the tags on the picture; hidden marks still count
 let strip = true; // unfolded
 let working = false;
 let serial = 0; // of the drawing asked for last
@@ -104,12 +106,13 @@ const history = createHistory(fromStored(stored.settings));
 if (VIEWS.some((v) => v.value === stored.view)) view = stored.view;
 if (CLICKS.some((c) => c.value === stored.clicks)) clicks = stored.clicks;
 if (typeof stored.strip === 'boolean') strip = stored.strip;
+if (typeof stored.marksShown === 'boolean') marksShown = stored.marksShown;
 
 function remember() {
   const settings = toStored(history.state);
   for (const k of PER_CARD) delete settings[k];
   if (keptWindow(history.state)) settings.window = 'art';
-  try { localStorage.setItem(KEY, JSON.stringify({ settings, view, clicks, strip, groups: panel.groups })); } catch { /* private mode */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ settings, view, clicks, marksShown, strip, groups: panel.groups })); } catch { /* private mode */ }
 }
 
 // ==========================================================================
@@ -144,6 +147,7 @@ const panel = createPanel($('[data-role="settings"]'), $('[data-role="layers"]')
 panel.groups = Array.isArray(stored.groups) ? stored.groups : [];
 const side = createSidePanel($('[data-role="side"]'), () => {});
 side.show('settings');
+$('[data-action="marks-toggle"]').innerHTML = EYE_ICONS;
 const viewCombo = createComboButton($('[data-combo="view"]'), { label: 'View', options: VIEWS, key: 'V', onSelect: setView });
 const clickCombo = createComboButton($('[data-combo="click"]'), { label: 'Click', options: CLICKS, key: 'K', onSelect: (/** @type {string} */ v) => { clicks = v; remember(); refresh(); } });
 const saveCombo = createComboButton($('[data-combo="save"]'), { label: 'Save', options: SAVES, split: true, key: 'Ctrl+S', more: 'other files', onSelect: save });
@@ -285,6 +289,7 @@ async function addMark(x, y) {
   }
   const round = (/** @type {number} */ v) => Math.round(v * 1e4) / 1e4;
   if (shown < 6 && clicks !== 'remove') { shown = 3; ownLayers = null; }
+  marksShown = true; // to see where it was placed
   setMarks([...history.state.marks, { kind: clicks, x: round(x), y: round(y) }], `mark (${clicks})`);
 }
 
@@ -644,6 +649,12 @@ function render() {
   $('[data-role="file-name"]').title = card ? `${card.name} · ${card.bitmap.width} × ${card.bitmap.height} px` : '';
   undoButton.update(history.pastLabels);
   redoButton.update(history.futureLabels);
+  const eye = $('[data-action="marks-toggle"]');
+  eye.disabled = !card;
+  eye.classList.toggle('toolbar__button--active', !marksShown);
+  eye.setAttribute('aria-pressed', String(!marksShown));
+  eye.title = `${marksShown ? 'Hide' : 'Show'} the marks on the picture (H)`;
+  $('[data-role="marks"]').hidden = !marksShown;
   viewCombo.set(view);
   clickCombo.set(clicks);
   $('[data-role="marks"]').classList.toggle('lineart-stage__marks--off', clicks === 'off' || stage.measuring.on);
@@ -697,7 +708,7 @@ const HELP = `<div class="help"><div class="help__column">
   <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
   <li>Start with a preset and the sliders at the top. The steps below them are for more control.</li>
   <li>A click on a step's picture shows that step and opens its settings. Changing a setting shows its own step if the shown one does not depend on it.</li>
-  <li>Click: ${entry('click', 'subject', 'Subject')} adds an object to the subject, ${entry('click', 'background', 'Background')} takes it out, ${entry('click', 'remove', 'Remove')} deletes it from the picture. A click on a mark removes the mark. ${entry('click', 'off', 'Off')} switches all of this off.</li>
+  <li>Click: ${entry('click', 'subject', 'Subject')} adds an object to the subject, ${entry('click', 'background', 'Background')} takes it out, ${entry('click', 'remove', 'Remove')} deletes it from the picture. A click on a mark removes the mark. ${entry('click', 'off', 'Off')} switches all of this off. The eye hides the marks on the picture; they still count, and the next one you add shows them again.</li>
   <li>View: ${entry('view', 'result', 'Result')} is the drawing, ${entry('view', 'side', 'Side by side')} has the art beside it, ${entry('view', 'colors', 'Colours and lines')} puts it on the flat colours.</li>
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
@@ -708,7 +719,7 @@ const HELP = `<div class="help"><div class="help__column">
   <div class="help__column">${measureHelp(' of the opened card (also when the drawing is larger, and in both pictures of <i>Side by side</i>), and how far from the edge of the card.')}
   <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click marks an object · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
-  <li><kbd>1</kbd> to <kbd>7</kbd> steps · <kbd>V</kbd> view · <kbd>K</kbd> what a click does · <kbd>P</kbd> side panel</li>
+  <li><kbd>1</kbd> to <kbd>7</kbd> steps · <kbd>H</kbd> hide the marks · <kbd>V</kbd> view · <kbd>K</kbd> what a click does · <kbd>P</kbd> side panel</li>
   <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
   <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 
@@ -719,6 +730,7 @@ const ACTIONS = {
   undo: () => step('undo'),
   redo: () => step('redo'),
   start: () => { draw(); },
+  'marks-toggle': () => { marksShown = !marksShown; remember(); refresh(); },
   strip: () => { strip = !strip; remember(); refresh(); },
   help: () => { dialog.info('Line art', HELP); },
   about: () => { openAbout(about); },
@@ -762,4 +774,4 @@ refresh();
 
 /** For the end-to-end test and the console. */
 /** @type {any} */ (globalThis).CS = { lineart: { openFile, engine, stage, measuring: stage.measuring, engineMenu: chip.popup, get info() { return info; }, get working() { return working || fetching; }, get settings() { return history.state; },
-  get shown() { return shown; }, get view() { return view; }, get legend() { return legend; }, palettes, get pictures() { return [...pictures.keys()]; } } };
+  get shown() { return shown; }, get view() { return view; }, get marksShown() { return marksShown; }, get legend() { return legend; }, palettes, get pictures() { return [...pictures.keys()]; } } };

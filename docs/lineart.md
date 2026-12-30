@@ -26,7 +26,7 @@ The page shows the same six steps, and colour by numbers as a seventh that is of
 5. **Lines.** Four sources, each with its own strength: learned edges (the standard), the style of an illustrator, dark strokes of the artist, and borders of the flat colours. The last two are on by themselves only without a learned source. Each source is thinned to 1 px, short pieces are dropped, small gaps closed. Subject and background have their own detail.
 6. **Result.** A width each for the outline of the subject, the lines inside it, and the background. *Only the subject* (`--subject-only`) leaves the background out.
 
-**Clicks on the picture:** *Click* in the toolbar says what a click does: *Subject*, *Background* or *Remove* mark an object, *Off* does nothing, so that no accidental click starts the drawing again. The choice is kept for the next visit.
+**Clicks on the picture:** *Click* in the toolbar says what a click does: *Subject*, *Background* or *Remove* mark an object, *Off* does nothing, so that no accidental click starts the drawing again. The eye in the toolbar (`H`) hides the tags of the marks, which cover a part of the picture. Hidden marks still count and stay in the list of step 3, and the next mark you add shows them all again. Both choices are kept for the next visit.
 
 **Presets:** *Simple* (few lines, large areas, 8 colours), *Balanced* (default, 14 colours), *Detailed* (nearly all lines, 22 colours). They change only the detail, the number of colours and the smallest area. Lengths are px at a working size of 1024 px and scale with it.
 

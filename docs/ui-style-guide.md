@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-30 (version 0.21.1). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-30 (version 0.22.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -128,6 +128,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Step through a few modes | Combo button: a click takes the next one, `▾` lists all | *Aid: Fade outside* |
 | An action with variants | Split button: a click runs the shown one, `▾` lists the others | *Save: PNG* |
 | Several independent switches | Button with a checklist. If several entries are usually changed together, the list stays open. | the eye, *Adopt* |
+| Hide what is drawn over the picture | The eye beside the ruler, with the key `H`: open or struck through. `▾` with a checklist only if there are several things to hide | the marks in line art; with `▾` in the picker and card info |
 | A number | Input with its unit, or a slider with its value. `↺` appears only when the value differs from the default. | *Margin*, *Smoothing* |
 | A choice in a side panel | List; with icons where a drawing explains the entries | *Corners*, *Fill* |
 | Fold rows to an overview | *View* in the toolbar for all, `▸` / `▾` on the row for one; what is hidden is counted in words | the library's *Steps* / *Originals* |
@@ -242,6 +243,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | "It might sometimes be easier to just check if the card is correct but not manually correct all the detection boxes" | Which card it is and the boxes are kept and saved each for itself; the page preselects an answer, but it counts only once it is confirmed | Do not tie a quick answer to a long one, and do not count a suggestion as an answer. |
 | "If TCGdex is not allowed, it should just not show the image, so no empty black box" | Without permission there is no place for a picture; *no picture* only where TCGdex has none | A placeholder says that something is missing. What the user switched off is not missing. |
 | "CDN access but only as fallback and also with its own setting" | Each outside site has its own switch, off by default; the second one is greyed out while the first is off, and only fills its gaps | One consent does not stand for another site. |
+| The tags of the marks in line art are "good to see in other steps" but "cover part of the image". An entry in *View*, a menu *Show ▾* and a checkbox in step 3 were considered | The eye of the other apps, without `▾`; adding a mark shows them again | What is drawn over the picture can be hidden from every step with one click, in the same place in all apps. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 
