@@ -305,6 +305,14 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - Only photos that the user confirms for it; the Miror photos stay for measuring. How to train and measure: [lab/training](../../lab/training/README.md).
 
   </details>
+- **Say "Promo card, not in the list" instead of "possibly custom"** if the card shows a promo mark, as new promos are missing in the list for a while. `small` [44](44-own-models.md)
+  <details><summary>Details</summary>
+
+  - Example: Gastly `168/M-P` (`examples/m-p-168_gastly.webp`), an official card. On 2026-12-30 TCGdex had 132 cards of `M-P`, up to 164, 32 numbers in between missing, none with a picture.
+  - Its number was read as 164/191, so the reason "the number belongs to another card" was wrong too. On a card with a promo mark, a number that does not look like one of a promo should be no reason.
+  - *Official* cannot be confirmed for such a card yet, see *Choose a card that was not suggested*.
+
+  </details>
 - **Official cards painted over:** a card whose art is not in the list gets the hint *possibly custom* in 199 of 306 trials, and is taken for an official one in 46. `photos` [44](44-own-models.md)
   <details><summary>Details</summary>
 
@@ -409,6 +417,12 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 - **Synchronise between devices;** so far the backup file moves a library by hand. `big` [37](37-library.md)
 - **Pictures of the backend (`examples/`) in the library.** [37](37-library.md)
+- **"Share image" in Chrome on Android opens the app without the picture;** sharing a downloaded picture works. `bug` [19](19-share-target.md)
+  <details><summary>Details</summary>
+
+  - Reported by the user on 2026-12-30. The service worker takes every file of the request, so probably none is in it; the library now says so. Chrome has open reports of files that it drops before the app gets them, since version 153 ([561877898](https://issuetracker.google.com/issues/561877898), [560272217](https://issuetracker.google.com/issues/560272217)). Whether they are about this case is not known: check again after an update of Chrome.
+
+  </details>
 - **HEIC and HEIF photos:** the share sheet offers the app, but Chrome cannot decode them. [19](19-share-target.md)
   <details><summary>Details</summary>
 

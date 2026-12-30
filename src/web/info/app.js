@@ -628,16 +628,17 @@ function render() {
   const at = chosenAt();
   stage.show(card && { name: card.name, image: card.bitmap, entries, chosen: at, editing: editing && !!record, part, labels: labelsShow() && !!record, width, hidden: boxes ? hidden : new Set(entries.map((e) => e.id)) });
 
-  // which card
-  cardTab.update(card && record ? { image: card.bitmap, which: which(), missing: record.missing_models || [], source: s.source, signs: signs(), draft, answer, online, malie, open: unfolded, more } : null);
-  compare.update(comparison());
-
-  // list
+  // list; before the other tab, as it needs no models and must not depend on them
   panel.update(card && record ? { image: card.bitmap, record: applyEdits(record, history.state, true), entries, hidden: boxes ? hidden : new Set(entries.map((e) => e.id)), chosen: at, editing } : null);
   corrections.update(card && record ? { entries, chosen: at, editing, keeping, backend: s.status === 'static' ? 'none' : s.status === 'connected' ? 'connected' : 'offline' } : null);
   $('[data-role="drawing"]').hidden = !record;
   drawing.update(width);
   stage.measuring.update();
+
+  // which card
+  cardTab.update(card && record ? { image: card.bitmap, which: which(), missing: record.missing_models || [], source: s.source, signs: signs(), draft, answer, online, malie, open: unfolded, more } : null);
+  compare.update(comparison());
+
   statusBar.update(!$('[data-role="compare"]').hidden ? [[{ text: 'Point at another card in the list: it is shown beside yours' }], ...(loupe ? [[{ text: 'move over a card: magnify both' }], [{ text: 'wheel: how much' }]] : []), [{ kbd: 'U' }, { text: loupe ? ' loupe off' : ' loupe' }], [{ kbd: 'B' }, { text: ' only your card' }]]
     : stage.measuring.hints || (record && editing ? editHints(entries[at]) : !card ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
     : [[{ text: at >= 0 ? `Only ${entries[at].label}: click again to show all` : 'Click a box or a value: show it alone' }], ...(at >= 0 ? [[{ kbd: 'Esc' }, { text: ' show all' }]] : []),

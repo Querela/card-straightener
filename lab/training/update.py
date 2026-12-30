@@ -109,15 +109,15 @@ def measure(name: str) -> dict:
     return result
 
 
-NOTICE = """Files of Card Straightener for the recognition of cards ({tag}).
+NOTICE = """Files of Card Straightener for the recognition of cards (`{tag}`).
 
-art-8bit.onnx     our own network, trained by this project; it started from timm's MobileNetV4-small ImageNet weights (Apache License 2.0)
-known-cards.npz   our own list of known cards: names, sets and numbers from TCGdex (MIT, TCGdex-MIT.txt), malie.io and tcg.mik.moe, and 128 numbers per picture. No pictures
-number.onnx       the number reader of CardCorpus (Apache License 2.0, CardCorpus-NOTICE.txt), converted to ONNX, the weights are the same
+- `art-8bit.onnx`: our own network, trained by this project; it started from timm's MobileNetV4-small ImageNet weights (Apache License 2.0)
+- `known-cards.npz`: our own list of known cards: names, sets and numbers from TCGdex (MIT, TCGdex-MIT.txt), malie.io and tcg.mik.moe, and 128 numbers per picture. No pictures
+- `number.onnx`: the number reader of CardCorpus (Apache License 2.0, CardCorpus-NOTICE.txt), converted to ONNX, the weights are the same
 
 What this project made of these is under the Apache License 2.0 (Apache-2.0.txt).
 
-Pokémon and Pokémon character names are trademarks of Nintendo, Creatures and GAME FREAK. This project is not produced, endorsed or supported by them.
+_Pokémon and Pokémon character names are trademarks of Nintendo, Creatures and GAME FREAK. This project is not produced, endorsed or supported by them._
 """
 
 

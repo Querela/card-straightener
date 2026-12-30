@@ -44,12 +44,19 @@ function thumb(c, s, others = []) {
     : '<span class="card-tab__picture card-tab__picture--none" title="There is no picture of this card">no picture</span>';
 }
 
+/** Is it the user's answer, or without one what would be confirmed? @param {KnownCard} c @param {CardState} s */
+const isTaken = (c, s) => (s.answer ? s.answer.card?.id === c.id : s.draft.kind === 'official' && s.draft.card?.id === c.id);
+const chooseButton = (/** @type {KnownCard} */ c) => button(`choose:${c.id}`, 'Choose', '', 'This is the card: take it as your answer');
+
+/** Are the printings a question ("Which of these is it?")? Then the first one is in that list too. @param {Which} which */
+const isOpen = (which) => which.sure.art && !which.sure.printing && which.matches.length > 1;
+
 /** One card of a list. @param {KnownCard} c @param {CardState} s @param {string} [note] */
 function option(c, s, note = '') {
-  const lang = s.which?.language || null, on = s.answer ? s.answer.card?.id === c.id : s.draft.kind === 'official' && s.draft.card?.id === c.id;
+  const lang = s.which?.language || null, on = isTaken(c, s);
   return `<li class="card-tab__option${on ? ' card-tab__option--on' : ''}${s.online ? '' : ' card-tab__option--bare'}" data-known="${esc(c.id)}">${thumb(c, s)}
     <span class="card-tab__about">${esc(cardName(c, lang))}<small>${esc(setName(c, lang))} · ${esc(cardNumber(c))}</small><small>${esc(note || [...new Set([c.date?.slice(0, 4), c.asian ? languagesOf(c).join(', ') : ''])].filter(Boolean).join(' · '))}</small></span>
-    ${on && s.answer ? '<span class="card-tab__done" role="img" aria-label="Your answer" title="Your answer">✓</span>' : button(`choose:${c.id}`, 'Choose', '', 'This is the card: take it as your answer')}</li>`;
+    ${on && s.answer ? '<span class="card-tab__done" role="img" aria-label="Your answer" title="Your answer">✓</span>' : chooseButton(c)}</li>`;
 }
 
 /** @param {string} title @param {string} text @param {KnownCard[]} cards @param {CardState} s @param {(c: KnownCard) => string} [note] */
@@ -77,7 +84,7 @@ function head(s) {
     <div>${place}</div>
     ${derived(c, lang) ? `<div class="card-tab__hint">Set and number are those of the Japanese printing. The ${esc(languageName(lang))} one is not in the list; ${c.category === 'Pokemon' ? 'its number is nearly always the same' : 'trainers and energies often have another number'}, so check it.</div>` : ''}
     ${c.asian && c.english && c.english !== cardName(c, lang) ? `<div class="card-tab__hint">${esc(c.english)}</div>` : ''}
-    <div class="card-tab__say"><span class="info-dot info-dot--${sure ? 'clear' : 'weak'}"></span>${say}</div></div></div>`;
+    <div class="card-tab__say"><span class="info-dot info-dot--${sure ? 'clear' : 'weak'}"></span>${say}</div>${isTaken(c, s) || isOpen(which) ? '' : `<div class="card-tab__back">${chooseButton(c)}</div>`}</div></div>`;
 }
 
 /** @param {CardState} s */
@@ -138,7 +145,7 @@ function html(s) {
   if (!s.which) return `${missing(s)}${answer(s)}`;
   const which = s.which, first = which.matches[0]?.card, known = which.sure.art, printings = which.matches.slice(1).map((m) => m.card);
   const lists = !known ? list('Closest known cards', 'For comparison. If it is one of them after all, choose it.', [...which.matches.slice(0, 1), ...which.similar].map((m) => m.card), s)
-    : !which.sure.printing && printings.length ? list('Which of these is it?', 'They all have this picture. Compare the set symbol and the number.', [first, ...printings], s)
+    : isOpen(which) ? list('Which of these is it?', 'They all have this picture. Compare the set symbol and the number.', [first, ...printings], s)
       : list(`The same card in other sets (${which.printings - 1})`, 'If the one above is wrong, choose the right one here.', printings, s);
   const drawn = known ? list('The same drawing on other cards', 'Different cards, for example of another type.', which.drawn, s, (c) => c.types.join(', ')) : '';
   return `${s.missing.length ? missing(s) : ''}${head(/** @type {any} */ (s))}${answer(s)}${lists}${drawn}${why(s)}

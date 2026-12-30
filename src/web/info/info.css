@@ -314,6 +314,9 @@
 
 .card-tab__say .info-dot { flex: none; }
 
+/* back to the recognised card, after another answer */
+.card-tab__back { margin-top: 8px; }
+
 .card-tab__why {
   margin: 6px 0;
   padding-left: 18px;

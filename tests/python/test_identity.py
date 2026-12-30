@@ -10,7 +10,7 @@ import pytest
 
 from card_straightener import identity, models
 from card_straightener.cli import info as cli
-from card_straightener.identity import LANGUAGES, LETTERS, Known, decide
+from card_straightener.identity import LANGUAGES, LETTERS, Known, decide, first_day
 
 CARDS = [  # serie, set, total, asian, number, names, english, art, with a picture
     ("me", "me01", 132, False, "113", {"en": "Acerola's Mischief", "de": "Lolas Streich"}, "Acerola's Mischief", 0, True),
@@ -34,7 +34,7 @@ def data() -> bytes:
     tables = {k: [None] for k in ("set", "names", "english", "kind", "stage", "suffix", "rarity", "types", "pictures")}
     columns: dict[str, list] = {k: [] for k in (*tables, "number", "art", "drawing")}
     for serie, name, total, asian, number, names, english, art, _ in CARDS:
-        values = {"set": {"id": name, "name": {"en": name}, "total": total, "date": None, "serie": serie, "serie_name": {"en": serie}, "asian": asian},
+        values = {"set": {"id": name, "name": {"en": name}, "total": total, "date": {"zh-tw": "2021-12-24", "ja": "2021-12-03"} if asian else "2025-09-26", "serie": serie, "serie_name": {"en": serie}, "asian": asian},
                   "names": names, "english": english, "kind": ["Trainer", None], "pictures": ["en"]}
         for k in tables:
             tables[k].append(values.get(k))
@@ -118,6 +118,13 @@ def test_a_number_that_is_read_brings_in_a_card_whose_name_is_not_translated(dat
 
 def test_simplified_chinese_sets_have_their_own_ending():
     assert identity.printed("1106", None, "CBB3C", "07") == ["1106/07", "1106"]
+
+
+def test_the_page_gets_one_date_for_each_card(known):
+    """TCGdex has a date per language for Asian sets; the page once drew nothing at all because of them."""
+    assert {c.record()["set"]: c.record()["date"] for c in map(known.card, range(len(CARDS)))} == \
+        {name: "2021-12-03" if asian else "2025-09-26" for _, name, _, asian, *_ in CARDS}
+    assert [first_day(d) for d in ("0001-01-01", {"ja": "0001-01-01", "th": "2022-05-01"}, {}, None)] == [None, "2022-05-01", None, None]
 
 
 def test_a_picture_like_none_is_a_hint_and_no_more(known):

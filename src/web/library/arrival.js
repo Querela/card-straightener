@@ -58,7 +58,8 @@ async function receiveShared({ dialog, toasts, add, known, usable, busy }) {
   try { if (shared === 'files') files = await sharedFiles(); } catch { /* said below */ }
   if (!files.length) {
     forgetShare();
-    if (shared === 'error') toasts.show('The shared files could not be received.', 'error', 6000);
+    // Chrome on Android opens the app without the files in some cases, e.g. for "Share image" (todo.md)
+    toasts.show(shared === 'error' ? 'The shared files could not be received.' : 'The other app or the browser passed on no file. Save the picture first, then share it from there or open it here.', 'error', 9000);
     return;
   }
 

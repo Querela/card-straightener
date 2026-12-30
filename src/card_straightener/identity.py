@@ -72,6 +72,12 @@ LANGUAGE_SURE = 0.9
 AS_JAPANESE = ("SM", "S", "SV", "M")  # series
 
 
+def first_day(date: str | dict[str, str] | None) -> str | None:
+    """The first day a set was sold: the list has one date, or for Asian sets one per language. 0001-01-01 stands for unknown."""
+    days = date.values() if isinstance(date, dict) else [date]
+    return min((d for d in days if d and not d.startswith("0001")), default=None)
+
+
 @dataclass(frozen=True)
 class Card:
     """A printing in the list. Its languages share number and set."""
@@ -81,7 +87,7 @@ class Card:
     number: str
     names: dict[str, str]  # by language
     english: str | None  # name, also of cards that were never printed in English, if the list knows it
-    set: dict[str, Any]  # id, name (by language), total, date, serie, serie_name, asian; and if TCGdex does not have it: source, ending (of the printed number)
+    set: dict[str, Any]  # id, name (by language), total, date (see `first_day`), serie, serie_name, asian; and if TCGdex does not have it: source, ending (of the printed number)
     kind: tuple[str, str | None]  # category, kind of trainer or energy
     stage: str | None
     suffix: str | None  # EX, V …
@@ -96,7 +102,7 @@ class Card:
 
     def record(self) -> dict[str, Any]:
         s = self.set
-        return {"id": self.id, "serie": s["serie"], "set": s["id"], "number": self.number, "total": s["total"], "date": s["date"], "asian": s["asian"],
+        return {"id": self.id, "serie": s["serie"], "set": s["id"], "number": self.number, "total": s["total"], "date": first_day(s["date"]), "asian": s["asian"],
                 "names": self.names, "english": self.english, "set_names": s["name"], "serie_names": s["serie_name"], "category": self.kind[0], "kind": self.kind[1],
                 "stage": self.stage, "suffix": self.suffix, "types": self.types, "rarity": self.rarity, "pictures": self.pictures, "also": self.also, "source": s.get("source")}
 
