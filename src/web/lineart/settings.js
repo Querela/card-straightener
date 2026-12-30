@@ -12,7 +12,7 @@ export const DEFAULTS = Object.freeze(/** @type {Settings} */ ({
   size: 1024, window: null, subject_only: false, upscale: null, overflow: false, text_fill: 100, artwork_text: false,
   find_subject: true, remove_stamps: false, remove_icons: false, marks: [], detail_subject: 50, detail_background: 50,
   edges: 100, drawing: 0, ink: null, borders: null, shortest: 100, gap: 6,
-  colors: 14, smoothing: 4, min_area: 800, small_details: 50, follow_lines: 0, painted: false, numbered: true, color_names: false, pens: [], pens_only: false, compare_pens: true, poor_match: 9,
+  colors: 14, smoothing: 4, min_area: 800, small_details: 50, join_colors: 0, painted: false, numbered: true, color_names: false, pens: [], pens_only: false, compare_pens: true, poor_match: 9,
   width: 100, width_outline: 5, width_inner: 3, width_background: 2,
 }));
 
@@ -22,7 +22,7 @@ const ALL = Object.freeze(/** @type {Settings} */ ({ ...DEFAULTS, ...PAGE_DEFAUL
 /** @param {string} name */
 export const defaultOf = (name) => ALL[name];
 /** Only sent with colour by numbers, so that the drawing alone has the same settings with and without them. */
-const NUMBER_SETTINGS = ['follow_lines', 'painted', 'numbered'];
+const NUMBER_SETTINGS = ['painted', 'numbered'];
 const PEN_SETTINGS = ['pens', 'pens_only', 'compare_pens', 'poor_match'];
 
 export const PRESETS = /** @type {Record<string, Settings>} */ ({
@@ -94,9 +94,9 @@ export const FIELDS = [
   { name: 'width_outline', step: 6, kind: 'range', label: 'Outline', min: 1, max: 12, by: 0.5, unit: 'px', title: 'Width of the line around the subject' },
   { name: 'width_inner', step: 6, kind: 'range', label: 'Inner lines', min: 1, max: 12, by: 0.5, unit: 'px', title: 'Width of the lines inside the subject' },
   { name: 'width_background', step: 6, kind: 'range', label: 'Background', min: 1, max: 12, by: 0.5, unit: 'px', title: 'Width of the lines in the background' },
+  { name: 'join_colors', step: 6, kind: 'range', label: 'Join colours within the lines', min: 0, max: 100, by: 5, unit: '%', title: 'For Colours and lines and for Colour by numbers: similar colours within what the lines and the subject’s edge enclose become one. The lines stay as they are. 0: the colours of step 4' },
 
   { name: 'numbers', step: 7, kind: 'check', label: 'Colour by numbers', title: 'Also make a page with a number in every area and a legend. Takes a few seconds more per change.' },
-  { name: 'follow_lines', step: 7, kind: 'range', label: 'Follow the lines', min: 0, max: 100, by: 5, unit: '%', title: 'Joins similar colours within what the lines and the subject’s edge enclose: larger, flatter areas. 0: the areas are those of step 4, whatever the lines are' },
   { name: 'painted', step: 7, kind: 'check', label: 'Colour it in', title: 'The areas in the colours that the legend gives for them, to see how the finished page will look. With a palette these are its pens.' },
   { name: 'numbered', step: 7, kind: 'check', label: 'Show the numbers', title: 'Off: no numbers in the areas and in the legend, which still lists the colours, every pen once' },
   { name: 'pens_only', step: 7, kind: 'select', label: 'Use the pens', title: 'To name them: the areas and colours of the card stay, the legend names the closest pen. To paint: only their colours are used, and neighbouring areas with the same pen become one.', pens: true,
@@ -175,13 +175,13 @@ export const presetOf = (s) => Object.keys(PRESETS).find((p) => PRESET_KEYS.ever
 /**
  * The step to show after a change of a setting of step `step`: the shown one if it depends on the
  * setting, else the setting's own. Opening a group never changes the picture. Colour by numbers (7)
- * is made from the flat colours, so the subject and the lines show there only if it follows them,
+ * is made from the flat colours, so the subject and the lines show there only if colours join within them,
  * and the widths of the lines never.
  * @param {number} step 0: a quick slider @param {number} shown @param {boolean} colorsShow the lines or the shown result use the flat colours
- * @param {boolean} [follows] colour by numbers follows the lines
+ * @param {boolean} [joins] colours join within the lines
  */
-export function stepAfterChange(step, shown, colorsShow, follows = false) {
-  if (shown === 7) return (follows ? [6] : [0, 3, 5, 6]).includes(step) ? step || 6 : 7;
+export function stepAfterChange(step, shown, colorsShow, joins = false) {
+  if (shown === 7) return (joins ? [6] : [0, 3, 5, 6]).includes(step) ? step || 6 : 7;
   if (step === 0) return shown < 5 ? 6 : shown;
   if (shown < step) return step;
   return step === 4 && shown > 4 && !colorsShow ? 4 : shown;

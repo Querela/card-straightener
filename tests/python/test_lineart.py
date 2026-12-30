@@ -69,7 +69,7 @@ def test_a_drawn_outline_gives_one_line(card):
 # All values, as kept drawings have them: another default is no other drawing.
 KEPT = {"size": 1024, "window": None, "subject_only": False, "upscale": None, "overflow": False, "text_fill": 100, "artwork_text": False, "find_subject": True,
         "remove_stamps": False, "remove_icons": False, "marks": [], "detail_subject": 50, "detail_background": 50, "edges": 100, "drawing": 0, "ink": None, "borders": None,
-        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "follow_lines": 0, "painted": False, "numbered": True, "color_names": False, "pens": [], "pens_only": False,
+        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "join_colors": 0, "painted": False, "numbered": True, "color_names": False, "pens": [], "pens_only": False,
         "compare_pens": True, "poor_match": 9, "width": 100, "width_outline": 5, "width_inner": 3, "width_background": 2}
 
 
@@ -852,6 +852,29 @@ def test_lines_enclose_planes_across_small_gaps():
     assert planes.planes(np.zeros_like(lines), None).max() == 0
 
 
+def test_planes_end_at_the_lines():
+    lines = np.zeros((300, 300), np.uint8)
+    cv2.ellipse(lines, (150, 150), (100, 60), 30, 0, 360, 1, 1)
+    inside = cv2.connectedComponents(1 - lines, connectivity=4)[1]
+    inside = inside == inside[150, 150]
+    lines[:, 20] = 1  # a narrow plane beside a wide one
+    plane = planes.planes(lines, None)
+    free = lines == 0
+    assert plane.max() == 2
+    assert np.array_equal((plane == plane[150, 150])[free], inside[free])
+    assert len(np.unique(plane[:, :20])) == 1 and plane[0, 0] != plane[0, 25]
+
+
+def test_colours_join_under_the_lines_too(card):
+    card[700:, :300] = (212, 135, 58)  # shading that no line borders
+    art = Lineart(card)
+    plain, joined = (art.run(LineartOptions(borders=0, join_colors=v), colors=True) for v in (0, 60))
+    assert plain.joined is None and np.array_equal(plain.image, joined.image) and np.array_equal(plain.flat, joined.flat)  # neither the lines nor step 4 change
+    assert not np.array_equal(plain.colors, joined.colors)
+    assert joined.svg(colors=True) != plain.svg(colors=True) and joined.svg() == plain.svg()
+    assert np.array_equal(joined.planes(), plain.planes())
+
+
 def test_shading_joins_within_a_plane_but_not_across_a_line():
     img = np.zeros((200, 300, 3), np.uint8)
     img[:] = (90, 90, 90)
@@ -875,7 +898,7 @@ def test_shading_joins_within_a_plane_but_not_across_a_line():
 @pytest.mark.parametrize("change", [{}, {"pens": PENS, "pens_only": True}, {"window": (0.1, 0.1, 0.9, 0.9), "overflow": True}, {"size": 512}])
 def test_colour_by_numbers_can_follow_the_lines(card, change):
     art = Lineart(card)
-    n = art.run(LineartOptions(follow_lines=60, **change), colors=True).numbers()
+    n = art.run(LineartOptions(join_colors=60, **change), colors=True).numbers()
     count = n.areas.max() + 1
     assert len(n.color) == count == len(n.places) and n.color.max() < len(n.palette) == len(n.card)
     assert np.isclose(n.share.sum(), 1)
@@ -885,10 +908,10 @@ def test_only_following_makes_the_numbers_depend_on_the_lines(card):
     art = Lineart(card)
     plain = art.run(LineartOptions(), colors=True).numbers()
     assert art.run(LineartOptions(shortest=300), colors=True).numbers() is plain
-    followed = art.run(LineartOptions(follow_lines=60), colors=True).numbers()
+    followed = art.run(LineartOptions(join_colors=60), colors=True).numbers()
     assert followed is not plain
-    assert art.run(LineartOptions(follow_lines=60, width=200), colors=True).numbers() is followed
-    assert art.run(LineartOptions(follow_lines=60, shortest=300), colors=True).numbers() is not followed
+    assert art.run(LineartOptions(join_colors=60, width=200), colors=True).numbers() is followed
+    assert art.run(LineartOptions(join_colors=60, shortest=300), colors=True).numbers() is not followed
 
 
 @pytest.mark.parametrize("data", [

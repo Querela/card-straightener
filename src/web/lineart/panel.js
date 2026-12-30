@@ -28,7 +28,7 @@ export const LAYERS = [
   { name: 'drawing', label: 'Drawn style', info: 'lines as an illustrator would draw them' },
   { name: 'ink', label: 'Dark strokes', info: 'dark lines of the artist' },
   { name: 'borders', label: 'Colour borders', info: 'borders between the flat colours' },
-  { name: 'planes', label: 'Planes', info: 'what the lines enclose, a colour each: what Follow the lines joins colours in' },
+  { name: 'planes', label: 'Planes', info: 'what the lines enclose, a colour each: similar colours can join within one (step 6)' },
   { name: 'lines', label: 'Lines', info: 'the chosen lines, all with one width' },
   { name: 'result', label: 'Result', info: 'the finished drawing' },
 ];
@@ -43,9 +43,9 @@ export const LAYERS = [
  */
 export function createPanel(settingsRoot, layersRoot, on) {
   const rows = (/** @type {number} */ step) => FIELDS.filter((f) => f.step === step).map(settingRow);
-  const [numbersOn, followLines, painted, numbered, ...penRows] = rows(7);
+  const [numbersOn, painted, numbered, ...penRows] = rows(7);
   // The legend is chosen from a list that changes; what is about pens hides without them.
-  const numbersGroup = `${numbersOn}${followLines}${painted}${numbered}<div class="setting setting--select" title="What stands beside the colours below the picture"><label class="setting__label" for="field-palette">Legend</label>
+  const numbersGroup = `${numbersOn}${painted}${numbered}<div class="setting setting--select" title="What stands beside the colours below the picture"><label class="setting__label" for="field-palette">Legend</label>
       <select id="field-palette" class="field-select setting__select" data-role="palette"></select><span></span></div>
     <div data-role="pens"><div class="setting setting--select"><span></span><button type="button" class="setting__button" data-show-palette title="What the palette is and its pens; take the tick off those that you do not have">Show the palette…</button></div>${penRows.join('')}</div>`;
   const quick = FIELDS.filter((f) => f.step === 0);
@@ -178,7 +178,7 @@ export function createPanel(settingsRoot, layersRoot, on) {
     if (settings.numbers) {
       if (!known) notes[7] += hint('This palette is not here: it belongs to a backend that is not connected, or to another browser. The legend has no pens.');
       else if (usesPens(settings) && !pens) notes[7] += hint('No pen of this palette is ticked, so the legend has none.');
-      if (legend) notes[7] += hint(`${legendNotes(legend, settings.numbered).map(esc).join('<br>')}<br>More or fewer colours: <button type="button" class="setting__link" data-go-step="4">Colours in step 4</button>`);
+      if (legend) notes[7] += hint(`${legendNotes(legend, settings.numbered).map(esc).join('<br>')}<br>More or fewer colours: <button type="button" class="setting__link" data-go-step="4">Colours in step 4</button><br>Larger areas: <button type="button" class="setting__link" data-go-step="6">Join colours within the lines in step 6</button>`);
     } else notes[7] += hint('Switch it on for a page with a number in every area, to paint with pens or pencils.');
     notes[3] += settings.marks.map((/** @type {any} */ m, /** @type {number} */ i) => `<div class="mark-row"><span class="mark-row__name">${i + 1}. ${MARK_NAMES[m.kind]}</span>
       <label class="mark-row__size" title="A point can mean the eye, the head or the whole figure">object <select class="field-select" data-mark-size="${i}">${MARK_SIZES.map(([v, l]) => `<option value="${v}"${v === (m.size || 'auto') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>

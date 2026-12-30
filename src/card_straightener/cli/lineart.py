@@ -104,7 +104,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--svg", action="store_true", help="also write <name>.svg: the lines as paths; together with --colors-image and --numbers these as SVG, too")
     p.add_argument("--numbers", action="store_true", help="also write <name>.numbers.png: colour by numbers, with a legend; --colors sets how many colours")
     p.add_argument("--painted", action="store_true", default=None, help="with --numbers: the areas in the colours of the legend, as a preview")
-    p.add_argument("--follow-lines", type=float, default=None, metavar="PERCENT", help="with --numbers: join similar colours within what the lines enclose, 0-100: larger, flatter areas (default 0: the flat colours as they are)")
+    p.add_argument("--join-colors", type=float, default=None, metavar="PERCENT", help="with --colors-image or --numbers: join similar colours within what the lines enclose, 0-100: larger, flatter areas (default 0: the flat colours as they are)")
     p.add_argument("--numbered", action=argparse.BooleanOptionalAction, default=None, help="with --numbers: show the numbers in the areas and the legend (default: yes)")
     p.add_argument("--color-names", action="store_true", default=None, help="with --numbers: names of the colours in the legend")
     p.add_argument("--pens", type=Path, metavar="FILE", help="with --numbers: a palette of pens (JSON, see docs/lineart.md); the legend names the closest pen, `?` marks a poor match")
@@ -140,7 +140,7 @@ def steps_row(card: Lineart, options, r: LineartResult) -> np.ndarray:
 
 def main() -> int:
     args = parse_args()
-    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "follow_lines", "painted", "numbered", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
+    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "join_colors", "painted", "numbered", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
     changes["marks"] = tuple(args.marks) if args.marks else None
     try:
         changes["pens"] = pens.load(args.pens).pens if args.pens else None

@@ -202,7 +202,7 @@ function showFor(step, name) {
   if (ownLayers) return; // chosen by hand
   const now = shown === 7 && step !== 7 && !byNumbers() ? 6 : shown; // switched off, step 7 shows the result
   // the line width is a quick slider, too, but belongs to the result
-  const next = stepAfterChange(name === 'width' && now === 7 ? 6 : step, now, colorsShow(), history.state.follow_lines > 0);
+  const next = stepAfterChange(name === 'width' && now === 7 ? 6 : step, now, colorsShow(), history.state.join_colors > 0);
   if (next !== shown) { shown = next; compose(); }
 }
 
@@ -212,6 +212,7 @@ function change(name, value, label, step, done) {
   history.set({ ...history.state, [name]: value }, `${label.toLowerCase()}: ${field ? valueText(field, value) : value}`, 'setting', name);
   if (done) history.close();
   if (step === 7) { shown = name === 'numbers' && !value ? 6 : 7; ownLayers = null; } // seen nowhere else
+  else if (name === 'join_colors') { if (!byNumbers()) { shown = 6; view = 'colors'; } ownLayers = null; compose(); } // the drawing alone does not show it
   else showFor(step, name);
   if (name === 'mark_poor') { remember(); compose(); refresh(); return; } // only on the screen
   draw(done ? 0 : 80);
@@ -315,7 +316,7 @@ function setView(v) {
   shown = 6;
   ownLayers = null;
   remember();
-  if (needsColors() && info && !info.pictures.includes('colors')) draw(); else compose();
+  if (needsColors() && info && !info.pictures.includes('colors')) draw(); else { compose(); resultThumb(); }
   refresh();
 }
 
@@ -473,6 +474,7 @@ async function compute() {
     }
     for (const s of STEPS) {
       if (s.n === 7 && history.state.numbers) { phase = 'Numbers…'; refresh(); }
+      if (s.n === 6) { await resultThumb(); if (outdated()) return; continue; }
       const image = info.pictures.includes(s.thumb) && (s.n !== 7 || history.state.numbers) ? await picture(s.thumb) : null;
       if (outdated()) return;
       thumb(s.n, image);
@@ -555,6 +557,15 @@ function thumb(n, image) {
     if (n === 3 && filled) ctx.drawImage(filled, 0, 0, w, h); // the subject is a shade over it
     ctx.drawImage(image, 0, 0, w, h);
   }
+}
+/** The strip's picture of the result, with its colours if the view has them. */
+async function resultThumb() {
+  const name = view === 'colors' ? 'colors' : 'result', of = info;
+  if (!of || !of.pictures.includes(name)) return;
+  try {
+    const image = await picture(name);
+    if (of.pictures === info?.pictures && name === (view === 'colors' ? 'colors' : 'result')) thumb(6, image);
+  } catch { /* the stage shows the same picture and reports it */ }
 }
 const clearThumbs = () => STEPS.forEach((s) => thumb(s.n, null));
 
@@ -710,11 +721,10 @@ const HELP = `<div class="help"><div class="help__column">
   <li>Start with a preset and the sliders at the top. The steps below them are for more control.</li>
   <li>A click on a step's picture shows that step and opens its settings. Changing a setting shows its own step if the shown one does not depend on it.</li>
   <li>Click: ${entry('click', 'subject', 'Subject')} adds an object to the subject, ${entry('click', 'background', 'Background')} takes it out, ${entry('click', 'remove', 'Remove')} deletes it from the picture. A click on a mark removes the mark. ${entry('click', 'off', 'Off')} switches all of this off. The eye hides the marks on the picture; they still count, and the next one you add shows them again.</li>
-  <li>View: ${entry('view', 'result', 'Result')} is the drawing, ${entry('view', 'side', 'Side by side')} has the art beside it, ${entry('view', 'colors', 'Colours and lines')} puts it on the flat colours.</li>
+  <li>View: ${entry('view', 'result', 'Result')} is the drawing, ${entry('view', 'side', 'Side by side')} has the art beside it, ${entry('view', 'colors', 'Colours and lines')} puts it on the flat colours. <i>Join colours within the lines</i> (step 6) makes larger, flatter areas there and in <i>Colour by numbers</i>.</li>
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
     With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.
-    <i>Follow the lines</i> joins similar colours within the outlines, for larger and flatter areas.
     <i>Colour it in</i> shows how the finished page will look, and without <i>Show the numbers</i> the legend is a plain palette. What is saved looks the same, but without the stripes.</li>
   <li><i>Save: Settings</i> writes them as JSON, with the marks, the frame and the pens. Open or drop that file here to use them again; for another card without marks and frame. In the library every drawing keeps its settings: open it in line art to get its card with them.</li>
     ${CONTINUE_HELP}</ul></div>

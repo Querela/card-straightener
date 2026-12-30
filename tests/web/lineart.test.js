@@ -50,7 +50,7 @@ test('the picture shows a step that depends on the changed setting', () => {
   assert.equal(stepAfterChange(0, 2, false), 6); // quick sliders: the result
   assert.equal(stepAfterChange(0, 5, false), 5);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => stepAfterChange(s, 7, false)), [6, 7, 7, 3, 7, 5, 6, 7]); // colour by numbers: from the flat colours only
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => stepAfterChange(s, 7, false, true)), [7, 7, 7, 7, 7, 7, 6, 7]); // unless it follows the lines
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => stepAfterChange(s, 7, false, true)), [7, 7, 7, 7, 7, 7, 6, 7]); // unless colours join within the lines
 });
 
 test('history: a moving slider is one step', () => {

@@ -345,11 +345,12 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     page.click('[data-reset="numbered"]')
     page.click('[data-reset="painted"]')
     check("numbers: both can be reset", wait_drawn(page, "CS.lineart.settings.numbered && !CS.lineart.settings.painted && CS.lineart.pictures.includes('numbers')") and np.array_equal(saved_page(), plain))
-    check("numbers: without following, the lines have no influence", page.locator('[name="follow_lines"]').input_value() == "0")
-    page.locator('[name="follow_lines"]').fill("60")
-    check("numbers: they can follow the lines", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.settings.follow_lines === 60 && CS.lineart.pictures.includes('numbers')") and not np.array_equal(saved_page(), plain))
-    page.click('[data-reset="follow_lines"]')
-    check("numbers: and back", wait_drawn(page, "CS.lineart.settings.follow_lines === 0 && CS.lineart.pictures.includes('numbers')") and np.array_equal(saved_page(), plain))
+    check("numbers: colours do not join by default", page.locator('[name="join_colors"]').input_value() == "0")
+    page.locator('[name="join_colors"]').evaluate("(e) => { e.closest('details').open = true; }")
+    page.locator('[name="join_colors"]').fill("60")
+    check("numbers: colours can join within the lines, the page stays in view", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.settings.join_colors === 60 && CS.lineart.pictures.includes('numbers')") and not np.array_equal(saved_page(), plain))
+    page.click('[data-reset="join_colors"]')
+    check("numbers: and back", wait_drawn(page, "CS.lineart.settings.join_colors === 0 && CS.lineart.pictures.includes('numbers')") and np.array_equal(saved_page(), plain))
     page.select_option('[name="pens_only"]', "paint")
     check("numbers: painting only with the pens", wait_drawn(page, "CS.lineart.settings.pens_only && new Set(CS.lineart.legend.colors.map((c) => c.pen)).size === CS.lineart.legend.colors.length"))
 
@@ -659,12 +660,22 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
 
     # views and layers
     page.click('.step-strip [data-step="6"]')
+    coloured = ("() => { const c = document.querySelector('.step-strip [data-thumb=\"6\"]'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;"
+                " for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 40) return true; return false; }")
     for view in ("colors", "side", "result"):
         choose(page, "view", view)
+        page.wait_for_function(f"(yes) => ({coloured})() === yes", arg=view == "colors", timeout=30000)
+        check(f"backend: the step picture of the result goes with view {view}", True)
         check(f"backend: view {view}", wait_drawn(page, f"CS.lineart.view === '{view}'") and (view == "side" or view in state(page, "pictures")))
         if shots:
             page.wait_for_timeout(200)
             page.screenshot(path=str(shots / f"lineart-{view}.png"))
+    page.locator('[name="join_colors"]').evaluate("(e) => { e.closest('details').open = true; }")
+    page.locator('[name="join_colors"]').fill("50")
+    check("backend: joining colours shows the view with colours", wait_drawn(page, "CS.lineart.settings.join_colors === 50 && CS.lineart.shown === 6 && CS.lineart.view === 'colors' && CS.lineart.pictures.includes('colors')"))
+    page.click('[data-reset="join_colors"]')
+    wait_drawn(page, "CS.lineart.settings.join_colors === 0")
+    choose(page, "view", "result")
     page.click('[data-tab-button="layers"]')
     page.check('[data-layer="flat"] [data-role="on"]')
     check("backend: a layer of one's own is no step any more", wait_drawn(page) and page.locator(".step-strip__step--on").count() == 0)

@@ -26,7 +26,8 @@ def planes(lines: np.ndarray, subject: np.ndarray | None, px: float = 1.0) -> np
       1. Add the subject's edge to the lines.
       2. A seed for each area: what is left at some distance from the lines, so gaps are closed. Areas
          too narrow for that get theirs at a smaller distance.
-      3. Grow the seeds up to the lines (watershed); the pixels of the lines go to the nearest area.
+      3. Grow the seeds, all at the same speed, up to the lines; the pixels of the lines go to the
+         nearest area. Not with cv2.watershed: it does not stop at the lines, and the borders lay some px beside them.
     """
     # 1. The lines.
     if subject is not None:
@@ -46,9 +47,14 @@ def planes(lines: np.ndarray, subject: np.ndarray | None, px: float = 1.0) -> np
     if n < 2:
         return np.zeros(lines.shape, np.int32)
 
-    # 3. Areas. The watershed leaves its borders (-1) open.
-    height = 255 - np.clip(12 * distance / px, 0, 255).astype(np.uint8)
-    cv2.watershed(cv2.merge([height] * 3), seeds)
+    # 3. Areas. Steps along the axes do not slip through a diagonal line.
+    grown, cross = seeds.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_CROSS, (3, 3))  # dilate takes no int32
+    left, now = -1, 0
+    while now != left:
+        still_open = ((lines == 0) & (grown == 0)).astype(np.uint8)
+        left, now = now, cv2.countNonZero(still_open)
+        cv2.copyTo(cv2.dilate(grown, cross), still_open, grown)
+    seeds = grown.astype(np.int32)
     _, nearest = cv2.distanceTransformWithLabels((seeds <= 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
     known = seeds > 0
     table = np.zeros(int(nearest.max()) + 1, np.int32)

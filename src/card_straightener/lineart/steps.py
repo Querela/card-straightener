@@ -59,6 +59,7 @@ class LineartResult:
     areas: np.ndarray | None = None  # number of the flat area per pixel
     parts: list[np.ndarray] = field(default_factory=list)  # the lines as outline, inside, background
     widths: list[float] = field(default_factory=list)  # of the three parts, in px of the working picture
+    joined: tuple[np.ndarray, np.ndarray] | None = None  # `areas` and `flat` with similar colours joined within the lines; None: not asked for
     drawn: np.ndarray | None = None  # mask (0/1) of what is drawn; None: all of it
     options: LineartOptions = field(default_factory=LineartOptions)
     numbers_step: Callable[[Callable[[], numbers.Numbers]], numbers.Numbers] | None = None  # the card's cache
@@ -67,13 +68,12 @@ class LineartResult:
 
     def svg(self, dpi: float = 300, colors: bool = False) -> str:
         """The drawing as paths; with `colors` on top of the flat colours (needs a run with `colors`)."""
-        return vector.lines_svg(self.parts, self.widths, dpi, self.areas if colors else None, self.flat if colors else None)
+        return vector.lines_svg(self.parts, self.widths, dpi, *((self.joined or (self.areas, self.flat)) if colors else (None, None)))
 
     def planes(self) -> np.ndarray:
         """What the lines enclose: a number per pixel. What lies outside of the window is one more."""
         if self._planes is None:
-            plane = pl.planes(self.lines, self.subject, self.options.px(1))
-            self._planes = plane if self.drawn is None else np.where(self.drawn > 0, plane, plane.max() + 1).astype(np.int32)
+            self._planes = _planes_in(self.lines, self.subject, self.drawn, self.options.px(1))
         return self._planes
 
     def numbers(self) -> numbers.Numbers:
@@ -82,13 +82,9 @@ class LineartResult:
             raise ValueError("colour by numbers needs the flat colours")
         if self._numbers is None:
             o = self.options
-            areas, flat, pens = self.areas, self.flat, o.pens if o.pens_only else ()
-
-            def make() -> numbers.Numbers:
-                if not o.follow_lines:
-                    return numbers.make(areas, flat, o.colors, o.px(1), pens)
-                plane = self.planes()
-                return numbers.make(*pl.follow(self.art, areas, flat, plane, o.follow_lines, o.px(1)), o.colors, o.px(1), pens, plane)
+            areas, flat = self.joined or (self.areas, self.flat)
+            plane = self.planes() if self.joined else None  # with it, borders of planes stay
+            make = partial(numbers.make, areas, flat, o.colors, o.px(1), o.pens if o.pens_only else (), plane)
             self._numbers = self.numbers_step(make) if self.numbers_step else make()
         return self._numbers
 
@@ -125,6 +121,12 @@ class LineartResult:
                 "layout": known.kind if known else "unknown", "size": [w, h], "sources": self.sources, "stamps": self.stamps, "icons": self.icons,
                 "subject_share": None if self.subject is None else round(float(self.subject.mean()), 3),
                 "ink_share": round(float((self.image < 128).mean()), 4)}
+
+
+def _planes_in(lines: np.ndarray, subject: np.ndarray | None, drawn: np.ndarray | None, px: float) -> np.ndarray:
+    """The planes of a drawing; what lies outside of `drawn` is one more."""
+    plane = pl.planes(lines, subject, px)
+    return plane if drawn is None else np.where(drawn > 0, plane, plane.max() + 1).astype(np.int32)
 
 
 def _pixels(part: tuple[float, float, float, float], window: tuple[float, float, float, float], shape: tuple[int, int]) -> tuple[slice, slice]:
@@ -294,7 +296,8 @@ class Lineart:
           4. Drawn dark lines, and borders of the flat colours.
           5. Per source: keep the lines the detail asks for, thinned to 1 px; the background has its own detail.
           6. Join the sources, close small gaps. With `overflow` add the window's frame.
-          7. Draw them, with a width each for the outline, the inside and the background.
+          7. Draw them, with a width each for the outline, the inside and the background. If asked for,
+             join similar colours of the flat picture within what the lines enclose.
         """
         self.computed, self.used = [], set()
 
@@ -413,13 +416,16 @@ class Lineart:
         widths = [o.px(w * o.width / 100) for w in (o.width_outline, o.width_inner, o.width_background)]
         parts = roles(lines, subject, o.px(RIM))
         image = self._step("image", (key, tuple(widths)), lambda: draw(parts, widths))
-        colored = None
+        colored = joined = plane = None
         if flat is not None and drawn is not None:
             flat = np.where(drawn[..., None] > 0, flat, 255).astype(np.uint8)
             areas = np.where(drawn > 0, areas, areas.max() + 1)
             areas = np.unique(areas, return_inverse=True)[1].reshape(drawn.shape).astype(np.int32)  # without gaps: areas outside are gone
+        if colors and o.join_colors:
+            plane = self._step("planes", key, lambda: _planes_in(lines, subject, drawn, o.px(1)))
+            joined = self._step("joined", (key, flat_key, o.join_colors), lambda: pl.follow(art, areas, flat, plane, o.join_colors, o.px(1)))
         if colors:
-            colored = self._step("colors", (key, tuple(widths), flat_key), lambda: over_colors(flat, image))
+            colored = self._step("colors", (key, tuple(widths), flat_key, o.join_colors), lambda: over_colors(joined[1] if joined else flat, image))
         return LineartResult(image, art, whole, lines, list(strengths), flat, colored, strengths, window, self.layout(), subject, [s.name for s in found_stamps],
-                             icons.names(card_info) if card_info else [], areas, parts, widths, drawn, o,
-                             partial(self._step, "numbers", (flat_key, subject_key, o.window, o.overflow, o.pens_only and o.pens, o.follow_lines, key if o.follow_lines else ())))
+                             icons.names(card_info) if card_info else [], areas, parts, widths, joined, drawn, o,
+                             partial(self._step, "numbers", (flat_key, subject_key, o.window, o.overflow, o.pens_only and o.pens, o.join_colors, key if o.join_colors else ())), _planes=plane)
