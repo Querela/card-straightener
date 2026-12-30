@@ -46,6 +46,20 @@ def flatten(img: np.ndarray, colors: int, rounds: int, min_area: float, details:
     return areas, np.rint(mean).astype(np.uint8)[areas]
 
 
+def shared_borders(ids: np.ndarray, n: int) -> list[dict[int, int]]:
+    """Per area 0..n-1 its neighbours with the length of the shared border in px."""
+    across = np.stack([ids[:, 1:].ravel(), ids[:, :-1].ravel()])
+    down = np.stack([ids[1:].ravel(), ids[:-1].ravel()])
+    pairs = np.concatenate([across, down], 1)
+    pairs = np.sort(pairs[:, pairs[0] != pairs[1]], axis=0)
+    codes, counts = np.unique(pairs[0].astype(np.int64) * n + pairs[1], return_counts=True)
+    border: list[dict[int, int]] = [{} for _ in range(n)]
+    for code, c in zip(codes.tolist(), counts.tolist()):
+        a, b = divmod(code, n)
+        border[a][b] = border[b][a] = c
+    return border
+
+
 def merge_small(label: np.ndarray, min_area: float, centers: np.ndarray, details: float = 0) -> np.ndarray:
     """Number the connected areas of `label` 0..n-1; an area below `min_area` px joins the neighbour
     with the longest shared border.
@@ -70,16 +84,8 @@ def merge_small(label: np.ndarray, min_area: float, centers: np.ndarray, details
         color += [int(k)] * (c - 1)
     size = np.bincount(ids.ravel(), minlength=n).tolist()
 
-    # 2. Shared borders in px, per area: {neighbour: length}.
-    across = np.stack([ids[:, 1:].ravel(), ids[:, :-1].ravel()])
-    down = np.stack([ids[1:].ravel(), ids[:-1].ravel()])
-    pairs = np.concatenate([across, down], 1)
-    pairs = np.sort(pairs[:, pairs[0] != pairs[1]], axis=0)
-    codes, counts = np.unique(pairs[0].astype(np.int64) * n + pairs[1], return_counts=True)
-    border: list[dict[int, int]] = [{} for _ in range(n)]
-    for code, c in zip(codes.tolist(), counts.tolist()):
-        a, b = divmod(code, n)
-        border[a][b] = border[b][a] = c
+    # 2. Shared borders.
+    border = shared_borders(ids, n)
 
     # 3. Merge. The factor is 1 for a difference of 25 in Lab, at most 8.
     apart = np.linalg.norm(centers[:, None] - centers[None], axis=2)

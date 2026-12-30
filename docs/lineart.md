@@ -34,9 +34,21 @@ The page shows the same six steps, and colour by numbers as a seventh that is of
 
 The areas come from the flat colours, so they are always closed, and neighbours share one border. The number sits in the middle of the largest circle that fits. Nothing is filled in: an area too narrow for a number joins a neighbour, or gets its number beside it, with a line, if it stands out and is at least about 1 mm wide in print (pupils, mouths). A small striking colour (red eyes in a dark picture) keeps a number of its own.
 
-In the page it is a section of its own (*7. Colour by numbers*), off at every visit, as it takes a few seconds per change; the palette and the other choices are kept. It is made from the flat colours only, so the number of numbers is set by *Colours* in step 4; subject, lines and widths have no influence.
+In the page it is a section of its own (*7. Colour by numbers*), off at every visit, as it takes a few seconds per change; the palette and the other choices are kept. By default it is made from the flat colours only, so the number of numbers is set by *Colours* in step 4; subject, lines and widths have no influence.
 
 *Colour names* (`--color-names`) writes a name beside each number, the nearest one of [a list of our own](../src/card_straightener/lineart/color_names.py).
+
+### Following the lines
+
+*Follow the lines* (`--follow-lines PERCENT`, default 0) makes larger, flatter areas that fit the drawing of step 6. Subject and lines then change the numbers too; the widths still do not. How it works ([planes.py](../src/card_straightener/lineart/planes.py), [plan 48](plans/48-follow-lines.md)):
+
+1. The lines, and the subject's edge where no line runs, divide the picture into planes. Gaps up to about 14 px are bridged.
+2. Within a plane, neighbouring colours join, the most similar first, up to a difference that grows with the setting. Lightness counts half, so shading goes first. An area takes the colour of its largest part.
+3. A border between two planes stays, also if both have the same number, so a dark body keeps its outline on a dark background.
+
+To see the planes, switch on *Planes* in the *Layers* tab, or use `--debug`. Body and background in one colour there means that the outline is open.
+
+50 to 75 is a good start. Low values can give slightly more areas than 0, because the lines cut areas before much is joined. High values lose details that no line encloses, such as a soft glow. If something runs into the background, mark it as *Subject* or raise the detail.
 
 ### Coloured in, and without numbers
 

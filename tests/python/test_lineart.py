@@ -20,7 +20,7 @@ from card_straightener.fields import Field
 from card_straightener.icons import Icon
 from card_straightener.info import CardInfo
 from card_straightener.layout import TextBox
-from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, icons, numbers, pens, pictures, preset, steps, upscale, vector
+from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, icons, numbers, pens, pictures, planes, preset, steps, upscale, vector
 from card_straightener.lineart import lines as ln
 from card_straightener.lineart import subject as subject_mask
 from card_straightener.lineart.flatten import flatten
@@ -69,7 +69,7 @@ def test_a_drawn_outline_gives_one_line(card):
 # All values, as kept drawings have them: another default is no other drawing.
 KEPT = {"size": 1024, "window": None, "subject_only": False, "upscale": None, "overflow": False, "text_fill": 100, "artwork_text": False, "find_subject": True,
         "remove_stamps": False, "remove_icons": False, "marks": [], "detail_subject": 50, "detail_background": 50, "edges": 100, "drawing": 0, "ink": None, "borders": None,
-        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "painted": False, "numbered": True, "color_names": False, "pens": [], "pens_only": False,
+        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "follow_lines": 0, "painted": False, "numbered": True, "color_names": False, "pens": [], "pens_only": False,
         "compare_pens": True, "poor_match": 9, "width": 100, "width_outline": 5, "width_inner": 3, "width_background": 2}
 
 
@@ -835,6 +835,60 @@ def test_the_areas_are_computed_once_for_all_pictures(card):
     assert art.run(LineartOptions(pens=PENS[1:], poor_match=20), colors=True).numbers() is first
     assert art.run(LineartOptions(pens=PENS, painted=True, numbered=False), colors=True).numbers() is first
     assert art.run(LineartOptions(pens=PENS, pens_only=True), colors=True).numbers() is not first
+
+
+def test_lines_enclose_planes_across_small_gaps():
+    lines = np.zeros((200, 300), np.uint8)
+    cv2.rectangle(lines, (50, 50), (150, 150), 1, 1)
+    lines[95:105, 150] = 0  # a gap
+    plane = planes.planes(lines, None)
+    assert plane.max() == 1 and plane[100, 100] != plane[100, 250] and plane[100, 140] == plane[100, 60]
+    lines[60:140, 150] = 0  # too wide: open
+    assert planes.planes(lines, None).max() == 0
+    subject = np.zeros_like(lines)
+    subject[50:151, 50:151] = 1  # its edge closes it
+    plane = planes.planes(lines, subject)
+    assert plane.max() == 1 and plane[100, 100] != plane[100, 250]
+    assert planes.planes(np.zeros_like(lines), None).max() == 0
+
+
+def test_shading_joins_within_a_plane_but_not_across_a_line():
+    img = np.zeros((200, 300, 3), np.uint8)
+    img[:] = (90, 90, 90)
+    img[:, 100:] = (110, 110, 110)  # shading
+    img[:, 200:] = (40, 40, 220)  # another colour
+    areas = np.repeat(np.repeat([[0, 1, 2]], 200, 0), 100, 1).astype(np.int32)
+    plane = np.zeros((200, 300), np.int32)
+    plane[100:] = 1
+    joined, flat = planes.follow(img, areas, img, plane, 50)
+    assert joined[50, 50] == joined[50, 150] != joined[50, 250] and joined[50, 50] != joined[150, 50]
+    assert {tuple(c) for c in flat.reshape(-1, 3).tolist()} <= {(90, 90, 90), (110, 110, 110), (40, 40, 220)}  # no mixed colours
+    apart = planes.follow(img, areas, img, plane, 1)[0]
+    assert apart.max() == 5
+    # colour by numbers keeps the border between two planes of one colour, with the same number on both sides
+    n = numbers.make(joined, flat, 6, plane=plane)
+    above, below = n.areas[50, 50], n.areas[150, 50]
+    assert above != below and n.color[above] == n.color[below] and len(n.palette) == 2
+    assert numbers.make(joined, flat, 6).areas.max() == 1
+
+
+@pytest.mark.parametrize("change", [{}, {"pens": PENS, "pens_only": True}, {"window": (0.1, 0.1, 0.9, 0.9), "overflow": True}, {"size": 512}])
+def test_colour_by_numbers_can_follow_the_lines(card, change):
+    art = Lineart(card)
+    n = art.run(LineartOptions(follow_lines=60, **change), colors=True).numbers()
+    count = n.areas.max() + 1
+    assert len(n.color) == count == len(n.places) and n.color.max() < len(n.palette) == len(n.card)
+    assert np.isclose(n.share.sum(), 1)
+
+
+def test_only_following_makes_the_numbers_depend_on_the_lines(card):
+    art = Lineart(card)
+    plain = art.run(LineartOptions(), colors=True).numbers()
+    assert art.run(LineartOptions(shortest=300), colors=True).numbers() is plain
+    followed = art.run(LineartOptions(follow_lines=60), colors=True).numbers()
+    assert followed is not plain
+    assert art.run(LineartOptions(follow_lines=60, width=200), colors=True).numbers() is followed
+    assert art.run(LineartOptions(follow_lines=60, shortest=300), colors=True).numbers() is not followed
 
 
 @pytest.mark.parametrize("data", [

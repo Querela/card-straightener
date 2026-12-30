@@ -345,6 +345,11 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     page.click('[data-reset="numbered"]')
     page.click('[data-reset="painted"]')
     check("numbers: both can be reset", wait_drawn(page, "CS.lineart.settings.numbered && !CS.lineart.settings.painted && CS.lineart.pictures.includes('numbers')") and np.array_equal(saved_page(), plain))
+    check("numbers: without following, the lines have no influence", page.locator('[name="follow_lines"]').input_value() == "0")
+    page.locator('[name="follow_lines"]').fill("60")
+    check("numbers: they can follow the lines", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.settings.follow_lines === 60 && CS.lineart.pictures.includes('numbers')") and not np.array_equal(saved_page(), plain))
+    page.click('[data-reset="follow_lines"]')
+    check("numbers: and back", wait_drawn(page, "CS.lineart.settings.follow_lines === 0 && CS.lineart.pictures.includes('numbers')") and np.array_equal(saved_page(), plain))
     page.select_option('[name="pens_only"]', "paint")
     check("numbers: painting only with the pens", wait_drawn(page, "CS.lineart.settings.pens_only && new Set(CS.lineart.legend.colors.map((c) => c.pen)).size === CS.lineart.legend.colors.length"))
 
@@ -663,6 +668,8 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.click('[data-tab-button="layers"]')
     page.check('[data-layer="flat"] [data-role="on"]')
     check("backend: a layer of one's own is no step any more", wait_drawn(page) and page.locator(".step-strip__step--on").count() == 0)
+    page.check('[data-layer="planes"] [data-role="on"]')
+    check("backend: what the lines enclose is a layer", wait_drawn(page, "CS.lineart.pictures.includes('planes')"))
     page.click('.step-strip [data-step="6"]')
     check("backend: a step sets the layers again", not page.is_checked('[data-layer="flat"] [data-role="on"]') or page.wait_for_function(
         "() => !document.querySelector('[data-layer=\"flat\"] [data-role=\"on\"]').checked", timeout=5000) is not None)

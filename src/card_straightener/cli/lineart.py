@@ -34,7 +34,7 @@ import numpy as np
 
 from card_straightener.debug import titled
 from card_straightener.imageio import OutputNames, iter_images, load_image, save_image
-from card_straightener.lineart import PRESETS, Lineart, LineartResult, Mark, numbers, pens, preset
+from card_straightener.lineart import PRESETS, Lineart, LineartResult, Mark, numbers, pens, planes, preset
 
 # option -> help; all are numbers and default to the preset's value
 SETTINGS = {
@@ -104,6 +104,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--svg", action="store_true", help="also write <name>.svg: the lines as paths; together with --colors-image and --numbers these as SVG, too")
     p.add_argument("--numbers", action="store_true", help="also write <name>.numbers.png: colour by numbers, with a legend; --colors sets how many colours")
     p.add_argument("--painted", action="store_true", default=None, help="with --numbers: the areas in the colours of the legend, as a preview")
+    p.add_argument("--follow-lines", type=float, default=None, metavar="PERCENT", help="with --numbers: join similar colours within what the lines enclose, 0-100: larger, flatter areas (default 0: the flat colours as they are)")
     p.add_argument("--numbered", action=argparse.BooleanOptionalAction, default=None, help="with --numbers: show the numbers in the areas and the legend (default: yes)")
     p.add_argument("--color-names", action="store_true", default=None, help="with --numbers: names of the colours in the legend")
     p.add_argument("--pens", type=Path, metavar="FILE", help="with --numbers: a palette of pens (JSON, see docs/lineart.md); the legend names the closest pen, `?` marks a poor match")
@@ -133,12 +134,13 @@ def steps_row(card: Lineart, options, r: LineartResult) -> np.ndarray:
     if r.subject is not None:
         shade = np.where(r.subject[..., None] > 0, r.art, r.art // 4 + np.array([90, 0, 30], np.uint8)).astype(np.uint8)
         pictures.append(("subject", shade))
+    pictures.append(("planes (what the lines enclose)", planes.tinted(r.planes())))
     return row([*pictures, ("flat colours", r.flat), ("result", r.image), ("colours + lines", r.colors)])
 
 
 def main() -> int:
     args = parse_args()
-    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "painted", "numbered", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
+    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "follow_lines", "painted", "numbered", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
     changes["marks"] = tuple(args.marks) if args.marks else None
     try:
         changes["pens"] = pens.load(args.pens).pens if args.pens else None

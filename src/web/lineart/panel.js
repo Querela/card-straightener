@@ -28,6 +28,7 @@ export const LAYERS = [
   { name: 'drawing', label: 'Drawn style', info: 'lines as an illustrator would draw them' },
   { name: 'ink', label: 'Dark strokes', info: 'dark lines of the artist' },
   { name: 'borders', label: 'Colour borders', info: 'borders between the flat colours' },
+  { name: 'planes', label: 'Planes', info: 'what the lines enclose, a colour each: what Follow the lines joins colours in' },
   { name: 'lines', label: 'Lines', info: 'the chosen lines, all with one width' },
   { name: 'result', label: 'Result', info: 'the finished drawing' },
 ];
@@ -42,9 +43,9 @@ export const LAYERS = [
  */
 export function createPanel(settingsRoot, layersRoot, on) {
   const rows = (/** @type {number} */ step) => FIELDS.filter((f) => f.step === step).map(settingRow);
-  const [numbersOn, painted, numbered, ...penRows] = rows(7);
+  const [numbersOn, followLines, painted, numbered, ...penRows] = rows(7);
   // The legend is chosen from a list that changes; what is about pens hides without them.
-  const numbersGroup = `${numbersOn}${painted}${numbered}<div class="setting setting--select" title="What stands beside the colours below the picture"><label class="setting__label" for="field-palette">Legend</label>
+  const numbersGroup = `${numbersOn}${followLines}${painted}${numbered}<div class="setting setting--select" title="What stands beside the colours below the picture"><label class="setting__label" for="field-palette">Legend</label>
       <select id="field-palette" class="field-select setting__select" data-role="palette"></select><span></span></div>
     <div data-role="pens"><div class="setting setting--select"><span></span><button type="button" class="setting__button" data-show-palette title="What the palette is and its pens; take the tick off those that you do not have">Show the palette…</button></div>${penRows.join('')}</div>`;
   const quick = FIELDS.filter((f) => f.step === 0);

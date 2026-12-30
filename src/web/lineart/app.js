@@ -197,11 +197,12 @@ const colorsShow = () => view === 'colors' || !!(info && info.sources.includes('
 /** Colour by numbers is what the picture shows. */
 const byNumbers = () => shown === 7 && history.state.numbers;
 
-/** Show the step that a change of a setting of step `step` can be seen in. @param {number} step */
-function showFor(step) {
+/** Show the step that a change of a setting of step `step` can be seen in. @param {number} step @param {string} [name] */
+function showFor(step, name) {
   if (ownLayers) return; // chosen by hand
   const now = shown === 7 && step !== 7 && !byNumbers() ? 6 : shown; // switched off, step 7 shows the result
-  const next = stepAfterChange(step, now, colorsShow());
+  // the line width is a quick slider, too, but belongs to the result
+  const next = stepAfterChange(name === 'width' && now === 7 ? 6 : step, now, colorsShow(), history.state.follow_lines > 0);
   if (next !== shown) { shown = next; compose(); }
 }
 
@@ -211,7 +212,7 @@ function change(name, value, label, step, done) {
   history.set({ ...history.state, [name]: value }, `${label.toLowerCase()}: ${field ? valueText(field, value) : value}`, 'setting', name);
   if (done) history.close();
   if (step === 7) { shown = name === 'numbers' && !value ? 6 : 7; ownLayers = null; } // seen nowhere else
-  else showFor(step);
+  else showFor(step, name);
   if (name === 'mark_poor') { remember(); compose(); refresh(); return; } // only on the screen
   draw(done ? 0 : 80);
 }
@@ -519,7 +520,7 @@ async function compose() {
   const by = ownLayers ? '' : byNumbers() ? 'numbers' : shown >= 6 ? view : '';
   if (!ownLayers && shown === 1) { stage.show({ panes: [whole], frame: history.state.window ? info.art_window : null, marks }); return; }
 
-  const ORDER = ['art', 'filled', 'flat', 'subject', 'edges', 'drawing', 'ink', 'borders', 'lines', 'result', 'colors', 'numbers', 'poor'];
+  const ORDER = ['art', 'filled', 'flat', 'subject', 'edges', 'drawing', 'ink', 'borders', 'planes', 'lines', 'result', 'colors', 'numbers', 'poor'];
   const wanted = by === 'colors' ? { colors: 1 } : by === 'numbers' ? { numbers: 1, ...(history.state.mark_poor ? { poor: 1 } : {}) } : currentLayers();
   const names = ORDER.filter((n) => /** @type {Record<string, number>} */ (wanted)[n] > 0 && info.pictures.includes(n));
   try {
@@ -713,6 +714,7 @@ const HELP = `<div class="help"><div class="help__column">
   <li>The full card is drawn. To draw only a part, choose the art window or a frame of your own in step 1 and drag its sides.</li>
   <li><i>Colour by numbers</i> (step 7) makes a page with a number in every area and a legend. The number of a very small area is beside it, with a line to it.
     With a palette of pens the legend says which pen to take; <i>?</i> and stripes mark colours that no pen comes close to.
+    <i>Follow the lines</i> joins similar colours within the outlines, for larger and flatter areas.
     <i>Colour it in</i> shows how the finished page will look, and without <i>Show the numbers</i> the legend is a plain palette. What is saved looks the same, but without the stripes.</li>
   <li><i>Save: Settings</i> writes them as JSON, with the marks, the frame and the pens. Open or drop that file here to use them again; for another card without marks and frame. In the library every drawing keeps its settings: open it in line art to get its card with them.</li>
     ${CONTINUE_HELP}</ul></div>

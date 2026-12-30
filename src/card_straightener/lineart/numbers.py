@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from . import vector as vc
-from .flatten import merge_small
+from .flatten import merge_small, shared_borders
 from .pens import Pen, colors as pen_colors, difference, lab as to_lab, match
 from .render import SCALE, over_colors
 
@@ -123,6 +123,19 @@ def _connected(label: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return areas, np.array(of)
 
 
+def _sides(color: np.ndarray, plane: np.ndarray) -> np.ndarray:
+    """0, 1, … per pixel, so that neighbours of the same colour in different planes differ: a colouring
+    of the map, where each part takes the lowest value that no such neighbour has."""
+    colors = int(color.max()) + 1
+    codes, part = np.unique(plane.astype(np.int64) * colors + color, return_inverse=True)
+    part = part.reshape(color.shape)
+    side = np.full(len(codes), -1)
+    for a, near in enumerate(shared_borders(part, len(codes))):
+        used = {int(side[b]) for b in near if codes[b] % colors == codes[a] % colors}
+        side[a] = next(i for i in range(len(used) + 1) if i not in used)
+    return side[part]
+
+
 def _widest(areas: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per area the largest circle in it: radius, and its middle (x, y); and the distance to a border per pixel."""
     edge = np.zeros(areas.shape, np.uint8)
@@ -151,11 +164,13 @@ def _boxes(areas: np.ndarray, count: int) -> np.ndarray:
     return out + (0, 1, 0, 1)
 
 
-def make(areas: np.ndarray, flat: np.ndarray, colors: int, px: float = 1.0, pens: tuple[Pen, ...] = ()) -> Numbers:
+def make(areas: np.ndarray, flat: np.ndarray, colors: int, px: float = 1.0, pens: tuple[Pen, ...] = (), plane: np.ndarray | None = None) -> Numbers:
     """`px`: size of the working picture relative to the usual one. `pens`: paint only with their colours.
+    `plane`: what the lines enclose, per pixel; between two of them a border stays, also where the colour is the same.
 
     Flow:
-      1. Reduce the flat colours to a palette, or to the pens closest to it; neighbours of one colour become one area.
+      1. Reduce the flat colours to a palette, or to the pens closest to it; neighbours of one colour become one area,
+         unless they lie in different planes.
       2. Areas too narrow for a number: those that stand out stay, the others join the neighbour with
          the longest shared border; so do strips at the picture's edge, which are mostly leftovers of
          the card's frame. Repeated, as joining changes the shapes.
@@ -177,11 +192,17 @@ def make(areas: np.ndarray, flat: np.ndarray, colors: int, px: float = 1.0, pens
         position = position.reshape(-1)
         before = nearest[areas]
         nearest = position[nearest]
-    label = nearest[areas]
-    label = merge_small(label.astype(np.uint8), (2 * px * SMALLEST_NUMBER) ** 2 / 4, centers, 1)
-    areas, of = _connected(nearest_label(label, nearest[areas]))
-
     widest = _width("0" * (1 + (len(centers) > 9)))  # the numbers are not known yet
+    label = nearest[areas]
+    kept = len(centers)
+    if plane is not None:  # a colour has several labels then, `kept` apart, so that such neighbours differ
+        side = _sides(label, plane)
+        label = label + kept * side
+        centers = np.tile(centers, (int(side.max()) + 1, 1))
+    first_label = label
+    label = merge_small(label, (2 * px * SMALLEST_NUMBER) ** 2 / 4, centers, 1)
+    areas, of = _connected(nearest_label(label, first_label))
+
     need = 0.5 * px * SMALLEST_NUMBER * float(np.hypot(1, widest))
 
     def join(narrow: list[int], radius: np.ndarray, keep: bool) -> np.ndarray:
@@ -240,6 +261,7 @@ def make(areas: np.ndarray, flat: np.ndarray, colors: int, px: float = 1.0, pens
         areas, of = _connected(join(without, radius, keep=False))
 
     # 4. The numbers.
+    of, centers = of % kept, centers[:kept]
     kinds = sorted({int(k) for k in of}, key=lambda k: -centers[k][0])
     number = np.zeros(len(centers), np.int64)
     number[kinds] = np.arange(len(kinds))

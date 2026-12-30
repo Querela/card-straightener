@@ -139,7 +139,7 @@ def test_settings_from_json():
 def test_pictures(card):  # noqa: F811
     r = Lineart(card).run(LineartOptions(edges=0), colors=True)
     names = pictures.names(r)
-    assert set(names) == {"art", "filled", "flat", "lines", "result", "colors", "numbers", "ink", "borders"}
+    assert set(names) == {"art", "filled", "flat", "planes", "lines", "result", "colors", "numbers", "ink", "borders"}
     for name in names:
         assert pictures.picture(r, name).shape[2] == 4
     for name in ("subject", "edges", "nonsense"):

@@ -12,12 +12,12 @@ import cv2
 import numpy as np
 
 from .. import models
-from . import numbers
+from . import numbers, planes
 from .lines import ellipse
 from .steps import Lineart, LineartResult
 
 SOURCES = ("edges", "drawing", "ink", "borders")
-PICTURES = ("art", "filled", "subject", "flat", "lines", "result", "colors", "numbers", "poor", *SOURCES)
+PICTURES = ("art", "filled", "subject", "flat", "planes", "lines", "result", "colors", "numbers", "poor", *SOURCES)
 COLORED = ("flat", "numbers", "poor", "colors")  # need a run with `colors`
 SHADE = (90, 0, 30)  # RGB laid over what is not the subject
 
@@ -45,6 +45,11 @@ def picture(r: LineartResult, name: str) -> np.ndarray:
         return out
     if name == "flat" and r.flat is not None:
         return _solid(r.flat)
+    if name == "planes":
+        out = _solid(planes.tinted(r.planes()))
+        if r.drawn is not None:
+            out[r.drawn == 0] = 0
+        return out
     if name == "lines":
         return _ink(cv2.dilate(r.lines, ellipse(3)) * 255)
     if name == "result":

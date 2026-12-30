@@ -21,6 +21,7 @@ from ..models import ModelFailed
 from . import click, color_names, icons, numbers, vector
 from . import lines as ln
 from . import pens as pn
+from . import planes as pl
 from . import subject as sj
 from . import upscale as up
 from .flatten import flatten
@@ -58,13 +59,22 @@ class LineartResult:
     areas: np.ndarray | None = None  # number of the flat area per pixel
     parts: list[np.ndarray] = field(default_factory=list)  # the lines as outline, inside, background
     widths: list[float] = field(default_factory=list)  # of the three parts, in px of the working picture
+    drawn: np.ndarray | None = None  # mask (0/1) of what is drawn; None: all of it
     options: LineartOptions = field(default_factory=LineartOptions)
     numbers_step: Callable[[Callable[[], numbers.Numbers]], numbers.Numbers] | None = None  # the card's cache
     _numbers: numbers.Numbers | None = None
+    _planes: np.ndarray | None = None
 
     def svg(self, dpi: float = 300, colors: bool = False) -> str:
         """The drawing as paths; with `colors` on top of the flat colours (needs a run with `colors`)."""
         return vector.lines_svg(self.parts, self.widths, dpi, self.areas if colors else None, self.flat if colors else None)
+
+    def planes(self) -> np.ndarray:
+        """What the lines enclose: a number per pixel. What lies outside of the window is one more."""
+        if self._planes is None:
+            plane = pl.planes(self.lines, self.subject, self.options.px(1))
+            self._planes = plane if self.drawn is None else np.where(self.drawn > 0, plane, plane.max() + 1).astype(np.int32)
+        return self._planes
 
     def numbers(self) -> numbers.Numbers:
         """The areas for colour by numbers (needs a run with `colors`)."""
@@ -72,7 +82,13 @@ class LineartResult:
             raise ValueError("colour by numbers needs the flat colours")
         if self._numbers is None:
             o = self.options
-            make = partial(numbers.make, self.areas, self.flat, o.colors, o.px(1), o.pens if o.pens_only else ())
+            areas, flat, pens = self.areas, self.flat, o.pens if o.pens_only else ()
+
+            def make() -> numbers.Numbers:
+                if not o.follow_lines:
+                    return numbers.make(areas, flat, o.colors, o.px(1), pens)
+                plane = self.planes()
+                return numbers.make(*pl.follow(self.art, areas, flat, plane, o.follow_lines, o.px(1)), o.colors, o.px(1), pens, plane)
             self._numbers = self.numbers_step(make) if self.numbers_step else make()
         return self._numbers
 
@@ -405,5 +421,5 @@ class Lineart:
         if colors:
             colored = self._step("colors", (key, tuple(widths), flat_key), lambda: over_colors(flat, image))
         return LineartResult(image, art, whole, lines, list(strengths), flat, colored, strengths, window, self.layout(), subject, [s.name for s in found_stamps],
-                             icons.names(card_info) if card_info else [], areas, parts, widths, o,
-                             partial(self._step, "numbers", (flat_key, subject_key, o.window, o.overflow, o.pens_only and o.pens)))
+                             icons.names(card_info) if card_info else [], areas, parts, widths, drawn, o,
+                             partial(self._step, "numbers", (flat_key, subject_key, o.window, o.overflow, o.pens_only and o.pens, o.follow_lines, key if o.follow_lines else ())))

@@ -69,6 +69,7 @@ class LineartOptions:
     small_details: float = 50  # 0: only the size counts; more: small areas stay if they stand out (eyes, mouths)
 
     # Colour by numbers.
+    follow_lines: float = 0  # percent: join similar colours within what the lines enclose; 0: the flat colours as they are
     painted: bool = False  # the areas in the colour to paint them with, as a preview
     numbered: bool = True  # numbers in the areas and in the legend
     color_names: bool = False  # names beside the numbers in the legend; with `pens` their codes
@@ -104,7 +105,7 @@ LIMITS: dict[str, tuple[float, float]] = {
     "size": (256, 2048), "text_fill": (0, 100), "detail_subject": (0, 100), "detail_background": (0, 100),
     "edges": (0, 200), "drawing": (0, 200), "ink": (0, 200), "borders": (0, 200), "shortest": (0, 400), "gap": (0, 40),
     "colors": (2, 40), "smoothing": (0, 10), "min_area": (0, 20000), "small_details": (0, 100),
-    "poor_match": (1, 50),
+    "follow_lines": (0, 100), "poor_match": (1, 50),
     "width": (20, 400), "width_outline": (1, 30), "width_inner": (1, 30), "width_background": (1, 30),
 }
 
