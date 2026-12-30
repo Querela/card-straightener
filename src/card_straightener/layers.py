@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from .analysis import analysis_size, glare_mask
-from .cards import masked_quad
+from .cards import FOUND_NEAR, corners_apart, masked_quad
 from .debug import (CYAN, FONT, GRAY, GREEN, MAGENTA, ORANGE, RANK_COLORS, RED, WHITE, YELLOW, card_outline, extend_line,
                     put_text)
 from .outline import CORNERS, SIDES
@@ -34,6 +34,7 @@ LAYER_INFO = {  # name -> short description for the layer panel
     "candidates": "top candidate quads (rank colours)",
     "decisions": "outlines the chosen one (green) came from or replaced (yellow), and why; dashed: side placed by the card ratio",
     "known print": "official cards: edges of the most similar known design (cyan) over the card; where the outline is right they lie on the print",
+    "learned cards": "what the learned card finder saw (cyan, with its certainty); green: outline used as the start, else the edge search had about the same one",
     "cards": "the cards in the photo and the masked pass: each card in its colour, the area masked for it filled; "
              "labels say where it was found and in which rounds it was masked",
     "border snap": "sides moved onto the card edge: before yellow, after green; edge strength cyan, expected border line dashed, "
@@ -54,6 +55,7 @@ LAYER_GROUPS = {  # name -> group heading in the layer panel (signals, then outl
     "candidates": "outline",
     "decisions": "outline",
     "known print": "outline",
+    "learned cards": "outline",
     "cards": "outline",
     "refined": "outline",
     "border snap": "adjustments",
@@ -229,6 +231,25 @@ def layer_cards(r: Result) -> np.ndarray:
         c.text(lines, k.quad.mean(axis=0) / sc, card_color(k.rank), 1.0, center=True)
     w, h = r.image.size
     c.text(cards_text(r), (0.015 * w, 0.035 * max(w, h)), WHITE, 0.8)
+    return c.img
+
+
+def found_text(r: Result) -> list[str]:
+    own = sum(k.source == "finder" for k in r.cards)
+    seen = f"card finder: {len(r.found or [])} card(s) seen, {own} of its outlines used as the start"
+    extra = sum(all(corners_apart(k.quad, f.quad) > FOUND_NEAR for f in r.found or []) for k in r.cards)
+    return [seen] + ([f"{extra} card(s) only from the edge search"] if extra else [])
+
+
+def layer_found(r: Result) -> np.ndarray:
+    c = Canvas(r.image.size)
+    sc = r.image.scale
+    used = [k.quad for k in r.cards if k.source == "finder"]
+    for f in r.found or []:
+        color = GREEN if any(f.quad is q for q in used) else CYAN
+        c.poly(f.quad / sc, color, 3)
+        c.text([f"{f.score:.2f}"], f.quad.mean(axis=0) / sc, color, 1.2, center=True)
+    c.status(found_text(r))
     return c.img
 
 
@@ -423,6 +444,7 @@ DECISIONS = {  # rule -> text for the status lines, with the candidate before
     "moved_to_print": "outline moved until the card looks like a known design (official cards)",
     "promote_outer": "larger outline with parallel sides taken instead (an inner frame of the card)",
     "single_card": "one card taken out of a pair side by side",
+    "finder": "outline of the learned card finder taken instead",
     "inner_card": "card inside a card-shaped frame taken instead",
 }
 
@@ -562,7 +584,7 @@ def layer_depth(r: Result) -> np.ndarray:
 LAYERS: dict[str, Callable[[Result], np.ndarray]] = {
     "edges": layer_edges, "lines": layer_lines, "refined": layer_refined, "foreground": layer_foreground,
     "contours": layer_contours, "candidates": layer_candidates, "cards": layer_cards, "fit": layer_fit, "depth": layer_depth,
-    "decisions": layer_decisions, "known print": layer_print, "border snap": layer_snap, "align": layer_align, "corner anchor": layer_anchor,
+    "decisions": layer_decisions, "known print": layer_print, "learned cards": layer_found, "border snap": layer_snap, "align": layer_align, "corner anchor": layer_anchor,
     "glare": layer_glare, "occlusion": layer_occlusion,
 }
 
@@ -586,6 +608,8 @@ def available_layers(r: Result) -> list[str]:
             names.append("decisions")
         if r.options.official and r.candidates:
             names.append("known print")
+        if r.found is not None:
+            names.append("learned cards")
         if len(r.cards) > 1 or r.mask_rounds:
             names.append("cards")
     if r.refinement.sides or r.refinement.initial is not None:

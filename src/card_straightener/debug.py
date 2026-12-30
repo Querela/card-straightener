@@ -459,6 +459,13 @@ def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
                       lambda v: text.extend(L.draw_print(v, r)))
         panels.append(framed(shown, "", text))
 
+    # What the learned card finder saw.
+    if r.found is not None:
+        photo = over_photo(r, L.layer_found(r), 10**6)
+        scale = min(height / photo.shape[0], 1400 / photo.shape[1])
+        photo = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+        panels.append(framed(photo, "learned cards: seen cyan, used as the start green", L.found_text(r)))
+
     # Border snap: the moved sides, and the edge strength profiles they were chosen from.
     if st.snap is not None:
         panels.append(panel(st.snap.frame, "border snap: before yellow, after green, edge strength cyan", L.snap_text(st.snap),

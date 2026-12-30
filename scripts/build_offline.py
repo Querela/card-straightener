@@ -58,11 +58,17 @@ EFFECT = {
     "depth": {"summary": "Better outline when the card's border blends into the background (e.g. a dark border on a dark table): "
                          "the card stands out as a near plateau. Adds about 5 s per photo.",
               "changes_outline": True, "layers": ["depth"]},
+    "finder": {"summary": "Finds cards that the edge search misses or outlines wrongly: overlapping cards, cards in frames, binder pages. "
+                          "Adds a few seconds per photo.", "changes_outline": True, "layers": ["learned cards"]},
     "ocr": {"summary": "Finds printed text lines, to note non-standard or art-only cards. Does not change the outline.",
             "changes_outline": False, "layers": []},
     "edges": {"summary": "A learned edge detector that finds clear acrylic stands for the occlusion layer. Needs a browser "
                          "with JavaScript Promise Integration (Chromium); elsewhere the occlusion layer runs without it.",
               "changes_outline": False, "layers": [], "needs_jspi": True},
+    "identity": {"summary": "Recognises the card by its picture, with a list of about 40,000 cards. Without the second one the set is a guess if there are reprints.",
+                 "changes_outline": False, "layers": []},
+    "print": {"summary": "Reads the number and the language, to tell the exact printing. Works only together with the first one.",
+              "changes_outline": False, "layers": []},
 }
 
 # The same for the line art page; `standard`: ticked when the page asks for the first download.
@@ -174,6 +180,15 @@ def build_ort() -> dict:
     return {"version": version, "index": f"{base}/", "files": entries}
 
 
+def copy_licenses(name: str, folder: Path) -> None:
+    """The texts that have to go with a model, next to it: the license, and the authors' notice if they have one."""
+    public = ROOT / "src" / "web" / "public"
+    entry = next(m for m in json.loads((public / "third-party.json").read_text())["models"] if m["model"] == name)
+    for key, target in (("license_file", "LICENSE"), ("notice_file", "NOTICE")):
+        if entry.get(key):
+            shutil.copyfile(public / entry[key], folder / f"{name}-{target}.txt")
+
+
 def build_models() -> list[dict]:
     from card_straightener.imageio import file_sha256
     from card_straightener.models import MODELS, download
@@ -193,6 +208,7 @@ def build_models() -> list[dict]:
             rel = f"models/{path}"
             (OUT / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(src, OUT / rel)
+            copy_licenses(name, (OUT / rel).parent)
             files.append({"path": rel, "size": src.stat().st_size, "sha256": file_sha256(src), "index": index})
         out.append({"name": name, "title": info["title"], "uses": list(info["uses"]),
                     **EFFECT.get(name, {"summary": "", "changes_outline": False, "layers": []}),

@@ -83,13 +83,13 @@ jobs:
           name: opencv-wheel
           path: dist/pyodide-build/dist
 
-      # the models (Hugging Face) and the Pyodide download, checked by sha256 when used
+      # the models (Hugging Face, fixed commits) and the Pyodide download, checked by sha256 when used; the site ships them all
       - uses: actions/cache@v6
         with:
           path: |
             .models
             dist/offline-cache
-          key: offline-inputs-${{ hashFiles('src/card_straightener/models.py', 'scripts/build_offline.py', 'scripts/quantize.py') }}
+          key: offline-inputs-${{ hashFiles('src/card_straightener/models.py', 'src/card_straightener/*-recipe.json.gz', 'scripts/build_offline.py', 'scripts/quantize.py') }}
 
       - name: Install
         run: |

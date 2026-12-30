@@ -24,9 +24,10 @@ def test_every_model_is_listed_with_its_registry_facts():
 def test_every_license_file_exists():
     for entry in DATA["components"] + DATA["models"]:
         assert (PUBLIC / entry["license_file"]).is_file(), entry["license_file"]
+        assert (PUBLIC / entry.get("notice_file", entry["license_file"])).is_file(), entry["notice_file"]
         assert entry["license"] and entry["license_url"].startswith("https://")
 
 
 def test_the_data_sources_are_named():
-    assert [s["name"] for s in DATA["sources"]] == ["TCGdex", "malie.io"]
+    assert [s["name"] for s in DATA["sources"]] == ["TCGdex", "malie.io", "tcg.mik.moe"]
     assert all(s["role"] and s["homepage"].startswith("https://") for s in DATA["sources"])

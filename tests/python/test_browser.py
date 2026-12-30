@@ -14,6 +14,7 @@ from card_straightener.hints import detect_json
 from card_straightener.pipeline import Options, process
 from card_straightener.synth import make_scene
 from test_card_straightener import fake_card
+from test_finder import one_card
 from test_models_optional import fake_runner
 
 
@@ -47,7 +48,7 @@ def test_hint_equals_the_bridge(scene):
     models.set_runner(fake_runner, lambda name: False)  # the bridge without any model
     ref = detect_json(process(path, Options()), None)
     assert strip(hint) == strip(ref)
-    assert hint["models"] == {"depth": False, "ocr": False, "edges": False}
+    assert hint["models"] == {"depth": False, "finder": False, "ocr": False, "edges": False}
     assert hint["metrics"]["layout"]["layout"] == "unknown"
 
 
@@ -62,10 +63,24 @@ def test_model_steps_around_the_pipeline(scene):
     data, shape = browser.layout_input("k2")
     prob = fake_runner("ocr", 0, np.frombuffer(data, np.float32).reshape(shape))
     hint = json.loads(browser.apply_layout("k2", prob.tobytes(), list(prob.shape)))
-    assert hint["models"] == {"depth": True, "ocr": True, "edges": False}
+    assert hint["models"] == {"depth": True, "finder": False, "ocr": True, "edges": False}
     assert "depth" in [layer["name"] for layer in hint["layers"]]
     models.set_runner(fake_runner, lambda name: name in ("depth", "ocr"))  # the same models inside CPython
     ref = detect_json(process(path, Options(depth=True)), None)
+    assert strip(hint) == strip(ref)
+
+
+def test_card_finder_runs_before_the_pipeline(scene):
+    path, rgba = scene
+    browser.set_models(["finder"])
+    browser.prepare(rgba.tobytes(), rgba.shape[1], rgba.shape[0], "k5")
+    data, shape = browser.finder_input("k5")
+    cells = one_card(np.frombuffer(data, np.float32).reshape(shape))
+    browser.run("k5", "{}", None, None, cells.tobytes(), list(cells.shape))
+    hint = json.loads(browser.apply_layout("k5", None))
+    assert hint["models"]["finder"] and "learned cards" in [layer["name"] for layer in hint["layers"]]
+    models.set_runner(lambda name, index, x: one_card(x), lambda name: name == "finder")
+    ref = detect_json(process(path, Options(finder=True)), None)
     assert strip(hint) == strip(ref)
 
 

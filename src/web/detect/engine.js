@@ -5,7 +5,7 @@
  * unbuilt or built, and in Node (scripts/pyodide/smoke.mjs). All files come from the offline
  * bundle (scripts/build_offline.py, manifest offline.json) at `base`.
  *
- * Model steps: depth runs before the pipeline (its map goes in), text detection after it (its
+ * Model steps: depth and the card finder run before the pipeline (their answers go in), text detection after it (its
  * notes are added), TEED inside the occlusion step through JSPI (pyodide.ffi.run_sync), which only
  * some browsers have. Every model is optional: a missing or failing one is skipped and noted.
  *
@@ -72,6 +72,7 @@ export function createEngine(opts) {
   /** @type {Map<string, Promise<any>>} */ const sessions = new Map();
   /** @type {Set<string>} */ let enabled = new Set();
   /** @type {Set<string>} */ const failed = new Set();
+  /** @type {Promise<void> | null} the list of known cards is in Python */ let known = null;
   const jspi = typeof WebAssembly !== 'undefined' && 'Suspending' in WebAssembly;
 
   /** Fetch every runtime file first (byte progress, and they land in the cache), then start Pyodide. */
@@ -231,8 +232,16 @@ export function createEngine(opts) {
         depth = await runModel('depth', 0, floats(x.data), x.shape).catch(() => null);
         if (depth) steps.depth = (Date.now() - t) / 1000;
       }
+      /** @type {{data: Float32Array, dims: number[]} | null} */ let cells = null;
+      if (usable('finder')) {
+        const t = Date.now();
+        const x = /** @type {{data: Uint8Array, shape: number[]}} */ (pair(browser.finder_input, key));
+        cells = await runModel('finder', 0, floats(x.data), x.shape).catch(() => null);
+        if (cells) steps.finder = (Date.now() - t) / 1000;
+      }
       const optsJSON = JSON.stringify({ occlusion: !!o.occlusion, edge_model: !!o.edgeModel, single: !!o.single, official: !!o.official, card: o.card || 1 });
-      const args = [key, optsJSON, depth ? bytes(depth.data) : undefined, depth ? depth.dims : undefined]; // undefined: Python None
+      const args = [key, optsJSON, depth ? bytes(depth.data) : undefined, depth ? depth.dims : undefined,
+        cells ? bytes(cells.data) : undefined, cells ? cells.dims : undefined]; // undefined: Python None
       // TEED runs inside the pipeline: only with stack switching (JSPI); otherwise it is skipped and noted
       const hint = JSON.parse(o.occlusion && o.edgeModel && usable('edges') && jspi
         ? await browser.run.callPromising(...args) : browser.run(...args));
@@ -295,7 +304,11 @@ export function createEngine(opts) {
     /** @param {string} key @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
     async lineartSVG(key, name, dpi) { return lineart.svg(key, name, dpi); },
     /** What a flat card shows and where (plan 34, `CardInfo.record`). @param {Uint8Array} rgba @param {number} width @param {number} height */
-    async info(rgba, width, height) { await load(); return JSON.parse(browser.info(rgba, width, height)); },
+    async info(rgba, width, height) {
+      await load();
+      const which = await identify(rgba, width, height);
+      return { ...JSON.parse(browser.info(rgba, width, height)), identity: which, missing_models: ['identity', 'print'].filter((n) => !usable(n)) };
+    },
     /** @param {string} key */
     async outline(key) { await load(); return JSON.parse(browser.outline(key)); },
     /** A debug layer as RGBA pixels. @param {string} key @param {string} name */
@@ -305,6 +318,40 @@ export function createEngine(opts) {
       return { data: x.data, width: x.shape[1], height: x.shape[0] };
     },
   };
+
+  /**
+   * Which card a flat card is (plan 44, `Identity.record`); null without the model. Number and language are optional.
+   * @param {Uint8Array} rgba @param {number} width @param {number} height
+   */
+  async function identify(rgba, width, height) {
+    if (!usable('identity')) return null;
+    const run = async (/** @type {string} */ kind, /** @type {string} */ name, /** @type {number} */ index) => {
+      const x = /** @type {{data: Uint8Array, shape: number[]}} */ (pair(browser.identity_input, kind, rgba, width, height));
+      return runModel(name, index, floats(x.data), x.shape);
+    };
+    try {
+      const art = await run('art', 'identity', 0);
+      if (!known) known = (async () => {
+        const f = model('identity')?.files.find((x) => x.index === 1);
+        if (!f) throw new Error('no list of known cards in this build');
+        browser.load_known(await opts.fetchFile(f));
+      })();
+      await known;
+      let number = null, language = null;
+      if (usable('print')) {
+        number = await run('number', 'print', 0).catch(() => null);
+        language = number && await run('language', 'print', 1).catch(() => null);
+      }
+      return JSON.parse(browser.identity(bytes(art.data), number ? bytes(number.data) : undefined, number ? number.dims : undefined, language ? bytes(language.data) : undefined));
+    } catch (err) {
+      known = null;
+      if (usable('identity')) { // not marked by `runModel`: the list is broken
+        failed.add('identity');
+        if (opts.onModelFailed) opts.onModelFailed('identity', String(/** @type {any} */ (err)?.message || err).slice(0, 300));
+      }
+      return null;
+    }
+  }
 
   /**
    * The steps after the pipeline: the text detector on the straightened card, the timings.

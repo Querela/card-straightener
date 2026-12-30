@@ -1,0 +1,3 @@
+{"date": "2026-12-29", "network": "until-2025-09", "cards": 42879, "pictures": 27035, "trained": {"arts": 18548, "right": 1.0, "likeness, lowest 5 %": 0.802, "ahead of the next art, median": 0.336}, "new": {"arts": 1178, "right": 1.0, "likeness, lowest 5 %": 0.794, "ahead of the next art, median": 0.358}}
+{"date": "2026-12-29", "network": "art", "cards": 42879, "pictures": 27035, "trained": {"arts": 19726, "right": 0.9993, "likeness, lowest 5 %": 0.878, "ahead of the next art, median": 0.41}}
+{"date": "2026-12-29", "network": "try-resume", "cards": 42879, "pictures": 27035, "trained": {"arts": 19726, "right": 0.9987, "likeness, lowest 5 %": 0.808, "ahead of the next art, median": 0.363}}

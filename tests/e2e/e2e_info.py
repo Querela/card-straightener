@@ -7,11 +7,13 @@ Not part of the pytest suite. Sections (all by default, the ones that can run):
   saving, the phone width, what is kept for the next visit.
 - edit: correcting the boxes (plan 35), with the same invented record.
 - measuring: the measuring tools (plan 36), with the same record: distances to the chosen box, no box is chosen or edited by a click.
+- card: which card it is (plan 44), with an invented answer of the networks and stand-ins for the pictures of TCGdex: the tab, nothing is
+  asked before the user allows it, the answer and what is kept and saved, side by side and the loupe.
 - static: the build on a plain server, computing in the browser: the question before the download, the same values
   as Python's. Needs `uv run scripts/build_offline.py && npm run build`.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
-Run:          uv run --group e2e tests/e2e/e2e_info.py [--synthetic | --image examples/SWSH9_EN_69.png] [--sections backend edit measuring] [--shots DIR]
+Run:          uv run --group e2e tests/e2e/e2e_info.py [--synthetic | --image examples/SWSH9_EN_69.png] [--sections backend edit card measuring] [--shots DIR]
 """
 
 from __future__ import annotations
@@ -152,12 +154,18 @@ def served() -> Iterator[tuple[str, Path]]:
             server.wait(timeout=20)
 
 
-def laptop(browser, url: str) -> Page:
+def laptop(browser, url: str, tab: str = "values") -> Page:
     page = browser.new_context(viewport={"width": 1280, "height": 760}, accept_downloads=True, device_scale_factor=1.25).new_page()  # as Windows scales laptops
     watch(page)
     page.goto(url)
     page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.click(f'[data-tab-button="{tab}"]')
     return page
+
+
+def recognised(record: dict) -> dict:
+    """Without which card it is: that comes from the networks and depends on what is installed."""
+    return {k: v for k, v in record.items() if k not in ("identity", "missing_models")}
 
 
 FULL_ART = RECORD | {"layout": {"kind": "full art", "similarity": 0.8, "window": None}}
@@ -168,7 +176,7 @@ def backend(browser, image: Path, shots: Path | None) -> None:
         page = laptop(browser, url)
         check("backend: before a card is open, nothing to save, to edit and no boxes", all(page.is_disabled(b) for b in ('[data-combo="save"] [data-role="main"]', '[data-combo="places"] [data-role="main"]', '[data-action="edit"]')))
         check("backend: a card is examined without a question", open_card(page, image), str(errors))
-        check("backend: the values are Python's", state(page, "record") == json.loads(json.dumps(inspect(load_image(image).bgr).record())))
+        check("backend: the values are Python's", recognised(state(page, "record")) == json.loads(json.dumps(inspect(load_image(image).bgr).record())))
         page.route("**/api/info", lambda r: r.fulfill(json=RECORD))
         check("backend: the next card replaces the first", open_card(page, image) and until(page, "CS.info.record.era === 'sv'"))
         the_list(page, shots)
@@ -625,7 +633,7 @@ def touch(browser, url: str, image: Path, shots: Path | None) -> None:
     page.goto(url)
     page.wait_for_selector(".backend-group--connected", timeout=20_000)
     open_card(page, image)
-    page.click('[data-action="edit"]')
+    page.click('[data-action="edit"]')  # opens the tab with the values, too
     page.click('[data-role="add"]')
     if shots:
         page.screenshot(path=str(shots / "info-add-phone.png"))
@@ -719,6 +727,99 @@ def phone_and_next_visit(page: Page, image: Path, shots: Path | None) -> None:
     page.click('[data-eye="border"]')
 
 
+def known(name: str, number: str, **more) -> dict:
+    return {"id": f"{name}-{number}", "serie": "x", "set": name, "number": number, "total": 132, "date": "2025-09-26", "asian": False, "names": {"en": "A Card", "de": "Eine Karte"}, "english": "A Card",
+            "set_names": {"en": f"Set {name}"}, "serie_names": {"en": "Series"}, "category": "Trainer", "kind": "Item", "stage": None, "suffix": None, "types": [], "rarity": "Common", "pictures": ["en"]} | more
+
+
+def match(card: dict, likeness: float) -> dict:
+    return {"card": card, "score": likeness, "likeness": likeness}
+
+
+WHICH = {"matches": [match(known("one", "113"), 0.9), match(known("two", "80"), 0.9), match(known("three", "7", pictures=[], serie="sv", set="sv03"), 0.9)], "printings": 3, "drawn": [], "similar": [match(known("other", "5"), 0.4)],
+         "language": "de", "language_share": 0.99, "number": "113/132", "sure": {"art": True, "printing": True, "language": True}, "suggestion": "official", "reasons": []}
+CUSTOM = WHICH | {"matches": [match(known("other", "5"), 0.4)], "printings": 1, "similar": [], "sure": {"art": False, "printing": False, "language": True}, "suggestion": "custom", "reasons": ["no known card looks like it"]}
+
+
+def which_card(browser, image: Path, shots: Path | None) -> None:
+    asked: list[str] = []
+    ok, picture = cv2.imencode(".png", cv2.resize(cv2.imread(str(image)), (245, 337)))
+
+    def stand_in(route) -> None:
+        asked.append(route.request.url)
+        if "assets." in route.request.url or "malie" in route.request.url:
+            route.fulfill(body=picture.tobytes(), content_type="image/png")
+        else:
+            route.fulfill(json={"illustrator": "Somebody"}, headers={"access-control-allow-origin": "*"})
+
+    answers = [RECORD | {"identity": None, "missing_models": ["identity", "print"]}]
+    with served() as (url, _):
+        page = laptop(browser, url, "card")
+        page.route("**://*.tcgdex.net/**", stand_in)
+        page.route("**://*.malie.io/**", stand_in)
+        page.route("**/api/info", lambda r: r.fulfill(json=answers[-1]))
+        open_card(page, image)
+        tab, compare = page.locator('[data-role="card-tab"]'), page.locator('[data-action="compare"]')
+        check("card: without the models it says what is missing and where", "models identity print" in tab.inner_text() and compare.is_disabled(), tab.inner_text())
+
+        answers.append(RECORD | {"identity": WHICH, "missing_models": []})
+        open_card(page, image)
+        text = tab.inner_text()
+        check("card: name in the language of the card, set, number", all(t in text for t in ("Eine Karte", "Set one · 113/132", "German", "Confirm: Eine Karte, one-113")), text)
+        check("card: nothing is asked and there is no place for a picture before TCGdex is allowed", not asked and page.locator(".card-tab__picture").count() == 0 and "no picture" not in text)
+        page.check('[data-role="online"]')
+        check("card: then small pictures, and a note only where TCGdex has none", until(page, "document.querySelectorAll('img.card-tab__picture').length === 2 && document.querySelectorAll('.card-tab__picture--none').length === 1")
+              and all(u.endswith("/low.webp") for u in asked), str(asked))
+        check("card: malie.io is not asked before it is allowed", not any("malie" in u for u in asked), str(asked))
+        page.check('[data-role="malie"]')
+        check("card: then it has the picture that TCGdex lacks", until(page, "document.querySelectorAll('img.card-tab__picture').length === 3") and [u for u in asked if "malie" in u] == ["https://cdn.malie.io/file/malie-io/tcgl/cards/jpg/en/sv3/sv3_en_007_std.jpg"], str(asked))
+        page.uncheck('[data-role="malie"]')
+        check("card: and without it none again", until(page, "document.querySelectorAll('.card-tab__picture--none').length === 1"))
+        page.click('[data-card-action="fold:data"]')
+        check("card: more data when its part is unfolded", until(page, "document.querySelector('.card-tab__data')?.textContent.includes('Somebody')") and any("/de/cards/one-113" in u for u in asked), str(asked))
+
+        page.locator('[data-known="two-80"]').hover()
+        check("card: pointing at one shows it larger", until(page, "!document.querySelector('.compare-peek').hidden && document.querySelector('.compare').hidden"))
+        page.keyboard.press("b")
+        check("card: side by side, with the large picture after a moment", until(page, "!document.querySelector('.compare').hidden && document.querySelector('[data-who=\"known\"] img').src.endsWith('/high.webp')"))
+        page.keyboard.press("u")
+        r = page.locator('[data-who="mine"] .compare__card').bounding_box()
+        page.mouse.move(r["x"] + r["width"] * 0.3, r["y"] + r["height"] * 0.6)
+        lenses = "[...document.querySelectorAll('.compare__lens')]"
+        check("card: the loupe shows the same place on both", until(page, f"{lenses}.every((l) => !l.hidden && l.style.left === {lenses}[0].style.left && parseFloat(l.style.left) > 29 && parseFloat(l.style.left) < 31)"))
+        before = page.evaluate(f"() => {lenses}[0].style.backgroundSize")
+        page.mouse.wheel(0, -100)
+        check("card: the wheel magnifies more", until(page, f"{lenses}[0].style.backgroundSize !== '{before}'"))
+        if shots:
+            page.screenshot(path=str(shots / "info-card.png"))
+        page.keyboard.press("b")
+
+        check("card: the suggestion does not count yet", state(page, "answer") is None and json.loads(saved(page, "values")[1])["card"]["answer"] is None)
+        page.click('[data-card-action="choose:two-80"]')
+        name, data = saved(page, "values")
+        values = json.loads(data)
+        check("card: another card is the answer, also in the JSON, and nothing is said about the boxes", values["card"]["answer"]["card"]["id"] == "two-80" and values["card"]["recognised"]["candidates"][0]["id"] == "one-113" and "edited" not in values, str(values["card"]))
+        page.reload()
+        page.wait_for_selector(".backend-group--connected", timeout=20_000)
+        open_card(page, image)
+        check("card: the next visit has the answer, and still allows TCGdex", state(page, "answer")["card"]["id"] == "two-80" and state(page, "online") and page.locator('[data-tab-button="card"][aria-selected="true"]').count() == 1)
+        page.click('[data-card-action="change"]')
+        check("card: Change takes it back", state(page, "answer") is None)
+        page.set_input_files('[data-role="file"]', {"name": name, "mimeType": "application/json", "buffer": data})
+        check("card: the JSON brings it back", until(page, "CS.info.answer?.card?.id === 'two-80'"))
+        page.click('[data-card-action="change"]')
+
+        page.uncheck('[data-role="online"]')
+        count = len(asked)
+        answers.append(RECORD | {"identity": CUSTOM, "missing_models": []})
+        open_card(page, image)
+        text = tab.inner_text()
+        check("card: possibly custom is preselected, with its reason", "possibly custom" in text and "No known card looks like it" in text and page.locator('[data-card-action="kind:custom"][aria-pressed="true"]').count() == 1, text)
+        page.click('[data-card-action="confirm"]')
+        check("card: confirmed as custom, and nothing is asked any more", state(page, "answer")["kind"] == "custom" and len(asked) == count and page.locator(".card-tab__picture").count() == 0)
+        page.context.close()
+
+
 def static(browser, image: Path, shots: Path | None) -> None:
     with StaticServer(ROOT / "dist" / "web") as url:
         page = browser.new_context(viewport={"width": 1280, "height": 760}, accept_downloads=True).new_page()
@@ -736,10 +837,19 @@ def static(browser, image: Path, shots: Path | None) -> None:
         page.click('[data-action="start"]')
         page.click("dialog[open] .dialog__button--primary")
         check("static: examines the card in the browser", until(page, "CS.info.record && !CS.info.working", LONG), str(errors))
-        check("static: the values are Python's", close(state(page, "record"), json.loads(json.dumps(inspect(load_image(image).bgr).record()))), str(state(page, "record")))
+        check("static: the values are Python's", close(recognised(state(page, "record")), json.loads(json.dumps(inspect(load_image(image).bgr).record()))), str(state(page, "record")))
         page.reload()
         page.wait_for_function("() => window.CS && CS.info", timeout=20_000)
         check("static: no question the next time", open_card(page, image) and page.locator("dialog[open]").count() == 0)
+        if any(m["name"] == "identity" for m in json.loads((ROOT / "dist" / "web" / "offline.json").read_text())["models"]):  # left out by --no-models
+            page.click('[data-card-action="models"]')
+            page.locator('.combo-button__menu:not([hidden]) [data-value="models"]').click()
+            page.click('dialog[open] [data-panel-action="download-all"]')
+            page.wait_for_function("() => document.querySelectorAll('dialog[open] [data-panel-action=\"remove\"]').length === 2", timeout=LONG)
+            before = state(page, "opened")
+            page.keyboard.press("Escape")
+            check("static: with the models it recognises the card, without a new question", until(page, f"CS.info.opened > {before} && CS.info.record?.identity?.matches.length && !CS.info.working", LONG), str(errors))
+            check("static: and says as Python does", state(page, "record.missing_models") == [])
 
 
 def close(a, b, by: float = 0.003) -> bool:
@@ -757,7 +867,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SWSH9_EN_69.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "edit", "measuring", "static"), default=["backend", "edit", "measuring", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "edit", "card", "measuring", "static"), default=["backend", "edit", "card", "measuring", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -773,6 +883,8 @@ def main() -> int:
             backend(browser, args.image, args.shots)
         if "edit" in args.sections:
             edit(browser, args.image, args.shots)
+        if "card" in args.sections:
+            which_card(browser, args.image, args.shots)
         if "measuring" in args.sections:
             measuring(browser, args.image, args.shots)
         if "static" in args.sections:

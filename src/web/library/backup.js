@@ -5,7 +5,7 @@ import { makeBackup, newerPicks, openBackup } from '../lib/backup.js';
 import { LibraryFull } from '../lib/library.js';
 import { differences, maker } from '../lib/maker.js';
 import { recordPicks } from '../lib/records.js';
-import { loadInfoEdits, loadLocal, localKey, removeLocal, saveInfoEdits, saveLocal } from '../lib/storage.js';
+import { loadInfoAnswer, loadInfoEdits, loadLocal, localKey, removeLocal, saveInfoAnswer, saveInfoEdits, saveLocal } from '../lib/storage.js';
 import { downloadBlob, stem } from '../lib/warp.js';
 import { ZipTooLarge } from '../lib/zip.js';
 
@@ -22,8 +22,10 @@ function annotationsFor({ id, name, width, height }) {
     const saved = loadLocal(localKey(id, card)), picks = saved && recordPicks(saved);
     if (picks) out.push({ app: 'picker', id, card, record: { ...base, .../** @type {any} */ (saved), name, savedAt: undefined, created: saved?.savedAt } });
   }
-  const edits = loadInfoEdits(id);
-  if (edits && Object.keys(edits).length) out.push({ app: 'info', id, card: null, record: { ...base, edited: Object.fromEntries(Object.entries(edits).map(([key, to]) => [key, { to }])) } });
+  const edits = loadInfoEdits(id) || {}, answer = loadInfoAnswer(id);
+  if (Object.keys(edits).length || answer) {
+    out.push({ app: 'info', id, card: null, record: { ...base, edited: Object.fromEntries(Object.entries(edits).map(([key, to]) => [key, { to }])), ...(answer ? { card: { answer } } : {}) } });
+  }
   return out;
 }
 
@@ -36,11 +38,14 @@ function annotationsFor({ id, name, width, height }) {
 function takeAnnotation({ app, id, card, record, file }) {
   const nothing = { kept: false, attach: null, back: null };
   if (app === 'info') {
+    // The boxes and the answer which card it is stand each for itself.
     const mine = loadInfoEdits(id), theirs = Object.fromEntries(Object.entries(record.edited || {}).map(([key, e]) => [key, e?.to]));
-    if (!Object.keys(theirs).length) return nothing;
-    if (mine && Object.keys(mine).length) return { ...nothing, kept: JSON.stringify(mine) !== JSON.stringify(theirs) };
-    saveInfoEdits(id, theirs);
-    return { ...nothing, back: () => saveInfoEdits(id, null) };
+    const myAnswer = loadInfoAnswer(id), theirAnswer = record.card?.answer || null, has = !!mine && Object.keys(mine).length > 0;
+    const takeBoxes = !has && Object.keys(theirs).length > 0, takeAnswer = !myAnswer && !!theirAnswer;
+    if (takeBoxes) saveInfoEdits(id, theirs);
+    if (takeAnswer) saveInfoAnswer(id, theirAnswer);
+    const kept = (has && Object.keys(theirs).length > 0 && JSON.stringify(mine) !== JSON.stringify(theirs)) || (!!myAnswer && !!theirAnswer && JSON.stringify(myAnswer) !== JSON.stringify(theirAnswer));
+    return { ...nothing, kept, back: takeBoxes || takeAnswer ? () => { if (takeBoxes) saveInfoEdits(id, null); if (takeAnswer) saveInfoAnswer(id, null); } : null };
   }
   const key = localKey(id, card), mine = loadLocal(key), picks = recordPicks(record), which = newerPicks(mine, record);
   if (!picks || which === 'same') return nothing;

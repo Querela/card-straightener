@@ -32,6 +32,7 @@ import numpy as np
 
 from .candidates import (Candidate, Decision, _valid_quad, contour_quads, dedupe, inner_quads, line_quads, prefer_inner_card,
                          promote_outer, score_quad, snap_to_lines)
+from .finder import Found
 from .signals import Signals, large_contours
 
 # Gates for another card (calibrated on examples/, scripts/cards.py; plan 20).
@@ -54,6 +55,9 @@ MASK_AREA_RANGE = (0.75, 1.33)  # a grid neighbour has about the primary's size
 MASK_GROW = 1.04  # a found card is masked a little beyond its outline (its edge lines)
 MASK_LINE_INSIDE = 0.8  # a line counts as the card's when this share of its extent lies in the mask
 MASK_ROUNDS = 3
+# The learned card finder (plan 44; lab/training/finder_rules.py).
+FOUND_NEAR = 0.02  # corners this close (share of the diagonal) are the same outline: the pipeline's own one is more exact
+FOUND_APART = 0.1  # a card of the pipeline that shares less than this with every found card stays in the list
 MASK_MODES = ("auto", "always", "off")  # auto: when the strict pass found at least two cards
 
 
@@ -285,6 +289,58 @@ def inner_cards(cards: list[CardHypothesis], cands: list[Candidate], sig: Signal
             continue
         cands.append(best)
         k.quad, k.candidate, k.source = best.quad, len(cands) - 1, k.source + "+inner"
+
+
+def corners_apart(a: np.ndarray, b: np.ndarray) -> float:
+    """The largest distance between the corners of two outlines, as a share of the diagonal of `b`, whichever corner comes first."""
+    far = min(float(np.linalg.norm(np.roll(a, k, axis=0) - b, axis=1).max()) for k in range(4))
+    return far / max(1e-6, float(np.linalg.norm(b[2] - b[0])))
+
+
+def with_found(cards: list[CardHypothesis], cands: list[Candidate], sig: Signals, found: list[Found]) -> list[CardHypothesis]:
+    """The card list corrected by the learned card finder (finder.py, working coordinates). New outlines are appended to
+    `cands` with the source "finder".
+
+    The finder knows what a card is, the pipeline places its edges better. So the finder decides which cards there are:
+
+    Flow:
+      1. Per found card: the pipeline's own outline if one is about the same (FOUND_NEAR), else the found one.
+      2. Cards of the pipeline at places where the finder saw none stay: it misses a few.
+      3. The primary card stays first, or the found card that took its place; the others follow by score.
+    """
+    if not found:
+        return cards
+    # 1.
+    out: list[CardHypothesis] = []
+    left = list(cards)
+    first = None
+    for f in found:
+        same = min(left, key=lambda k: corners_apart(k.quad, f.quad), default=None)
+        if same is not None and corners_apart(same.quad, f.quad) <= FOUND_NEAR:
+            left.remove(same)
+        else:
+            instead = max(left, key=lambda k: overlap(k.quad, f.quad) + overlap(f.quad, k.quad), default=None)
+            c = score_quad(f.quad, sig, "finder")
+            c.terms["finder"] = f.score
+            if instead is not None and overlap(f.quad, instead.quad) >= FOUND_APART:
+                c.decisions = [Decision("finder", cands[instead.candidate], f.quad)]
+                if instead is cards[0] and first is None:
+                    first = len(out)
+            cands.append(c)
+            same = CardHypothesis(0, f.quad, c.score, 0.0, "finder", len(cands) - 1)
+        if cards and same is cards[0]:
+            first = len(out)
+        out.append(same)
+
+    # 2.
+    out += [k for k in left if all(max(overlap(k.quad, f.quad), overlap(f.quad, k.quad)) < FOUND_APART for f in found)]
+
+    # 3.
+    if first is None and cards and cards[0] in out:
+        first = out.index(cards[0])
+    head = out.pop(first) if first is not None else out.pop(max(range(len(out)), key=lambda i: out[i].score))
+    out = [head, *sorted(out, key=lambda k: -k.score)]
+    return [dataclasses.replace(k, rank=i, rel_score=k.score / max(head.score, 1e-9)) for i, k in enumerate(out, 1)]
 
 
 def contains_point(quad: np.ndarray, point) -> bool:

@@ -21,7 +21,7 @@ function oneHTML({ file, width, height, thumb, attached }, known) {
   const first = apps.find((a) => fits.has(/** @type {Attached['app']} */ (a.id))) || apps[0];
   const from = [...new Set(attached.map((a) => a.file))].join(', ');
   return `<div class="arrival"><div class="arrival__top"><img src="${thumb}" alt=""><div class="arrival__facts"><p>${width} × ${height} px · ${size(file.size)}</p>
-    ${attached.length ? `<p class="arrival__fits">With ${esc(from)}: ${[...fits].map((app) => attachedText(attached.filter((a) => a.app === app))).join(', ')}</p>` : ''}
+    ${attached.length ? `<p class="arrival__fits">With ${esc(from)}: ${[...fits].map((app) => esc(attachedText(attached.filter((a) => a.app === app)))).join(', ')}</p>` : ''}
     ${shaped ? '<p class="arrival__hint">Already has the shape of a card, so it probably needs no straightening.</p>' : ''}
     ${known ? '<p>Already in the library.</p>' : ''}</div></div>
     <div class="open-in">${apps.map((a) => { const fit = fits.has(/** @type {Attached['app']} */ (a.id));

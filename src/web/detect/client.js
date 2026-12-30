@@ -176,9 +176,10 @@ export function createLocalDetector(opts = {}) {
     async lineartLegend(sha) { return call('lineartLegend', { key: sha }); },
     /** @param {string} sha @param {string} name result, colors or numbers @param {number} dpi @returns {Promise<string>} */
     async lineartSVG(sha, name, dpi) { return call('lineartSVG', { key: sha, name, dpi }); },
-    /** What a flat card shows and where (plan 34). @param {ImageBitmap | HTMLImageElement} img @returns {Promise<any>} */
-    async info(img) {
+    /** What a flat card shows and where (plan 34), and with the models which card it is (plan 44). @param {ImageBitmap | HTMLImageElement} img @param {string[]} [models] @returns {Promise<any>} */
+    async info(img, models = []) {
       await load();
+      await call('models', { names: models });
       const px = pixels(img);
       return call('info', { pixels: px.data.buffer, width: px.width, height: px.height }, [px.data.buffer]);
     },

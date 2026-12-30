@@ -118,13 +118,13 @@ function findRecord(records, image) {
 
 /** @typedef {'picker' | 'bleed' | 'lineart' | 'info'} App */
 /**
- * The app that a record is for: settings name theirs (settings-record.js), card info has the boxes of a card, the picker points, pins or a quad. null: none.
+ * The app that a record is for: settings name theirs (settings-record.js), card info has the boxes of a card or the answer which card it is, the picker points, pins or a quad. null: none.
  * @param {any} rec @returns {App | null}
  */
 function appOf(rec) {
   if (!rec || typeof rec !== 'object') return null;
   if ((rec.app === 'bleed' || rec.app === 'lineart') && rec.settings && typeof rec.settings === 'object') return rec.app;
-  if (rec.layout || rec.edited || rec.boxes) return 'info';
+  if (rec.layout || rec.edited || rec.boxes || rec.card?.answer) return 'info';
   return recordPicks(rec) ? 'picker' : null;
 }
 

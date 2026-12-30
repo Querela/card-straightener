@@ -1,6 +1,6 @@
 [project]
 name = "card-straightener"
-version = "0.20.0"
+version = "0.21.0"
 description = "Extract a Pokémon card from a photo and turn it into a flat, scan-like image (OpenCV, on-device)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -47,7 +47,7 @@ addopts = ["-q", "-p", "no:cacheprovider"]
 [tool.vulture]
 # unused code, as a recommendation (scripts/unused.py); tests/ and lab/ count as users
 paths = ["src", "scripts", "tests", "lab"]
-exclude = ["*/node_modules/*"]
+exclude = ["*/node_modules/*", "*/.venv/*"]
 min_confidence = 60
 # called or read by a library: http.server, html.parser, zipfile, onnxruntime
 ignore_names = ["do_POST", "handle_starttag", "handle_endtag", "handle_data", "compress_type", "log_severity_level"]

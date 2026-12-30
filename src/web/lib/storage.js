@@ -122,6 +122,24 @@ function saveInfoEdits(sha, edits) {
   } catch { /* full or disabled: best effort */ }
 }
 
+/** Which card the user says a picture is, by hash (info/answer.js). */
+const INFO_ANSWERS = 'cs.info.answers';
+const ANSWERS_KEPT = 2000; // pictures, the newest last
+
+/** As stored: unchecked. @param {string} sha @returns {any} */
+function loadInfoAnswer(sha) {
+  try { return JSON.parse(localStorage.getItem(INFO_ANSWERS) || '{}')?.[sha] ?? null; } catch { return null; }
+}
+
+/** @param {string} sha @param {any} answer null: none @returns {boolean} whether it could be kept */
+function saveInfoAnswer(sha, answer) {
+  try {
+    const { [sha]: _, ...others } = JSON.parse(localStorage.getItem(INFO_ANSWERS) || '{}') || {};
+    localStorage.setItem(INFO_ANSWERS, JSON.stringify(Object.fromEntries([...Object.entries(others), ...(answer ? [[sha, answer]] : [])].slice(-ANSWERS_KEPT))));
+    return true;
+  } catch { return false; }
+}
+
 /** Number of points in stored picks. @param {any} picks */
 function countPoints(picks) {
   if (!picks || !picks.points) return 0;
@@ -331,6 +349,6 @@ async function probe(url = LOCAL_BRIDGE) {
 }
 
 export {
-  sha256, sha256Fallback, localKey, loadLocal, saveLocal, removeLocal, INFO_EDITS, loadInfoEdits, saveInfoEdits, countPoints,
+  sha256, sha256Fallback, localKey, loadLocal, saveLocal, removeLocal, INFO_EDITS, loadInfoEdits, saveInfoEdits, INFO_ANSWERS, loadInfoAnswer, saveInfoAnswer, countPoints,
   FAST_RETRIES, SLOW_RETRY, HEARTBEAT, nextDelay, statusFor, createBridge, probe, LOCAL_BRIDGE,
 };

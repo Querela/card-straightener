@@ -43,7 +43,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from card_straightener import MODELS_DIR, boxes
+from card_straightener import MODELS_DIR, boxes, identity, models
 from card_straightener import PROJECT_ROOT as ROOT
 from card_straightener.about import about
 from card_straightener.bundle import package_entry, package_zip
@@ -138,7 +138,7 @@ class Bridge:
     def __init__(self, dirs: list[Path], annotations: Path = ANNOTATIONS_FILE, depth: bool = False,
                  cache_size: int = 6, uploads: Path | None = None, occlusion: bool = False, edge_model: bool = False,
                  masked_pass: str = "auto", palettes: Path = PALETTES_DIR, info_boxes: Path = boxes.INFO_BOXES_FILE,
-                 only: set[str] | None = None):
+                 only: set[str] | None = None, finder: bool = False):
         self.dirs = [d.resolve() for d in dirs]
         # uploaded pictures: kept in `uploads` (listed, can be annotated) or in a temporary folder
         self.keep_uploads = uploads is not None
@@ -152,7 +152,7 @@ class Bridge:
         self.annotations = annotations
         self.only = only  # names of the pictures to list; None: all
         self.info_boxes = info_boxes
-        self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model, masked_pass=masked_pass)
+        self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model, masked_pass=masked_pass, finder=finder)
         self.cache_size = cache_size
         self._detections: OrderedDict[tuple, Detection] = OrderedDict()  # per (path, single, official): steps 1-3, shared by its cards
         self._results: OrderedDict[tuple, Result] = OrderedDict()  # per (path, single, card, at, official)
@@ -421,8 +421,15 @@ class Bridge:
             raise BridgeError(HTTPStatus.NOT_FOUND, f"layer not available: {name}") from None
 
     def info(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """What a flat card shows and where (plan 34): `CardInfo.record`."""
-        return inspect(load_image(self.resolve(payload.get("path"))).bgr).record()
+        """What a flat card shows and where (plan 34): `CardInfo.record`; and which card it is (plan 44): `identity`, null without
+        its models. `missing_models` names those that are not there."""
+        card = load_image(self.resolve(payload.get("path"))).bgr
+        missing = [name for name in ("identity", "print") if not models.available(name)]
+        try:
+            which = identity.identify(card).record() if "identity" not in missing else None
+        except models.ModelFailed:
+            which, missing = None, ["identity", *missing]
+        return {**inspect(card).record(), "identity": which, "missing_models": missing}
 
     def keep_boxes(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Keep the checked boxes of a flat card as test data (plan 35), with what is recognised now. Only its hash
@@ -704,6 +711,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--host", default="127.0.0.1", help="bind address (0.0.0.0: reachable from other devices)")
     p.add_argument("--port", type=int, default=8765)
     p.add_argument("--depth", action="store_true", help="compute depth maps (needs the optional model)")
+    p.add_argument("--card-model", action="store_true", help="use the learned card finder, as extract --card-model (needs the optional model)")
     p.add_argument("--occlusion", action="store_true",
                    help="compute the occlusion mask (what covers the card) as a layer; better with --depth")
     p.add_argument("--edge-model", action="store_true",
@@ -729,7 +737,8 @@ def main(argv: list[str] | None = None) -> int:
             p.error(f"no such file: {args.only}")
         only = {line.split()[0] for line in args.only.read_text(encoding="utf-8").splitlines() if line.strip() and not line.startswith("#")}
     bridge = Bridge(dirs, args.annotations, args.depth, uploads=args.uploads, occlusion=args.occlusion,
-                    edge_model=args.edge_model, masked_pass=args.masked_pass, palettes=args.pens, info_boxes=args.info_boxes, only=only)
+                    edge_model=args.edge_model, masked_pass=args.masked_pass, palettes=args.pens, info_boxes=args.info_boxes, only=only,
+                    finder=args.card_model)
     local = {"127.0.0.1", "localhost", "::1"}
     allowed = local if args.host in local else None  # on a LAN address any Host is accepted
     server = ThreadingHTTPServer((args.host, args.port), make_handler(bridge, allowed))

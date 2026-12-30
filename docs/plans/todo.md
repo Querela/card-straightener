@@ -13,7 +13,6 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 | `small` | probably done in one go, without a plan (a guess) |
 | `big` | needs a plan of its own |
 | `photos` | waits for more example photos or cards |
-| `plan 44` | part of a plan that is in progress; check the item when that plan is finished |
 
 **Topics**
 
@@ -82,22 +81,27 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 ## Several, framed and covered cards
 
-- **A learned card finder** as an extra source of candidates. `plan 44` [01](01-pipeline.md) [20](20-multi-card.md) [23](23-framed-cards.md)
+- **`--card-model` makes a few good outlines worse,** although it helps on average. `bug` [44](44-own-models.md)
   <details><summary>Details</summary>
 
-  - A general model is no substitute: Mirage changed no result ([lab/mirage-eval](../../lab/mirage-eval/README.md)).
+  - With `--official` as well: `image01.webp` 0.4 → 7.3 % and one card in `1798511942848_2.jpg` 0.2 → 4.5 % (both in `examples_official/`); foto05 2.4 → 2.7 %. Probably our outline was further from the found one than the limit of 2 % and was replaced; not checked yet.
+  - Idea: keep the own outline if its edges or its likeness to a known design are clearly better than those of the found one.
 
   </details>
-- **foto03 (card in a Reddit image box) and foto10 (card in a slab bag): no candidate fits the card**, so `--official` cannot fix them either. `bug` `plan 44` [23](23-framed-cards.md) [43](43-official-cards.md)
+- **Switch `--card-model` on by default,** once the item above is solved. The mean error with `--official` falls from 5.7 to 1.4 % on the normal photos (missed cards, not counted in it: 2 → 0); on the examples it is 1.2 % with both, 3.1 % with neither. [44](44-own-models.md)
   <details><summary>Details</summary>
 
-  - The top and bottom edges are weak in every channel. A second detection at full resolution inside the frame found foto10's card (IoU 0.99), but cost about 2 s per photo and did nothing for foto03.
-  - Maybe: complete a strong inner candidate's weak sides from the card ratio and its corners, or use edge evidence along the expected side.
+  - To weigh: 5.7 MB more to download and about 0.3 s per photo, more in the browser.
 
   </details>
-- **Strongly overlapping cards stay 10–40 % off**, also with `--official`, as the covered part counts against the match. Comparing only the visible part might help. `bug` `plan 44` [43](43-official-cards.md)
-- **Cards partly hidden by another card** (stacks, fans) as extra cards. `plan 44` [20](20-multi-card.md)
-- **foto01 card 4 (15 %) and foto08 card 3 (11 %) are found, but rough;** their best candidates have an IoU of 0.81 and 0.85. `bug` [23](23-framed-cards.md)
+- **Cards partly hidden by another card or cut off by the photo** are found with `--card-model`, but their outline can be far off. `bug` [20](20-multi-card.md) [44](44-own-models.md)
+  <details><summary>Details</summary>
+
+  - The three cards of the upper row in foto01: the outline is too low and takes in the holder and the title of the card below. The fourth of foto08 is good. None of them is annotated, so the benchmark counts them as extra cards; annotate them first.
+  - Idea: compare only the visible part with the known designs, and take the size of the hidden part from the card ratio.
+
+  </details>
+- **foto01 card 4 (5.8 %) and foto08 cards 2 and 3 (8.4 and 8.9 %)** stay rough, also with `--card-model --official`. `bug` [23](23-framed-cards.md) [44](44-own-models.md)
 - **Grid completion:** propose cards at the grid positions next to found ones, with relaxed gates. `photos` [20](20-multi-card.md)
   <details><summary>Details</summary>
 
@@ -246,7 +250,7 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - Card info can do this for flat cards. Corrected windows could improve the layout templates (`art.py`, [lab/layouts](../../lab/layouts/README.md)).
 
   </details>
-- **Era, kind of card, right way up, is it a card at all,** shown in the picker too ([lab/layouts](../../lab/layouts/README.md)). `plan 44` [30](30-lineart.md)
+- **Era, kind of card, right way up, is it a card at all,** shown in the picker too ([lab/layouts](../../lab/layouts/README.md)). [30](30-lineart.md)
 
 ## Measuring
 
@@ -273,6 +277,13 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 - **A print page:** A4 or Letter, orientation, margins, printed or saved as PDF. [30](30-lineart.md)
 - **Fill the gaps under printed text** better than the present simple inpainting. [30](30-lineart.md)
 - **Generative models** (ControlNet and similar) that redraw the art or complete hidden parts, as Gemini did in the user's example. `big` [30](30-lineart.md)
+- **A small network of our own for the subject of the art,** so that no large model has to be downloaded. `wish` `big` [44](44-own-models.md)
+  <details><summary>Details</summary>
+
+  - A first trial (1.3 million parameters, 27 ms per card) learned from the masks of ISNet and u2netp. By eye it was better on about 10 of 40 cards and worse on about 6, so it is not built in ([results](../../lab/training/README.md#subject-of-the-art-a-trial-phase-6)).
+  - Next: correct some hundred masks by hand, as the teachers are often wrong themselves, and combine all three.
+
+  </details>
 - **Palettes:** as CSV; edit colours in the page; more brands (needs a table or picture of the colours). [31](31-pen-palettes.md)
 - **Share the ticks of owned pens** between devices. [31](31-pen-palettes.md)
 - **Mix or layer pens** to reach colours that no pen has. [31](31-pen-palettes.md)
@@ -280,18 +291,24 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 ## Card info
 
-- **Kind of trainer or energy card** (Item, Supporter, basic, special …), as a step after the era is known. [45](45-era-model.md)
-- **Official identity of a card:** which set, number and name, with a link to TCGdex and maybe others. `wish` `plan 44`
+- **Kind of trainer or energy card** (Item, Supporter, basic, special …) for cards that are not recognised, as a step after the era is known. For recognised ones the card data says it. [45](45-era-model.md)
+- **Choose a card that was not suggested:** browse and search the known cards, or enter data of one's own if it is not in the list. `wish` `big` [44](44-own-models.md)
+- **Links to other sites** (Cardmarket, TCGplayer, Serebii …) for a recognised card. `wish` [44](44-own-models.md)
   <details><summary>Details</summary>
 
-  - Match the picture, narrowed down by era, type and stage, against the known cards (TCGdex, malie.io, tcgmikmoe). Answer with a confidence and the next candidates, as in other card apps, and work on straightened photos, not only on scans.
-  - To clarify: what may be published (hashes, no pictures), the size of the index for the static page, reprints with the same art, other languages.
+  - The card must be the right one there, not only a search. TCGdex has the product numbers of Cardmarket and TCGplayer.
 
   </details>
-- **Official or custom card?** `wish` `plan 44`
+- **Train with confirmed cards:** collect the answers of *Your answer* and use their photos. `wish` `photos` [44](44-own-models.md)
   <details><summary>Details</summary>
 
-  - By no close match among the known cards, or by missing or odd features. Some custom cards are official ones painted over (often energy cards), so the category can be right although the art is not. Glare and a wrong outline also weaken the match, so set limits with official cards in photos (`foto02`, `07`–`11`), not only with scans.
+  - Only photos that the user confirms for it; the Miror photos stay for measuring. How to train and measure: [lab/training](../../lab/training/README.md).
+
+  </details>
+- **Official cards painted over:** a card whose art is not in the list gets the hint *possibly custom* in 199 of 306 trials, and is taken for an official one in 46. `photos` [44](44-own-models.md)
+  <details><summary>Details</summary>
+
+  - Measured with official cards taken out of the list, as there are few real custom cards. More photos of custom cards would show how good the hint is for them.
 
   </details>
 - **Read the values:** *Fighting ×2* for the weakness, *2* for the retreat cost, *050/185* for the number. `wish` `big`
@@ -334,11 +351,12 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - Compare type, stage, rule mark, era, trainer and stamps; show the card with the places in question beside both values. A difference can be a mistake of the metadata, the image or the recognition, so sort by similarity and leave out what is known ([lab/collection](../../lab/collection/README.md)). About 24,000 small images at 0.1 s are about 40 min in one process.
 
   </details>
-- **Use the Simplified Chinese cards** (`data/tcgmikmoe`, 105 sets). `wish`
+- **Use the Simplified Chinese cards** (`data/tcgmikmoe`, 105 sets) also for places of the texts, set symbols and codes, and names for the metadata check. `wish`
   <details><summary>Details</summary>
 
-  - For places of the texts, set symbols and codes, and names for the metadata check. A local copy made by the user, may have a few errors.
+  - Which card it is, is done. A local copy made by the user, may have a few errors.
   - The website excludes Claude in its robots.txt, so only this copy is used.
+  - If TCGdex gets these sets, use its data for the recognition instead ([update](../../lab/training/README.md)).
 
   </details>
 - **The catalogue as a page of the site:** the cut-outs of `out/catalogue/`, so far only local. `wish` `big`
@@ -371,6 +389,19 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   <details><summary>Details</summary>
 
   - Their set ids differ only in upper and lower case. Left out here ([common.py](../../lab/collection/common.py)).
+
+  </details>
+- **Join the grouping project (`cards-database-grouper`) with this one,** as a whole, and finish it. `big` [44](44-own-models.md)
+  <details><summary>Details</summary>
+
+  - The links between reprints and translations come from it, completed by `lab/training/link.py`. Copying only parts would leave two versions to keep in step.
+
+  </details>
+- **Link the Japanese cards without a picture** to their western counterpart, by translated name, type, HP and attacks. [44](44-own-models.md)
+- **Check the numbers of cards with the lists of [card-corner.de](https://www.card-corner.de/glory-of-team-rocket-card-list)** (named by the user), above all Korean ones: their trainers and energies often have another number than the Japanese ones. [44](44-own-models.md)
+  <details><summary>Details</summary>
+
+  - Check the usage policy of the site first.
 
   </details>
 
@@ -444,10 +475,10 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - The full note is in `~/privat/pkmn/cards-database-grouper/docs/ideas.md`, section "Card style guide", where the images and metadata are.
 
   </details>
-- **A classifier for card detection from all official images,** also for half covered cards and video. `wish` `big` `plan 44`
+- **Finding cards on crowded tables and in video,** where cards lie on top of each other, as at card shows. `wish` `big`
   <details><summary>Details</summary>
 
-  - For crowded tables at card shows, where cards lie on top of each other. First look at the approaches of other scanners, open and closed source.
+  - Start from the card finder (`--card-model`), which finds overlapping cards on photos; not tried with many cards or with video. Training pictures from all official images are possible.
 
   </details>
 - **Group similar cards** (rather for the grouping project). `wish` `big`

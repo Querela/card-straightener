@@ -19,11 +19,12 @@ import numpy as np
 from . import CARD_RATIO, CORNER_RADIUS_RATIO, __version__
 from .analysis import Analysis, analyze, content_lines, lines_skew
 from .candidates import Candidate, Decision, generate_candidates, sample
-from .cards import CardHypothesis, MaskRound, card_at, find_cards, primary_card
+from .cards import CardHypothesis, MaskRound, card_at, find_cards, primary_card, with_found
 from .corners import Anchor, CornerCheck, card_radius, corner_anchors, evaluate_corners
 from .geometry import Pose, estimate_focal_and_ratio, estimate_pose, ratio_deviation, side_lengths
 from .imageio import LoadedImage, load_image
-from . import models, prints
+from . import finder, models, prints
+from .finder import Found
 from .layout import Layout, classify_layout
 from .models import ModelFailed
 from .occlusion import Occlusion, detect_occlusion
@@ -93,6 +94,7 @@ class Options:
     card: int = 1  # which card to extract: rank in the card list (1 = primary)
     at: tuple[float, float] | None = None  # or the card at this point (photo px, EXIF applied)
     official: bool = False  # all cards are official ones: their known designs help to find the outline (prints.py)
+    finder: bool = False  # learned card finder (needs the optional model, ~0.3 s): which cards there are, and where to start
     masked_pass: str = "auto"  # auto | always | off: look again with the found cards masked (auto: when >= 2 were found)
 
 
@@ -122,6 +124,7 @@ class Result:
     card: int = 1  # rank of this result's card in `cards`
     mask_rounds: list[MaskRound] = field(default_factory=list)  # the masked pass's rounds (cards.py), if it ran
     steps: Steps = field(default_factory=Steps)  # what the outline adjustments measured and did (steps.py)
+    found: list[Found] | None = None  # what the learned card finder saw (working coordinates), None: not used
 
     @property
     def decisions(self) -> list[Decision]:
@@ -706,6 +709,7 @@ class Detection:
     timings: dict[str, float]
     detect_s: float  # time of steps 1-3, loading included
     mask_rounds: list[MaskRound] = field(default_factory=list)  # the masked pass's rounds, if it ran
+    found: list[Found] | None = None  # what the learned card finder saw (working coordinates), None: not used
     _field: GradientField | None = None
 
     def field(self) -> GradientField:
@@ -805,8 +809,9 @@ def select_card(det: Detection) -> tuple[int | None, int]:
 
 
 def detect(image: LoadedImage, options: Options | None = None, depth_map: np.ndarray | None = None,
-           load_s: float = 0.0) -> Detection:
-    """Steps 1-3 of `process_image`: flat or photo, depth, signals, ranked candidates, card list."""
+           load_s: float = 0.0, found: list[Found] | None = None) -> Detection:
+    """Steps 1-3 of `process_image`: flat or photo, depth, signals, ranked candidates, card list.
+    `found`: the answer of the card finder if it ran elsewhere (the browser), as `depth_map`."""
 
     # 1. Loaded by the caller (`process`, or the browser from pixels). A given outline must fit the image.
     opts = options or Options()
@@ -838,6 +843,16 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
                 depth_map = None  # noted below (model_failed)
             timings["depth"] = time.perf_counter() - t
 
+    if flat or given is not None:
+        found = None
+    elif found is None and opts.finder and finder.available():
+        t = time.perf_counter()
+        try:
+            found = finder.find(image.work)
+        except ModelFailed:
+            found = None  # noted below (model_failed)
+        timings["finder"] = time.perf_counter() - t
+
     # 3. Detection: signals -> candidates -> refined outline (in original image coordinates).
     if not flat and given is None:
         t = time.perf_counter()
@@ -860,12 +875,16 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
             t = time.perf_counter()
             prints.prefer_known_cards(cards, candidates, image.work, signals)
             timings["known_print"] += time.perf_counter() - t
+        if found:
+            cards = with_found(cards, candidates, signals, found)
+            if opts.single:
+                cards = cards[:1]
         if not candidates:
             if not card_shaped(image):
                 raise DetectionError(f"no card-like quadrilateral found in {path}")
             flat = True  # nothing inside, but the whole image has the card's shape: a tight crop
     return Detection(image, opts, flat, signals, candidates, cards, depth_map, timings, time.perf_counter() - t0,
-                     mask_rounds)
+                     mask_rounds, found)
 
 
 def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
@@ -900,7 +919,10 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     else:
         t = time.perf_counter()
         initial = image.to_original(candidates[0].quad)
-        refinement = refine_quad(det.field(), initial, (w, h))
+        if candidates[0].source == "finder":  # no line inside the card: the edge is close, and further out is something else
+            refinement = refine_quad(det.field(), initial, (w, h), reach=prints.CLOSE)
+        else:
+            refinement = refine_quad(det.field(), initial, (w, h))
         if opts.official:
             refinement = prints.refine_by_print(image.bgr, det.field(), initial, refinement)
         quad = refinement.quad
@@ -1042,6 +1064,9 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
         analysis.warn("known_print", "the outline was chosen or moved so that the print fits a known card design "
                                      f"(similarity {candidates[0].terms['print_before']:.2f} -> {candidates[0].terms['print']:.2f})", "info")
 
+    if opts.finder and det.found is None and not flat and given is None and not models.failures().get("finder"):
+        analysis.warn("finder", "card finder not available (uv run card-straightener models finder)", "info")
+
     # Parts of the card outside the photo.
     if not flat:
         missing, parts = missing_parts(coverage, size, opts.margin)
@@ -1086,7 +1111,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     timings["total"] = det.detect_s + time.perf_counter() - t_start
     return Result(Path(path), opts, image, flat, signals, candidates, refinement, quad, pose, bend, bend_sides,
                   output, rectified_dbg, dbg_margin, analysis, depth_info, layout, corner_checks, timings, occlusion, cards, rank,
-                  det.mask_rounds, steps)
+                  det.mask_rounds, steps, det.found)
 
 
 def corner_error(quad: np.ndarray, truth: np.ndarray) -> float:

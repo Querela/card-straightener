@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-29 (version 0.20.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-29 (version 0.21.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -89,7 +89,9 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | Corner picker | Starts with the side panel folded on a phone | Placing points needs the space; the other apps are mostly settings |
 | Print bleed | No connection chip | Everything is computed in the browser, there is no choice |
 | Line art | The step bar | The result is made in steps that are worth looking at |
-| Card info | A click shows one entry alone, until *Edit* is switched on; the side panel has only one tab | The app is mostly for looking; the few controls for corrections stand above the values |
+| Card info | A click shows one entry alone, until *Edit* is switched on | The app is mostly for looking; the few controls for corrections stand above the values |
+| Card info | Two tabs that do not depend on each other: *Card* (which one it is) and *Regions and Values* (what is on it and where). Your answer to the first is kept without checking the second | Knowing the card is quick, correcting all boxes is not |
+| Card info | *Side by side* covers the picture with two cards; pointing at a card in a list swaps the official one, and the loupe shows the same place on both | Two printings differ in small things such as the set symbol |
 | Library (`library.html`) | Toolbar, side panel, messages and status bar as in an app, but rows of pictures instead of one, so no minimap, measuring or *Save:*. *Add…* stands in the place of *Open…*. The side panel starts folded and opens with a click on a picture | It keeps pictures instead of working on one. It is not in `APPS`, but has its own entry in the switcher, and a tile on the home screen that is always the last and fills its row |
 | Home screen (`index.html`) | None of these areas: a normal page that scrolls, with *About* and the QR code of the address at the bottom. On a phone the dialog of the QR code fills the screen in white | It has no picture to work on. A QR code is dark on white in any theme, as many scanners fail on the reverse, and a page cannot make the screen brighter |
 
@@ -237,6 +239,9 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | *Helpers* "should likely also only be visible in the Edge point mode" | The button is the last one of the panel and disappears with the other kinds; the panel comes back as it was | Hide what makes no sense in a mode, at the end of its bar, so that nothing else moves. |
 | The texts of lines "are centered. In high zoom levels, this can lead to text being out of screen" (measuring, helpers) | They stand at the part of the line that is seen (`lineText`) | Place a label by what is visible, not by the whole object. |
 | A button to place both points on the expected side "is a bit redundant, clicking twice is not that much effort" | Removed again; the points snap there anyway | A button has to save more than a click or two. |
+| "It might sometimes be easier to just check if the card is correct but not manually correct all the detection boxes" | Which card it is and the boxes are kept and saved each for itself; the page preselects an answer, but it counts only once it is confirmed | Do not tie a quick answer to a long one, and do not count a suggestion as an answer. |
+| "If TCGdex is not allowed, it should just not show the image, so no empty black box" | Without permission there is no place for a picture; *no picture* only where TCGdex has none | A placeholder says that something is missing. What the user switched off is not missing. |
+| "CDN access but only as fallback and also with its own setting" | Each outside site has its own switch, off by default; the second one is greyed out while the first is off, and only fills its gaps | One consent does not stand for another site. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

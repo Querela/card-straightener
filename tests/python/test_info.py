@@ -76,5 +76,7 @@ def test_the_page_gets_the_same_from_the_backend_and_in_the_browser(tmp_path):
     finally:
         bridge.cleanup()
     assert found["border"]["kind"] == "yellow"
+    # Which card it is comes from the networks: here depends on what is installed, in the browser the worker adds it (test_identity.py).
+    assert ("identity" in found.pop("missing_models")) == (found.pop("identity") is None)
     rgba = cv2.cvtColor(card, cv2.COLOR_BGR2RGBA)
     assert json.loads(browser.info(rgba.tobytes(), rgba.shape[1], rgba.shape[0])) == json.loads(json.dumps(found))

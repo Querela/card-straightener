@@ -4,6 +4,14 @@ the browser give the same result as the one-call versions."""
 
 from __future__ import annotations
 
+import base64
+import gzip
+import hashlib
+import io
+import json
+import re
+from pathlib import Path
+
 import cv2
 import numpy as np
 import pytest
@@ -122,3 +130,44 @@ def test_pixels_load_like_the_file(scene):
     assert b.alpha is None and b.scale == a.scale
     r = process_image(b, Options(classify=False))
     np.testing.assert_allclose(r.quad, process(scene, Options(classify=False)).quad, atol=1e-6)
+
+
+def test_model_made_from_the_authors_weights(monkeypatch, tmp_path):
+    """`download` with a recipe: the ONNX file is put together from the pieces, and both files are checked."""
+    weights, wanted = b"header" + b"WEIGHTS-A" + b"weights-b", b"<graph>weights-b<and>WEIGHTS-A<end>"
+    parts = [base64.b64encode(b"<graph>").decode(), [15, 9], base64.b64encode(b"<and>").decode(), [6, 9], base64.b64encode(b"<end>").decode()]
+    recipe = tmp_path / "recipe.json.gz"
+    recipe.write_bytes(gzip.compress(json.dumps(parts).encode()))
+    file = models.ModelFile("https://example.org/w", "x/x.onnx", hashlib.sha256(wanted).hexdigest(), 0.1, recipe=str(recipe),
+                            weights_sha256=hashlib.sha256(weights).hexdigest())
+    monkeypatch.setitem(models.MODELS, "x", {"files": [file]})
+    monkeypatch.setattr(models, "MODELS_DIR", tmp_path / ".models")
+    monkeypatch.setattr(models.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(weights))
+    assert models.download("x", log=lambda *_: None)[0].read_bytes() == wanted
+
+    monkeypatch.setattr(models.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(weights + b"!"))
+    with pytest.raises(ValueError, match="weights"):
+        models.download("x", force=True, log=lambda *_: None)
+    assert (tmp_path / ".models/x/x.onnx").read_bytes() == wanted  # the good file stays
+
+
+def test_every_model_is_fixed_by_commit_and_checksum():
+    """The GitHub Pages build loads them and ships them with the site, so nothing may change unnoticed."""
+    for name, m in models.MODELS.items():
+        for file in m["files"]:
+            assert re.search(r"/resolve/[0-9a-f]{40}/", file.url) or file.url.startswith(f"{models.OWN}/"), (name, file.url)
+            assert re.fullmatch(r"[0-9a-f]{64}", file.sha256 or ""), (name, file.path)
+            if file.recipe:
+                assert Path(models.__file__).with_name(file.recipe).is_file() and file.weights_sha256
+
+
+def test_the_pages_load_nothing_from_other_hosts():
+    """The site ships all it needs: the only host in the web code is the local backend (links are in third-party.json). The exceptions are
+    TCGdex and malie.io, for card pictures and data in card info: each only in its own module, and nothing is asked unless the user has allowed it."""
+    web = Path(__file__).resolve().parents[2] / "src" / "web"
+    files = [f for f in web.rglob("*") if f.suffix in (".js", ".mjs", ".html", ".css")]
+    clients = {"tcgdex.js": {"assets.tcgdex.net", "api.tcgdex.net", "tcgdex.net"}, "card-pictures.js": {"cdn.malie.io"}}
+    elsewhere = [f for f in files if f.name not in clients]
+    assert {f.name: set(re.findall(r"https://([\w.-]+)", f.read_text())) for f in files if f.name in clients} == clients
+    hosts = {h for f in elsewhere for h in re.findall(r"(?:https?|wss?)://([\w.-]+)", f.read_text())}
+    assert files and hosts <= {"127.0.0.1", "localhost", "www.w3.org"}, hosts

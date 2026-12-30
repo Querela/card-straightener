@@ -68,7 +68,7 @@ function dialogHTML(a, tp) {
   const build = rows.length ? `<table class="about-dialog__table"><tbody>${rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join('')}</tbody></table>`
     : '<p class="about-dialog__text">No build information (this copy is served from the source without the backend).</p>';
   /** @param {any} x */
-  const license = (x) => `${link(x.license_url, esc(x.license))} · ${link(x.license_file, 'text')}`;
+  const license = (x) => `${link(x.license_url, esc(x.license))} · ${link(x.license_file, 'text')}${x.notice_file ? ` · ${link(x.notice_file, 'notice')}` : ''}`;
   const parts = tp ? `<h3 class="about-dialog__heading">Third-party parts</h3>
     <p class="about-dialog__text">${esc(tp.note)}</p>
     <table class="about-dialog__table about-dialog__table--parts"><thead><tr><th>Part</th><th>Used for</th><th>License</th></tr></thead><tbody>
@@ -76,12 +76,12 @@ function dialogHTML(a, tp) {
     </tbody></table>
     <h3 class="about-dialog__heading">Optional models (detection in the browser)</h3>
     <table class="about-dialog__table about-dialog__table--parts"><thead><tr><th>Model</th><th>Used for</th><th>License</th></tr></thead><tbody>
-    ${tp.models.map((/** @type {any} */ x) => `<tr><td>${link(x.homepage, esc(x.name))}<br><span class="about-dialog__links">${link(x.project, 'project')} · ${link(x.paper, 'paper')}</span></td>
+    ${tp.models.map((/** @type {any} */ x) => `<tr><td>${link(x.homepage, esc(x.name))}<br><span class="about-dialog__links">${link(x.project, 'project')} ${x.paper ? `· ${link(x.paper, 'paper')}` : ''}</span></td>
       <td>${esc(x.role)}</td><td>${license(x)}</td></tr>`).join('')}
     </tbody></table>
     <h3 class="about-dialog__heading">Data sources (recognising cards)</h3>
     <table class="about-dialog__table about-dialog__table--parts"><thead><tr><th>Source</th><th>Used for</th></tr></thead><tbody>
-    ${(tp.sources || []).map((/** @type {any} */ x) => `<tr><td>${link(x.homepage, esc(x.name))}</td><td>${esc(x.role)}</td></tr>`).join('')}
+    ${(tp.sources || []).map((/** @type {any} */ x) => `<tr><td>${link(x.homepage, esc(x.name))}</td><td>${esc(x.role)}${x.license_file ? ` (${link(x.license_file, `${esc(x.license)} license`)})` : ''}</td></tr>`).join('')}
     </tbody></table>` : `<p class="about-dialog__text">${tp === undefined ? 'Loading the list of third-party parts…' : 'The list of third-party parts could not be loaded.'}</p>`;
   return build + NOTICE + parts;
 }

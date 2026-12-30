@@ -14,7 +14,8 @@ TEED is called inside the occlusion step, so it can only run through `pyodide.ff
 (JavaScript Promise Integration). Where that is missing, the occlusion runs without it and the
 usual note says so. Every model is optional; a failure is noted (`model_failed`), never fatal.
 
-`info` tells what a flat card shows (the card info page, plan 34); it needs no model and keeps nothing.
+`info` tells what a flat card shows (the card info page, plan 34); it needs no model and keeps nothing. Which card it is
+(plan 44): `identity_input` for each network -> the worker runs them -> `identity`. The list of cards is loaded once (`load_known`).
 
 Arrays cross as (bytes, shape) pairs: float32 for model tensors, uint8 RGBA for layers.
 """
@@ -28,6 +29,8 @@ from typing import Any
 import numpy as np
 
 from . import depth as depth_mod
+from . import finder as finder_mod
+from . import identity as identity_mod
 from . import layout as layout_mod
 from . import models
 from .hints import detect_json, outline_json
@@ -124,6 +127,10 @@ def depth_input(key: str) -> tuple[bytes, list[int]]:
     return _out(depth_mod.depth_input(_entry(key).image.work))
 
 
+def finder_input(key: str) -> tuple[bytes, list[int]]:
+    return _out(finder_mod.finder_input(_entry(key).image.work))
+
+
 def _choice(o: dict[str, Any]) -> tuple[int, tuple[float, float] | None]:
     at = o.get("at")
     return int(o.get("card") or 1), (float(at[0]), float(at[1])) if at else None
@@ -150,20 +157,21 @@ def select(key: str, options: str = "{}") -> str:
     return _finish(e, card, at, e.detection.depth_map is not None)
 
 
-def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = None) -> str:
+def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = None, cells: Any = None, cells_shape: Any = None) -> str:
     """The detection; `options` JSON: occlusion, edge_model, single, official (bool), card (rank) or at ([x, y]).
-    `depth`: the depth model's output for `depth_input`. Returns the hint JSON (or {"error": ...})."""
+    `depth`: the depth model's output for `depth_input`, `cells`: the card finder's for `finder_input`. Returns the hint JSON (or {"error": ...})."""
     e = _entry(key)
     o = json.loads(options or "{}")
     depth_map = None
     if not _none(depth):
         h, w = e.image.work.shape[:2]
         depth_map = depth_mod.depth_from_output(_array(depth, depth_shape)[0], (w, h))
-    opts = Options(depth=depth_map is not None, classify=False, occlusion=bool(o.get("occlusion")),
+    found = None if _none(cells) else finder_mod.found_from_output(_array(cells, cells_shape), e.image.work.shape[1::-1])
+    opts = Options(depth=depth_map is not None, finder=found is not None, classify=False, occlusion=bool(o.get("occlusion")),
                    edge_model=bool(o.get("occlusion") and o.get("edge_model")), single=bool(o.get("single")),
                    official=bool(o.get("official")))
     try:
-        e.detection = detect(e.image, opts, depth_map=depth_map)
+        e.detection = detect(e.image, opts, depth_map=depth_map, found=found)
     except DetectionError as exc:
         e.detection, e.result, e.hint = None, None, {"error": str(exc), "layers": []}
         return json.dumps(e.hint)
@@ -195,7 +203,7 @@ def apply_layout(key: str, prob: Any = None, shape: Any = None) -> str:
 
 
 def _used(r: Result, depth_used: bool) -> dict[str, bool]:
-    return {"depth": depth_used, "ocr": False, "edges": bool(r.occlusion is not None and r.occlusion.edge_model_used)}
+    return {"depth": depth_used, "finder": r.found is not None, "ocr": False, "edges": bool(r.occlusion is not None and r.occlusion.edge_model_used)}
 
 
 def outline(key: str) -> str:
@@ -220,4 +228,27 @@ def info(pixels: Any, width: int, height: int) -> str:
     return json.dumps(inspect(from_pixels(_array(pixels, (height, width, 4), np.uint8)).bgr).record())
 
 
-__all__ = ["set_models", "mark_failed", "prepare", "depth_input", "run", "select", "layout_input", "apply_layout", "outline", "layer", "info"]
+_known: identity_mod.Known | None = None
+
+
+def load_known(data: Any) -> None:
+    """The list of known cards (file 1 of the model `identity`)."""
+    global _known
+    _known = identity_mod.Known(bytes(data.to_py() if hasattr(data, "to_py") else data))
+
+
+def identity_input(kind: str, pixels: Any, width: int, height: int) -> tuple[bytes, list[int]]:
+    """The input of a network for a flat card (RGBA pixels): "art", "number" or "language"."""
+    make = {"art": identity_mod.art_input, "number": identity_mod.number_input, "language": identity_mod.language_input}[kind]
+    return _out(make(from_pixels(_array(pixels, (height, width, 4), np.uint8)).bgr))
+
+
+def identity(art: Any, number: Any = None, number_shape: Any = None, language: Any = None) -> str:
+    """The networks' outputs -> which card it is: `Identity.record` as JSON. Without number and language only by the picture."""
+    if _known is None:
+        raise RuntimeError("load_known comes first")
+    languages = None if _none(language) else _array(language, (len(identity_mod.LANGUAGES),))
+    return json.dumps(identity_mod.decide(_known, _array(art, (identity_mod.VALUES,)), None if _none(number) else _array(number, number_shape), languages).record())
+
+
+__all__ = ["set_models", "mark_failed", "prepare", "depth_input", "finder_input", "run", "select", "layout_input", "apply_layout", "outline", "layer", "info", "load_known", "identity_input", "identity"]

@@ -30,7 +30,7 @@ BROWSER: dict[str, tuple[list[str], list[str]]] = {
     "e2e_bleed": (["--synthetic"], []),
     "e2e_library": ([], ["page", "structure", "handover", "settings", "sharing", "backup", "none", "full"]),
     "e2e_lineart": (["--synthetic"], ["backend", "numbers", "settings", "measuring"]),
-    "e2e_info": (["--synthetic"], ["backend", "edit", "measuring"]),
+    "e2e_info": (["--synthetic"], ["backend", "edit", "card", "measuring"]),
     "e2e_picker": (["--synthetic", "--skip-reconnect"], []),
 }
 # Threads inside the libraries. OpenBLAS waits actively, so on small matrices more threads only cost: test_icons takes 9
@@ -152,10 +152,11 @@ RULES: list[tuple[str, tuple[str, ...]]] = [
 ]
 # Besides the above: tests that read files of the web apps. All that match count.
 WEB_READERS: list[tuple[str, tuple[str, ...]]] = [
-    ("src/web/", ("web", "types", "python/test_lineart_page")),  # the last one runs the settings of the page in Node
+    # the last two: the settings of the page in Node, and the hosts named in any web file
+    ("src/web/", ("web", "types", "python/test_lineart_page", "python/test_models_optional")),
     ("src/web/index.html", ("python/test_webapp_bridge",)),
     ("src/web/lib/maker.js", ("python/test_lineart",)),
-    ("src/web/public/third-party.json", ("python/test_third_party",)),
+    ("src/web/public/", ("python/test_third_party",)),  # the list and the license files
 ]
 
 

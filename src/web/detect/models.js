@@ -26,7 +26,7 @@ const STATE_TEXT = { complete: 'downloaded', partial: 'incomplete', missing: 'no
 const bytesOf = (files) => files.reduce((n, f) => n + f.size, 0);
 
 /**
- * @param {{use: 'detection' | 'lineart', local: any, dialog: any, toasts: any, settings: {use: Record<string, boolean>}, save: () => void,
+ * @param {{use: 'detection' | 'lineart' | 'info', local: any, dialog: any, toasts: any, settings: {use: Record<string, boolean>}, save: () => void,
  *   text: Texts, onFiles: () => void, onChanged: () => void, extra?: () => string,
  *   onAction?: (action: string, el: HTMLElement) => boolean}} env
  *   settings.use: the switched off models (false), kept by the page; onFiles: the downloaded files changed;

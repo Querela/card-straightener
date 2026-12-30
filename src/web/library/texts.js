@@ -2,7 +2,7 @@
 /* What the library says about a picture or a project: text and icons. Pure. */
 import { when } from '../lib/library.js';
 import { recordPicks } from '../lib/records.js';
-import { APPS } from '../ui/components.js';
+import { APPS, esc } from '../ui/components.js';
 
 /** @typedef {import('../lib/library.js').Item} Item */
 /** @typedef {import('../lib/library.js').Project} Project */
@@ -30,13 +30,17 @@ function label(item, project) {
   return item.made.label || RESULTS[item.made.app];
 }
 
+/** Which card it is, and the corrected boxes. Plain text. @param {string | undefined} card @param {number} corrections */
+const infoText = (card, corrections) => [card, corrections && count(corrections, 'correction')].filter(Boolean).join(', ');
+
 /** What JSON for one app holds, in words. @param {import('../lib/records.js').Attached[]} list */
 function attachedText(list) {
   const [{ app, record }] = list;
   if (app === 'bleed' || app === 'lineart') return 'settings';
   if (app === 'info') {
     const n = Object.keys(record.edited || record.boxes || {}).length;
-    return n ? count(n, 'correction') : 'the values of a card';
+    const answer = record.card?.answer;
+    return infoText(answer && (answer.card?.name || (answer.kind === 'custom' ? 'custom card' : 'artwork')), n) || 'the values of a card';
   }
   if (list.length > 1) return `the points of ${list.length} cards`;
   const picks = recordPicks(record);
@@ -49,14 +53,14 @@ function attachedText(list) {
  */
 const annotated = (a, attached = []) => /** @type {const} */ (['picker', 'bleed', 'lineart', 'info']).flatMap((app) => {
   const json = attached.filter((x) => x.app === app && !x.used);
-  const text = app === 'picker' ? a.picker && count(a.picker.points, 'point') : app === 'info' ? a.info && count(a.info.corrections, 'correction') : '';
+  const text = app === 'picker' ? a.picker && count(a.picker.points, 'point') : app === 'info' ? a.info && infoText(a.info.card, a.info.corrections) : '';
   return text || json.length ? [{ app, text: text || `${attachedText(json)} from JSON` }] : [];
 });
 
 /** The same as icons on the border of a picture. @param {Annotations} a @param {Item['attached']} [attached] */
 const icons = (a, attached) => `<span class="annotated">${annotated(a, attached).map(({ app: id, text }) => {
   const app = APPS.find((x) => x.id === id);
-  return `<img src="${app?.icon}" alt="${app?.name}" title="${app?.name}: ${text}">`;
+  return `<img src="${app?.icon}" alt="${app?.name}" title="${esc(`${app?.name}: ${text}`)}">`;
 }).join('')}</span>`;
 
 /** What a project says beside its name. @param {Project} project @param {Date} [now] */

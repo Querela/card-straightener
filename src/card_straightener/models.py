@@ -11,6 +11,9 @@ Every model is optional on its own: a step whose model is missing or fails runs 
 
 from __future__ import annotations
 
+import base64
+import gzip
+import json
 import shutil
 import urllib.request
 from contextlib import contextmanager
@@ -25,6 +28,8 @@ from . import MODELS_DIR
 from .imageio import file_sha256
 
 HF = "https://huggingface.co"
+PROJECT = "https://github.com/Querela/card-straightener"
+OWN = f"{PROJECT}/releases/download/models-1"  # what this project trained or converted itself; a new version gets a new release
 
 
 @dataclass(frozen=True)
@@ -35,6 +40,8 @@ class ModelFile:
     size_mb: float
     browser: bool = True  # offered for download in the browser (the title OCR's recognition is not)
     quantized: str | None = None  # the browser gets this copy with 8-bit weights, made by scripts/quantize.py
+    recipe: str | None = None  # the address has only the weights; the ONNX file is made with this file of the package (`assemble`)
+    weights_sha256: str | None = None  # with a recipe: of the file at the address (`sha256` is that of the ONNX file)
 
 
 MODELS: dict[str, dict] = {
@@ -47,7 +54,7 @@ MODELS: dict[str, dict] = {
         "license": "Apache-2.0",
         "license_url": "https://github.com/DepthAnything/Depth-Anything-V2/blob/main/LICENSE",
         "paper": "https://arxiv.org/abs/2406.09414",
-        "files": [ModelFile(f"{HF}/onnx-community/depth-anything-v2-small/resolve/main/onnx/model_quantized.onnx",
+        "files": [ModelFile(f"{HF}/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_quantized.onnx",
                             "depth/depth-anything-v2-small-q8.onnx",
                             "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d", 26.7)],
     },
@@ -64,6 +71,52 @@ MODELS: dict[str, dict] = {
                             "edges/teed.onnx",
                             "b81f5787d21a6021a3608f9db2e0bbb5d8c1df0ed0938abd9522128f3dba1f98", 0.25)],
     },
+    "finder": {
+        "description": "QuadDet (ONNX export, Apache-2.0): finds the cards in a photo and their corners",
+        "title": "QuadDet card finder (ONNX export)",
+        "uses": ("detection",),
+        "homepage": f"{HF}/cardcorpus/pokemon-card-scanner",
+        "project": "https://github.com/cardcorpus/pokemon-card-scanner",
+        "license": "Apache-2.0",
+        "license_url": "https://huggingface.co/cardcorpus/pokemon-card-scanner/blob/c2cd3ac13190eb1f5cba0c76a67510bcb017a968/LICENSE.md",
+        "paper": None,
+        # The authors publish the weights only. A fixed commit; the recipe is made by lab/training/export_finder.py.
+        "files": [ModelFile(f"{HF}/cardcorpus/pokemon-card-scanner/resolve/c2cd3ac13190eb1f5cba0c76a67510bcb017a968/models/detector.safetensors",
+                            "finder/quaddet.onnx",
+                            "d8ff1c20dcad0ae84372f4f177f80a66ad3374f7a630f728ad01f6e3df5daedf", 5.7, recipe="quaddet-recipe.json.gz",
+                            weights_sha256="68c9e9ead66dd2ad29f25cd7dfd81f58c71c3ec1939eac1b1151018afba807b9")],
+    },
+    "identity": {
+        "description": "Which card it is: our own network for the picture (8-bit ONNX) and the list of known cards (TCGdex, malie.io)",
+        "title": "Card recognition: picture and list of cards",
+        "uses": ("info",),
+        "homepage": PROJECT,
+        "project": PROJECT,
+        "license": "Apache-2.0",
+        "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+        "paper": None,
+        # Made by lab/training: art_train.py, export_identity.py, export_known.py.
+        "files": [ModelFile(f"{OWN}/art-8bit.onnx", "identity/art-8bit.onnx",
+                            "49f49ba25fb3bb1662faaf4c81a1cbb698ae1ee41dbcd39e7c3cb313f7ff8b0f", 1.7),
+                  ModelFile(f"{OWN}/known-cards.npz", "identity/known-cards.npz",
+                            "79a8437dd31716f2f3d73261a3e67aedab606849f795d80e275acfb21e3c213c", 3.9)],
+    },
+    "print": {
+        "description": "Number reader and language classifier of CardCorpus (ONNX, Apache-2.0): the exact printing of a card",
+        "title": "Card recognition: number and language (CardCorpus, ONNX)",
+        "uses": ("info",),
+        "homepage": f"{HF}/cardcorpus/pokemon-card-scanner",
+        "project": "https://github.com/cardcorpus/pokemon-card-scanner",
+        "license": "Apache-2.0",
+        "license_url": "https://huggingface.co/cardcorpus/pokemon-card-scanner/blob/c2cd3ac13190eb1f5cba0c76a67510bcb017a968/LICENSE.md",
+        "paper": None,
+        # The authors publish the number reader as weights only; converted by lab/training/export_identity.py.
+        "files": [ModelFile(f"{OWN}/number.onnx", "print/number.onnx",
+                            "23f204e05afa90b8972d33663542e3d3076f6995abac8c6caf239069d6278845", 4.2),
+                  ModelFile(f"{HF}/cardcorpus/pokemon-card-scanner/resolve/c2cd3ac13190eb1f5cba0c76a67510bcb017a968/models/language-classifier.onnx",
+                            "print/language-classifier.onnx",
+                            "9c901261f4c42eaa1376c35d0c64afa7bbf43d91b4497f551ae30775c7062e0e", 7.4)],
+    },
     "ocr": {
         "description": "PP-OCRv4 detection/recognition + angle classifier (ONNX, Apache-2.0) for RapidOCR",
         "title": "PP-OCRv4 text detection (ONNX, RapidOCR)",
@@ -74,13 +127,13 @@ MODELS: dict[str, dict] = {
         "license_url": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE",
         "paper": "https://arxiv.org/abs/2009.09941",
         "files": [
-            ModelFile(f"{HF}/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx",
+            ModelFile(f"{HF}/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx",
                       "ocr/ch_PP-OCRv4_det_infer.onnx",
                       "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9", 4.5),
-            ModelFile(f"{HF}/SWHL/RapidOCR/resolve/main/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx",
+            ModelFile(f"{HF}/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx",
                       "ocr/ch_PP-OCRv4_rec_infer.onnx",
                       "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b", 10.4, browser=False),
-            ModelFile(f"{HF}/SWHL/RapidOCR/resolve/main/PP-OCRv1/ch_ppocr_mobile_v2.0_cls_infer.onnx",
+            ModelFile(f"{HF}/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv1/ch_ppocr_mobile_v2.0_cls_infer.onnx",
                       "ocr/ch_ppocr_mobile_v2.0_cls_infer.onnx",
                       "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c", 0.6, browser=False),
         ],
@@ -154,7 +207,7 @@ MODELS: dict[str, dict] = {
                             "f15622d853e8260172812b657053460e20806f04b9e05147d49af7bed31a6e99", 176, quantized="lineart/isnet-anime-int8.onnx")],
     },
 }
-"""`uses`: the card detection, the line art, or both; each page offers only its own models."""
+"""`uses`: the card detection, the line art, card info, or several; each page offers only its own models."""
 
 
 def model_path(name: str, index: int = 0) -> Path:
@@ -283,6 +336,13 @@ def _answer(name: str, index: int, x: np.ndarray | dict[str, np.ndarray]) -> lis
         raise ModelFailed(f"model {name} failed: {_failed[name]}") from exc
 
 
+def assemble(recipe: Path, weights: bytes) -> bytes:
+    """An ONNX file from its recipe (all of it but the weights) and the authors' file with the weights. The recipe is a list of
+    parts in order: a text (base64) is written as it is, a pair (start, length) is that piece of `weights`."""
+    parts = json.loads(gzip.decompress(recipe.read_bytes()))
+    return b"".join(base64.b64decode(p) if isinstance(p, str) else weights[p[0]:p[0] + p[1]] for p in parts)
+
+
 def download(name: str, force: bool = False, log=print, browser_only: bool = False) -> list[Path]:
     """Download the files of a registered model into `.models/` and verify checksums
     (`browser_only`: only those the browser uses, see `ModelFile.browser`)."""
@@ -301,6 +361,11 @@ def download(name: str, force: bool = False, log=print, browser_only: bool = Fal
         req = urllib.request.Request(f.url, headers={"User-Agent": "card-straightener"})
         with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as out:
             shutil.copyfileobj(resp, out)
+        if f.recipe:
+            if file_sha256(tmp) != f.weights_sha256:
+                tmp.unlink()
+                raise ValueError(f"checksum mismatch for the weights of {f.path}")
+            tmp.write_bytes(assemble(Path(__file__).parent / f.recipe, tmp.read_bytes()))
         digest = file_sha256(tmp)
         if f.sha256 and digest != f.sha256:
             tmp.unlink()

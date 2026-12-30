@@ -8,7 +8,7 @@
  */
 import { differences } from './maker.js';
 import { cardOf, overlappingCard, recordPicks } from './records.js';
-import { countPoints, loadInfoEdits, loadLocal, localKey, sha256 } from './storage.js';
+import { countPoints, loadInfoAnswer, loadInfoEdits, loadLocal, localKey, sha256 } from './storage.js';
 import { CARD_RATIO } from './warp.js';
 
 /** @typedef {'new' | 'progress' | 'finished'} Group */
@@ -37,7 +37,7 @@ import { CARD_RATIO } from './warp.js';
  * @property {string} [removed] time; deleted for good later, see `purge`
  */
 /** @typedef {{item: Item, children: Node[]}} Node */
-/** @typedef {{picker?: {points: number, savedAt: string}, info?: {corrections: number}}} Annotations */
+/** @typedef {{picker?: {points: number, savedAt: string}, info?: {corrections: number, card?: string}}} Annotations card: the answer which card it is, in words */
 /** @typedef {import('./records.js').Attached & {used?: boolean}} Attachment */
 /** @typedef {{id: string, head: Item, items: Item[], tree: Node[], group: Group, star: boolean, changed: string}} Project */
 
@@ -57,7 +57,8 @@ function annotationsOf(id) {
     if (saved && points && (!out.picker || saved.savedAt > out.picker.savedAt)) out.picker = { points, savedAt: saved.savedAt || '' };
   }
   const corrections = Object.keys(loadInfoEdits(id) || {}).length;
-  if (corrections) out.info = { corrections };
+  const answer = loadInfoAnswer(id), card = answer && (answer.card?.name ? `${answer.card.name} (${answer.card.id})` : { custom: 'custom card', artwork: 'artwork' }[/** @type {string} */ (answer.kind)]);
+  if (corrections || card) out.info = { corrections, ...(card ? { card } : {}) };
   return out;
 }
 

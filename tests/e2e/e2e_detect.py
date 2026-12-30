@@ -50,6 +50,7 @@ DIST = ROOT / "dist" / "web"
 LONG = 180_000  # ms: Pyodide start plus a detection on a slow machine
 results: dict[str, bool] = {}
 errors: list[str] = []
+foreign: set[str] = set()  # addresses of other computers that a page asked for: the site ships all it needs
 
 
 def check(name: str, ok: bool, detail: str = "") -> None:
@@ -79,7 +80,7 @@ def reference(rgba: np.ndarray, with_models: set[str]) -> dict:
         return s.run(None, {s.get_inputs()[0].name: x})[0]
 
     models.set_runner(run, lambda name: name in with_models and models.is_installed(name))
-    r = process_image(from_pixels(rgba, name="scene"), Options(depth="depth" in with_models))
+    r = process_image(from_pixels(rgba, name="scene"), Options(depth="depth" in with_models, finder="finder" in with_models))
     return detect_json(r, None)
 
 
@@ -95,6 +96,8 @@ def corner_diff(a, b) -> float:
 def watch(page) -> None:
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" and not m.text.startswith("Failed to load resource:") else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
+    # the context also sees the requests of the workers
+    page.context.on("request", lambda r: foreign.add(r.url) if r.url.startswith("http") and "//127.0.0.1" not in r.url and "//localhost" not in r.url else None)
     follow_page(page)
 
 
@@ -214,7 +217,7 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
         title = dialog_title(page)
         text = page.text_content("dialog[open] .dialog__content") or ""
         check("static: Hint asks first, with the size and the optional models", "this browser" in title and " MB" in text
-              and page.locator('dialog[open] input[name^="model:"]').count() == 3, title)
+              and page.locator('dialog[open] input[name^="model:"]').count() == 4, title)
         check("static: no model is chosen by default", page.locator('dialog[open] input[name^="model:"]:checked').count() == 0)
         page.evaluate("""() => { window.__busy = { ring: false, spin: false };
             const b = document.querySelector('[data-role="detect-busy"]');
@@ -251,8 +254,8 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
 
         # optional models: depth alone
         open_models(page)
-        check("models: every model is offered with its license", page.locator("dialog[open] .detect-dialog__model").count() == 3
-              and page.locator('dialog[open] a[href*="apache.org"], dialog[open] a[href*="LICENSE"], dialog[open] a[href*="license"]').count() >= 3)
+        check("models: every model is offered with its license", page.locator("dialog[open] .detect-dialog__model").count() == 4
+              and page.locator('dialog[open] a[href*="apache.org"], dialog[open] a[href*="LICENSE"], dialog[open] a[href*="license"], dialog[open] a[href*="LICENSE.md"]').count() >= 4)
         check("models: depth not downloaded", "not downloaded" in model_state(page, "depth"), model_state(page, "depth"))
         page.click('dialog[open] [data-panel-action="download"][data-model="depth"]')
         page.wait_for_function("() => { const r = document.querySelector('dialog[open] .detect-dialog__model--complete [data-model=\"depth\"]'); return !!r; }",
@@ -415,6 +418,33 @@ def start_bridge(port: int, annotations: Path) -> subprocess.Popen:
     raise RuntimeError("bridge did not answer")
 
 
+def card_finder(browser, image: Path, rgba: np.ndarray, site: Path) -> None:
+    """The learned card finder (plan 44), chosen in the first question: used, the same quad as CPython's, its layer renders."""
+    with StaticServer(site) as url:
+        ctx = browser.new_context(viewport={"width": 1300, "height": 850})
+        page = ctx.new_page()
+        watch(page)
+        page.goto(url + "picker.html")
+        page.wait_for_function("() => !!(window.CS && CS.app && CS.app.det) && CS.app.det.browserAvailable", timeout=20_000)
+        page.set_input_files('[data-role="file"]', str(image))
+        page.click('[data-action="hint-toggle"]')
+        dialog_title(page)
+        page.check('dialog[open] input[name="model:finder"]')
+        page.click("dialog[open] .dialog__button--primary")
+        h = wait_hint(page, "browser")
+        check("card finder: chosen at the start, it is used", used(h) == ["finder"] and "finder" in ((h or {}).get("timings") or {}), str(used(h)))
+        if h and h.get("quad") and models.is_installed("finder"):
+            d = corner_diff(h["quad"], reference(rgba, {"finder"})["quad"])
+            check("card finder: the quad matches CPython's", d <= 0.5, f"{d:.3f} px")
+        page.click('[data-tab-button="layers"]')
+        page.check('.layer-panel__check[data-layer="learned cards"]')
+        page.wait_for_function("() => !document.querySelector('.layer-panel__row--loading')", timeout=60_000)
+        drawn = page.evaluate("""(u) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i.width > 0); i.onerror = () => ok(false); i.src = u; })""",
+                              page.evaluate("() => CS.app.det.local.layerURL(CS.app.store.getState().image.sha256, 'learned cards')"))
+        check("card finder: its layer renders", drawn)
+        ctx.close()
+
+
 def bridge_mode(browser, image: Path, tmp: Path) -> None:
     ann = tmp / "annotations.jsonl"
     ann.write_text("")
@@ -530,10 +560,13 @@ def main() -> int:
             browser = pw.chromium.launch()
             print("-- static build")
             static_build(browser, image, rgba, site, cards_image, cards_rgba)
+            print("-- card finder")
+            card_finder(browser, image, rgba, site)
             print("-- with the backend")
             bridge_mode(browser, image, tmp)
             browser.close()
 
+    check("nothing is loaded from another host", not foreign, str(sorted(foreign)[:5]))
     print("browser errors:", errors or "none")
     failed = [k for k, ok in results.items() if not ok]
     print(f"{len(results) - len(failed)}/{len(results)} passed" + (f"; failed: {failed}" if failed else ""))

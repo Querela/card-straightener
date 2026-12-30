@@ -37,6 +37,15 @@
    "passed": true,
    "date": "2026-12-30"
   },
+  "e2e_info/card": {
+   "seconds": 6.1,
+   "cpu_seconds": 7.4,
+   "cores": 1.2,
+   "memory_mb": 616,
+   "threads": 97,
+   "passed": true,
+   "date": "2026-12-30"
+  },
   "e2e_info/edit": {
    "seconds": 14.5,
    "cpu_seconds": 16.8,
@@ -280,6 +289,15 @@
    "passed": true,
    "date": "2026-12-30"
   },
+  "python/test_finder": {
+   "seconds": 21.7,
+   "cpu_seconds": 22.4,
+   "cores": 1.0,
+   "memory_mb": 439,
+   "threads": 2,
+   "passed": true,
+   "date": "2026-12-30"
+  },
   "python/test_icons": {
    "seconds": 9.2,
    "cpu_seconds": 9.1,
@@ -289,12 +307,21 @@
    "passed": true,
    "date": "2026-12-30"
   },
-  "python/test_info": {
-   "seconds": 1.8,
-   "cpu_seconds": 2.2,
-   "cores": 1.2,
-   "memory_mb": 105,
+  "python/test_identity": {
+   "seconds": 0.8,
+   "cpu_seconds": 0.8,
+   "cores": 0.9,
+   "memory_mb": 72,
    "threads": 2,
+   "passed": true,
+   "date": "2026-12-30"
+  },
+  "python/test_info": {
+   "seconds": 2.8,
+   "cpu_seconds": 6.7,
+   "cores": 2.4,
+   "memory_mb": 227,
+   "threads": 36,
    "passed": true,
    "date": "2026-12-30"
   },
@@ -326,10 +353,10 @@
    "date": "2026-12-30"
   },
   "python/test_models_optional": {
-   "seconds": 26.4,
-   "cpu_seconds": 28.0,
+   "seconds": 27.9,
+   "cpu_seconds": 29.5,
    "cores": 1.1,
-   "memory_mb": 370,
+   "memory_mb": 383,
    "threads": 2,
    "passed": true,
    "date": "2026-12-30"

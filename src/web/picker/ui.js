@@ -20,7 +20,7 @@ const fmt = (v, n = 1) => (Number.isFinite(v) ? v.toFixed(n) : '–');
 const EDGE_LABEL = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
 const BRIDGE_ACTIONS = new Set(['hint-toggle', 'hint-adopt', 'save']);
 /** @type {Record<string, string>} */
-const MODEL_LABEL = { depth: 'depth', ocr: 'text detection', edges: 'edge detector' };
+const MODEL_LABEL = { depth: 'depth', finder: 'card finder', ocr: 'text detection', edges: 'edge detector' };
 
 /** Help-line display modes. */
 const LINE_MODES = [

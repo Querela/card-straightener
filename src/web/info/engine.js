@@ -1,24 +1,38 @@
 // @ts-check
 /* Where a card is examined (plan 34): on the backend (POST /api/info) or in this browser (detect/client.js), with
- * the same Python code. No model is needed. As in the other apps, a static page can only use the browser, after the
+ * the same Python code. Optional models tell which card it is (plan 44). As in the other apps, a static page can only use the browser, after the
  * user agreed to the download; with a backend the browser is a choice.
  */
 import { createLocalDetector } from '../detect/client.js';
+import { createModels } from '../detect/models.js';
 import { megabytes, missingBytes } from '../detect/offline.js';
 import { createBridge } from '../lib/storage.js';
 
 /** @typedef {{name: string, file: File, bitmap: ImageBitmap}} Card */
 /** @typedef {{status: string, source: 'bridge' | 'browser' | null, browser: string, progress: number}} EngineState */
 
-const KEY = 'cs.info.engine';
+const KEY = 'cs.info.engine', USE = 'cs.info.models';
 
-/** @param {{dialog: any, toasts: any, onState: (s: EngineState) => void}} env */
-export function createEngine({ dialog, toasts, onState }) {
+/** @param {{dialog: any, toasts: any, onState: (s: EngineState) => void, onChanged: () => void}} env onChanged: other models, so the card may be recognised differently */
+export function createEngine({ dialog, toasts, onState, onChanged }) {
   /** @type {'auto' | 'browser'} */ let preference = 'auto';
   try { if (localStorage.getItem(KEY) === 'browser') preference = 'browser'; } catch { /* the default */ }
   let status = 'offline', progress = 0;
   const bridge = createBridge({ onStatus: (s) => { status = s.status; report(); } });
-  const local = createLocalDetector({ onState: (s) => { progress = s.progress; report(); } });
+  const local = createLocalDetector({ onState: (s) => { progress = s.progress; report(); }, onModelFailed: (name, error) => models.onFailed(name, error) });
+  /** @type {{use: Record<string, boolean>}} */ const settings = { use: {} };
+  try { Object.assign(settings.use, JSON.parse(localStorage.getItem(USE) || '{}')); } catch { /* all are used */ }
+  const models = createModels({
+    use: 'info', local, dialog, toasts, settings, save: () => { try { localStorage.setItem(USE, JSON.stringify(settings.use)); } catch { /* private mode */ } },
+    text: {
+      from: 'the card is recognised with it now', without: 'going on without it', where: 'the status ▾ › Optional models…',
+      noneHere: 'This copy cannot examine cards in the browser (build it with <code>uv run scripts/build_offline.py</code>).',
+      panel: 'Models that tell which card it is, in this browser. The regions and values work without them.',
+      backend: 'The backend uses its own models (<code>card-straightener models identity print</code>).',
+    },
+    onFiles: () => report(),
+    onChanged: () => { if (source() === 'browser') onChanged(); },
+  });
 
   const browserOK = () => !['none', 'unknown'].includes(local.state);
   /** @returns {'bridge' | 'browser' | null} */
@@ -81,7 +95,7 @@ export function createEngine({ dialog, toasts, onState }) {
     return 'bridge';
   }
 
-  local.getManifest().then(report);
+  local.getManifest().then(() => models.refresh()).then(report);
 
   return {
     start: () => bridge.start(),
@@ -90,11 +104,12 @@ export function createEngine({ dialog, toasts, onState }) {
     setSource,
     get preference() { return preference; },
     get browserAvailable() { return browserOK(); },
-    /** What the card shows (`CardInfo.record`); null if the user did not agree to what that needs. @param {Card} card @returns {Promise<any>} */
+    openModels: () => models.open(),
+    /** What the card shows (`CardInfo.record`), and `identity`, `missing_models`; null if the user did not agree to what that needs. @param {Card} card @returns {Promise<any>} */
     async inspect(card) {
       const src = await ensure();
       if (!src) return null;
-      if (src === 'browser') return local.info(card.bitmap);
+      if (src === 'browser') { await models.refresh(); return local.info(card.bitmap, models.inUse()); }
       return bridge.info((await bridge.upload(card.file, card.name)).path);
     },
     /** The record of a picture whose boxes were kept; null if there is none, or no backend. @param {string} sha @returns {Promise<any>} */
