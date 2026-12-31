@@ -74,11 +74,11 @@ def page(qs: list[dict]) -> str:
         lower = photo[int(photo.shape[0] * 0.91):]
         fitting = [uids[m.card.row] for m in found.matches if any(same(q, x) for x in [*m.card.names, *m.card.also])][:MOST]
         options = []
-        for uid in sorted(fitting, key=lambda u: cards()[u]["date"]):
+        for uid in sorted(fitting, key=lambda u: cards()[u]["date"] or ""):
             c = cards()[uid]
             name = next((v for k, v in c["names"].items() if same(q, k)), next(iter(c["names"].values()), ""))
             shown = f'<img src="{picture(cv2.imread(str(asian[uid])), 130)}">' if uid in asian else "<i>no picture</i>"
-            options.append(f'<label><input type="radio" name="{n}" value="{escape(uid)}">{shown}<b>{escape(c["set"])} · {escape(c["number"])}/{c["total"] or "?"}</b><span>{escape(name)}, {c["date"]}</span></label>')
+            options.append(f'<label><input type="radio" name="{n}" value="{escape(uid)}">{shown}<b>{escape(c["set"])} · {escape(c["number"])}/{c["total"] or "?"}</b><span>{escape(name)}, {c["date"] or "?"}</span></label>')
         parts.append(f'''<section data-file="{escape(q["file"])}"><h2>{n}. {escape(q["lang"])}</h2><div class="photo"><img src="{picture(photo, 300)}"><img src="{picture(lower, 600)}"></div>
 <div class="options">{"".join(options) or "<p>No printing in this language is in the list; please type set and number.</p>"}</div>
 <p><label class="line"><input type="radio" name="{n}" value="none"> another one: <input type="text" placeholder="set and number as printed"></label>

@@ -1,6 +1,6 @@
 """Which cards to load in large next, for the icons: those of which fewer than MOST large images are there.
 
-  uv run lab/collection/more.py   # -> out/collection/more.txt, for fetch.py cards
+  uv run lab/collection/more.py   # -> out/collection/more.txt, for `pkmn-cards images fetch --list` (README.md)
 """
 
 from __future__ import annotations

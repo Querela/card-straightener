@@ -5,9 +5,9 @@
 # ///
 """Rarity symbols and energy logos from a card list (PDF) of pokemon.com, where they are vector drawings.
 
-    uv run lab/icons/checklist.py                # all lists in data/cardlists/
+    uv run lab/icons/checklist.py                # all lists in data/collection/extra-data/cardlists/
 
-The site does not answer scripts, so the file has to be saved with a browser, to `data/cardlists/`. Result: `out/icons/cutouts/vector/<set>/` with an
+The site does not answer scripts, so the file has to be saved with a browser, to `data/collection/extra-data/cardlists/`. Result: `out/icons/cutouts/vector/<set>/` with an
 SVG and a transparent PNG (512 px) per symbol, and the overview `out/icons/cutouts-vector.png`. For private use, as all
 cut-outs: the symbols belong to Nintendo, Creatures and GAME FREAK.
 
@@ -23,7 +23,7 @@ import pymupdf
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "out/icons/cutouts/vector"
-LISTS = ROOT / "data/cardlists"
+LISTS = ROOT / "data/collection/extra-data/cardlists"
 LARGEST = 16  # pt; larger drawings are the page's background and logos
 SIZE = 512  # px of the PNG
 

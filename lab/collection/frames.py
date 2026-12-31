@@ -1,7 +1,7 @@
 """Which cards to load in large next, for the empty frames: the most typical ones of each kind in the catalogue that
 has fewer than ENOUGH large images. Their frames were made from the small images, with smears in the lower rows.
 
-  uv run lab/collection/frames.py [SERIES …]   # -> out/collection/frames.txt, for fetch.py cards
+  uv run lab/collection/frames.py [SERIES …]   # -> out/collection/frames.txt, for `pkmn-cards images fetch --list` (README.md)
 """
 
 from __future__ import annotations

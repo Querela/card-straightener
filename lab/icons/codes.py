@@ -13,7 +13,7 @@ overview `out/icons/cutouts-set-svg.png`: each cut-out and what is drawn from it
 A code is only about 45 px wide on the sharpest images, too small to trace. But all are built the same way: the box is
 always the same and is drawn, and the letters are a font (it looks like Futura Condensed Extra Bold). Their outlines are
 traced from the codes of the Simplified Chinese sets, which use the same font three times as large: a page of
-tcg.mik.moe that the user saved to `data/cardlists/` (the site excludes Claude). Letters that these do not have (T, K, W), or only blurred (R, 3),
+tcg.mik.moe that the user saved to `data/collection/extra-data/cardlists/` (the site excludes Claude). Letters that these do not have (T, K, W), or only blurred (R, 3),
 come from a similar free font, Oswald, which is loaded once to `out/fonts/` (OFL, 170 kB); without the page all do.
 Width, height and place of each letter are measured on the English cut-outs, and the edges of its strokes are moved until it
 is most like all its prints there; lines stay straight, corners sharp and curves smooth whatever the blurred prints show.
@@ -36,7 +36,7 @@ from vectors import FOLDER, SIZE, tile, titled
 FONTS = FOLDER.parents[1] / "fonts"
 OSWALD = "https://raw.githubusercontent.com/google/fonts/main/ofl/oswald/Oswald%5Bwght%5D.ttf"
 WEIGHT = 600
-LARGE = FOLDER.parents[2] / "data/cardlists"  # the saved page: a picture of 126 x 72 px per set
+LARGE = FOLDER.parents[2] / "data/collection/extra-data/cardlists"  # the saved page: a picture of 126 x 72 px per set
 # Where the letters are in these: names of the sets, and which letter from the left. The sharp pictures only, if there are any.
 SAMPLES = {
     "A": (r"CSAC", 2), "B": (r"CBB\dC", 1), "D": (r"CS[15]DC", 3), "E": (r"CSVE\dC", 3), "F": (r"CSFC", 2),

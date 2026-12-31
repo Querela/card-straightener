@@ -1,6 +1,6 @@
 """The set logos of TCGdex, compared with the stamps on the promo cards: where they are the same
 drawing, their transparent background gives the exact outline. Used by stamps.py; the files
-are downloaded once, by lab/collection. Not every set has one."""
+come from the card data project (`pkmn-cards images symbols`). Not every set has one."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import numpy as np
 from card_straightener.stamps import edge_map
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection"))
-from fetch import FILE_PAUSE, Http, fetch_symbol
+from common import COLLECTION
 
 SETS = dict(zip(("Scarlet & Violet", "Paldea Evolved", "Obsidian Flames", "Paradox Rift", "Temporal Forces", "Twilight Masquerade",
                  "Stellar Crown", "Surging Sparks", "Journey Together", "Sword & Shield", "Rebel Clash", "Darkness Ablaze", "Vivid Voltage",
@@ -26,7 +26,9 @@ WIDTHS = np.arange(65, 105, 0.5)  # px of the 245 px picture
 def fetch(name: str) -> np.ndarray | None:
     """The logo with its transparency (BGRA), cut to its drawing; None for a set without one."""
     path = SETS[name]
-    file = fetch_symbol(f"logos/{path.split('/')[1]}", f"en/{path}/logo", Http(pause=FILE_PAUSE))
+    # An empty file stands for a logo that TCGdex does not have.
+    files = (COLLECTION / "cache/tcgdex/logos" / f"{path.split('/')[1]}.{kind}" for kind in ("png", "webp"))
+    file = next((f for f in files if f.exists() and f.stat().st_size), None)
     img = cv2.imread(str(file), cv2.IMREAD_UNCHANGED) if file else None
     if img is None or img.ndim != 3 or img.shape[2] != 4:
         return None

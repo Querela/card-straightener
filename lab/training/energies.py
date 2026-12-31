@@ -1,8 +1,8 @@
 """Which energy cards are missing in our data? Compares the special energies linked on a saved wiki page with the metadata and the
 pictures, and lists the basic energies per set.
 
-    lab/training/.venv/bin/python lab/training/energies.py "data/webpages/Energy card (TCG) … .htm"
-    lab/training/.venv/bin/python lab/training/energies.py --register data/webpages   # basic energies we lack -> out/training/energies.json
+    lab/training/.venv/bin/python lab/training/energies.py "data/collection/extra-data/webpages/bulbapedia/Energy card (TCG) … .htm"
+    lab/training/.venv/bin/python lab/training/energies.py --register data/collection/extra-data/webpages/bulbapedia   # basic energies we lack -> out/training/energies.json
 
 The pages are saved by hand: the site does not let programs in. The pictures stay on this computer.
 """

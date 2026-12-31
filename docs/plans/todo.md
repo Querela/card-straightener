@@ -389,13 +389,20 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 ## Card collection
 
+- **Use the number endings of the Chinese gem packs** with the next update of the known cards. `small` [53](53-card-data.md)
+  <details><summary>Details</summary>
+
+  - `CBB1C` to `CBB7C` number each print: `0103/09` is card 01, print 03 of 09. So the ending differs within a set, and `lab/training/chinese.py` takes none for some of them, as it looks for one per set. The catalogue has it for each card in `tcgmikmoe.numberEnding`.
+  - The prints of a card often have the same drawing and differ in foil, stamp or the pattern behind the text, so only the number tells them apart.
+
+  </details>
 - **Check the metadata of TCGdex:** run the extraction over all cards and list the differences for review. `wish` `big`
   <details><summary>Details</summary>
 
   - Compare type, stage, rule mark, era, trainer and stamps; show the card with the places in question beside both values. A difference can be a mistake of the metadata, the image or the recognition, so sort by similarity and leave out what is known ([lab/collection](../../lab/collection/README.md)). About 24,000 small images at 0.1 s are about 40 min in one process.
 
   </details>
-- **Use the Simplified Chinese cards** (`data/tcgmikmoe`, 105 sets) also for places of the texts, set symbols and codes, and names for the metadata check. `wish`
+- **Use the Simplified Chinese cards** (`data/collection/extra-data/tcgmikmoe`, 105 sets) also for places of the texts, set symbols and codes, and names for the metadata check. `wish`
   <details><summary>Details</summary>
 
   - Which card it is, is done. A local copy made by the user, may have a few errors.
@@ -419,7 +426,7 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 - **Set codes in other languages,** such as "SVP DE". [34](34-frames-icons.md)
   <details><summary>Details</summary>
 
-  - `lab/icons/codes.py` can set any letters, but measures width and place on English cut-outs only. The Simplified Chinese codes are in `data/cardlists/` as pictures of 126 × 72 px.
+  - `lab/icons/codes.py` can set any letters, but measures width and place on English cut-outs only. The Simplified Chinese codes are in `data/collection/extra-data/cardlists/` as pictures of 126 × 72 px.
 
   </details>
 - **Stamps of *Play! Pokémon Prize Packs*:** no source with pictures; a scan or photo of a few cards would do. `photos` [34](34-frames-icons.md)
@@ -427,18 +434,6 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   <details><summary>Details</summary>
 
   - White spots beside the type on *Darkness* (Mega Evolution), grey specks beside the type of Sword & Shield (*Fire*, *Darkness*), a white piece of the line below the HP on Sun & Moon. *Base* and *e-Card* have few cards and show smears around the header, the line below the window and the bottom edge, most on *Water*.
-
-  </details>
-- **Tell the grouping project about 154 wrong images:** Japanese cards with the image of an English one. `small` [34](34-frames-icons.md)
-  <details><summary>Details</summary>
-
-  - Their set ids differ only in upper and lower case. Left out here ([common.py](../../lab/collection/common.py)).
-
-  </details>
-- **Join the grouping project (`cards-database-grouper`) with this one,** as a whole, and finish it. `big` [44](44-own-models.md)
-  <details><summary>Details</summary>
-
-  - The links between reprints and translations come from it, completed by `lab/training/link.py`. Copying only parts would leave two versions to keep in step.
 
   </details>
 - **Link the Japanese cards without a picture** to their western counterpart, by translated name, type, HP and attacks. [44](44-own-models.md)
@@ -523,7 +518,7 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   <details><summary>Details</summary>
 
   - For synthetic and more realistic test images, and for finding cards that are less than half visible.
-  - The full note is in `~/privat/pkmn/cards-database-grouper/docs/ideas.md`, section "Card style guide", where the images and metadata are.
+  - The full note is in `~/privat/pkmn/card-data/docs/plans/todo.md`, section *Larger ideas*, where the images and metadata are.
 
   </details>
 - **Finding cards on crowded tables and in video,** where cards lie on top of each other, as at card shows. `wish` `big`

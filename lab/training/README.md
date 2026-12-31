@@ -110,7 +110,7 @@ As the start of our refinement, with today's outline where it finds nothing. Cor
 
 ## New sets and languages: keeping it up to date
 
-**What comes from the grouping project** (`data/collection`, only read, only needed to make the list again): `output/cards.jsonl`, `output/fuse/all/groups.json`, and the pictures with their list (`cache/`). The app needs none of it, only `known-cards.npz`. Its code stays there, as a copy here would have to be kept in step; if the two are ever joined, then by moving it here as a whole.
+**What comes from the grouping project** (`data/collection`, only read, only needed to make the list again): the catalogue (`output/catalogue.sqlite`), and the pictures (`cache/`). The app needs none of it, only `known-cards.npz`. Its code stays there (plan [53](../../docs/plans/53-card-data.md)).
 
 New sets need no training to be recognised: their pictures only have to get into the list. All steps can be repeated and go on where they stopped. The times are for a new set of some hundred cards.
 
@@ -121,21 +121,23 @@ New sets need no training to be recognised: their pictures only have to get into
    # newest card list of TCGdex, then our copy of it (about 2 min)
    git -C cards-database pull origin master && bun src/export-cards.ts
    # list of the pictures there are, then only the missing ones
-   uv run pkmn-grouper assets fetch && uv run pkmn-grouper images fetch
+   uv run pkmn-cards assets fetch && uv run pkmn-cards images fetch
    # image features of the new pictures, then the groups
-   uv run pkmn-grouper study features && uv run pkmn-grouper meta group && uv run pkmn-grouper fuse
+   uv run pkmn-cards study features && uv run pkmn-cards meta group && uv run pkmn-cards fuse
+   # sharp pictures of English cards that TCGdex has none of
+   uv run pkmn-cards malie lists && uv run pkmn-cards catalogue build && uv run pkmn-cards malie fetch --missing
+   # all in one database; then look at what changed
+   uv run pkmn-cards catalogue build && uv run pkmn-cards mapping check
    ```
 
-2. **English pictures TCGdex lacks,** from malie.io, every 2 s ([rules](../collection/README.md)). Its sets have other names; a new one may need a line in `SETS` of `missing.py`.
+2. **Make them known here,** with those of malie.io ([rules](../collection/README.md)).
 
    ```bash
    lab/training/.venv/bin/python lab/training/gallery.py
-   uv run lab/collection/malie.py lists
-   # only counts; then the same with --load, then with --register
-   lab/training/.venv/bin/python lab/training/missing.py
+   lab/training/.venv/bin/python lab/training/missing.py --register
    ```
 
-   The Simplified Chinese cards come from a copy of tcg.mik.moe (`data/tcgmikmoe`), only if it has changed. The script stops at a series it does not know (`SERIES`). It reads from the scans how the numbers of a set end (`020/072`), but the reader drops repeated digits: compare the endings it prints for new sets with a card, and enter wrong or missing ones in `PRINTED`. When TCGdex has these sets, delete `out/training/chinese.json` and leave this out.
+   The Simplified Chinese cards come from tcg.mik.moe through the catalogue, only if there are new ones. The script reads from the scans how the numbers of a set end (`020/072`), but the reader drops repeated digits: compare the endings it prints for new sets with a card, and enter wrong or missing ones in `curated/number-endings.yaml` of the card data project. When TCGdex has these sets, delete `out/training/chinese.json` and leave this out.
 
    ```bash
    PYTHONPATH=out/cardcorpus/code/scanner lab/training/.venv/bin/python lab/training/chinese.py

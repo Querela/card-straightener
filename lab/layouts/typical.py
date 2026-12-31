@@ -1,6 +1,6 @@
 """The list of large images worth having: the most typical cards of the frequent kinds of every era.
 
-  uv run lab/layouts/typical.py  ->  out/layouts/typical.txt, for lab/collection/fetch.py cards
+  uv run lab/layouts/typical.py  ->  out/layouts/typical.txt, for `pkmn-cards images fetch --list` (lab/collection/README.md)
 """
 
 from __future__ import annotations

@@ -12,8 +12,9 @@ from collections import Counter, defaultdict
 
 import numpy as np
 from art_train import cards as pictured, load_index
+from common import records
 from export_identity import MODELS
-from gallery import COLLECTION, art, cards, chinese, drawings, extra, listed, pictures
+from gallery import art, cards, chinese, drawings, extra, listed, pictures
 
 
 ENOUGH = 0.85  # likeness
@@ -68,24 +69,22 @@ def main() -> None:
         columns["drawing"].append(0 if uid not in drawings() else drawn.setdefault(drawings()[uid], len(drawn) + 1))  # 0: on this card only
         columns["art"].append(arts.setdefault(art(uid), len(arts)))
 
-    with (COLLECTION / "output" / "cards.jsonl").open() as f:
-        for line in f:
-            d = json.loads(line)
-            if d["_type"] != "card" or d["uid"] in uids or "/tcgp/" in d["uid"]:  # tcgp: only in the app, not on paper
-                continue
-            c, s, uid = d["card"], d["set"], d["uid"]
-            uids[uid] = len(uids)
-            serie = s["serie"]
-            add("set", {"id": s["id"], "name": s.get("name"), "total": (s.get("cardCount") or {}).get("official"), "date": s.get("releaseDate"),
-                        "serie": serie["id"], "serie_name": serie.get("name"), "asian": uid.startswith("data-asia")})
-            add("names", c.get("name") or {})
-            names = c.get("name") or {}
-            add("english", names.get("en") or next((english[n] for n in names.values() if n in english), None))
-            add("kind", [c["category"], c.get("trainerType") or c.get("energyType")])
-            for column, key in (("stage", "stage"), ("suffix", "suffix"), ("rarity", "rarity"), ("types", "types")):
-                add(column, c.get(key))
-            add("pictures", sorted(shown[uid]))
-            place(uid, str(d["localId"]))
+    for card in records():
+        c, s, uid = card.meta, card.set, card.uid
+        if "/tcgp/" in uid:  # only in the app, not on paper
+            continue
+        uids[uid] = len(uids)
+        serie = s["serie"]
+        add("set", {"id": s["id"], "name": s.get("name"), "total": (s.get("cardCount") or {}).get("official"), "date": s.get("releaseDate"),
+                    "serie": serie["id"], "serie_name": serie.get("name"), "asian": uid.startswith("data-asia")})
+        names = c.get("name") or {}
+        add("names", names)
+        add("english", names.get("en") or next((english[n] for n in names.values() if n in english), None))
+        add("kind", [c["category"], c.get("trainerType") or c.get("energyType")])
+        for column, key in (("stage", "stage"), ("suffix", "suffix"), ("rarity", "rarity"), ("types", "types")):
+            add(column, c.get(key))
+        add("pictures", sorted(shown[uid]))
+        place(uid, card.number)
     for e in chinese():
         c, uid = e["card"], e["uid"]
         uids[uid] = len(uids)

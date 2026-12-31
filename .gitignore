@@ -19,17 +19,8 @@ dist/
 data/pens/*
 !data/pens/ohuhu-kahuku-120.json
 
-# link to the local card collection (lab/collection)
+# link to the card data project beside this one (lab/collection)
 data/collection
-
-# link to a local copy of Simplified Chinese cards, images and data (made by the user)
-data/tcgmikmoe
-
-# card lists (PDF) saved from pokemon.com (lab/icons/checklist.py)
-data/cardlists/
-
-# various miscellaneous informational webpages
-data/webpages/
 
 # examples (not included due to copyright)
 examples/*.png
