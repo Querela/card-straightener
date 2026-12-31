@@ -448,6 +448,15 @@
 }
 
 .combo-button__label .menu-icon { margin-right: 0; }
+.combo-button__state { display: none; }
+
+/* the icon takes the place of the words, but only if the toolbar does not fit otherwise (`fitToolbar`); on a phone it scrolls */
+@media (min-width: 801px) {
+  .toolbar--tight .combo-button__words { display: none; }
+  .toolbar--tight .combo-button__state { display: inline; }
+}
+
+.combo-button__state .menu-icon { margin: 0 0 0 4px; }
 
 /* all lines of the explanation start below the name: the drawings differ in width, so their left edges are no line to align with */
 .combo-button__option-label:has(> .menu-icon) + .combo-button__option-text { padding-left: 28px; /* the icon and its margin */ }

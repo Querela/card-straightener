@@ -197,6 +197,12 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   return { menu, open, setItems };
 }
 
+/** Words on a button give way to an icon, but only if the toolbar does not fit with them. After each change of a label. @param {HTMLElement} toolbar */
+function fitToolbar(toolbar) {
+  toolbar.classList.remove('toolbar--tight');
+  if (toolbar.scrollWidth > toolbar.clientWidth) toolbar.classList.add('toolbar--tight');
+}
+
 /**
  * One menu for many objects, e.g. the ⋮ of the rows of a list, whose buttons may be drawn again at any time.
  * @param {string} name its data-combo @param {string} label
@@ -361,7 +367,7 @@ function createComboButton(root, opts) {
     value = v;
     const o = opts.options.find((x) => x.value === v) || opts.options[0];
     // only when it changes: replacing the label while the button is pressed loses the click
-    const html = opts.list ? menuIcon(root.dataset.combo || '', o.value) + esc(o.label) : `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(name)}${about && ` ${about}`}:</span> ${esc(o.label)}`;
+    const html = opts.list ? menuIcon(root.dataset.combo || '', o.value) + esc(o.label) : `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(name)}${about && ` ${about}`}${about ? '' : ':'}</span>${about ? `<span class="combo-button__words"><span class="combo-button__label">:</span> ${esc(o.label)}</span><span class="combo-button__state">${menuIcon(root.dataset.combo || '', o.value)}</span>` : ` ${esc(o.label)}`}`;
     if (html !== shownLabel) { shownLabel = html; main.innerHTML = html; }
     main.title = opts.list ? `${opts.label}: ${o.title || o.label}` : opts.split ? `${opts.label} ${o.label}: ${o.title || ''}${keyHint}. ▾ for ${opts.more || 'other options'}.`
       : `${opts.label}: ${o.title || o.label}. Click for the next option${keyHint}.`;
@@ -379,7 +385,7 @@ function createComboButton(root, opts) {
     if (off) open(false);
   }
   /** Other entries, for a choice that depends on something else, and what that is.
-   * @param {typeof opts.options} options @param {string} [label] for the tooltip @param {string} [icon] HTML, on the button after its label, which stays */
+   * @param {typeof opts.options} options @param {string} [label] for the tooltip @param {string} [icon] HTML, on the button after its label, which stays; if the toolbar is too narrow, the icon of the entry replaces its words (`fitToolbar`) */
   function setOptions(options, label = opts.label, icon = '') {
     if (label !== opts.label) {
       opts.label = label;
@@ -1113,6 +1119,6 @@ function createMeasurePanel(root, onAction, texts) {
   };
 }
 
-export { $, $$, esc, htmlUpdater, LIBRARY, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
+export { $, $$, esc, fitToolbar, htmlUpdater, LIBRARY, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
   createMeasurePanel, createMiniPreview, createModeSwitch, createObjectMenu, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyLabel, updateBusyRing,
   createSettingHelp, settingHelp, settingName, settingRow };

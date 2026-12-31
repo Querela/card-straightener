@@ -348,6 +348,10 @@ def main() -> int:
         page.evaluate("() => localStorage.clear()")
         page.reload()
 
+        try:  # greyed out with the first drawing
+            page.wait_for_selector('[data-combo="save"] [data-role="main"]:disabled', timeout=5000)
+        except PlaywrightTimeout:
+            pass
         check("nothing to save without a picture", page.locator('[data-combo="save"] [data-role="main"]').is_disabled())
         page.locator('[data-role="file"]').set_input_files(str(args.image))
         r = wait_result(page)

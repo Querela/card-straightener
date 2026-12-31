@@ -10,7 +10,7 @@ the web code, and the list of unused code (scripts/unused.py, a recommendation t
   # parts by a piece of their name; what would run and why
   uv run scripts/run_tests.py cards e2e_library/page
   uv run scripts/run_tests.py --changed --browser --list
-  # what the last run left open, with up to 2 hours of waiting for free memory
+  # what the last run left open, with up to 2 hours of waiting: only if memory will get free by itself, such as after a training
   uv run scripts/run_tests.py --resume --wait 2h
   # options of pytest: one pytest process for tests/python, then the web tests, one after the other
   uv run scripts/run_tests.py -k bleed

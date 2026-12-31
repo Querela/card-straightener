@@ -525,8 +525,16 @@ def presets(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.keyboard.press("Escape")
     choose(page, "view", "light")  # the longest labels
     choose(page, "mirror", "y")
+    words = lambda: page.locator('.toolbar [data-combo="mirror"] .combo-button__words').is_visible()  # noqa: E731
+    page.set_viewport_size({"width": 1400, "height": 760})
+    page.wait_for_function("() => !document.querySelector('.toolbar--tight')")
+    check("presets: with room, Mirror says it in words", words())
+    page.set_viewport_size({"width": 1280, "height": 760})
+    page.evaluate("() => { document.documentElement.style.setProperty('--font', '\"DejaVu Sans\", Verdana, sans-serif'); dispatchEvent(new Event('resize')); }")  # a wide one, as in CI: other computers have other fonts
     fits = page.evaluate("() => { const t = document.querySelector('.toolbar'); return [t.scrollWidth, t.clientWidth, !document.querySelector('[data-combo=mirror]').hidden]; }")
-    check("presets: the toolbar still fits, with a long name, the longest view and Mirror", fits[0] <= fits[1] and fits[2], str(fits))
+    check("presets: the toolbar still fits, with a long name, the longest view and Mirror", fits[0] <= fits[1] and fits[2] and not words(), str(fits))
+    page.evaluate("() => document.documentElement.style.removeProperty('--font')")
+    page.evaluate("() => dispatchEvent(new Event('resize'))")
     choose(page, "mirror", "off")
     choose(page, "view", "result")
 

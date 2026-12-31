@@ -4,7 +4,7 @@
  * (engine.js); settings.js has the settings, stage.js the picture, panel.js the side panel.
  */
 import {
-  acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createModeSwitch, createSidePanel, createStatusBar, createToasts, esc, updateBusyLabel, updateBusyRing,
+  acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createModeSwitch, createSidePanel, createStatusBar, createToasts, esc, fitToolbar, updateBusyLabel, updateBusyRing,
 } from '../ui/components.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory, same } from '../lib/history.js';
@@ -1013,6 +1013,7 @@ function render() {
   });
   const partly = loading && s.progress > 0 && s.progress < 1;
   updateBusyRing($('[data-role="ring"]'), { busy: working || fetching, pct: partly ? Math.round(100 * s.progress) : null });
+  fitToolbar($('.toolbar'));
 
   // stage
   $('[data-role="empty"]').hidden = !!card;
@@ -1114,6 +1115,7 @@ $('[data-role="palette-file"]').addEventListener('change', (/** @type {Event} */
   input.value = '';
 });
 
+addEventListener('resize', () => fitToolbar($('.toolbar')));
 addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (document.querySelector('dialog[open]')) return;

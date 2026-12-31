@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.27.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.27.1). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -73,7 +73,7 @@ wide (from 801 px)                                        phone (up to 800 px)
 | Width | What changes |
 | --- | --- |
 | Above 1500 px | Nothing: the normal size. |
-| 801 to 1500 px | The toolbar gets smaller text and gaps, and the connection chip shows only its dot, so that everything fits at 1280 px. A long file name gives way first, if need be completely. |
+| 801 to 1500 px | The toolbar gets smaller text and gaps, and the connection chip shows only its dot, so that everything fits at 1280 px. A long file name gives way first, if need be completely, and only if that is not enough, *Mirror* in line art shows its choice as an icon instead of in words (`fitToolbar`). The user's desktop is the baseline: Firefox on Windows, 1280 px. There the labels stay readable, not as short as possible. Fonts differ between computers, so check with a wide one, too (DejaVu Sans). The pages use the system font on purpose: Segoe UI must not be shipped with a web page, and on Windows it is there anyway. |
 | Up to 800 px (phones) | The side panel moves below the picture, 42 % of the window high, and folds down to a row of tabs; its arrow points down or up. The toolbar scrolls sideways. Rows of settings get higher. The step bar becomes a tab of the side panel. |
 
 Nothing is left out on a phone: every function stays, at another place if needed. The only wide layout inside a dialog is the help, with two columns from 900 px.
