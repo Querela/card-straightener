@@ -91,6 +91,21 @@ const palettes = {
   generateBundle() { this.emitFile({ type: 'asset', fileName: 'palettes.json', source: palettesInfo() }); },
 };
 
+/** The example app of the component gallery is a page in a folder that has the paths of a page in src/web/, with a `<base>`.
+ * Vite ignores that tag: it looks for the files beside the page and writes their addresses from there. So the paths lead out
+ * of the folder while it reads the page, and start at the base again in the result. */
+const EXAMPLE = 'gallery/layout.html';
+/** @param {'pre' | 'post'} order @param {(html: string) => string} change */
+const examplePaths = (order, change) => ({
+  name: `card-straightener-example-${order}`,
+  apply: 'build',
+  transformIndexHtml: { order, handler: (html, ctx) => (ctx.path.endsWith(EXAMPLE) ? change(html) : html) },
+});
+const example = [
+  examplePaths('pre', (html) => html.replace(/ (href|src)="((?:ui|gallery)\/|favicon)/g, ' $1="../$2')),
+  examplePaths('post', (html) => html.replace(/ (href|src)="\.\.\/(?=[\w.])/g, ' $1="./')),
+];
+
 const background = '#16171b'; // --color-bg in ui/base.css
 
 /** The installable app (PWA): manifest, service worker, offline. Only the build gets them: the plugin adds
@@ -135,7 +150,7 @@ const pwa = VitePWA({
   workbox: {
     // everything the pages need, precached on install (not the source maps, not the browser detection)
     globPatterns: ['**/*.{html,js,css,svg,png,webmanifest,json,txt}'], // json, txt: about, offline.json, palettes.json, third-party list, license texts
-    globIgnores: ['pyodide/**', 'ort/**', 'models/**'],
+    globIgnores: ['pyodide/**', 'ort/**', 'models/**', 'components.html', 'gallery/**', 'assets/{components,layout}-*'], // the gallery is for developers, online only
     navigateFallback: null, // real pages, no single-page routing
     cleanupOutdatedCaches: true,
     // The share target's POST handler, before Workbox's routes. With its hash in the address: otherwise a phone could
@@ -161,13 +176,14 @@ export default defineConfig({
     sourcemap: true,
     modulePreload: { polyfill: false }, // every current browser has modulepreload
     rollupOptions: {
-      input: { index: web('index.html'), picker: web('picker.html'), bleed: web('bleed.html'), lineart: web('lineart.html'), info: web('info.html'), library: web('library.html') },
+      input: { index: web('index.html'), picker: web('picker.html'), bleed: web('bleed.html'), lineart: web('lineart.html'), info: web('info.html'), library: web('library.html'),
+        components: web('components.html'), layout: web(EXAMPLE) }, // the component gallery, linked from no app
       // the code that the pages share (lib/, ui/ with its styles) as one chunk named for what it is. Rolldown keeps its
       // namespace helper (for the window.CS hook's `import * as`) in a tiny rolldown-runtime chunk of its own.
       output: { manualChunks: (id) => (/\/src\/web\/(lib|ui)\//.test(id) ? 'shared' : undefined) },
     },
   },
-  plugins: [about, palettes, offlineBundle, pwa],
+  plugins: [about, palettes, offlineBundle, ...example, pwa],
   // the detection worker: new Worker(new URL('./worker.js', import.meta.url), {type: 'module'}) in detect/client.js
   worker: { format: 'es' },
   // npm run dev: the API of a running `card-straightener webapp` (default port 8765).

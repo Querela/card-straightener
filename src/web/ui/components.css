@@ -449,6 +449,11 @@
 
 .combo-button__label .menu-icon { margin-right: 0; }
 
+/* all lines of the explanation start below the name: the drawings differ in width, so their left edges are no line to align with */
+.combo-button__option-label:has(> .menu-icon) + .combo-button__option-text { padding-left: 28px; /* the icon and its margin */ }
+.combo-button__menu:has(.combo-button__option-label > .menu-icon) .combo-button__note { padding-left: 52px; /* the same line: 24 px of an entry, and the icon */ }
+.combo-button__menu:has(.combo-button__option-label > .menu-icon) { max-width: min(348px, 92vw); /* the same room for the text as without icons */ }
+
 /* ==========================================================================
    Block: backend-group — backend buttons, underlined in the connection colour
    ========================================================================== */

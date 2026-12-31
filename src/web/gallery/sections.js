@@ -114,7 +114,7 @@ export const SECTIONS = [
   },
   {
     id: 'combo', name: 'Combo button and split button',
-    when: 'Combo: a click takes the next of a few modes, <code>▾</code> lists all with an explanation each. Split: a click runs the shown action, <code>▾</code> lists its variants. The label is muted, the value is not. Icons come from the app’s table under the name in <code>data-combo</code>.',
+    when: 'Combo: a click takes the next of a few modes, <code>▾</code> lists all with an explanation each. Split: a click runs the shown action, <code>▾</code> lists its variants. The label is muted, the value is not. In a list of more than about ten entries, <code>group</code> sets headings and turns the explanations into tooltips; a <code>note</code> stands below a name that does not explain itself. Icons come from the app’s table under the name in <code>data-combo</code>.',
     html: row('combo', combo('aid')) + row('split', combo('export')) + row('disabled', combo('place')) + REPORT,
     code: `const view = createComboButton(root, { label: 'View', key: 'V', options: [{ value: 'result', label: 'Result', title: 'The drawing' }], onSelect });
 createComboButton(root, { label: 'Save', split: true, more: 'other files', options, onSelect });
@@ -126,7 +126,8 @@ view.set('result');   view.setDisabled(true);`,
           { value: 'inside', label: 'Fade card', title: 'Darkens the card' }], onSelect: set,
       });
       createComboButton($(demo, '[data-combo="export"]'), {
-        label: 'Save', split: true, options: [{ value: 'png', label: 'PNG', title: 'The picture' }, { value: 'json', label: 'JSON', title: 'The points' }],
+        label: 'Save', split: true, options: [{ group: 'Picture', value: 'png', label: 'PNG', title: 'The picture' }, { group: 'Data', value: 'json', label: 'JSON', title: 'The points of the edges, to go on later' },
+          { group: 'Data', value: 'settings', label: 'Settings', title: 'All settings as JSON. Open the file to use them again', note: 'JSON, open it to use them again' }],
         onSelect: (v) => report(demo, `Saved as ${v} (not really)`),
       });
       createComboButton($(demo, '[data-combo="place"]'), { label: 'Add', options: FRUIT, onSelect: () => {} }).setDisabled(true);

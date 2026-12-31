@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.26.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.26.1). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -19,7 +19,7 @@ The feedback comes from one person, the project owner, using the apps mostly wit
 
 **Character.** Every app is a tool with one work area: one picture, and everything else serves it. The page is exactly as large as the window and does not scroll. The picture fills it, the bars around it are thin and dark, and every control has its fixed place, so that a new app feels familiar at once. The corner picker is the baseline.
 
-To try it out: the first section of the **component gallery**, `components.html`, shows this layout as a small working app, wide and on a phone, with the same numbers. It is local only (`card-straightener webapp` or `npm run dev`). The gallery also has every shared control; use one of them before drawing a new one.
+To try it out: the first section of the **component gallery**, `components.html`, shows this layout as a small working app, wide and on a phone, with the same numbers. It is [online](https://querela.github.io/card-straightener/components.html) and local (`card-straightener webapp` or `npm run dev`), but no app links to it. The gallery also has every shared control; use one of them before drawing a new one.
 
 ```
 wide (from 801 px)                                        phone (up to 800 px)
@@ -117,7 +117,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Domain colours** (the four card edges) are tokens too, and mean the same thing everywhere: on the canvas, buttons, legends and the icon. They are never used for status.
 - **Drawing on photos:** give lines and text a dark outline so they stay visible on any background. Solid lines are the user's or the result, dashed lines are a reference or a hint, and hollow markers are secondary points.
 - **Icons on buttons** only where the meaning is common (undo, eye, ruler, `?`, `i`), always with a tooltip that names the action and its key.
-- **Icons in menus** (21 × 14 px, [ui/icons.js](../src/web/ui/icons.js)) stand in front of an entry's name, never instead of it, and the description starts at the icon's left edge. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The same thing has the same icon in every app (PNG, SVG and JSON files, whatever the entry is called); such a drawing belongs in `ui/icons.js`, and the picker's version is the baseline. In the undo list a changed setting has the icon of its control (slider, switch on or off, list; `settingIcon`), a mark or an edge the icon of what was done to it, and removing never looks like adding. The help uses the same icons next to the names.
+- **Icons in menus** (21 × 14 px, [ui/icons.js](../src/web/ui/icons.js)) stand in front of an entry's name, never instead of it, and all lines of the description start below the name, not below the icon: the drawings differ in width, so their left edges do not line up. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The same thing has the same icon in every app (PNG, SVG and JSON files, whatever the entry is called); such a drawing belongs in `ui/icons.js`, and the picker's version is the baseline. In the undo list a changed setting has the icon of its control (slider, switch on or off, list; `settingIcon`), a mark or an edge the icon of what was done to it, and removing never looks like adding. The help uses the same icons next to the names.
 - **In help texts** a box is a button, drawn as it looks in the app, a key cap is a key, and an icon with a name in italics is a menu entry. The boxes must not make a line higher. Boxes around menu entries, tabs and fields as well were too busy.
 
 ## Controls
@@ -127,7 +127,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Run an action | Button; `…` if a dialog follows | *Open…* |
 | Two or three work modes of one app that share the open picture, but differ in what a click does and in the side panel | Mode switch (`createModeSwitch`): all modes visible, left of the view group, key `A`. Controls of the other mode are hidden, and their keys do nothing. What is true for the picture is shared between the modes, what is a matter of taste is not. What only changes the view is no mode, and what needs another picture is another app | *Line art* / *Analysis* |
 | Step through a few modes | Combo button: a click takes the next one, `▾` lists all | *Aid: Fade outside* |
-| An action with variants | Split button: a click runs the shown one, `▾` lists the others | *Save: PNG* |
+| An action with variants | Split button: a click runs the shown one, `▾` lists the others. More than about ten: headings as in a checklist (`group`), all explanations as tooltips, and a subtitle (`note`) only where the name does not explain itself, as a touch screen shows no tooltips | *Save: PNG*, with headings in line art |
 | Several independent switches | Button with a checklist. If several entries are usually changed together, the list stays open. More than about ten entries: headings, and one line each with the explanation as a tooltip, so that the list fits on the screen (`group`). | the eye, *Adopt* |
 | Hide what is drawn over the picture | The eye beside the ruler, with the key `H`: open or struck through. `▾` with a checklist only if there are several things to hide | picker, card info and line art, there also for what is laid over on request (guides) |
 | A number | Input with its unit, or a slider with its value. `↺` appears only when the value differs from the default. | *Margin*, *Smoothing* |

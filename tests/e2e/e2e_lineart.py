@@ -558,6 +558,22 @@ def analysis(page: Page, url: str, image: Path, shots: Path | None) -> None:
     name, data = saved(page, "shown.png")
     check("analysis: the card is saved as it is", (got := np.asarray(Image.open(io.BytesIO(data)).convert("RGB")).astype(int)).shape == card.shape and abs(got - card).max() <= 1, name)  # 1: rounding of half clear pixels
     check("analysis: the save button does what the mode shows", "Picture as shown" in page.inner_text('[data-combo="save"] [data-role="main"]'))
+    # the long list of Save has headings, tooltips, and a subtitle only where the name needs one
+    page.click('.toolbar [data-combo="save"] [data-role="toggle"]')
+    menu = page.locator(".combo-button__menu:not([hidden])")
+    if shots:
+        page.screenshot(path=str(shots / "lineart-save.png"))
+    heads, entries = menu.locator(".combo-button__heading").all_text_contents(), menu.locator("[data-value]")
+    check("save: the list has headings", heads == ["Drawing", "Shading and composition", "Colour analysis", "This page"] and entries.count() == 18, f"{heads} {entries.count()}")
+    noted = entries.evaluate_all("(list) => list.filter((e) => e.querySelector('.combo-button__option-text')).map((e) => e.dataset.value)")
+    check("save: tooltips, and subtitles only where needed", entries.evaluate_all("(list) => list.every((e) => e.title)") and noted == ["light.png", "study_planes.png", "picks.json", "shown.png", "settings"], str(noted))
+    aligned = """(list) => list.every((e) => { const at = (n) => { const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()].map((x) => x.left); };
+        const text = e.querySelector('.combo-button__option-text'); return !text || at(text).every((x) => Math.abs(x - at(e.querySelector('.combo-button__option-label').lastChild)[0]) < 1); })"""
+    check("save: every line of a subtitle starts below the name", entries.evaluate_all(aligned))
+    menu.evaluate("(m) => m.scrollTo(0, m.scrollHeight)")
+    box, last, size = menu.bounding_box(), entries.last.bounding_box(), menu.evaluate("(m) => [m.scrollHeight, m.clientHeight]")
+    check("save: the last entry can be reached", box["y"] >= 0 and box["y"] + box["height"] <= 760 and last["y"] + last["height"] <= box["y"] + box["height"] + 1, f"{box} {last} {size}")
+    page.keyboard.press("Escape")
     if shots:
         page.screenshot(path=str(shots / "lineart-analysis.png"))
 

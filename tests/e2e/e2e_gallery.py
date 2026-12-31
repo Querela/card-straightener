@@ -146,6 +146,12 @@ def main() -> int:
         page.click('#combo [data-combo="aid"] [data-role="toggle"]')
         page.click('.combo-button__menu:not([hidden]) [data-value="inside"]')
         check("combo button: the list chooses", says(page, "combo", "Aid: inside"))
+        page.click('#combo [data-combo="export"] [data-role="toggle"]')
+        menu = page.locator('.combo-button__menu:not([hidden])')
+        menu.locator(".combo-button__heading", has_text="Data").click()
+        check("split button: a heading cannot be chosen", menu.count() == 1 and says(page, "combo", "Aid: inside"))
+        menu.locator('[data-value="settings"]').click()
+        check("split button: an entry below a heading can", says(page, "combo", "Saved as settings (not really)") and "Settings" in page.inner_text('#combo [data-combo="export"] [data-role="main"]'))
         page.click('#mode [data-value="look"]')
         check("mode switch: a click chooses", says(page, "mode", "Mode: look"))
         page.keyboard.press("ArrowRight")  # after the last one comes the first

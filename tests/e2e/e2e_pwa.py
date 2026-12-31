@@ -125,6 +125,26 @@ def home(page, url: str, name: str) -> None:
     check(f"{name} forwards the old address of shared pictures to the library", True, page.url)
 
 
+def gallery(browser, url: str) -> None:
+    """The component gallery is in the build with its example app, but no part of the offline app, and nothing links to it."""
+    page = browser.new_page()
+    bad: list[str] = []
+    page.on("response", lambda r: bad.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+    page.on("pageerror", lambda e: bad.append(str(e)))
+    page.goto(url + "components.html")
+    page.wait_for_function("() => window.CS && CS.gallery")
+    for name in ("wide", "phone"):
+        frame = page.locator(f'[data-frame="{name}"]').element_handle().content_frame()
+        frame.wait_for_function("() => window.CS && document.querySelector('.combo-button__main') && getComputedStyle(document.querySelector('.toolbar')).display === 'flex'")
+    check("gallery: it works in the build, with the example app", not bad, str(bad))
+    page.close()
+    named = re.compile(r"components\.html|gallery/|assets/(components|layout)-")
+    check("gallery: it is not kept for offline use", not named.search((DIST / "sw.js").read_text()))
+    pages = [p for p in (*DIST.glob("*.html"), DIST / "manifest.webmanifest", *DIST.glob("assets/shared-*.js")) if p.name != "components.html"]
+    linked = [p.name for p in pages if "components.html" in p.read_text()]
+    check("gallery: nothing links to it", not linked, str(linked))
+
+
 def share_target(page, url: str, manifest: dict, ctx) -> None:
     """The share target: the manifest entry, and shared files arriving in the library (also offline)."""
     st = manifest.get("share_target") or {}
@@ -135,8 +155,6 @@ def share_target(page, url: str, manifest: dict, ctx) -> None:
 
     page.goto(url + "picker.html")
     page.wait_for_function("() => !!navigator.serviceWorker.controller", timeout=10000)
-    gallery = [page.evaluate("(u) => fetch(u).then((r) => r.status)", url + p) for p in ("components.html", "gallery/layout.html")]
-    check("the build leaves the component gallery out", gallery == [404, 404], str(gallery))
     share(page, [("shared-a.png", 63, 88, "image/png")])
     page.wait_for_selector("dialog[open]")
     check("share target: one picture asks for the app", "Open shared-a.png" in page.inner_text("dialog[open]"))
@@ -193,6 +211,7 @@ def main() -> int:
         shutil.copytree(DIST, site)
         with StaticServer(site) as url, sync_playwright() as pw:
             browser = pw.chromium.launch()
+            gallery(browser, url)
             ctx = browser.new_context(viewport={"width": 1300, "height": 850})
             page = ctx.new_page()
             # static mode: /api/ping answers 404 and the default backend address is probed; offline, requests fail

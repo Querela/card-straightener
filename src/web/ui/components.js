@@ -259,13 +259,26 @@ function createHistoryButton(root, getSteps, onJump) {
 }
 
 /**
+ * Entries of a list from the options of a button. With `group` there is a heading above the first of the entries with the same one,
+ * the `title` becomes a tooltip, and only a `note` stands below the name, so that a long list stays short.
+ * @template {{value: string, label: string, title?: string, group?: string, note?: string}} T
+ * @param {T[]} options @param {(option: T) => {mod?: string, check?: boolean, icon?: string}} look what else an entry has
+ */
+function listItems(options, look) {
+  return options.flatMap((o, i) => {
+    const item = { value: o.value, label: o.label, ...(o.group ? { tip: o.title, text: o.note } : { text: o.title }), ...look(o) };
+    return o.group && o.group !== options[i - 1]?.group ? [{ value: '', label: o.group, mod: 'heading' }, item] : [item];
+  });
+}
+
+/**
  * A button with a checklist: the button turns on the first entry, ▾ lists all entries with
  * their state (a check mark), and picking one switches it on or off, independently of the others.
  * @param {HTMLElement} root an empty .combo-button element
- * @param {{label: string, title: string, options: {value: string, label: string, title: string, group?: string}[],
+ * @param {{label: string, title: string, options: {value: string, label: string, title: string, group?: string, note?: string}[],
  *   isChecked: (value: string) => boolean, onMain?: () => void, onToggle: (value: string) => void,
  *   mainHTML?: string, mainAction?: string, keepOpen?: boolean, showValue?: boolean}} opts
- *   `group`: a heading above the first of the entries with the same one, which then have their `title` as a tooltip; `showValue`: the button says after its label what is on; `mainHTML`: an icon instead of the label; `mainAction`: the main part's data-action (the toolbar's handler runs it,
+ *   `group`, `note`: see `listItems`; `showValue`: the button says after its label what is on; `mainHTML`: an icon instead of the label; `mainAction`: the main part's data-action (the toolbar's handler runs it,
  *   instead of `onMain`); `keepOpen`: the list stays open while entries are switched
  */
 function createCheckButton(root, opts) {
@@ -276,9 +289,9 @@ function createCheckButton(root, opts) {
   const main = $(root, '[data-role="main"]');
   const toggle = $(root, '[data-role="toggle"]');
   main.title = opts.title;
-  const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.flatMap((o, i) => {
-    const on = opts.isChecked(o.value), item = { value: o.value, label: o.label, [o.group ? 'tip' : 'text']: o.title, mod: on ? 'selected' : undefined, check: on, icon: menuIcon(root.dataset.combo || '', o.value) };
-    return o.group && o.group !== opts.options[i - 1]?.group ? [{ value: '', label: o.group, mod: 'heading' }, item] : [item];
+  const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => listItems(opts.options, (o) => {
+    const on = opts.isChecked(o.value);
+    return { mod: on ? 'selected' : undefined, check: on, icon: menuIcon(root.dataset.combo || '', o.value) };
   }), undefined, opts.keepOpen);
   if (opts.onMain) main.addEventListener('click', opts.onMain);
   /** @param {boolean} off */
@@ -306,8 +319,8 @@ function createCheckButton(root, opts) {
  * option; choosing one in the list runs it and makes it the default); with `list`, a choice in a side panel
  * that replaces a select to show icons (click = open the list; no label on the button, the row has it).
  * @param {HTMLElement} root an empty .combo-button element
- * @param {{label: string, options: {value: string, label: string, title?: string}[], onSelect: (value: string) => void, onMain?: (value: string) => void, key?: string, split?: boolean, list?: boolean, more?: string}} opts
- *   `onMain`: the main part runs this instead (e.g. a toggle), the list still chooses
+ * @param {{label: string, options: {value: string, label: string, title?: string, group?: string, note?: string}[], onSelect: (value: string) => void, onMain?: (value: string) => void, key?: string, split?: boolean, list?: boolean, more?: string}} opts
+ *   `group`, `note`: see `listItems`; `onMain`: the main part runs this instead (e.g. a toggle), the list still chooses
  */
 function createComboButton(root, opts) {
   const keyHint = opts.key ? ` (${opts.key})` : '';
@@ -323,7 +336,7 @@ function createComboButton(root, opts) {
     opts.onSelect(v);
   });
   const { menu, open } = popup;
-  const list = () => popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title, icon: menuIcon(root.dataset.combo || '', o.value) })));
+  const list = () => popup.setItems(listItems(opts.options, (o) => ({ icon: menuIcon(root.dataset.combo || '', o.value) })));
   list();
 
   main.addEventListener('click', () => {
