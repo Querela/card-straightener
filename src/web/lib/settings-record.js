@@ -5,14 +5,15 @@
 import { differences } from './maker.js';
 
 /** @typedef {import('./maker.js').Maker} Maker */
-/** @typedef {{app: 'bleed' | 'lineart', maker: Maker, name: string, sha256: string, size: [number, number], created: string, settings: Record<string, any>}} SettingsRecord */
+/** @typedef {{app: 'bleed' | 'lineart', maker: Maker, name: string, sha256: string, size: [number, number], created: string, settings: Record<string, any>, view?: Record<string, any>}} SettingsRecord
+ *   view: what the page showed (line art: ../lineart/analysis/studies.js); it does not change the result */
 
 /**
  * All settings with their values, also those that are defaults, since a default may change.
  * @param {'bleed' | 'lineart'} app @param {{name: string, sha256: string, size: [number, number]}} image the picture that they are for
- * @param {Record<string, any>} settings @param {Maker} maker @returns {SettingsRecord}
+ * @param {Record<string, any>} settings @param {Maker} maker @param {Record<string, any>} [view] @returns {SettingsRecord}
  */
-const settingsRecord = (app, image, settings, maker) => ({ app, maker, ...image, created: new Date().toISOString(), settings });
+const settingsRecord = (app, image, settings, maker, view) => ({ app, maker, ...image, created: new Date().toISOString(), settings, ...(view ? { view } : {}) });
 
 /**
  * What the page says after it has taken settings over.

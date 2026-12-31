@@ -1,6 +1,6 @@
 # Approach
 
-How a photo becomes a flat card image, and which design choices matter. Module names refer to `src/card_straightener/`. The figures are schematic (drawn by [scripts/doc_figures.py](../scripts/doc_figures.py)); each names the debug-grid tiles that show the step on a real photo (`uv run card-straightener extract PHOTO --debug`). How the final outline can be described by points, curves or a mesh is in [outline.md](outline.md); what covers the card (fingers, stands) in [occlusion.md](occlusion.md).
+How a photo becomes a flat card image, and which design choices matter. For a shorter overview with a chart of how the steps depend on each other, start with [extraction-methods.md](extraction-methods.md); this page has the details. Module names refer to `src/card_straightener/`. The figures are schematic (drawn by [scripts/doc_figures.py](../scripts/doc_figures.py)); each names the debug-grid tiles that show the step on a real photo (`uv run card-straightener extract PHOTO --debug`). How the final outline can be described by points, curves or a mesh is in [outline.md](outline.md); what covers the card (fingers, stands) in [occlusion.md](occlusion.md).
 
 ![The steps from photo to card and their debug-grid tiles](img/pipeline-overview.svg)
 

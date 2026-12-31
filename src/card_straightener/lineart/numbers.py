@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Sequence
 from xml.sax.saxutils import escape
 
 import cv2
@@ -370,8 +371,8 @@ def _legend(n: Numbers, width: int, px: float, legend: Legend | None, numbered: 
     return entries, round((10 + LEGEND * -(-len(used) // columns)) * px)
 
 
-def svg(n: Numbers, px: float = 1.0, dpi: float = 300, legend: Legend | None = None, painted: bool = False, numbered: bool = True) -> str:
-    """The page to paint, with the solution as a group (`colours`) that is hidden unless `painted`."""
+def svg(n: Numbers, px: float = 1.0, dpi: float = 300, legend: Legend | None = None, painted: bool = False, numbered: bool = True, hints: Sequence[str] = ()) -> str:
+    """The page to paint, with the solution as a group (`colours`) that is hidden unless `painted`; `hints` lie on the colours."""
     h, w = n.areas.shape
     borders = vc.trace_borders(n.areas)
     paint = _paint(n, legend)
@@ -387,7 +388,7 @@ def svg(n: Numbers, px: float = 1.0, dpi: float = 300, legend: Legend | None = N
         return f'<text{more} x="{x:.1f}" y="{y + 0.36 * height:.1f}" font-size="{height / 0.72:.1f}">{label}</text>'
     fills, lines = vc.fill_group("colours", n.areas, paint[n.color], borders), vc.line_group("borders", borders, 1.6 * px, grey)
     # Painted, the borders look like print under ink; a program that cannot blend shows them in grey.
-    body = [fills, f'<g style="mix-blend-mode:multiply">{lines}</g>'] if painted else [f'<g display="none">{fills}</g>', lines]
+    body = [fills, *hints, f'<g style="mix-blend-mode:multiply">{lines}</g>'] if painted else [f'<g display="none">{fills}</g>', *hints, lines]
     if n.leaders and numbered:
         body.append(f'<g id="leaders" stroke="#555" stroke-width="{px:.1f}" fill="#555">')
         for a, x0, y0, x1, y1 in n.leaders:
@@ -412,11 +413,12 @@ def svg(n: Numbers, px: float = 1.0, dpi: float = 300, legend: Legend | None = N
     return vc.document([*body, "</g>"], (w, h + below), dpi)
 
 
-def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None, painted: bool = False, numbered: bool = True) -> np.ndarray:
+def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None, painted: bool = False, numbered: bool = True,
+            hints: np.ndarray | None = None) -> np.ndarray:
     """The same page as pixels, `SCALE` times the working size.
 
     Flow:
-      1. The borders on white paper.
+      1. The borders on white paper, above the `hints` (BGRA, size of the picture) if there are any.
       2. If `painted`: the colours on top, through which the borders show as print does under ink.
       3. If `numbered`: the lines to small areas, and the numbers.
       4. The legend.
@@ -428,6 +430,8 @@ def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None, painted: 
     fine = 16  # the coordinates are given in 1/16 px
 
     # 1. Borders.
+    if hints is not None and not painted:
+        page[hints[..., 3] > 0] = hints[hints[..., 3] > 0][:, :3]
     for b in vc.trace_borders(n.areas):
         points = np.rint(b.points * SCALE * fine).astype(np.int32)
         cv2.polylines(page, [points], b.closed, (GREY,) * 3, max(1, round(1.6 * px * SCALE)), cv2.LINE_AA, 4)
@@ -435,7 +439,7 @@ def picture(n: Numbers, px: float = 1.0, legend: Legend | None = None, painted: 
     # 2. Colours.
     paint = _paint(n, legend)
     if painted:
-        page[:] = over_colors(paint[n.color][n.areas], cv2.cvtColor(page, cv2.COLOR_BGR2GRAY))
+        page[:] = over_colors(paint[n.color][n.areas], cv2.cvtColor(page, cv2.COLOR_BGR2GRAY), hints)
 
     # 3. Numbers.
     ink, dot = _inks(n, paint if painted else None)

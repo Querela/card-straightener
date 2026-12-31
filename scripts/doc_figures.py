@@ -1,7 +1,7 @@
-"""Draw the schematic figures of docs/outline.md, docs/occlusion.md and docs/approach.md (docs/img/*.svg).
+"""Draw the schematic figures of docs/outline.md, docs/occlusion.md, docs/approach.md and docs/lineart-methods.md (docs/img/*.svg).
 
 The figures are schematic: bends, radii and noise are exaggerated so they can be seen. Curves
-are computed here (and Douglas–Peucker / the mesh use the real OpenCV calls), so the drawings
+are computed here (and Douglas–Peucker / the mesh use the real OpenCV calls, the areas of the line art its real functions), so the drawings
 agree with the maths they explain. Run: uv run scripts/doc_figures.py
 """
 
@@ -12,6 +12,8 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+
+from card_straightener.lineart import numbers, planes, vector
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "img"
 
@@ -827,10 +829,80 @@ def fig_occlusion_growth():
     svg("occlusion-growth.svg", 960, 360, b)
 
 
+def fig_lineart_areas():
+    """Lines -> enclosed areas -> joined colours, on a small scene run through the functions of `lineart`."""
+    # The scene: a green body in four shades on a hill of one of these greens, before a sky in two blues.
+    w, h = 300, 230
+    ys, xs = np.indices((h, w))
+    colors = np.array([(235, 206, 160), (222, 184, 130), (96, 150, 88), (150, 214, 160), (120, 184, 122), (96, 150, 88), (70, 116, 62)], np.uint8)  # BGR
+    label = np.where(ys < 70, 0, 1)
+    label[ys > 165 + 0.06 * xs] = 2
+    body = (xs - 150) ** 2 + (ys - 120) ** 2 < 78 ** 2
+    shade = np.digitize((xs - 150) * 0.6 + (ys - 120) * 0.8, (-25, 10, 40))
+    label = np.where(body, 3 + shade, label).astype(np.int32)
+    flat = colors[label]
+
+    # Lines with a gap of 10 px at the top of the body.
+    drawing = np.zeros((h, w), np.uint8)
+    cv2.ellipse(drawing, (150, 120), (78, 78), 0, -86, 266, 1, 1)
+    hill = ((ys == (165 + 0.06 * xs).astype(int)) & ~body).astype(np.uint8)
+    drawing |= hill
+    plane = planes.planes(drawing, None)
+    areas = numbers._connected(label)[0]
+    joined, joined_flat = planes.follow(flat, areas, flat, plane, 50)
+
+    def panel(k: int, title: str, note: list[str], number: np.ndarray, picture: np.ndarray, drawn: bool) -> list[str]:
+        per = np.zeros((int(number.max()) + 1, 3), np.uint8)
+        per[number.ravel()] = picture.reshape(-1, 3)
+        body = [vector.fill_group(f"areas{k}", number, per)]
+        if drawn:
+            body.append(vector.line_group(f"lines{k}", vector.trace_lines(drawing), 2.5))
+        x = 20 + k * (w * 0.68 + 18)
+        return [f'<g transform="translate({f(x)} 40) scale(0.68)">', *body, "</g>", text((x, 27), title, "h")] + lines((x, 218), note, "s")
+    b = panel(0, "Flat colours and lines", ["Body and hill share one green.", "The outline has a gap at the top."], areas, flat, True)
+    b += panel(1, "What the lines enclose", ["Every enclosed area, one tint each.", "The gap is bridged."], plane, planes.tinted(plane), True)
+    b += panel(2, "Colours joined, 50 %", ["The sky is one colour, the four", "shades of the body are two."], joined, joined_flat, False)
+    b += panel(3, "With the lines", ["Body and hill stay apart,", "as the line runs between them."], joined, joined_flat, True)
+    svg("lineart-areas.svg", 925, 250, b)
+
+
+def fig_lineart_fringes():
+    """The three steps that take fringes and specks out of a highlighted colour, on a grid of pixels."""
+    rows = ["...................",
+            "..#######..........",
+            "..#######.....#....",
+            "..########.........",
+            "..#############....",
+            "..#######........##",
+            "..#######........##",
+            "...................",
+            "###################",
+            "..................."]
+    mask = np.array([[c == "#" for c in r] for r in rows], np.uint8)
+    square = np.ones((2, 2), np.uint8)
+    core = cv2.dilate(cv2.erode(mask, square, anchor=(0, 0), borderValue=0), square, anchor=(1, 1))
+    grown = cv2.dilate(core, np.ones((3, 3), np.uint8)) & mask
+    count, lab, stats, _ = cv2.connectedComponentsWithStats(grown, connectivity=4)
+    keep = stats[:, cv2.CC_STAT_AREA] >= 12
+    keep[0] = False
+    kept = keep[lab].astype(np.uint8)
+    cell, b = 10.5, []
+    steps = [("Pixels of one colour", ["a shape, a thin line that hangs", "on it, a fringe, two specks"], mask, mask), ("1. Drop what is thinner", ["only what holds a square", "of 2 x 2 px stays"], core, mask),
+             ("2. Grow back by 1 px", ["within the old pixels, so", "shapes keep their corners"], grown, mask), ("3. Drop small pieces", ["connected pieces below", "the smallest area (12 px)"], kept, mask)]
+    for k, (title, note, now, before) in enumerate(steps):
+        x0 = 20 + k * (19 * cell + 24)
+        b.append(text((x0, 27), title, "h"))
+        for (y, x), v in np.ndenumerate(before):
+            fill = ACCENT if now[y, x] else "#e3e6ea" if v else "#fafafa"
+            b.append(f'<rect x="{f(x0 + x * cell)}" y="{f(40 + y * cell)}" width="{f(cell - 1)}" height="{f(cell - 1)}" fill="{fill}"/>')
+        b += lines((x0, 168), note, "s")
+    svg("lineart-fringes.svg", 912, 200, b)
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for fn in (fig_edge_lines, fig_model, fig_key_points, fig_profiles, fig_douglas_peucker, fig_bezier, fig_mesh,
                fig_pipeline_overview, fig_pipeline_candidates, fig_pipeline_refine, fig_pipeline_rectify,
                fig_pipeline_corners, fig_pipeline_anchor, fig_pipeline_analyse, fig_occlusion_crossings,
-               fig_occlusion_edges, fig_occlusion_growth):
+               fig_occlusion_edges, fig_occlusion_growth, fig_lineart_areas, fig_lineart_fringes):
         fn()

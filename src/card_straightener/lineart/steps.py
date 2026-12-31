@@ -16,16 +16,20 @@ import numpy as np
 
 from .. import layout, models, stamps
 from ..art import FULL_ART, LARGEST_TEXT, CardLayout, cut, recognise
+from ..depth import estimate_depth
 from ..info import inspect
 from ..models import ModelFailed
+from ..skeleton import Skeleton, skeleton
 from . import click, color_names, icons, numbers, vector
+from . import composition as co
 from . import lines as ln
 from . import pens as pn
 from . import planes as pl
+from . import shading as sh
 from . import subject as sj
 from . import upscale as up
 from .flatten import flatten
-from .options import WHOLE, LineartOptions, Mark
+from .options import REFERENCE, WHOLE, LineartOptions, Mark
 from .render import RIM, draw, over_colors, roles
 from .text import fill, letters
 
@@ -37,6 +41,7 @@ REMOVE_HALO = 13  # px, how much a removed object grows, to cover its outline
 ROOM = 0.12  # share of the card around the window in which art that leaves it is looked for
 MOST = 0.4  # share of the window's edge that a subject leaving it crosses at most
 HALO = 9  # px, how much the mask of the printed letters grows
+PRINT = ("text", "small print", "icon")  # areas of the skeleton that hide the picture
 
 
 @dataclass
@@ -60,15 +65,70 @@ class LineartResult:
     parts: list[np.ndarray] = field(default_factory=list)  # the lines as outline, inside, background
     widths: list[float] = field(default_factory=list)  # of the three parts, in px of the working picture
     joined: tuple[np.ndarray, np.ndarray] | None = None  # `areas` and `flat` with similar colours joined within the lines; None: not asked for
+    toned: tuple[np.ndarray, np.ndarray] | None = None  # the greys in place of `areas` and `flat`; None: not asked for
     drawn: np.ndarray | None = None  # mask (0/1) of what is drawn; None: all of it
     options: LineartOptions = field(default_factory=LineartOptions)
     numbers_step: Callable[[Callable[[], numbers.Numbers]], numbers.Numbers] | None = None  # the card's cache
+    tones_step: Callable[[bool], tuple[np.ndarray, np.ndarray]] | None = None  # the same for `tones`
+    light_step: Callable[[], tuple[np.ndarray, np.ndarray, np.ndarray]] | None = None  # and for `light`
+    skeleton_step: Callable[[], Skeleton] | None = None  # and for `skeleton`
+    study_step: Callable[[str], np.ndarray] | None = None  # the pictures of the composition; None: not asked for
+    study_window: tuple[float, float, float, float] = FULL_ART  # the part of the card with the art, which they show
     _numbers: numbers.Numbers | None = None
     _planes: np.ndarray | None = None
 
     def svg(self, dpi: float = 300, colors: bool = False) -> str:
         """The drawing as paths; with `colors` on top of the flat colours (needs a run with `colors`)."""
-        return vector.lines_svg(self.parts, self.widths, dpi, *((self.joined or (self.areas, self.flat)) if colors else (None, None)))
+        if not colors:
+            return vector.lines_svg(self.parts, self.widths, dpi)
+        o = self.options
+        hints = sh.hints_svg(self.light()[2], o.px(1)) if o.light_on_colors and o.light_look == "hints" else ()
+        return vector.lines_svg(self.parts, self.widths, dpi, *self.painting(o.light_on_colors), hints)
+
+    def filling(self) -> tuple[np.ndarray, np.ndarray]:
+        """Areas and colours that are painted: the flat colours, or what takes their place."""
+        if self.areas is None or self.flat is None:
+            raise ValueError("this needs the flat colours")
+        return self.joined or self.toned or (self.areas, self.flat)
+
+    def light(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Areas and colours without their shading, and where light (1) and shadow (-1) lie (needs a run with `colors`)."""
+        if self.light_step is None:
+            raise ValueError("light and shadow need the flat colours")
+        return self.light_step()
+
+    def painting(self, light: bool) -> tuple[np.ndarray, np.ndarray]:
+        """Areas and colours of the coloured picture; with `light` also as light and dark areas, unless they are shown as hints."""
+        if not light:
+            return self.filling()
+        o, (areas, flat, shade) = self.options, self.light()
+        if o.light_base == "colors" or self.toned:
+            areas, flat = self.filling()
+        return sh.lit(areas, flat, shade) if o.light_look == "areas" else (areas, flat)
+
+    def paint(self, light: bool, paper: bool = False) -> np.ndarray:
+        """The coloured picture with the lines on top; `paper`: hints on white instead."""
+        hints = sh.hints(self.light()[2], self.options.px(1)) if light and self.options.light_look == "hints" else None
+        flat = np.full_like(self.art, 255) if paper and hints is not None else self.painting(light)[1]
+        return over_colors(flat, self.image, hints)
+
+    def tones(self, study: bool = False) -> np.ndarray:
+        """The picture in greys (BGR); `study`: with the settings of the mode Analysis."""
+        o = self.options
+        count, way = (o.study_tones, o.study_tone_from) if study else (o.tones, o.tone_from)
+        out = self.tones_step(study)[1] if count and self.tones_step else sh.grey(self.art, way)
+        return out if self.drawn is None else np.where(self.drawn[..., None] > 0, out, 255).astype(np.uint8)
+
+    def skeleton(self) -> Skeleton:
+        """The layout of the full card as flat areas; not only of the part that is drawn."""
+        assert self.skeleton_step is not None
+        return self.skeleton_step()
+
+    def study(self, name: str) -> np.ndarray:
+        """A picture of the composition (BGR): `planes`, `shapes` or `lines` (needs a run with `composition`)."""
+        if self.study_step is None:
+            raise ValueError("this needs the composition")
+        return self.study_step(name)
 
     def planes(self) -> np.ndarray:
         """What the lines enclose: a number per pixel. What lies outside of the window is one more."""
@@ -82,9 +142,10 @@ class LineartResult:
             raise ValueError("colour by numbers needs the flat colours")
         if self._numbers is None:
             o = self.options
-            areas, flat = self.joined or (self.areas, self.flat)
+            areas, flat = self.filling()
             plane = self.planes() if self.joined else None  # with it, borders of planes stay
-            make = partial(numbers.make, areas, flat, o.colors, o.px(1), o.pens if o.pens_only else (), plane)
+            colors = o.tones if self.toned and o.tones else o.colors
+            make = partial(numbers.make, areas, flat, colors, o.px(1), o.pens if o.pens_only else (), plane)
             self._numbers = self.numbers_step(make) if self.numbers_step else make()
         return self._numbers
 
@@ -129,6 +190,15 @@ def _planes_in(lines: np.ndarray, subject: np.ndarray | None, drawn: np.ndarray 
     return plane if drawn is None else np.where(drawn > 0, plane, plane.max() + 1).astype(np.int32)
 
 
+def _outside_white(areas: np.ndarray, flat: np.ndarray, drawn: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """Areas and colours with everything outside of `drawn` as one white area."""
+    if drawn is None:
+        return areas, flat
+    areas = np.where(drawn > 0, areas, areas.max() + 1)
+    areas = np.unique(areas, return_inverse=True)[1].reshape(drawn.shape).astype(np.int32)  # without gaps: areas outside are gone
+    return areas, np.where(drawn[..., None] > 0, flat, 255).astype(np.uint8)
+
+
 def _pixels(part: tuple[float, float, float, float], window: tuple[float, float, float, float], shape: tuple[int, int]) -> tuple[slice, slice]:
     """Rows and columns of a part of the card in the picture of `window`."""
     x0, y0, x1, y1 = part
@@ -170,6 +240,10 @@ class Lineart:
         """The art window of the card's layout; None: full art or an unknown layout."""
         known = self.layout()
         return known.window if known else None
+
+    def study_window(self, o: LineartOptions) -> tuple[float, float, float, float]:
+        """The part of the card with the art: of the full card its art window, or what lies within the border."""
+        return self.window(replace(o, window=o.window or "art"))
 
     def _view(self, o: LineartOptions) -> tuple[float, float, float, float]:
         """The part of the card to work on: with `overflow` more than the window."""
@@ -284,8 +358,56 @@ class Lineart:
             return []
         return out
 
-    def run(self, o: LineartOptions, colors: bool = False) -> LineartResult:
-        """`colors` also makes the picture in flat colours.
+    def _composition(self, o: LineartOptions, art: np.ndarray, subject: np.ndarray | None, key: tuple) -> Callable[[str], np.ndarray]:
+        """The pictures of the composition, each made when it is asked for.
+        `art`, `subject`: of the drawing; `key`: what they depend on.
+
+        Flow:
+          1. The part of the card: of the full card its art window (without one, what lies within the border), as frame and texts are no composition.
+             Lengths are those of a picture of this size, so the part looks the same however much of the card is drawn.
+          2. What needs a model, now: in the browser a model can only be asked for during a run.
+          3. The rest later: planes, then the shapes and lines that are made from them.
+        """
+        # 1. The part.
+        base, whole = key[0], self._view(o)
+        window = self.study_window(o)
+        part = _pixels(window, whole, art.shape[:2])
+        art_part = art[part].copy()
+        px = max(art_part.shape[:2]) / REFERENCE
+
+        # 2. The models. The edges are those of the drawing, also if that does not use them.
+        there = (models.available("edges"), models.available("depth"))
+        edges = self._step("edges", (base, there[0]), partial(self._learned, "edges", lambda: ln.edge_strength(art, o.px(EDGE_BLUR))))
+        depth = self._step("depth", (base, window, there[1]), partial(self._learned, "depth", lambda: estimate_depth(art_part)))
+        known = self._step("icons", (), lambda: inspect(self.bgr))
+
+        # 3. The pictures.
+        scene_key = (key, window, there)
+
+        def scene() -> co.Scene:
+            hidden = np.zeros(art.shape[:2], np.uint8)
+            for a in skeleton(known, self.bgr.shape[1] / self.bgr.shape[0]).areas:
+                if a.kind in PRINT:
+                    rows, columns = _pixels((a.box[0], a.box[1], a.box[2], a.box[3]), whole, art.shape[:2])
+                    hidden[max(0, rows.start):max(0, rows.stop), max(0, columns.start):max(0, columns.stop)] = 1
+            return co.scene(art_part, None if subject is None else subject[part].copy(), None if edges is None else edges[part].copy(), depth, hidden[part].copy(), px)
+
+        def picture(name: str) -> np.ndarray:
+            s = self._step("scene", scene_key, scene)
+            count = o.study_planes
+            planes_key = (scene_key, count, o.study_plane_depth, o.study_plane_simplify, o.study_plane_area, o.study_plane_subject)
+            plane = self._step("study planes", planes_key, lambda: co.planes(s, *planes_key[1:]))
+            if name == "planes":
+                return co.planes_picture(plane, count)
+            if name == "shapes":
+                how = (o.study_shape_from == "lines", o.study_shape_polygons, o.study_shape_area)
+                return co.shapes_picture(self._step("study shapes", (planes_key, how), lambda: co.shapes(s, plane, count, *how)), plane.shape, count)
+            drawn = (o.study_lines, o.study_line_smooth, o.study_line_length)
+            return co.lines_picture(s.art, self._step("study lines", (planes_key, drawn), lambda: co.main_lines(s, plane, *drawn)))
+        return picture
+
+    def run(self, o: LineartOptions, colors: bool = False, composition: bool = False) -> LineartResult:
+        """`colors` also makes the picture in flat colours, `composition` prepares `LineartResult.study`.
 
         Flow:
           1. Recognise the layout, cut out the art, bring it to the working size, fill the printed text
@@ -297,7 +419,8 @@ class Lineart:
           5. Per source: keep the lines the detail asks for, thinned to 1 px; the background has its own detail.
           6. Join the sources, close small gaps. With `overflow` add the window's frame.
           7. Draw them, with a width each for the outline, the inside and the background. If asked for,
-             join similar colours of the flat picture within what the lines enclose.
+             take the greys of the tones instead of the flat colours, and join similar colours within what
+             the lines enclose. Tones, light and shadow, and the composition are only computed when used or looked at.
         """
         self.computed, self.used = [], set()
 
@@ -321,7 +444,8 @@ class Lineart:
         found_stamps = self._step("stamps", (), lambda: stamps.find(self.bgr)) if o.remove_stamps else []
         if found_stamps:
             removed.append(stamps.draw(found_stamps, art.shape[:2], window))
-        card_info = self._step("icons", (), lambda: inspect(self.bgr)) if o.remove_icons else None
+        recognised = partial(self._step, "icons", (), lambda: inspect(self.bgr))
+        card_info = recognised() if o.remove_icons else None
         if card_info:
             removed.append(icons.mask(self.bgr, card_info, art.shape[:2], window))
         if removed:
@@ -416,16 +540,42 @@ class Lineart:
         widths = [o.px(w * o.width / 100) for w in (o.width_outline, o.width_inner, o.width_background)]
         parts = roles(lines, subject, o.px(RIM))
         image = self._step("image", (key, tuple(widths)), lambda: draw(parts, widths))
-        colored = joined = plane = None
-        if flat is not None and drawn is not None:
-            flat = np.where(drawn[..., None] > 0, flat, 255).astype(np.uint8)
-            areas = np.where(drawn > 0, areas, areas.max() + 1)
-            areas = np.unique(areas, return_inverse=True)[1].reshape(drawn.shape).astype(np.int32)  # without gaps: areas outside are gone
+        if flat is not None:
+            areas, flat = _outside_white(areas, flat, drawn)
+        calm = partial(self._step, "calm", base, lambda: sh.calm(art))
+
+        def tones(study: bool = False) -> tuple[np.ndarray, np.ndarray]:
+            count, area, way = (o.study_tones, o.study_tone_area, o.study_tone_from) if study else (o.tones, o.tone_area, o.tone_from)
+            return self._step("study_tones" if study else "tones", (base, count, area, way), lambda: sh.tones(sh.brightness(calm(), way), count, area * o.px(1) ** 2, o.px(1)))
+
+        def planes() -> np.ndarray:
+            return self._step("planes", key, lambda: _planes_in(lines, subject, drawn, o.px(1)))
+
+        def light() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+            lit_key = (key, flat_key)
+            below = self._step("base colours", lit_key, lambda: sh.base(art, areas, flat, planes(), o.px(1)))
+            shade = self._step("light", (lit_key, o.light), lambda: sh.light_shadow(sh.brightness(calm()), below[0], o.light, o.px(1)))
+            return *below, shade if drawn is None else shade * drawn.astype(np.int8)
+
+        def layout_areas() -> Skeleton:
+            by_hand = None if o.window is None or isinstance(o.window, str) else list(o.window)  # where the art is, if it was recognised wrongly
+            return self._step("skeleton", (by_hand, o.study_hidden), lambda: skeleton(recognised(), self.bgr.shape[1] / self.bgr.shape[0], by_hand, o.study_hidden))
+
+        joined = plane = toned = None
+        toned_key = (o.tones, o.tone_area, o.tone_from) if o.tones_as_colors else ()
+        if colors and o.tones_as_colors:
+            toned = _outside_white(*tones(), drawn) if o.tones else (areas, sh.grey(flat, o.tone_from))
         if colors and o.join_colors:
-            plane = self._step("planes", key, lambda: _planes_in(lines, subject, drawn, o.px(1)))
-            joined = self._step("joined", (key, flat_key, o.join_colors), lambda: pl.follow(art, areas, flat, plane, o.join_colors, o.px(1)))
+            plane = planes()
+            source = (toned[1], *toned) if toned else (art, areas, flat)
+            joined = self._step("joined", (key, flat_key, toned_key, o.join_colors), lambda: pl.follow(*source, plane, o.join_colors, o.px(1)))
+        r = LineartResult(image, art, whole, lines, list(strengths), flat, None, strengths, window, self.layout(), subject, [s.name for s in found_stamps],
+                          icons.names(card_info) if card_info else [], areas, parts, widths, joined, toned, drawn, o,
+                          partial(self._step, "numbers", (flat_key, toned_key, subject_key, o.window, o.overflow, o.pens_only and o.pens, o.join_colors, key if o.join_colors else ())),
+                          tones, light if colors else None, layout_areas, study_window=self.study_window(o), _planes=plane)
+        if composition:
+            r.study_step = self._composition(o, art, subject, (base, subject_key))
         if colors:
-            colored = self._step("colors", (key, tuple(widths), flat_key, o.join_colors), lambda: over_colors(joined[1] if joined else flat, image))
-        return LineartResult(image, art, whole, lines, list(strengths), flat, colored, strengths, window, self.layout(), subject, [s.name for s in found_stamps],
-                             icons.names(card_info) if card_info else [], areas, parts, widths, joined, drawn, o,
-                             partial(self._step, "numbers", (flat_key, subject_key, o.window, o.overflow, o.pens_only and o.pens, o.join_colors, key if o.join_colors else ())), _planes=plane)
+            light_key = (o.light, o.light_base, o.light_look) if o.light_on_colors else ()
+            r.colors = self._step("colors", (key, tuple(widths), flat_key, toned_key, o.join_colors, light_key), lambda: r.paint(o.light_on_colors))
+        return r

@@ -3,9 +3,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createWheelReader } from '../../src/web/lib/wheel.js';
-import { createPalettes, legendNotes, paletteHTML, parsePalette } from '../../src/web/lineart/palettes.js';
+import { createPalettes, legendNotes, paletteHTML, paletteOptions, parsePalette } from '../../src/web/lineart/palettes.js';
+import { settingsRecord } from '../../src/web/lib/settings-record.js';
+import { countColors, histograms, SPECK } from '../../src/web/lib/color-stats.js';
+import { brightnessChart, channelsChart, hueRing, percent } from '../../src/web/lineart/analysis/charts.js';
+import { AREAS, areaPosition, areaPx, colorsForFile, readPicks, SPECKS, speckShare, viewOfPicks } from '../../src/web/lineart/analysis/picks.js';
+import { areasOf } from '../../src/web/lineart/analysis/highlight.js';
+import { settingIcon } from '../../src/web/ui/icons.js';
+import { readView, STUDIES } from '../../src/web/lineart/analysis/studies.js';
 import { createHistory } from '../../src/web/lib/history.js';
-import { DEFAULTS, defaultOf, FIELDS, fromRecord, fromStored, keptWindow, presetOf, PAGE_DEFAULTS, PRESETS, stepAfterChange, STEPS, toOptions, toRecord, toStored, valueText, withPreset } from '../../src/web/lineart/settings.js';
+import { DEFAULTS, defaultOf, FIELDS, fromRecord, fromSlider, fromStored, keptWindow, modeOfChange, optionsOf, otherTones, presetOf, PAGE_DEFAULTS, PRESETS, shadingAfterChange, stepAfterChange, STEPS, storedGroups, studyOfChange, tonesShow, toOptions, toRecord, toSlider, toStored, valueText, withPreset } from '../../src/web/lineart/settings.js';
 
 test('only changed settings are sent', () => {
   assert.deepEqual(toOptions({ ...DEFAULTS, marks: [] }), {});
@@ -32,7 +39,7 @@ test('every setting has one control inside the limits of its slider', () => {
   const names = FIELDS.map((f) => f.name);
   assert.equal(new Set(names).size, names.length);
   for (const f of FIELDS) {
-    assert.ok(defaultOf(f.name) !== undefined && (f.step === 0 || STEPS.some((s) => s.n === f.step)), f.name);
+    assert.ok(defaultOf(f.name) !== undefined && (f.step === 'quick' || (f.step === 'analysis' && STUDIES.some((s) => s.id === f.study)) || STEPS.some((s) => s.id === f.step)), f.name);
     if (f.kind !== 'range') continue;
     for (const v of [defaultOf(f.name), ...Object.values(PRESETS).map((p) => p[f.name])]) {
       if (v != null) assert.ok(v >= f.min && v <= f.max && Number.isInteger((v - f.min) / f.by), `${f.name} = ${v}`);
@@ -41,16 +48,21 @@ test('every setting has one control inside the limits of its slider', () => {
 });
 
 test('the picture shows a step that depends on the changed setting', () => {
-  assert.equal(stepAfterChange(5, 6, false), 6); // the result depends on the lines
-  assert.equal(stepAfterChange(5, 2, false), 5); // the text step does not: show the lines
-  assert.equal(stepAfterChange(2, 2, false), 2);
-  assert.equal(stepAfterChange(1, 3, false), 3);
-  assert.equal(stepAfterChange(4, 6, false), 4); // with learned lines the colours do not show in the drawing
-  assert.equal(stepAfterChange(4, 6, true), 6);
-  assert.equal(stepAfterChange(0, 2, false), 6); // quick sliders: the result
-  assert.equal(stepAfterChange(0, 5, false), 5);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => stepAfterChange(s, 7, false)), [6, 7, 7, 3, 7, 5, 6, 7]); // colour by numbers: from the flat colours only
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map((s) => stepAfterChange(s, 7, false, true)), [7, 7, 7, 7, 7, 7, 6, 7]); // unless colours join within the lines
+  const ALL = ['quick', ...STEPS.map((s) => s.id)];
+  assert.equal(stepAfterChange('lines', 'result', false), 'result'); // the result depends on the lines
+  assert.equal(stepAfterChange('lines', 'text', false), 'lines'); // the text step does not: show the lines
+  assert.equal(stepAfterChange('text', 'text', false), 'text');
+  assert.equal(stepAfterChange('card', 'subject', false), 'subject');
+  assert.equal(stepAfterChange('colors', 'result', false), 'colors'); // with learned lines the colours do not show in the drawing
+  assert.equal(stepAfterChange('colors', 'result', true), 'result');
+  assert.equal(stepAfterChange('quick', 'text', false), 'result'); // quick sliders: the result
+  assert.equal(stepAfterChange('quick', 'lines', false), 'lines');
+  assert.deepEqual(ALL.map((s) => stepAfterChange(s, 'numbers', false)), ['result', 'numbers', 'numbers', 'subject', 'numbers', 'lines', 'numbers', 'result', 'numbers']); // colour by numbers: from the flat colours only
+  assert.deepEqual(ALL.map((s) => stepAfterChange(s, 'numbers', false, true)), ['numbers', 'numbers', 'numbers', 'numbers', 'numbers', 'numbers', 'numbers', 'result', 'numbers']); // unless colours join within the lines
+  assert.equal(stepAfterChange('colors', 'numbers', false, false, true), 'colors'); // tones take the place of the colours
+  const before = ['quick', 'card', 'text', 'subject', 'colors', 'lines'];
+  assert.deepEqual(before.map((s) => stepAfterChange(s, 'shading', false)), ['result', 'shading', 'shading', 'subject', 'colors', 'lines']); // tones
+  assert.deepEqual(before.map((s) => stepAfterChange(s, 'shading', true)), before.map(() => 'shading')); // light and shadow
 });
 
 test('history: a moving slider is one step', () => {
@@ -159,7 +171,7 @@ const PENS = [{ code: 'A1', hex: 'aabbcc', name: 'sky' }, { code: 'B2', hex: '10
 /** Settings that all differ from the defaults. */
 const changed = () => {
   /** @type {any} */ const s = { ...DEFAULTS, ...PAGE_DEFAULTS };
-  for (const f of FIELDS) s[f.name] = f.kind === 'check' ? !defaultOf(f.name) : f.kind === 'select' ? Object.values(f.values || {}).find((v) => v !== defaultOf(f.name)) : defaultOf(f.name) === f.max ? f.min : f.max;
+  for (const f of FIELDS) s[f.name] = f.last ? f.last.value : f.kind === 'check' ? !defaultOf(f.name) : f.kind === 'select' ? Object.values(f.values || Object.fromEntries((f.options || []).map(([o]) => [o, o]))).find((v) => v !== defaultOf(f.name)) : defaultOf(f.name) === f.max ? f.min : f.max;
   return { ...s, size: 800, window: [0.1, 0.1, 0.9, 0.5], marks: [{ kind: 'remove', x: 0.2, y: 0.3, size: 'small' }], palette: 'test', numbers: true };
 };
 
@@ -190,4 +202,137 @@ test('pens of saved settings: the same palette, else one of their own that repla
   assert.deepEqual([fewer, palettes.pens(fewer.id), palettes.pens('test')], [{ id: 'file:Test (2)', added: 'Test (2)' }, [PENS[0]], PENS]);
   assert.deepEqual(palettes.fitting('test', 'Test', [PENS[0]]), { id: 'file:Test (2)', added: '' }); // a second time it is there
   assert.throws(() => palettes.fitting('test', 'Test', 'x'));
+});
+
+test('the open groups of the last visit, also those stored as numbers', () => {
+  assert.deepEqual(storedGroups([2, 7, 'lines', 'nonsense', 0, 99, null]), ['text', 'numbers', 'lines']);
+  assert.deepEqual(storedGroups(undefined), []);
+});
+
+test('the mode of a saved record: older ones are drawings, wrong values are dropped', () => {
+  const image = { name: 'a.png', sha256: 'x', size: /** @type {[number, number]} */ ([1, 1]) }, maker = /** @type {any} */ ({});
+  assert.equal('view' in settingsRecord('lineart', image, {}, maker), false);
+  assert.deepEqual(readView(settingsRecord('lineart', image, {}, maker, { mode: 'analysis', study: 'card' }).view), { mode: 'analysis', study: 'card' });
+  for (const old of [undefined, null, 'x', { mode: 'nope', study: 7 }]) assert.deepEqual(readView(old), { mode: 'lineart', study: 'card' });
+});
+
+test('palettes: the same one from the backend and in this browser is listed once, different ones are told apart', async () => {
+  const pens = [{ code: 'A', hex: '101010', name: 'ink' }, { code: 'B', hex: 'f0f0f0' }], ids = (/** @type {string} */ chosen) => palettes.all(chosen).map((p) => p.id);
+  let answer = /** @type {any[]} */ ([]);
+  const palettes = createPalettes({ fetch: async () => ({ palettes: answer, errors: [] }), onError: () => {} });
+  assert.equal(palettes.load(JSON.stringify({ name: 'Twin', colors: pens })).id, 'file:Twin'); // before the backend has answered
+  palettes.setMissing('file:Twin', ['B']);
+  assert.ok(ids('').includes('file:Twin'));
+
+  answer = [{ id: 'twin', name: 'Twin', colors: [{ ...pens[1], hex: 'F0F0F0' }, pens[0]] }]; // another order and case
+  await palettes.refresh();
+  const twins = (/** @type {string} */ chosen) => ids(chosen).filter((id) => /twin/i.test(id));
+  assert.deepEqual([twins(''), twins('twin'), twins('file:Twin')], [['twin'], ['twin'], ['file:Twin']]); // the chosen one stays chosen
+  assert.deepEqual(palettes.pens('twin').map((c) => c.code), ['A']); // with the ticks of the copy
+  palettes.setMissing('twin', []);
+  assert.equal(palettes.pens('file:Twin').length, 2);
+  assert.equal(palettes.load(JSON.stringify({ name: 'Twin', colors: pens })).id, 'twin'); // not kept again
+
+  palettes.load(JSON.stringify({ name: 'Twin', colors: [pens[0]] })); // the same name, but other pens
+  assert.deepEqual(twins(''), ['twin', 'file:Twin']);
+  const html = paletteOptions(palettes.all(''), 'gone');
+  assert.match(html, /label="Pens"><option value="twin">Twin<.*label="Pens kept in this browser">.*<option value="file:Twin">Twin \(in this browser\)</);
+  assert.match(html, /<option value="gone">gone \(not here\)</);
+});
+
+test('the picture after a change in Shading: the shown one if the setting changes it', () => {
+  const at = (shown, view = 'result', shade = 'tones') => ({ shown, view, shade });
+  const go = (name, now, more = {}) => { const { shown, view, shade } = shadingAfterChange(name, { ...DEFAULTS, ...PAGE_DEFAULTS, ...more }, now); return [shown, shown === 'shading' ? shade : view].join(' '); };
+  assert.equal(go('tones', at('result')), 'shading tones');
+  assert.equal(go('light', at('shading')), 'shading light');
+  const light = at('shading', 'result', 'light');
+  assert.equal(go('tones', light, { tones_as_colors: true }), 'shading light'); // they lie below it
+  assert.equal(go('tones_as_colors', light, { tones_as_colors: true }), 'shading light');
+  assert.equal(go('tones_as_colors', light), 'shading light'); // switched off, that shows there as well
+  assert.deepEqual([tonesShow(DEFAULTS, 'tones'), tonesShow(DEFAULTS, 'light'), tonesShow({ ...DEFAULTS, tones_as_colors: true }, 'light'), tonesShow({ ...DEFAULTS, tones_as_colors: true, light_look: 'hints' }, 'light')], [true, false, true, false]);
+  assert.equal(go('tones', at('result', 'colors'), { tones_as_colors: true }), 'result colors');
+  assert.equal(go('tones', at('result'), { tones_as_colors: true }), 'shading tones'); // the drawing alone has no colours
+  assert.equal(go('light_look', at('result', 'colors'), { light_on_colors: true }), 'result colors');
+  assert.equal(go('light', at('numbers'), { numbers: true, light_on_numbers: true }), 'numbers result');
+  assert.equal(go('light_look', at('numbers'), { numbers: true, light_on_numbers: true }), 'shading light'); // always hints there
+  assert.equal(go('light_on_colors', at('card')), 'result colors');
+  assert.equal(go('light_on_numbers', at('card'), { numbers: true }), 'numbers result');
+  assert.deepEqual([go('tones_as_colors', at('lines')), go('tones_as_colors', at('numbers'), { numbers: true })], ['result colors', 'numbers result']);
+});
+
+test('the last position of the slider of the tones is a value of its own', () => {
+  const f = /** @type {any} */ (FIELDS.find((x) => x.name === 'tones'));
+  assert.deepEqual([toSlider(f, 0), toSlider(f, 5), fromSlider(f, 9), fromSlider(f, 5)], [9, 5, 0, 5]);
+  assert.deepEqual([valueText(f, 0), valueText(f, 5)], ['smooth', '5']);
+  assert.deepEqual([0, 1, 9, 6].map((tones) => fromStored({ tones }).tones), [0, 4, 4, 6]);
+});
+
+test('the tones of the two modes: copied when asked for, and undo goes to the mode of the change', () => {
+  const s = { ...DEFAULTS, study_tones: 6, study_tone_from: 'red' };
+  assert.deepEqual([otherTones(DEFAULTS), otherTones(s)], [{}, { tones: 6, tone_from: 'red' }]);
+  assert.equal(modeOfChange(DEFAULTS, s), 'analysis');
+  assert.equal(modeOfChange(DEFAULTS, { ...DEFAULTS, tones: 6 }), 'lineart');
+  for (const both of [{}, { window: 'art' }, { text_fill: 0 }, { tones: 6, study_tones: 6 }]) assert.equal(modeOfChange(DEFAULTS, { ...DEFAULTS, ...both }), null);
+});
+
+test('versions of a picture: only what it depends on makes another one', () => {
+  const o = { colors: 8, tones: 6, tone_from: 'red', study_tones: 3, light: 80, light_look: 'hints' };
+  assert.deepEqual(optionsOf('result', o), { colors: 8 }); // as kept before 0.25
+  assert.deepEqual(optionsOf('study_tones', o), { colors: 8, study_tones: 3 });
+  const composed = { colors: 5, window: 'art', marks: [1], study_tones: 3, study_planes: 5, study_plane_area: 1, study_shape_area: 3, study_lines: 4, study_line_smooth: 10 };
+  assert.deepEqual(Object.keys(optionsOf('study_planes', composed)), ['window', 'marks', 'study_planes', 'study_plane_area']);
+  assert.deepEqual(Object.keys(optionsOf('study_shapes', composed)), ['window', 'marks', 'study_planes', 'study_plane_area', 'study_shape_area']);
+  assert.deepEqual(Object.keys(optionsOf('study_lines', composed)), ['window', 'marks', 'study_planes', 'study_plane_area', 'study_lines', 'study_line_smooth']);
+  assert.deepEqual(Object.keys(optionsOf('result', composed)), ['colors', 'window', 'marks']);
+  assert.deepEqual(optionsOf('layout', { ...o, window: 'art', study_names: false }), { window: 'art', study_names: false });
+  assert.equal(optionsOf('result', { study_names: false, study_hidden: ['art'] }).study_hidden, undefined);
+  assert.deepEqual(fromStored({ study_hidden: ['stamp', 'card', 'art', 3] }).study_hidden, ['art', 'stamp']); // known kinds, in their order
+  assert.deepEqual(toOptions({ ...DEFAULTS, study_hidden: ['art'] }), { study_hidden: ['art'] });
+  assert.deepEqual([studyOfChange(DEFAULTS, { ...DEFAULTS, study_hidden: ['art'] }), modeOfChange(DEFAULTS, { ...DEFAULTS, study_hidden: ['art'] })], ['layout', 'analysis']);
+  assert.deepEqual([settingIcon('range', 3), settingIcon('check', true), settingIcon('check', false), settingIcon('select', 'x')], ['setting', 'on', 'off', 'choice']);
+  assert.deepEqual(areasOf('<svg viewBox="0 0 100 140"><rect id="card" x="0.0" y="0.0" width="100.0" height="140.0" fill="#e4dfd3"/>\n<rect id="art" x="10.0" y="20.5" width="80.0" height="50.0" fill="#2a8049"/>'),
+    { size: [100, 140], rects: [{ x: 0, y: 0, w: 100, h: 140, color: '#e4dfd3' }, { x: 10, y: 20.5, w: 80, h: 50, color: '#2a8049' }] });
+  assert.deepEqual([studyOfChange(DEFAULTS, { ...DEFAULTS, study_names: false }), studyOfChange(DEFAULTS, { ...DEFAULTS, study_tones: 3 }), studyOfChange(DEFAULTS, { ...DEFAULTS, tones: 3 })], ['layout', 'tones', '']);
+  assert.deepEqual(optionsOf('tones', o), { colors: 8, tones: 6, tone_from: 'red' });
+  assert.deepEqual(optionsOf('colors', o), { colors: 8 });
+  assert.deepEqual(optionsOf('colors', { ...o, light_on_colors: true, tones_as_colors: true }), { colors: 8, tones: 6, tone_from: 'red', light: 80, light_look: 'hints', light_on_colors: true, tones_as_colors: true });
+  assert.deepEqual(optionsOf('numbers', { ...o, light_on_numbers: true }), { colors: 8, light: 80, light_on_numbers: true });
+});
+
+test('picked colours: the sampled area, and what a record brings back', () => {
+  for (const w of [245, 750, 3000]) {
+    assert.equal(areaPx(0, w), 1);
+    assert.ok(Math.abs(areaPx(AREAS.max, w) - w / 4) <= 2);
+    const all = Array.from({ length: AREAS.max + 1 }, (_, i) => areaPx(i, w));
+    assert.ok(all.every((d, i) => d % 2 === 1 && (!i || d >= all[i - 1])));
+    assert.equal(areaPx(areaPosition(all[AREAS.start], w), w), all[AREAS.start]);
+  }
+  const pick = { x: 0.5, y: 0.25, d: 9, of: '', rgb: [200, 30, 30], parts: null };
+  assert.deepEqual(readPicks({ picks: viewOfPicks([pick, { ...pick, of: 'tones' }]) }), [pick, { ...pick, of: 'tones' }]);
+  const saved = { x: 0.5, y: 0.25, d: 9, hex: '#c81e1e' };
+  assert.deepEqual(readPicks({ picks: [null, { ...saved, x: 2 }, { ...saved, d: 0 }, { ...saved, hex: 'red' }, { ...saved, hex: '<b>' }, { ...saved, of: 'nonsense' }] }), [pick]);
+  assert.deepEqual([readPicks(null), readPicks({ picks: 'x' }), readPicks({})], [[], [], []]);
+  assert.equal(readPicks({ picks: Array(500).fill(saved) }).length, 99);
+  assert.equal(speckShare(SPECKS.start), SPECK);
+});
+
+test('picked colours: for a file, with the closest pen if one is compared with', () => {
+  const pick = { x: 0.5, y: 0.25, d: 9, of: '', rgb: [200, 30, 30], parts: [{ rgb: [255, 0, 0], share: 0.6 }, { rgb: [0, 0, 0], share: 0.4 }] };
+  const [plain] = colorsForFile([pick], null, [200, 100]);
+  assert.deepEqual([plain.number, plain.hex, plain.name, plain.at, plain.area, plain.closest, plain.mixed?.length], [1, '#c81e1e', 'red', [100, 25], 9, undefined, 2]);
+  const [c] = colorsForFile([pick], { name: 'Mine', pens: [{ code: 'B', hex: '0000ff' }, { code: 'R', hex: 'c81e1e', name: 'Scarlet' }] }, [200, 100]);
+  assert.deepEqual(c.closest, { from: 'Mine', code: 'R', name: 'Scarlet', hex: '#c81e1e', match: 100 });
+  assert.equal(colorsForFile([pick], { name: 'None ticked', pens: [] }, [200, 100])[0].closest, undefined);
+});
+
+test('diagrams: one value per bar, the chosen colour is marked, a grey not in the hues', () => {
+  const data = new Uint8ClampedArray(400).fill(255), h = histograms(countColors({ data, width: 10, height: 10 }));
+  const none = { chosen: null, others: [] }, red = { chosen: [200, 30, 30], others: [[30, 60, 200], [128, 128, 128]] };
+  assert.equal(brightnessChart(h, none).match(/data-tip/g)?.length, 50);
+  assert.match(brightnessChart(h, none), /light <tspan class="chart__value">100 %/);
+  assert.equal(channelsChart(h, none).match(/data-tip/g)?.length, 64);
+  assert.equal(hueRing(h, none).match(/data-tip/g)?.length, 24);
+  assert.deepEqual([none, red].map((m) => (brightnessChart(h, m) + hueRing(h, m)).match(/class="chart__(mark|dot)/g)?.length || 0), [0, 5]);
+  for (const svg of [brightnessChart(h, red), channelsChart(h, red), hueRing(h, red)]) assert.doesNotMatch(svg, /NaN|undefined|Infinity/);
+  assert.deepEqual([0, 0.0123, 0.0994, 0.0996, 1].map(percent), ['0.0 %', '1.2 %', '9.9 %', '10 %', '100 %']);
 });

@@ -24,11 +24,15 @@
       <div class="combo-button" data-history="redo" role="group" aria-label="Redo"></div>
     </div>
 
+    <div class="mode-switch" data-role="mode"></div>
+
     <div class="toolbar__group" role="group" aria-label="View">
       <button type="button" class="toolbar__button toolbar__button--icon" data-action="measure-panel-toggle" aria-pressed="false" disabled aria-label="Measuring panel" title="Show the measuring panel: pointer position, grid, measure, copy"><svg class="toolbar__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5 16.5 3 21 7.5 7.5 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M7.5 12l2 2M10.5 9l2 2M13.5 6l2 2M6 15l1.5 1.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
-      <button type="button" class="toolbar__button toolbar__button--icon" data-action="marks-toggle" aria-pressed="false" disabled aria-label="Hide the marks on the picture"></button>
+      <div class="combo-button" data-combo="overlay" role="group" aria-label="What lies over the picture"></div>
+      <div class="combo-button" data-combo="mirror" role="group" aria-label="Mirror the guides" hidden></div>
       <div class="combo-button" data-combo="view" role="group" aria-label="View"></div>
       <div class="combo-button" data-combo="click" role="group" aria-label="What a click marks"></div>
+      <div class="combo-button" data-combo="pick" role="group" aria-label="What a click does" hidden></div>
     </div>
 
     <!-- where the line art is computed; the underline shows the backend's connection -->
@@ -63,10 +67,11 @@
       <p class="viewer__busy" data-role="busy" hidden>Drawing…</p>
     </div>
 
-    <!-- the steps; on a phone they are a tab of the side panel -->
+    <!-- the steps, or the pictures of Analysis; on a phone they are a tab of the side panel -->
     <nav class="step-strip" data-role="strip" aria-label="Steps">
       <button type="button" class="step-strip__toggle fold-arrow" data-action="strip" aria-expanded="true" aria-label="Steps" title="Hide the pictures of the steps"><span>Steps</span></button>
       <div class="step-strip__list" data-role="steps"></div>
+      <div class="step-strip__list" data-role="studies" hidden></div>
     </nav>
 
     <aside class="side-panel" data-role="side">
@@ -76,11 +81,15 @@
           <button type="button" class="side-panel__tab side-panel__tab--active" data-tab-button="settings">Settings</button>
           <button type="button" class="side-panel__tab lineart-app__phone" data-tab-button="steps">Steps</button>
           <button type="button" class="side-panel__tab" data-tab-button="layers">Layers</button>
+          <button type="button" class="side-panel__tab" data-tab-button="stats" hidden>Statistics</button>
+          <button type="button" class="side-panel__tab" data-tab-button="colors" hidden>Colours</button>
         </div>
       </div>
-      <section class="side-panel__section" data-tab="settings" data-role="settings"></section>
-      <section class="side-panel__section" data-tab="steps" hidden><div class="step-strip__list step-strip__list--grid" data-role="steps"></div></section>
+      <section class="side-panel__section" data-tab="settings"><div data-role="settings"></div><div data-role="study-settings" hidden></div></section>
+      <section class="side-panel__section" data-tab="steps" hidden><div class="step-strip__list step-strip__list--grid" data-role="steps"></div><div class="step-strip__list step-strip__list--grid" data-role="studies" hidden></div></section>
       <section class="side-panel__section layer-panel" data-tab="layers" data-role="layers" hidden></section>
+      <section class="side-panel__section color-tab" data-tab="stats" data-role="stats" hidden></section>
+      <section class="side-panel__section color-tab" data-tab="colors" data-role="colors" hidden></section>
     </aside>
   </main>
 

@@ -157,14 +157,14 @@ export function createLocalDetector(opts = {}) {
     },
     /**
      * The line art of a flat card (plan 30); see `lineart` in detect/engine.js for the answer.
-     * @param {string} sha @param {ImageBitmap | HTMLImageElement} img @param {{models: string[], options: Record<string, any>, colors?: boolean}} o
+     * @param {string} sha @param {ImageBitmap | HTMLImageElement} img @param {{models: string[], options: Record<string, any>, colors?: boolean, composition?: boolean}} o
      */
     async lineart(sha, img, o) {
       await load();
       await call('models', { names: o.models });
       const px = lineartKeys.includes(sha) ? null : pixels(img);
       lineartKeys = [...lineartKeys.filter((k) => k !== sha), sha].slice(-2);
-      const options = { options: o.options, colors: o.colors, ...(px ? { width: px.width, height: px.height } : {}) };
+      const options = { options: o.options, colors: o.colors, composition: o.composition, ...(px ? { width: px.width, height: px.height } : {}) };
       return call('lineart', { key: sha, options, ...(px ? { pixels: px.data.buffer } : {}) }, px ? [px.data.buffer] : []);
     },
     /** A picture of the last line art of this card. @param {string} sha @param {string} name @returns {Promise<ImageData>} */

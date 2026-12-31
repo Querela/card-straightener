@@ -46,9 +46,9 @@ class ModelFile:
 
 MODELS: dict[str, dict] = {
     "depth": {
-        "description": "Depth Anything V2 Small (quantized ONNX, Apache-2.0): relative depth map for the debug grid",
+        "description": "Depth Anything V2 Small (quantized ONNX, Apache-2.0): relative depth map for the debug grid, and the planes of a picture in line art",
         "title": "Depth Anything V2 Small (int8 ONNX)",
-        "uses": ("detection",),
+        "uses": ("detection", "lineart"),
         "homepage": f"{HF}/onnx-community/depth-anything-v2-small",
         "project": "https://github.com/DepthAnything/Depth-Anything-V2",
         "license": "Apache-2.0",

@@ -51,9 +51,12 @@ const ICONS = {
     start: path('M9 6.5L4.5 10.5L9 14.5M5 10.5H19Q25.5 10.5 25.5 4', INK, 1.8),
     end: path('M21 6.5L25.5 10.5L21 14.5M25 10.5H11Q4.5 10.5 4.5 4', INK, 1.8),
   },
-  // what a step of the undo list changed
+  // what a step of the undo list changed; settings by their kind of control (`settingIcon`), the text says which one
   steps: {
     setting: path('M3 10H27', PHOTO, 2) + path('M3 10H17', ACCENT, 2) + disc(17, 10, 3.6, CARD),
+    on: rect(5, 4.5, 20, 11, 5.5, ACCENT, ACCENT) + disc(19.5, 10, 3.6, WHITE),
+    off: rect(5, 4.5, 20, 11, 5.5, PHOTO, 'none', 1.6) + disc(10.5, 10, 3.3, PHOTO),
+    choice: rect(3, 4, 24, 12, 2, INK, 'none', 1.5) + path('M6.5 10H15', ACCENT, 2) + path('M18.5 8.5L21.2 11.5L24 8.5', INK, 1.7),
     restore: rect(3, 4, 14, 12, 0, CARD, 'none', 1.6) + path('M24 3V12M20.5 8.5L24 12L27.5 8.5M19 16H29', INK, 1.6), // brought back from a file or an earlier visit
     preset: rect(2, 6, 8, 8, 1.5, INK) + rect(11, 6, 8, 8, 1.5, ACCENT, 'rgb(122 162 255 / .4)') + rect(20, 6, 8, 8, 1.5, INK),
   },
@@ -98,7 +101,10 @@ function menuIcon(menu, value) {
   return body ? svg(body) : '';
 }
 
+/** The entry of `steps` for a changed setting. @param {string | undefined} kind of its control @param {any} [value] of a switch */
+const settingIcon = (kind, value) => (kind === 'check' ? (value ? 'on' : 'off') : kind === 'select' ? 'choice' : 'setting');
+
 export {
   T, R, B, L, WHITE, INK, GREY, DARK, YELLOW, ACCENT, OK, PHOTO, CARD, FADED,
-  PNG_FILE, SVG_FILE, JSON_FILE, path, rect, dot, ring, square, disc, cross, svg, EYE_ICONS, iconNames, menuIcon, registerIcons,
+  PNG_FILE, SVG_FILE, JSON_FILE, path, rect, dot, ring, square, disc, cross, svg, EYE_ICONS, iconNames, menuIcon, registerIcons, settingIcon,
 };

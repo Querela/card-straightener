@@ -8,7 +8,7 @@ first, lines come from dark strokes and colour borders, without the second, text
 Install them with: uv run card-straightener models edges ocr
 The models `subject` (5 MB) and `figure` (176 MB) tell the subject from the background; without them all
 lines are drawn alike. The model `click` (14 MB) finds the object at a point given with --mark. `upscale` (3 MB)
-smooths small scans, `drawing` (9 MB) is another line source.
+smooths small scans, `drawing` (9 MB) is another line source, `depth` (27 MB) sorts the planes of --composition.
 
 Examples:
   uv run card-straightener lineart examples/SM9_EN_53.png              # balanced -> out/lineart
@@ -19,6 +19,9 @@ Examples:
   uv run card-straightener lineart card.png --svg --numbers --colors 10       # paths, colour by numbers
   uv run card-straightener lineart card.png --numbers --pens data/pens/ohuhu-kahuku-120.json --pens-only   # paint with these pens
   uv run card-straightener lineart card.png --numbers --pens data/pens/ohuhu-kahuku-120.json --painted --no-numbered   # how it will look, with the pens below
+  uv run card-straightener lineart card.png --tones-image --light-image --light-look hints   # greys, and where light and shadow go
+  uv run card-straightener lineart card.png --numbers --tones 5 --tones-as-colors --light-on-numbers   # colour by numbers in 5 greys, with hints
+  uv run card-straightener lineart card.png --window art --composition --planes 5   # planes, basic shapes, main lines
   uv run card-straightener lineart examples --grid                     # compare the presets in out/lineart/grid.jpg
 """
 
@@ -32,9 +35,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from card_straightener import skeleton
 from card_straightener.debug import titled
 from card_straightener.imageio import OutputNames, iter_images, load_image, save_image
-from card_straightener.lineart import PRESETS, Lineart, LineartResult, Mark, numbers, pens, planes, preset
+from card_straightener.lineart.options import CHOICES
+from card_straightener.lineart import PRESETS, Lineart, LineartResult, Mark, pens, pictures, planes, preset
 
 # option -> help; all are numbers and default to the preset's value
 SETTINGS = {
@@ -52,12 +57,23 @@ SETTINGS = {
     "smoothing": "rounds of smoothing before the flat colours",
     "min_area": "px: smaller flat areas join a neighbour",
     "small_details": "0-100: how easily small areas stay if they stand out (eyes, mouths)",
+    "tones": "2-8: greys of the tones, 0 = continuous, a black-and-white picture (default 4)",
+    "tone_area": "px: smaller areas of a tone join a neighbour",
+    "light": "0-100: how easily something counts as lighter or darker than its own colour (default 60)",
+    "study_planes": "with --composition: 2-6 planes from far to near (default 4)",
+    "study_plane_depth": "what sorts them: 100 = only the depth map (model `depth`), 0 = only how dark they are (default 60)",
+    "study_plane_simplify": "0-100: how calm their borders are (default 50)",
+    "study_plane_area": "percent of the picture: smaller areas join a neighbour (default 2)",
+    "study_shape_area": "percent of the picture: smaller areas get no basic shape (default 1.5)",
+    "study_lines": "main lines at most (default 8)",
+    "study_line_smooth": "0-100: how smooth they are (default 50)",
+    "study_line_length": "percent of the long side: shorter lines are left out (default 8)",
     "width": "percent, scales all line widths",
     "width_outline": "px around the subject",
     "width_inner": "px inside the subject",
     "width_background": "px in the background",
 }
-WHOLE = {"size", "gap", "colors", "smoothing", "min_area"}  # settings that are whole numbers
+WHOLE = {"size", "gap", "colors", "smoothing", "min_area", "tones", "tone_area", "study_planes", "study_lines"}  # settings that are whole numbers
 
 
 def parse_window(text: str) -> tuple[float, ...] | str:
@@ -98,10 +114,26 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--artwork-text", action="store_true", default=None, help="also fill lettering that belongs to the artwork, like the attack names of Mega Attack Rares")
     settings = p.add_argument_group("settings (default: from the preset)")
     for name, help_ in SETTINGS.items():
-        settings.add_argument(f"--{name.replace('_', '-')}", type=int if name in WHOLE else float, default=None, help=help_)
+        settings.add_argument(f"--{name.removeprefix('study_').replace('_', '-')}", dest=name, type=int if name in WHOLE else float, default=None, help=help_)
     p.add_argument("--dpi", type=float, default=300, help="print resolution written to the files (default 300)")
     p.add_argument("--colors-image", action="store_true", help="also write <name>.colors.png: flat colours with the lines")
-    p.add_argument("--svg", action="store_true", help="also write <name>.svg: the lines as paths; together with --colors-image and --numbers these as SVG, too")
+    p.add_argument("--tones-image", action="store_true", help="also write <name>.tones.png: the picture in a few greys")
+    p.add_argument("--tone-from", choices=CHOICES["tone_from"], default=None,
+                   help="what makes a colour a light or a dark grey: its lightness for the eye (default), the same with strong colours brighter, or only its red, green or blue, like a filter")
+    p.add_argument("--light-image", action="store_true", help="also write <name>.light.png: where something is lighter or darker than its own colour")
+    p.add_argument("--layout-image", action="store_true", help="also write <name>.layout.png: border, art, texts, icons and stamps of the full card as flat areas; with --svg also as SVG")
+    p.add_argument("--no-layout-names", dest="study_names", action="store_false", default=None, help="with --layout-image: only the areas, without their names")
+    p.add_argument("--layout-hide", dest="study_hidden", action="append", choices=skeleton.HIDEABLE, default=None, help="with --layout-image: leave out this kind of area; can be repeated")
+    p.add_argument("--composition", action="store_true", help="also write <name>.planes.png, .shapes.png and .lines.png: planes from far to near, basic shapes and main lines of the art; better with the model `depth`")
+    p.add_argument("--no-plane-subject", dest="study_plane_subject", action="store_false", default=None, help="with --composition: sort the subject like the rest, not as the nearest plane")
+    p.add_argument("--shape-from", dest="study_shape_from", choices=CHOICES["study_shape_from"], default=None, help="with --composition: a shape for each plane, or more parts from what the lines enclose (default planes)")
+    p.add_argument("--shape-polygons", dest="study_shape_polygons", action="store_true", default=None, help="with --composition: also shapes with up to 7 corners")
+    p.add_argument("--tones-as-colors", action="store_true", default=None, help="with --colors-image or --numbers: the greys of the tones in place of the flat colours")
+    p.add_argument("--light-base", choices=CHOICES["light_base"], default=None, help="colours below light and shadow: calm ones from what the lines enclose, or the flat colours as they are (default lines)")
+    p.add_argument("--light-look", choices=CHOICES["light_look"], default=None, help="lighter and darker areas, or hints: dots for light, hatching for shadow (default areas)")
+    p.add_argument("--light-on-colors", action="store_true", default=None, help="with --colors-image: show light and shadow there")
+    p.add_argument("--light-on-numbers", action="store_true", default=None, help="with --numbers: show them there as hints")
+    p.add_argument("--svg", action="store_true", help="also write <name>.svg: the lines as paths; together with --colors-image, --numbers and --layout-image these as SVG, too")
     p.add_argument("--numbers", action="store_true", help="also write <name>.numbers.png: colour by numbers, with a legend; --colors sets how many colours")
     p.add_argument("--painted", action="store_true", default=None, help="with --numbers: the areas in the colours of the legend, as a preview")
     p.add_argument("--join-colors", type=float, default=None, metavar="PERCENT", help="with --colors-image or --numbers: join similar colours within what the lines enclose, 0-100: larger, flatter areas (default 0: the flat colours as they are)")
@@ -134,14 +166,15 @@ def steps_row(card: Lineart, options, r: LineartResult) -> np.ndarray:
     if r.subject is not None:
         shade = np.where(r.subject[..., None] > 0, r.art, r.art // 4 + np.array([90, 0, 30], np.uint8)).astype(np.uint8)
         pictures.append(("subject", shade))
-    pictures.append(("planes (what the lines enclose)", planes.tinted(r.planes())))
-    return row([*pictures, ("flat colours", r.flat), ("result", r.image), ("colours + lines", r.colors)])
+    pictures.append(("enclosed areas (between the lines)", planes.tinted(r.planes())))
+    return row([*pictures, ("flat colours", r.flat), ("tones", r.tones()), ("light and shadow", r.paint(True, paper=True)), ("card layout", skeleton.picture(r.skeleton())), *((what, r.study(name)) for name, what in (("planes", "planes (light: far)"), ("shapes", "basic shapes"), ("lines", "main lines"))), ("result", r.image), ("colours + lines", r.colors)])
 
 
 def main() -> int:
     args = parse_args()
-    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "join_colors", "painted", "numbered", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
+    changes = {k: getattr(args, k) for k in ("subject_only", "window", "artwork_text", "find_subject", "remove_stamps", "remove_icons", "overflow", "upscale", "join_colors", "tone_from", "tones_as_colors", "light_base", "light_look", "light_on_colors", "light_on_numbers", "study_names", "study_plane_subject", "study_shape_from", "study_shape_polygons", "painted", "numbered", "color_names", "pens_only", "compare_pens", "poor_match", *SETTINGS)}
     changes["marks"] = tuple(args.marks) if args.marks else None
+    changes["study_hidden"] = tuple(args.study_hidden) if args.study_hidden else None
     try:
         changes["pens"] = pens.load(args.pens).pens if args.pens else None
         options = preset(args.preset, **changes)
@@ -154,7 +187,7 @@ def main() -> int:
     for path in iter_images(args.inputs):
         try:
             card = Lineart(load_image(path).bgr)
-            result = card.run(options, colors=args.colors_image or args.debug or args.numbers)
+            result = card.run(options, colors=args.colors_image or args.light_image or args.debug or args.numbers, composition=args.composition or args.debug)
             if args.grid:
                 variants = [(name, card.run(preset(name, **changes)).image) for name in PRESETS]
                 rows.append(row([(path.stem, card.art(options)), *variants]))
@@ -167,15 +200,25 @@ def main() -> int:
         record = {"input": str(path), "output": str(out), **result.to_json()}
         if args.colors_image:
             save_image(args.output / f"{stem}.colors.png", result.colors, dpi=args.dpi)
+        if args.tones_image:
+            save_image(args.output / f"{stem}.tones.png", result.tones(), dpi=args.dpi)
+        if args.light_image:
+            save_image(args.output / f"{stem}.light.png", result.paint(True, paper=True), dpi=args.dpi)
+        if args.layout_image:
+            save_image(args.output / f"{stem}.layout.png", cv2.cvtColor(pictures.picture(result, "layout"), cv2.COLOR_RGBA2BGR), dpi=args.dpi)
+            if args.svg:
+                (args.output / f"{stem}.layout.svg").write_text(pictures.svg(result, "layout", args.dpi), encoding="utf-8")
+        if args.composition:
+            for name in ("planes", "shapes", "lines"):
+                save_image(args.output / f"{stem}.{name}.png", result.study(name), dpi=args.dpi)
         if args.svg:
             (args.output / f"{stem}.svg").write_text(result.svg(args.dpi), encoding="utf-8")
             if args.colors_image:
                 (args.output / f"{stem}.colors.svg").write_text(result.svg(args.dpi, colors=True), encoding="utf-8")
         if args.numbers:
-            page, px, look = result.numbers(), options.px(1), {"painted": options.painted, "numbered": options.numbered}
-            save_image(args.output / f"{stem}.numbers.png", numbers.picture(page, px, result.legend(), **look), dpi=args.dpi)
+            save_image(args.output / f"{stem}.numbers.png", cv2.cvtColor(pictures.picture(result, "numbers"), cv2.COLOR_RGBA2BGR), dpi=args.dpi)
             if args.svg:
-                (args.output / f"{stem}.numbers.svg").write_text(numbers.svg(page, px, args.dpi, result.legend(), **look), encoding="utf-8")
+                (args.output / f"{stem}.numbers.svg").write_text(pictures.svg(result, "numbers", args.dpi), encoding="utf-8")
             if options.pens:
                 record["legend"] = result.legend_json()
         if args.debug:

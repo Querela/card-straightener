@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import Sequence
 
 import cv2
 import numpy as np
@@ -212,14 +213,15 @@ def fill_group(name: str, areas: np.ndarray, colors: np.ndarray, borders: list[P
 
 
 def lines_svg(parts: list[np.ndarray], widths: list[float], dpi: float = 300,
-              areas: np.ndarray | None = None, flat: np.ndarray | None = None) -> str:
-    """The drawing as SVG with one group per role; with `areas` and `flat` the flat colours below it."""
+              areas: np.ndarray | None = None, flat: np.ndarray | None = None, between: Sequence[str] = ()) -> str:
+    """The drawing as SVG with one group per role; with `areas` and `flat` the flat colours below it, and `between` on them."""
     h, w = parts[0].shape
     body = []
     if areas is not None and flat is not None:
         colors = np.zeros((int(areas.max()) + 1, 3), np.uint8)
         colors[areas.ravel()] = flat.reshape(-1, 3)
         body.append(fill_group("colours", areas, colors))
+    body += between
     for name, part, width in reversed(list(zip(("outline", "subject", "background"), parts, widths))):
         if part.any():
             body.append(line_group(name, trace_lines(part), width + WIDER))

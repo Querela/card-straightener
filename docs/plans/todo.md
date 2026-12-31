@@ -273,9 +273,13 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 - **A spinner on the step pictures** (top right corner) while they are computed again after a change. `wish` `small` [30](30-lineart.md)
 - **A stepper `[<] [Step N] [>]`** at the bottom right of the canvas, in the style of the minimap, to go through the steps with the side panel closed. `wish` `small` [30](30-lineart.md)
+- **Icons by topic in the headings of the settings** (card, text, subject, colours, lines, shading, light, result, numbers, layout), so that a group is found faster. Drawn as variant C for the undo list and not used there: `node lab/lineart-eval/undo_icons.mjs` shows them. `wish` `small` [49](49-shading-analysis.md)
 - **Compute only the current step** while trying settings, the following ones on request. `wish` [30](30-lineart.md)
 - **A print page:** A4 or Letter, orientation, margins, printed or saved as PDF. [30](30-lineart.md)
 - **Fill the gaps under printed text** better than the present simple inpainting. [30](30-lineart.md)
+  - Test card: SWSH9_EN_TG17, art window, *Remove icons and labels* on, *Use the tones as colours* on. A few greys show mistakes in the filling more clearly than colours do: where the attack text was, the filling is blurred and streaky, which gives wavy borders between the tones on the brown arm and the ground, and stray lines at the bottom left. [49](49-shading-analysis.md)
+  - To try first: a larger *Smallest area of a tone*. It may calm the wavy borders without a better filling.
+- **Leftovers of the name bar** on full art cards with *Remove icons and labels*: on SWSH9_EN_TG17 pieces of the bar and of the red *VMAX* lettering stay at the top, while the badge, the energies, the weakness row and the set line go. [49](49-shading-analysis.md)
 - **Generative models** (ControlNet and similar) that redraw the art or complete hidden parts, as Gemini did in the user's example. `big` [30](30-lineart.md)
 - **A small network of our own for the subject of the art,** so that no large model has to be downloaded. `wish` `big` [44](44-own-models.md)
   <details><summary>Details</summary>
@@ -284,6 +288,38 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - Next: correct some hundred masks by hand, as the teachers are often wrong themselves, and combine all three.
 
   </details>
+- **A size setting in the page,** for example *Standard (1024 px)* and *Fine (2048 px)*, as `--size` in the command. `wish` `small` [49](49-shading-analysis.md)
+  <details><summary>Details</summary>
+
+  - The page always computes at 1024 px on the long side, and what it saves is twice that. Scans above 1024 px are reduced, so fine detail is lost, also in the SVG.
+  - 2048 px has four times as many pixels: measure time and memory first, above all in the browser, and say so beside the setting.
+  - Small scans gain nothing, as enlarging adds no detail: offer it only when the drawn part of the card is larger than 1024 px.
+
+  </details>
+- **Merge thin colour areas, not only small ones:** long, narrow areas are hard to colour and leave no room for a number. `wish` `small` [49](49-shading-analysis.md)
+  <details><summary>Details</summary>
+
+  - Fringes of 1 to 2 px, as in the statistics of plan 49, are no problem here: the median filter and `flatten.merge_small` already remove them. Measured on ME02_EN_42, HGSS4_EN_63 and EX6_EN_63 (art window, default settings, 1024 px): 0 or 1 area of at most 6 px thickness.
+  - What remains are areas that are nowhere thicker than 12 px: 26 of 155, 23 of 204 and 11 of 86, together 1 to 2 % of the picture. `merge_small` looks only at the area, so a long thin one stays. How many of them are real shapes was not counted.
+  - Idea: a smallest thickness beside the smallest area, first for colour by numbers. What stands out from its neighbours (eyes, mouths) has to stay, as with *Small details*.
+  - Not for the card detection: masks of occlusion, depth and text are already cleaned in a similar way, and the outline search needs thin lines.
+
+  </details>
+- **Hatching for shadows** in the line drawing, from the picture *Light and shadow*. [49](49-shading-analysis.md)
+- **Thinner lines for distant planes,** so that the drawing gains depth. It would need the depth model for the drawing, too. [49](49-shading-analysis.md)
+- **Move a single area to another plane by hand** in *Planes*. Today only the marks of the subject correct them. [49](49-shading-analysis.md)
+- **Negative space** as a picture of *Analysis*: the large calm areas around the subject, which the guides cannot show as they do not look at the picture. `wish` [49](49-shading-analysis.md)
+- **Compare two cards** in *Analysis*: their colours, tones or composition side by side. [49](49-shading-analysis.md)
+- **Pipette and statistics in other apps,** for example the library or print bleed. The computing part (`lib/color-stats.js`) knows nothing of line art. [49](49-shading-analysis.md)
+- **The card layout picture in `card-straightener info`,** which finds what it shows. [49](49-shading-analysis.md)
+- **A small depth model of our own for drawings.** `big` [49](49-shading-analysis.md)
+  <details><summary>Details</summary>
+
+  - Depth Anything V2 Small was made for photos and often takes a drawing for flat. Models made for art exist, but are too large or not free enough (table in the plan).
+  - *Planes* needs an order of the areas, not distances, which may be easier to learn.
+
+  </details>
+- **A release with large models,** or models for a graphics card, beside the normal one. Models of about 150 MB were tried in the plan and were not clearly better. `wish` `big` [49](49-shading-analysis.md)
 - **Palettes:** as CSV; edit colours in the page; more brands (needs a table or picture of the colours). [31](31-pen-palettes.md)
 - **Share the ticks of owned pens** between devices. [31](31-pen-palettes.md)
 - **Mix or layer pens** to reach colours that no pen has. [31](31-pen-palettes.md)
@@ -448,6 +484,12 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 ## All apps
 
+- **Named presets for the settings of the apps**, planned as plan 50 after [49](49-shading-analysis.md) (agreed with the user, 2026-12-30). `wish` `big`
+  - Why: line art starts with the settings of the last time, so many reset buttons show at a new picture, and good settings for a kind of card cannot be kept by name.
+  - A preset has a name, a description, when it was made and the version of the app. It stores all values, as a default can change later, and shows the differences from the defaults.
+  - Save and apply them in each app, with *Reset all*. A page or a part of the library lists them: rename, describe, delete, export and import; the backup has them, too.
+  - Line art and print bleed first, as both can already save their settings as a file (`lib/settings-record.js`); the detection settings of the picker could follow.
+  - The last settings stay the start of a visit for now. Whether a chosen preset can take their place is open.
 - **A light theme.** The colours are tokens in `ui/base.css`, but icons and canvas drawings have fixed ones. `big` [32](32-webapp-cleanup.md)
 - **The [known gaps](../ui-style-guide.md#known-gaps) of the style guide:** contrast of two status colours, reduced motion, messages that cover the floating panel. `small` [32](32-webapp-cleanup.md) [33](33-layout-guideline.md)
 - **No text on the picture during work in the picker,** unlike the other apps. `small` [33](33-layout-guideline.md)

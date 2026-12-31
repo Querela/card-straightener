@@ -69,10 +69,11 @@ def tinted(plane: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(hsv[None], cv2.COLOR_HSV2BGR)[0][plane]
 
 
-def follow(img: np.ndarray, areas: np.ndarray, flat: np.ndarray, plane: np.ndarray, percent: float, px: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
+def follow(img: np.ndarray, areas: np.ndarray, flat: np.ndarray, plane: np.ndarray, percent: float, px: float = 1.0,
+           lightness: float = LIGHTNESS) -> tuple[np.ndarray, np.ndarray]:
     """(area number per pixel, picture with one colour per area): `areas` cut at the borders of the
     planes, and within each plane neighbours joined, the most similar first. An area takes the
-    colour of its largest part: a mean of quite different ones would be muddy.
+    colour of its largest part: a mean of quite different ones would be muddy. `lightness` is its weight in the difference.
 
     Flow:
       1. Cut the areas at the planes; size, colour and shared borders of the pieces.
@@ -85,7 +86,7 @@ def follow(img: np.ndarray, areas: np.ndarray, flat: np.ndarray, plane: np.ndarr
     n = len(first)
     size = np.bincount(piece, minlength=n).astype(float)
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB).reshape(-1, 3)
-    total = np.stack([np.bincount(piece, lab[:, c], n) * w for c, w in enumerate((LIGHTNESS, 1, 1))], 1)
+    total = np.stack([np.bincount(piece, lab[:, c], n) * w for c, w in enumerate((lightness, 1, 1))], 1)
     of, piece = plane.ravel()[first], piece.reshape(areas.shape).astype(np.int32)
     near = [{b for b in border if of[a] == of[b]} for a, border in enumerate(shared_borders(piece, n))]
 

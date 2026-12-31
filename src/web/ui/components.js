@@ -86,8 +86,9 @@ function anyPopupOpen() {
  * @param {() => {value: string, label: string, text?: string, mod?: string, icon?: string, href?: string}[]} [itemsOnOpen] rebuild the items when opening
  * @param {HTMLElement} [head] fixed content above the items (e.g. filters); it stays when the list scrolls
  * @param {boolean} [keepOpen] a checklist: picking flips an entry, the menu stays open with the items rebuilt
+ * @param {() => HTMLElement} [at] what the list stands at, if not at `root`
  */
-function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpen) {
+function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpen, at = () => root) {
   const menu = document.createElement('div');
   menu.className = 'combo-button__menu';
   menu.setAttribute('role', 'menu');
@@ -103,8 +104,8 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
   /**
    * Items; mod 'heading' is a group title and 'note' a line of text, both not choosable; mod 'disabled' is shown greyed out and cannot be
    * chosen (its text says why); `check` makes a checkbox entry; `icon` (HTML, from menuIcon) stands in front of the label;
-   * `href` makes a real link, which also opens in a new tab.
-   * @param {{value: string, label: string, text?: string, mod?: string, check?: boolean, icon?: string, href?: string}[]} items
+   * `href` makes a real link, which also opens in a new tab; `tip` is a tooltip, instead of the text in a long list.
+   * @param {{value: string, label: string, text?: string, tip?: string, mod?: string, check?: boolean, icon?: string, href?: string}[]} items
    */
   function setItems(items) {
     list.innerHTML = items.map((o) => o.mod === 'heading'
@@ -113,8 +114,20 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
       : o.href ? `<a class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}" role="menuitem" href="${esc(o.href)}" data-value="${esc(o.value)}"${o.mod === 'selected' ? ' aria-current="page"' : ''}>`
       + `${o.icon || ''}<span class="combo-button__option-label">${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</a>`
       : `<button type="button" class="combo-button__option${o.mod ? ` combo-button__option--${o.mod}` : ''}"`
-      + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}"${o.mod === 'disabled' ? ' disabled aria-disabled="true"' : ''}>`
+      + ` role="${o.check === undefined ? 'menuitemradio' : 'menuitemcheckbox'}" aria-checked="${!!o.check}" data-value="${esc(o.value)}"${o.tip ? ` title="${esc(o.tip)}"` : ''}${o.mod === 'disabled' ? ' disabled aria-disabled="true"' : ''}>`
       + `<span class="combo-button__option-label">${o.icon || ''}${esc(o.label)}</span>${o.text ? `<span class="combo-button__option-text">${esc(o.text)}</span>` : ''}</button>`).join('');
+  }
+
+  /** Below the button, or above it if the list does not fit below and there is more room. A longer list scrolls. */
+  function place() {
+    const r = at().getBoundingClientRect(), scrolled = menu.scrollTop;
+    menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4))}px`;
+    const GAP = 4, below = innerHeight - r.bottom - 2 * GAP, above = r.top - 2 * GAP;
+    menu.style.maxHeight = '';
+    const up = menu.scrollHeight + 2 > below && above > below; // 2: its border
+    menu.style.maxHeight = `${Math.max(80, up ? above : below)}px`;
+    menu.style.top = `${up ? r.top - GAP - menu.offsetHeight : r.bottom + GAP}px`;
+    menu.scrollTop = scrolled;
   }
 
   /** @param {boolean} on */
@@ -125,14 +138,8 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     toggle.setAttribute('aria-expanded', String(on));
     root.classList.toggle('combo-button--open', on);
     if (!on) return;
-    const r = root.getBoundingClientRect();
-    menu.style.left = `${Math.max(4, Math.min(r.left, innerWidth - menu.offsetWidth - 4))}px`;
-    // Below the button, or above it if the list does not fit below and there is more room. A longer list scrolls.
-    const GAP = 4, below = innerHeight - r.bottom - 2 * GAP, above = r.top - 2 * GAP;
-    menu.style.maxHeight = '';
-    const up = menu.scrollHeight + 2 > below && above > below; // 2: its border
-    menu.style.maxHeight = `${Math.max(80, up ? above : below)}px`;
-    menu.style.top = `${up ? r.top - GAP - menu.offsetHeight : r.bottom + GAP}px`;
+    menu.scrollTop = 0;
+    place();
     const sel = /** @type {HTMLElement | null} */ (menu.querySelector('.combo-button__option--selected') || menu.querySelector('[data-value]'));
     if (sel) sel.focus();
   }
@@ -174,6 +181,14 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     if (!menu.hidden && !menu.contains(/** @type {Node} */ (e.target)) && !own.contains(/** @type {Node} */ (e.target))) open(false);
   });
   addEventListener('resize', () => open(false));
+  // The list is fixed to the window, so it has to follow its button when the page or a part of it (a toolbar on a phone) scrolls.
+  addEventListener('scroll', (e) => {
+    const area = e.target instanceof Element ? e.target : null; // null: the page
+    if (menu.hidden || (area && !area.contains(at()))) return;
+    const r = at().getBoundingClientRect(), a = area?.getBoundingClientRect() || { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    if (r.bottom <= a.top || r.top >= a.bottom || r.right <= a.left || r.left >= a.right) open(false); // out of sight
+    else place();
+  }, true);
   return { menu, open, setItems };
 }
 
@@ -184,7 +199,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
  * @param {(id: string, value: string) => void} onPick
  */
 function createObjectMenu(name, label, items, onPick) {
-  const at = document.createElement('button'); // stands where the clicked button is, without being seen
+  const at = document.createElement('button'); // stands for the clicked button, without being seen
   let id = '', /** @type {HTMLElement | null} */ button = null, wasOpen = false;
   at.type = 'button';
   at.dataset.combo = name;
@@ -192,7 +207,7 @@ function createObjectMenu(name, label, items, onPick) {
   at.tabIndex = -1;
   at.setAttribute('aria-hidden', 'true');
   document.body.append(at);
-  const popup = createPopupMenu(at, at, label, (value) => onPick(id, value), () => items(id));
+  const popup = createPopupMenu(at, at, label, (value) => onPick(id, value), () => items(id), undefined, false, () => button || at);
   at.addEventListener('focus', () => button?.focus()); // the menu gives the focus back
   addEventListener('pointerdown', () => { wasOpen = !popup.menu.hidden; }, true); // this click closes it
   popup.menu.addEventListener('keydown', () => { wasOpen = false; });
@@ -201,8 +216,6 @@ function createObjectMenu(name, label, items, onPick) {
     toggle(from, object) {
       if (wasOpen && object === id) { wasOpen = false; return; }
       [button, id] = [from, object];
-      const r = from.getBoundingClientRect();
-      Object.assign(at.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
       popup.open(true);
     },
   };
@@ -249,10 +262,10 @@ function createHistoryButton(root, getSteps, onJump) {
  * A button with a checklist: the button turns on the first entry, ▾ lists all entries with
  * their state (a check mark), and picking one switches it on or off, independently of the others.
  * @param {HTMLElement} root an empty .combo-button element
- * @param {{label: string, title: string, options: {value: string, label: string, title: string}[],
+ * @param {{label: string, title: string, options: {value: string, label: string, title: string, group?: string}[],
  *   isChecked: (value: string) => boolean, onMain?: () => void, onToggle: (value: string) => void,
  *   mainHTML?: string, mainAction?: string, keepOpen?: boolean, showValue?: boolean}} opts
- *   `showValue`: the button says after its label what is on; `mainHTML`: an icon instead of the label; `mainAction`: the main part's data-action (the toolbar's handler runs it,
+ *   `group`: a heading above the first of the entries with the same one, which then have their `title` as a tooltip; `showValue`: the button says after its label what is on; `mainHTML`: an icon instead of the label; `mainAction`: the main part's data-action (the toolbar's handler runs it,
  *   instead of `onMain`); `keepOpen`: the list stays open while entries are switched
  */
 function createCheckButton(root, opts) {
@@ -263,9 +276,9 @@ function createCheckButton(root, opts) {
   const main = $(root, '[data-role="main"]');
   const toggle = $(root, '[data-role="toggle"]');
   main.title = opts.title;
-  const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.map((o) => {
-    const on = opts.isChecked(o.value);
-    return { value: o.value, label: o.label, text: o.title, mod: on ? 'selected' : undefined, check: on, icon: menuIcon(root.dataset.combo || '', o.value) };
+  const popup = createPopupMenu(root, toggle, opts.label, opts.onToggle, () => opts.options.flatMap((o, i) => {
+    const on = opts.isChecked(o.value), item = { value: o.value, label: o.label, [o.group ? 'tip' : 'text']: o.title, mod: on ? 'selected' : undefined, check: on, icon: menuIcon(root.dataset.combo || '', o.value) };
+    return o.group && o.group !== opts.options[i - 1]?.group ? [{ value: '', label: o.group, mod: 'heading' }, item] : [item];
   }), undefined, opts.keepOpen);
   if (opts.onMain) main.addEventListener('click', opts.onMain);
   /** @param {boolean} off */
@@ -310,7 +323,8 @@ function createComboButton(root, opts) {
     opts.onSelect(v);
   });
   const { menu, open } = popup;
-  popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title, icon: menuIcon(root.dataset.combo || '', o.value) })));
+  const list = () => popup.setItems(opts.options.map((o) => ({ value: o.value, label: o.label, text: o.title, icon: menuIcon(root.dataset.combo || '', o.value) })));
+  list();
 
   main.addEventListener('click', () => {
     if (opts.list) { open(menu.hidden === true); return; }
@@ -320,13 +334,14 @@ function createComboButton(root, opts) {
     opts.onSelect(opts.options[(i + 1) % opts.options.length].value);
   });
 
-  let shownLabel = '';
+  const name = opts.label; // on the button; `opts.label` can become longer
+  let shownLabel = '', about = '';
   /** @param {string} v */
   function set(v) {
     value = v;
     const o = opts.options.find((x) => x.value === v) || opts.options[0];
     // only when it changes: replacing the label while the button is pressed loses the click
-    const html = opts.list ? menuIcon(root.dataset.combo || '', o.value) + esc(o.label) : `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(opts.label)}:</span> ${esc(o.label)}`;
+    const html = opts.list ? menuIcon(root.dataset.combo || '', o.value) + esc(o.label) : `<span class="combo-button__label${opts.split ? ' combo-button__label--keep' : ''}">${esc(name)}${about && ` ${about}`}:</span> ${esc(o.label)}`;
     if (html !== shownLabel) { shownLabel = html; main.innerHTML = html; }
     main.title = opts.list ? `${opts.label}: ${o.title || o.label}` : opts.split ? `${opts.label} ${o.label}: ${o.title || ''}${keyHint}. ▾ for ${opts.more || 'other options'}.`
       : `${opts.label}: ${o.title || o.label}. Click for the next option${keyHint}.`;
@@ -343,8 +358,63 @@ function createComboButton(root, opts) {
     root.classList.toggle('combo-button--disabled', off);
     if (off) open(false);
   }
+  /** Other entries, for a choice that depends on something else, and what that is.
+   * @param {typeof opts.options} options @param {string} [label] for the tooltip @param {string} [icon] HTML, on the button after its label, which stays */
+  function setOptions(options, label = opts.label, icon = '') {
+    if (label !== opts.label) {
+      opts.label = label;
+      about = icon;
+      toggle.title = `${label}: all options`;
+      toggle.setAttribute('aria-label', toggle.title);
+      menu.setAttribute('aria-label', label);
+      set(value);
+    }
+    if (options.length === opts.options.length && options.every((o, i) => o === opts.options[i])) return;
+    opts.options = options;
+    list();
+    set(options.some((o) => o.value === value) ? value : options[0].value);
+  }
   set(value);
-  return { set, open, setDisabled, menu, get value() { return value; } };
+  return { set, setOptions, open, setDisabled, menu, get value() { return value; } };
+}
+
+// ==========================================================================
+// Section: mode-switch — two or three work modes of one app (block: mode-switch)
+// ==========================================================================
+
+/**
+ * All modes are visible, and the page looks different in each, so that one always knows which is on.
+ * @param {HTMLElement} root an empty .mode-switch element
+ * @param {{label: string, options: {value: string, label: string, title: string}[], onSelect: (value: string) => void, key?: string}} opts key: takes the next mode, for the tooltips
+ */
+function createModeSwitch(root, { label, options, onSelect, key }) {
+  root.setAttribute('role', 'radiogroup');
+  root.setAttribute('aria-label', label);
+  root.innerHTML = options.map((o) => `<button type="button" class="mode-switch__mode" role="radio" data-value="${o.value}" title="${esc(o.title)}${key ? ` (${key})` : ''}">${esc(o.label)}</button>`).join('');
+  const buttons = $$(root, '[data-value]');
+  let value = '';
+  /** @param {string} v */
+  function set(v) {
+    value = v;
+    for (const b of buttons) {
+      const on = b.dataset.value === v;
+      b.setAttribute('aria-checked', String(on));
+      b.tabIndex = on ? 0 : -1; // Tab goes to the chosen one only, the arrow keys to the others
+    }
+  }
+  /** @param {HTMLElement} b */
+  const choose = (b) => { const v = b.dataset.value || ''; if (v !== value) { set(v); onSelect(v); } };
+  root.addEventListener('click', (e) => { const b = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-value]')); if (b) choose(b); });
+  root.addEventListener('keydown', (e) => {
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const b = buttons[(buttons.findIndex((x) => x.dataset.value === value) + by + buttons.length) % buttons.length];
+    choose(b);
+    b.focus();
+  });
+  set(options[0].value);
+  return { set, get value() { return value; } };
 }
 
 // ==========================================================================
@@ -814,8 +884,9 @@ function createDialog(el) {
  * @param {HTMLElement} root the .viewer
  * @param {(ctx: CanvasRenderingContext2D, size: number, dpr: number, ...what: A) => void} paint what is around the exact place, with that
  *   in the middle; size: of the loupe in px. The transform is set for these px and stays so.
+ * @param {{cross?: boolean}} [opts] cross: lines that point to the exact place (default); without them `paint` marks it itself
  */
-function createLoupe(root, paint) {
+function createLoupe(root, paint, { cross = true } = {}) {
   const SIZE = 140;
   const el = document.createElement('canvas');
   el.className = 'loupe';
@@ -826,13 +897,15 @@ function createLoupe(root, paint) {
     /** @param {boolean} on */
     show(on) { el.classList.toggle('loupe--visible', on); },
     /** Next to the cursor; above the finger on touch, so the finger does not hide it.
-     * @param {{x: number, y: number}} p px in the viewer @param {string} type of the pointer @param {{w: number, h: number}} box size of the viewer */
+     * @param {{x: number, y: number}} p px in the viewer @param {string} type of the pointer @param {{w: number, h: number}} box size of the viewer
+     * @returns {{x: number, y: number}} the middle of its lower edge, for a label */
     place(p, type, box) {
       let x = type === 'touch' ? p.x - SIZE / 2 : p.x + 28;
       let y = type === 'touch' ? p.y - SIZE - 70 : p.y - SIZE - 28;
       if (x + SIZE > box.w - 4) x = p.x - SIZE - 28;
       if (y < 4) y = type === 'touch' ? p.y + 70 : p.y + 28;
       el.style.transform = `translate(${Math.max(4, x)}px, ${Math.max(4, y)}px)`;
+      return { x: Math.max(4, x) + SIZE / 2, y: Math.max(4, y) + SIZE };
     },
     /** @param {A} what for `paint` */
     draw(...what) {
@@ -841,6 +914,7 @@ function createLoupe(root, paint) {
       ctx.setTransform(r, 0, 0, r, 0, 0);
       ctx.clearRect(0, 0, SIZE, SIZE);
       paint(ctx, SIZE, r, ...what);
+      if (!cross) return;
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -982,5 +1056,5 @@ function createMeasurePanel(root, onAction, texts) {
 }
 
 export { $, $$, esc, htmlUpdater, LIBRARY, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
-  createMeasurePanel, createMiniPreview, createObjectMenu, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
+  createMeasurePanel, createMiniPreview, createModeSwitch, createObjectMenu, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
   createSettingHelp, settingHelp, settingName, settingRow };

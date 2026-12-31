@@ -19,7 +19,7 @@ const OUTPUT = Object.freeze(/** @type {Record<string, number>} */ ({ picker: 1,
 const NAMES = /** @type {Record<string, string>} */ ({ picker: 'the corner picker', bleed: 'print bleed', lineart: 'line art' });
 /** What the models of line art do, as the page names them; a Python test compares the keys. */
 const MODEL_NAMES = /** @type {Record<string, string>} */ ({
-  edges: 'edges', drawing: 'the drawn style', ocr: 'printed text', subject: 'the subject', figure: 'drawn figures', click: 'clicked objects', upscale: 'enlarging',
+  edges: 'edges', drawing: 'the drawn style', ocr: 'printed text', subject: 'the subject', figure: 'drawn figures', click: 'clicked objects', upscale: 'enlarging', depth: 'near and far',
 });
 
 /** @type {{version?: string | null, commit?: string | null}} */ let build = {};

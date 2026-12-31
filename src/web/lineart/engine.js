@@ -144,18 +144,18 @@ export function createEngine(env) {
     },
     /**
      * The drawing: `pictures.info` of the backend with what made it (`maker`), or {superseded: true} if a newer call replaced this one.
-     * @param {Card} card @param {Record<string, any>} options @param {boolean} colors @returns {Promise<any>}
+     * @param {Card} card @param {Record<string, any>} options @param {boolean} colors @param {boolean} [composition] also what the pictures of the composition need @returns {Promise<any>}
      */
-    async run(card, options, colors) {
+    async run(card, options, colors, composition = false) {
       const mine = ++turn;
       if (source() === 'browser') {
-        const here = await local.lineart(card.sha, card.bitmap, { models: models.inUse(), options, colors });
+        const here = await local.lineart(card.sha, card.bitmap, { models: models.inUse(), options, colors, composition });
         return { ...here, maker: maker('lineart', { where: 'browser', models: usedModels(here.used, local.manifest?.models) }) };
       }
       const p = await path(card);
       await last.catch(() => {});
       if (mine !== turn) return { superseded: true };
-      const job = bridge.lineart({ path: p, options, colors });
+      const job = bridge.lineart({ path: p, options, colors, composition });
       last = job.catch(() => {});
       const info = await job;
       return mine === turn ? { ...info, maker: maker('lineart', { where: 'backend', models: usedModels(info.used) }) } : { superseded: true };

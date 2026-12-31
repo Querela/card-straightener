@@ -11,14 +11,15 @@ from typing import Any
 import cv2
 import numpy as np
 
-from .. import models
-from . import numbers, planes
+from .. import models, skeleton
+from . import numbers, planes, shading
 from .lines import ellipse
 from .steps import Lineart, LineartResult
 
 SOURCES = ("edges", "drawing", "ink", "borders")
-PICTURES = ("art", "filled", "subject", "flat", "planes", "lines", "result", "colors", "numbers", "poor", *SOURCES)
-COLORED = ("flat", "numbers", "poor", "colors")  # need a run with `colors`
+COMPOSED = ("study_planes", "study_shapes", "study_lines")  # need a run with `composition`
+PICTURES = ("art", "filled", "subject", "flat", "planes", "lines", "tones", "light", "study_tones", "layout", *COMPOSED, "result", "colors", "numbers", "poor", *SOURCES)
+COLORED = ("flat", "light", "numbers", "poor", "colors")  # need a run with `colors`
 SHADE = (90, 0, 30)  # RGB laid over what is not the subject
 
 
@@ -52,12 +53,21 @@ def picture(r: LineartResult, name: str) -> np.ndarray:
         return out
     if name == "lines":
         return _ink(cv2.dilate(r.lines, ellipse(3)) * 255)
+    if name in ("tones", "study_tones"):
+        return _solid(r.tones(study=name == "study_tones"))
+    if name in COMPOSED and r.study_step is not None:
+        return _solid(r.study(name.removeprefix("study_")))
+    if name == "layout":
+        return _solid(skeleton.picture(r.skeleton(), r.options.study_names))
+    if name == "light" and r.light_step is not None:
+        return _solid(r.paint(True, paper=True))
     if name == "result":
         return _ink(255 - r.image)
     if name == "colors" and r.colors is not None:
         return _solid(r.colors)
     if name == "numbers" and r.flat is not None:
-        return _solid(numbers.picture(r.numbers(), r.options.px(1), r.legend(), r.options.painted, r.options.numbered))
+        return _solid(numbers.picture(r.numbers(), r.options.px(1), r.legend(), r.options.painted, r.options.numbered,
+                                       shading.hints(r.light()[2], r.options.px(1)) if r.options.light_on_numbers else None))
     if name == "poor" and r.flat is not None and r.options.pens:
         return numbers.poor(r.numbers(), r.poor_areas(), r.options.px(1), r.legend(), r.options.numbered)
     if name in r.strengths:
@@ -72,19 +82,26 @@ def names(r: LineartResult) -> list[str]:
         missing.add("subject")
     if r.flat is None:
         missing |= {"flat", "numbers"}
+    if r.light_step is None:
+        missing.add("light")
     if r.flat is None or not r.options.pens:
         missing.add("poor")
+    if r.study_step is None:
+        missing |= set(COMPOSED)
     if r.colors is None:
         missing.add("colors")
     return [n for n in PICTURES if n not in missing]
 
 
 def svg(r: LineartResult, name: str, dpi: float = 300) -> str:
-    """The result as SVG: `result`, `colors` or `numbers`; KeyError for others."""
+    """The result as SVG: `result`, `colors`, `numbers` or `layout`; KeyError for others."""
     if name in ("colors", "numbers") and r.flat is None:
         raise KeyError(name)
+    if name == "layout":
+        return skeleton.svg(r.skeleton(), r.options.study_names, dpi)
     if name == "numbers":
-        return numbers.svg(r.numbers(), r.options.px(1), dpi, r.legend(), r.options.painted, r.options.numbered)
+        return numbers.svg(r.numbers(), r.options.px(1), dpi, r.legend(), r.options.painted, r.options.numbered,
+                           shading.hints_svg(r.light()[2], r.options.px(1)) if r.options.light_on_numbers else ())
     if name in ("result", "colors"):
         return r.svg(dpi, colors=name == "colors")
     raise KeyError(name)
@@ -98,6 +115,7 @@ def info(card: Lineart, r: LineartResult) -> dict[str, Any]:
     return r.to_json() | {
         "art_window": [round(v, 4) for v in card.window(r.options)],  # smaller than `window` if art leaves it
         "layout_window": [round(v, 4) for v in found] if (found := card.art_window()) else None,
+        "study_window": [round(v, 4) for v in r.study_window],  # where the art is: what `COMPOSED` shows, and the frame of the guides
         "pictures": names(r), "computed": card.computed,
         "models": {name: models.available(name) for name, m in models.MODELS.items() if "lineart" in m["uses"]},
         "used": used, "failed": models.failures()}

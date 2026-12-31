@@ -20,11 +20,11 @@ from card_straightener.fields import Field
 from card_straightener.icons import Icon
 from card_straightener.info import CardInfo
 from card_straightener.layout import TextBox
-from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, icons, numbers, pens, pictures, planes, preset, steps, upscale, vector
+from card_straightener.lineart import PRESETS, Lineart, LineartOptions, Mark, click, color_names, icons, numbers, pens, pictures, planes, preset, shading, steps, upscale, vector
 from card_straightener.lineart import lines as ln
 from card_straightener.lineart import subject as subject_mask
 from card_straightener.lineart.flatten import flatten
-from card_straightener.lineart.options import from_json
+from card_straightener.lineart.options import GREYS, from_json
 from card_straightener.lineart.render import roles
 from card_straightener.lineart.text import fill, letters
 
@@ -69,7 +69,9 @@ def test_a_drawn_outline_gives_one_line(card):
 # All values, as kept drawings have them: another default is no other drawing.
 KEPT = {"size": 1024, "window": None, "subject_only": False, "upscale": None, "overflow": False, "text_fill": 100, "artwork_text": False, "find_subject": True,
         "remove_stamps": False, "remove_icons": False, "marks": [], "detail_subject": 50, "detail_background": 50, "edges": 100, "drawing": 0, "ink": None, "borders": None,
-        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "join_colors": 0, "painted": False, "numbered": True, "color_names": False, "pens": [], "pens_only": False,
+        "shortest": 100, "gap": 6, "colors": 14, "smoothing": 4, "min_area": 800, "small_details": 50, "join_colors": 0, "tones": 4, "tone_area": 1600, "tone_from": "lightness", "study_tones": 4, "study_tone_area": 1600, "study_tone_from": "lightness", "study_names": True, "study_hidden": (), "study_planes": 4, "study_plane_depth": 60, "study_plane_simplify": 50, "study_plane_area": 2, "study_plane_subject": True,
+        "study_shape_from": "planes", "study_shape_polygons": False, "study_shape_area": 1.5, "study_lines": 8, "study_line_smooth": 50, "study_line_length": 8, "tones_as_colors": False,
+        "light": 60, "light_base": "lines", "light_look": "areas", "light_on_colors": False, "light_on_numbers": False, "painted": False, "numbered": True, "color_names": False, "pens": [], "pens_only": False,
         "compare_pens": True, "poor_match": 9, "width": 100, "width_outline": 5, "width_inner": 3, "width_background": 2}
 
 
@@ -931,3 +933,133 @@ def test_palette_file(tmp_path):
     assert from_json({"pens": p.to_json()["colors"], "pens_only": True}).pens == p.pens
     with pytest.raises(ValueError):
         from_json({"pens": "red"})
+
+
+# ---------------------------------------------------------------------------- shading
+
+
+def test_tones_of_a_gradient():
+    """As many greys as asked for, in the order of the picture, and no small areas."""
+    ramp = np.tile(np.linspace(0, 255, 600).astype(np.uint8), (400, 1))
+    noisy = np.clip(ramp + np.random.default_rng(1).normal(0, 6, ramp.shape), 0, 255).astype(np.uint8)
+    light = shading.brightness(shading.calm(cv2.cvtColor(noisy, cv2.COLOR_GRAY2BGR)))
+    for count in (2, 4, 8):
+        areas, picture = shading.tones(light, count, 1600)
+        greys = picture[..., 0]
+        assert len(np.unique(greys)) == count and greys.min() == shading.DARKEST and greys.max() == shading.LIGHTEST
+        assert (np.diff(greys[200].astype(int)) >= 0).all()
+        assert np.bincount(areas.ravel()).min() >= 1600
+
+
+def test_a_picture_with_fewer_tones_than_asked_for():
+    plain = np.full((300, 300), 200, np.uint8)
+    assert np.unique(shading.tones(plain, 4, 1600)[1]).tolist() == [200]  # a light card does not become dark
+    plain[:, :150] = 20
+    assert np.unique(shading.tones(plain, 4, 1600)[1]).tolist() == [shading.DARKEST, shading.LIGHTEST]
+
+
+def test_light_and_shadow_on_a_ball():
+    """A ball lit from the upper left on a plain ground: light there, shadow on the other side, nothing beside it."""
+    ys, xs = np.mgrid[:500, :500]
+    x, y = (xs - 250) / 180, (ys - 250) / 180
+    ball = x * x + y * y < 1
+    facing = np.where(ball, np.clip(0.85 - 0.3 * (x + y), 0.4, 1.2), 1)
+    img = np.full((500, 500, 3), (200, 160, 120), np.uint8)
+    img[ball] = np.clip(np.array([60, 90, 200]) * facing[ball][:, None], 0, 255).astype(np.uint8)
+    outline = np.zeros((500, 500), np.uint8)
+    cv2.circle(outline, (250, 250), 180, 1, 1)
+    areas, _ = shading.base(img, *flatten(img, 14, 4, 800, 50), planes.planes(outline, None))
+    assert len(np.unique(areas[ball])) <= 3
+    light = shading.brightness(shading.calm(img))
+    shade = shading.light_shadow(light, areas, 60)
+    assert shade[160, 160] == 1 and shade[350, 350] == -1 and shade[250, 250] == 0
+    assert not shade[~cv2.dilate(ball.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)].any()
+    more, less = (np.count_nonzero(shading.light_shadow(light, areas, s)) for s in (90, 30))
+    assert more > np.count_nonzero(shade) > less
+
+
+@pytest.fixture
+def shaded(card) -> np.ndarray:
+    """The card with a shadow on the head and on the blue."""
+    card[450:560, 230:400] = (65, 158, 180)
+    card[700:, :300] = (144, 86, 29)
+    return card
+
+
+def test_shading_changes_nothing_unless_asked_for(shaded):
+    art = Lineart(shaded)
+    plain = art.run(LineartOptions(), colors=True)
+    before = {n: pictures.picture(plain, n) for n in ("result", "colors", "numbers", "flat")}
+    other = art.run(LineartOptions(tones=7, tone_area=100, tone_from="red", study_tones=0, light=90, light_base="colors", light_look="hints"), colors=True)
+    assert all(np.array_equal(before[n], pictures.picture(other, n)) for n in before)
+    assert plain.svg(colors=True) == other.svg(colors=True)
+    assert {"calm", "tones", "light", "base colours", "planes"}.isdisjoint(art.computed)  # nothing for what nobody looks at
+
+
+def test_tones_take_the_place_of_the_colours(shaded):
+    art = Lineart(shaded)
+    plain, r = (art.run(LineartOptions(tones=3, tones_as_colors=v), colors=True) for v in (False, True))
+    assert np.array_equal(plain.image, r.image) and np.array_equal(plain.flat, r.flat)
+    greys = {(v, v, v) for v in np.unique(r.tones()).tolist()}
+    assert len(greys) <= 3 and {tuple(c) for c in r.filling()[1].reshape(-1, 3)[::97].tolist()} <= greys
+    n = r.numbers()
+    assert 2 <= len(n.palette) <= 3 and np.ptp(n.palette, axis=1).max() <= 1  # rounded in Lab
+    assert "study_tones" not in art.computed
+    smooth = art.run(LineartOptions(tones=0, tones_as_colors=True), colors=True)  # continuous: each flat colour as grey
+    assert np.array_equal(smooth.filling()[0], plain.areas) and np.ptp(smooth.filling()[1], axis=2).max() == 0
+    assert len(np.unique(smooth.tones())) > 3
+
+
+def test_light_and_shadow_on_the_later_pictures(shaded):
+    art, look = Lineart(shaded), lambda **more: LineartOptions(borders=0, light_on_colors=True, **more)
+    plain = art.run(LineartOptions(borders=0), colors=True)
+    areas, hinted = art.run(look(), colors=True), art.run(look(light_look="hints"), colors=True)
+    assert plain.colors is not None and areas.colors is not None and hinted.colors is not None
+    assert not np.array_equal(plain.colors, areas.colors) and not np.array_equal(areas.colors, hinted.colors)
+    assert areas.light()[2].min() == -1
+    drawn = art.run(look(light_base="colors"), colors=True)
+    assert np.array_equal(drawn.painting(False)[1], plain.flat)
+    for r, hatched in ((areas, False), (hinted, True)):
+        text = r.svg(colors=True)
+        assert ElementTree.fromstring(text) is not None and ('id="hatching"' in text) == hatched
+
+    page, with_hints = (art.run(LineartOptions(borders=0, light_on_numbers=v), colors=True) for v in (False, True))
+    a, b = pictures.picture(page, "numbers"), pictures.picture(with_hints, "numbers")
+    assert a.shape == b.shape and not np.array_equal(a, b) and page.numbers() is with_hints.numbers()  # the page is not worked out again
+    assert 'id="hatching"' in pictures.svg(with_hints, "numbers") and 'id="hatching"' not in pictures.svg(page, "numbers")
+
+
+def test_shading_ends_at_the_window(shaded, monkeypatch):
+    r = Lineart(shaded).run(LineartOptions(window=(0.2, 0.2, 0.8, 0.8), overflow=True, tones_as_colors=True), colors=True)
+    assert r.drawn is not None and (r.drawn == 0).any()
+    outside = r.drawn == 0
+    assert (r.tones()[outside] == 255).all() and (r.filling()[1][outside] == 255).all() and not r.light()[2][outside].any()
+
+
+def test_hints_scale_with_the_picture():
+    small = np.zeros((200, 200), np.int8)
+    small[20:90, 20:180], small[110:180, 20:180] = 1, -1
+    large = cv2.resize(small, (400, 400), interpolation=cv2.INTER_NEAREST)
+    share = [(shading.hints(s, px)[..., 3] > 0).mean() for s, px in ((small, 1), (large, 2))]
+    assert share[0] == pytest.approx(share[1], rel=0.15)
+
+
+def test_ways_to_turn_colours_into_greys():
+    red, blue, yellow, grey = patches = [(40, 40, 220), (220, 60, 40), (60, 220, 240), (120, 120, 120)]
+    img = np.array([patches], np.uint8)
+    of = {way: dict(zip(patches, shading.brightness(img, way)[0].tolist())) for way in GREYS}
+    assert of["lightness"][yellow] > of["lightness"][grey] and of["lightness"][yellow] > of["lightness"][red] > of["lightness"][blue]
+    assert of["strong"][red] > of["lightness"][red] + 15 and abs(of["strong"][grey] - of["lightness"][grey]) <= 1  # only colours gain
+    assert of["red"][red] == 220 and of["red"][blue] == 40 and of["blue"][blue] == 220 and of["green"][yellow] == 220
+    for way in GREYS:  # a grey stays what it is, whichever way
+        assert abs(int(shading.grey(img, way)[0, 3, 0]) - 120) <= 1
+
+
+def test_the_greys_can_come_from_a_filter(shaded):
+    """The blue around the yellow head: dark through a red filter, light through a blue one. Light and shadow do not depend on it."""
+    art = Lineart(shaded)
+    runs = {way: art.run(LineartOptions(tones=2, tones_as_colors=True, tone_from=way), colors=True) for way in ("red", "blue")}
+    around, head = (30, 500), (400, 366)
+    assert runs["red"].tones()[around][0] < runs["red"].tones()[head][0] and runs["blue"].tones()[around][0] > runs["blue"].tones()[head][0]
+    assert not np.array_equal(runs["red"].colors, runs["blue"].colors) and np.array_equal(runs["red"].light()[2], runs["blue"].light()[2])
+    assert np.array_equal(runs["red"].tones(study=True), runs["blue"].tones(study=True))  # Analysis has its own

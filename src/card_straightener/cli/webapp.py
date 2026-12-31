@@ -452,7 +452,7 @@ class Bridge:
 
     def lineart(self, payload: dict[str, Any]) -> tuple[bytes, str]:
         """The line art of a flat card (plan 30): body and content type. `options`: the settings that
-        differ from the defaults; `colors`: flat colours, too. Without `picture` the answer is
+        differ from the defaults; `colors`: flat colours, too; `composition`: planes, shapes and main lines, too. Without `picture` the answer is
         `pictures.info`, with it that picture as PNG, with `svg` that drawing as SVG, with
         `legend` the colours of colour by numbers and their pens. The steps are
         cached, so asking for the pictures of a result one by one computes nothing twice."""
@@ -471,7 +471,8 @@ class Bridge:
             while len(self._lineart) > 2:
                 self._lineart.popitem(last=False)
             try:
-                result = card.run(options, colors=legend or payload.get("colors") is True or (name or vector) in pictures.COLORED)
+                result = card.run(options, colors=legend or payload.get("colors") is True or (name or vector) in pictures.COLORED,
+                                  composition=payload.get("composition") is True or name in pictures.COMPOSED)
                 if legend:
                     return json.dumps(result.legend_json()).encode("utf-8"), "application/json; charset=utf-8"
                 if vector:

@@ -56,11 +56,11 @@ def rgba(bgr):
     return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGBA)
 
 
-def work(key: str, options: dict, colors: bool = False) -> tuple[dict, list[str]]:
+def work(key: str, options: dict, colors: bool = False, composition: bool = False) -> tuple[dict, list[str]]:
     """The loop of the worker (detect/engine.js)."""
     ran: list[str] = []
     for _ in range(60):
-        r = json.loads(browser.run(key, json.dumps(options), colors))
+        r = json.loads(browser.run(key, json.dumps(options), colors, composition))
         if "model" not in r:
             return r, ran
         ran.append(r["model"])
@@ -110,6 +110,20 @@ def test_the_models_that_a_drawing_used_are_named_also_when_nothing_runs(card): 
     assert used[0]["edges"] == [{"index": 0, "sha256": models.MODELS["edges"]["files"][0].sha256}]
 
 
+def test_the_composition_asks_for_the_depth_model(card):  # noqa: F811
+    h, w = card.shape[:2]
+    browser.set_models((*NAMES, "depth"))
+    browser.prepare(rgba(card).tobytes(), w, h, "a")
+    info, ran = work("a", {})
+    assert "depth" not in ran and not set(pictures.COMPOSED) & set(info["pictures"])
+    info, ran = work("a", {}, composition=True)
+    assert ran == ["depth"] and "depth" in info["used"] and set(pictures.COMPOSED) <= set(info["pictures"])
+    sizes = {tuple(browser.picture("a", name)[1]) for name in pictures.COMPOSED}
+    x0, y0, x1, y1 = info["study_window"]
+    assert len(sizes) == 1 and 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1
+    assert work("a", {"study_planes": 6}, composition=True)[1] == []
+
+
 def test_a_failing_model_is_left_out(card):  # noqa: F811
     h, w = card.shape[:2]
     browser.set_models(["edges"])
@@ -125,7 +139,7 @@ def test_wrong_settings_are_an_error(card):  # noqa: F811
     browser.set_models([])
     browser.prepare(rgba(card).tobytes(), w, h, "a")
     for bad in ({"nonsense": 1}, {"colors": "many"}, {"colors": 1000}, {"window": [0, 0, 1]}, {"find_subject": 1}, {"marks": [{"kind": "subject"}]},
-                {"size": None}, {"window": "all"}, []):
+                {"size": None}, {"window": "all"}, {"tones": 1}, {"tones": 9}, {"light_look": "x"}, {"study_hidden": ["card"]}, {"study_hidden": "art"}, {"study_planes": 1}, {"study_shape_from": "x"}, []):
         assert "error" in json.loads(browser.run("a", json.dumps(bad))), bad
 
 
@@ -139,7 +153,7 @@ def test_settings_from_json():
 def test_pictures(card):  # noqa: F811
     r = Lineart(card).run(LineartOptions(edges=0), colors=True)
     names = pictures.names(r)
-    assert set(names) == {"art", "filled", "flat", "planes", "lines", "result", "colors", "numbers", "ink", "borders"}
+    assert set(names) == {"art", "filled", "flat", "planes", "lines", "tones", "light", "study_tones", "layout", "result", "colors", "numbers", "ink", "borders"}
     for name in names:
         assert pictures.picture(r, name).shape[2] == 4
     for name in ("subject", "edges", "nonsense"):

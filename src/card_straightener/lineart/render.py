@@ -40,10 +40,12 @@ def _along(lines: np.ndarray, subject: np.ndarray, rim: float) -> np.ndarray:
     return (across >= ALONG * np.hypot(bx, by)).astype(np.uint8)
 
 
-def over_colors(flat: np.ndarray, drawing: np.ndarray) -> np.ndarray:
-    """The flat colours with the drawing on top (a posterized picture), in the drawing's size."""
+def over_colors(flat: np.ndarray, drawing: np.ndarray, hints: np.ndarray | None = None) -> np.ndarray:
+    """The flat colours with the drawing on top (a posterized picture), in the drawing's size; `hints` (BGRA) lie between them."""
     big = cv2.resize(flat, drawing.shape[1::-1], interpolation=cv2.INTER_NEAREST)
     big = cv2.medianBlur(big, 5)  # rounds the pixel steps
+    if hints is not None:
+        big[hints[..., 3] > 0] = hints[hints[..., 3] > 0][:, :3]
     return cv2.multiply(big, cv2.cvtColor(drawing, cv2.COLOR_GRAY2BGR), scale=1 / 255)
 
 

@@ -264,7 +264,7 @@ export function createEngine(opts) {
      * The line art of a flat card (plan 30). A newer call makes a waiting or running older one stop at the
      * next model; the answers the models gave are kept, so nothing runs twice.
      * @param {string} key the picture's sha256
-     * @param {{options: Record<string, any>, colors?: boolean, pixels?: Uint8Array, width?: number, height?: number}} o
+     * @param {{options: Record<string, any>, colors?: boolean, composition?: boolean, pixels?: Uint8Array, width?: number, height?: number}} o
      *   options: the settings that differ from the defaults; pixels: RGBA, with the first call for a picture
      * @param {(model: string) => void} [onModel] a model starts to run (some take 20 s)
      * @returns {Promise<any>} `pictures.info`, {error}, or {superseded: true}
@@ -279,7 +279,7 @@ export function createEngine(opts) {
         const settings = JSON.stringify(o.options);
         const t0 = Date.now();
         while (turn === lineartTurn) {
-          const answer = JSON.parse(lineart.run(key, settings, !!o.colors));
+          const answer = JSON.parse(lineart.run(key, settings, !!o.colors, !!o.composition));
           if (!answer.model) return { ...answer, seconds: (Date.now() - t0) / 1000 };
           if (onModel) onModel(answer.model);
           const proxy = lineart.inputs();

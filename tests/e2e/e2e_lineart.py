@@ -5,6 +5,7 @@ Not part of the pytest suite. Sections (all by default, the ones that can run):
 - backend: the page with `card-straightener webapp`: opening a card, a moving slider, presets, undo, the
   steps, the frame of the art window, views, layers, saving (the PNG equals Python's drawing), a click on
   an object (only with the model SlimSAM in .models/), the phone width, the restored settings.
+- analysis: the mode Analysis, and Save: Picture as shown.
 - numbers: colour by numbers, also with the backend: palettes of pens from the backend and from a file, the window
   with a palette, pens that somebody does not own, poor matches, the saved page.
 - measuring: the measuring tools (plan 36): both pictures of Side by side, a part of the card, no marks while measuring.
@@ -254,10 +255,10 @@ def measuring(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.evaluate("() => CS.lineart.stage.zoom(1.5)")  # not fitted: the place stays under the mouse
     page.wait_for_function("() => CS.lineart.measuring.state.sheets.length === 1")
     before = at(page, app, 0.5 * w, 0.5 * h)
-    page.click('.step-strip [data-step="1"]')
+    page.click('.step-strip [data-step="card"]')
     page.select_option('[data-role="window"]', "art")
-    page.keyboard.press("6")
-    wait_drawn(page, "CS.lineart.shown === 6 && CS.lineart.info.window[0] > 0")
+    page.keyboard.press("7")
+    wait_drawn(page, "CS.lineart.shown === 'result' && CS.lineart.info.window[0] > 0")
     page.wait_for_function("() => CS.lineart.measuring.state.sheets[0].area[0] > 0")
     after, corner = at(page, app, 0.5 * w, 0.5 * h), state(page, "stage.place(0, 0.5, 0.5)")
     canvas = page.locator('[data-role="canvas"]').bounding_box()
@@ -282,7 +283,7 @@ def measuring_phone(browser, url: str, image: Path, shots: Path | None) -> None:
 
 
 def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> None:
-    """Colour by numbers (step 7) with the palettes of the backend and of a file."""
+    """Colour by numbers (step 8) with the palettes of the backend and of a file."""
     page.goto(url)
     page.wait_for_selector(".backend-group--connected", timeout=20_000)
     page.set_input_files('[data-role="file"]', str(image))
@@ -291,14 +292,14 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     wait_drawn(page, "CS.lineart.settings.colors === 8")
     reference = Lineart(load_image(image).bgr)
     choose(page, "save", "numbers.png")
-    check("numbers: cannot be saved while it is off, its settings open", state(page, "shown") == 7 and page.locator('details[data-step="7"]').evaluate("(e) => e.open"))
+    check("numbers: cannot be saved while it is off, its settings open", state(page, "shown") == "numbers" and page.locator('details[data-step="numbers"]').evaluate("(e) => e.open"))
     check("numbers: they are disabled until it is switched on", page.is_disabled('[data-role="palette"]') and not page.is_disabled('[name="numbers"]'))
     page.check('[name="numbers"]')
-    page.click('.step-strip [data-step="1"]')
-    check("numbers: another step while they are drawn ends the busy sign", wait_drawn(page, "CS.lineart.shown === 1"))
-    page.keyboard.press("7")
-    check("numbers: colour by numbers, with a picture in the strip", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.pictures.includes('numbers')")
-          and page.evaluate("() => { const c = document.querySelector('.step-strip [data-thumb=\"7\"]'); return c.width === 200 && c.height !== 200; }"))
+    page.click('.step-strip [data-step="card"]')
+    check("numbers: another step while they are drawn ends the busy sign", wait_drawn(page, "CS.lineart.shown === 'card'"))
+    page.keyboard.press("8")
+    check("numbers: colour by numbers, with a picture in the strip", wait_drawn(page, "CS.lineart.shown === 'numbers' && CS.lineart.pictures.includes('numbers')")
+          and page.evaluate("() => { const c = document.querySelector('.step-strip [data-thumb=\"numbers\"]'); return c.width === 200 && c.height !== 200; }"))
     name, data = saved(page, "numbers.png")
     page_size = grey(data)[0].shape
     size = state(page, "info.size")
@@ -311,7 +312,7 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: the pens are Python's", got == expected, f"{got} {expected}")
     slide(page, "poor_match", 2)
     wait_drawn(page, "CS.lineart.settings.poor_match === 2 && CS.lineart.legend.poor_share > 0")
-    check("numbers: poor matches are marked and named", "poor" in state(page, "pictures") and "No good match" in page.inner_text('[data-role="note-7"]'))
+    check("numbers: poor matches are marked and named", "poor" in state(page, "pictures") and "No good match" in page.inner_text('[data-role="note-numbers"]'))
     if shots:
         page.screenshot(path=str(shots / "lineart-pens.png"))
     page.uncheck('[name="mark_poor"]')
@@ -348,11 +349,24 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: colours do not join by default", page.locator('[name="join_colors"]').input_value() == "0")
     page.locator('[name="join_colors"]').evaluate("(e) => { e.closest('details').open = true; }")
     page.locator('[name="join_colors"]').fill("60")
-    check("numbers: colours can join within the lines, the page stays in view", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.settings.join_colors === 60 && CS.lineart.pictures.includes('numbers')") and not np.array_equal(saved_page(), plain))
+    check("numbers: colours can join within the lines, the page stays in view", wait_drawn(page, "CS.lineart.shown === 'numbers' && CS.lineart.settings.join_colors === 60 && CS.lineart.pictures.includes('numbers')") and not np.array_equal(saved_page(), plain))
     page.click('[data-reset="join_colors"]')
     check("numbers: and back", wait_drawn(page, "CS.lineart.settings.join_colors === 0 && CS.lineart.pictures.includes('numbers')") and np.array_equal(saved_page(), plain))
     page.select_option('[name="pens_only"]', "paint")
     check("numbers: painting only with the pens", wait_drawn(page, "CS.lineart.settings.pens_only && new Set(CS.lineart.legend.colors.map((c) => c.pen)).size === CS.lineart.legend.colors.length"))
+
+    # the backend's palette loaded from a file as well: one entry; another one with its name: a second, marked
+    listed = lambda: [o.strip() for o in page.locator('[data-role="palette"] option').all_inner_texts() if "Test pens" in o]  # noqa: E731
+    page.set_input_files('[data-role="palette-file"]', files=[{"name": "same.json", "mimeType": "application/json", "buffer": json.dumps(PALETTE).encode()}])
+    page.locator(".toast", has_text="is in the list already").wait_for()
+    wait_drawn(page, "CS.lineart.legend")  # it is chosen again, so the page is drawn again; the window needs its legend
+    check("numbers: the same palette from a file is listed once", listed() == ["Test pens"] and state(page, "settings.palette") == "test", str(listed()))
+    page.evaluate("(p) => CS.lineart.palettes.load(JSON.stringify(p))", PALETTE | {"colors": PALETTE["colors"][:3]})
+    page.click("[data-show-palette]")
+    page.keyboard.press("Escape")
+    page.wait_for_function("() => document.querySelector('[data-role=\"palette\"]').textContent.includes('(in this browser)')")
+    check("numbers: another one with the same name is marked", listed() == ["Test pens", "Test pens (in this browser)"], str(listed()))
+    page.evaluate("() => CS.lineart.palettes.remove('file:Test pens')")
 
     # the window: what the palette is, and the pens that are there
     page.click("[data-show-palette]")
@@ -377,7 +391,7 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: a loaded palette can be removed", wait_drawn(page, "CS.lineart.settings.palette === ''") and page.locator('[data-role="palette"] option[value="file:Two pens"]').count() == 0)
     page.click('[data-action="undo"]')
     check("numbers: undo brings back the choice, a note says that the palette is not here", wait_drawn(page, "CS.lineart.settings.palette === 'file:Two pens'")
-          and "not here" in page.inner_text('[data-role="note-7"]'))
+          and "not here" in page.inner_text('[data-role="note-numbers"]'))
 
     page.select_option('[data-role="palette"]', "names")
     check("numbers: colour names", wait_drawn(page, "CS.lineart.settings.palette === 'names'") and page.locator("[data-show-palette]").is_hidden())
@@ -387,12 +401,12 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     # the next card and the next visit: a ticked box always shows its page
     page.keyboard.press("1")
     page.set_input_files('[data-role="file"]', str(image))
-    check("numbers: they show for the next card too", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend"))
-    page.keyboard.press("7")  # opens its settings again
+    check("numbers: they show for the next card too", wait_drawn(page, "CS.lineart.shown === 'numbers' && CS.lineart.legend"))
+    page.keyboard.press("8")  # opens its settings again
     page.uncheck('[name="numbers"]')
-    check("numbers: switched off, the result shows", wait_drawn(page, "!CS.lineart.settings.numbers") and state(page, "shown") == 6)
+    check("numbers: switched off, the result shows", wait_drawn(page, "!CS.lineart.settings.numbers") and state(page, "shown") == "result")
     page.check('[name="numbers"]')
-    wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend")
+    wait_drawn(page, "CS.lineart.shown === 'numbers' && CS.lineart.legend")
     page.check('[name="painted"]')
     wait_drawn(page, "CS.lineart.settings.painted")
     page.reload()
@@ -401,9 +415,9 @@ def numbers_and_pens(page: Page, url: str, image: Path, shots: Path | None) -> N
     check("numbers: that it is coloured in is kept, too", state(page, "settings.painted") is True)
     page.set_input_files('[data-role="file"]', str(image))
     wait_drawn(page)
-    page.keyboard.press("7")  # opens its settings
+    page.keyboard.press("8")  # opens its settings
     page.check('[name="numbers"]')
-    check("numbers: one tick shows the legend", wait_drawn(page, "CS.lineart.shown === 7 && CS.lineart.legend"))
+    check("numbers: one tick shows the legend", wait_drawn(page, "CS.lineart.shown === 'numbers' && CS.lineart.legend"))
 
 
 def settings(page: Page, url: str, image: Path, shots: Path | None) -> None:
@@ -447,7 +461,7 @@ def settings(page: Page, url: str, image: Path, shots: Path | None) -> None:
     wait_drawn(page, "CS.lineart.settings.colors === 22")
     load(full)
     check("settings: it is said that the pens are new here", says("Its pens are here now as the palette Test pens (2)"))  # first: the message goes by itself
-    check("settings: they come back, with marks and frame, and the page by numbers is shown", wait_drawn(page, "CS.lineart.settings.colors === 8 && CS.lineart.settings.marks.length === 1 && CS.lineart.settings.window[3] === 0.6 && CS.lineart.shown === 7"), str(state(page, "settings")))
+    check("settings: they come back, with marks and frame, and the page by numbers is shown", wait_drawn(page, "CS.lineart.settings.colors === 8 && CS.lineart.settings.marks.length === 1 && CS.lineart.settings.window[3] === 0.6 && CS.lineart.shown === 'numbers'"), str(state(page, "settings")))
     check("settings: the pens become a palette of their own", page.evaluate("() => CS.lineart.palettes.pens(CS.lineart.settings.palette).length") == 4
           and page.evaluate("() => CS.lineart.palettes.pens('test').length") == len(PALETTE["colors"]), str(state(page, "settings.palette")))
     if shots:
@@ -499,15 +513,576 @@ def load_palette(page: Page, kind: str) -> None:
           and wait_drawn(page, "CS.lineart.settings.palette === 'file:Two pens' && CS.lineart.legend.colors.every((c) => ['K1', 'Z<9>'].includes(c.pen))"))
 
 
+def analysis(page: Page, url: str, image: Path, shots: Path | None) -> None:
+    """The mode Analysis: it shares the card and the part of it, and leaves the drawing alone. And Picture as shown, in both modes."""
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    mode = lambda name: page.click(f'[data-role="mode"] [data-value="{name}"]')  # noqa: E731
+    shown = lambda sel: page.locator(sel).first.is_visible()  # noqa: E731
+    card = Image.open(image).convert("RGBA")
+    card = np.asarray(Image.alpha_composite(Image.new("RGBA", card.size, "white"), card).convert("RGB")).astype(int)  # the corners of a scan can be clear; it lies on white
+
+    # Picture as shown: two pictures beside each other
+    choose(page, "view", "side")
+    wait_drawn(page, "CS.lineart.view === 'side'")
+    page.wait_for_function("() => CS.lineart.pictures.includes('art')")
+    name, data = saved(page, "shown.png")
+    wide, one = Image.open(io.BytesIO(data)), state(page, "info.size")
+    check("analysis: Picture as shown saves both pictures of Side by side", name == f"{image.stem}-shown.png" and wide.width > 2 * one[0] and abs(wide.height - one[1]) <= 1, f"{name} {wide.size} {one}")
+    choose(page, "view", "result")
+
+    # the other mode: its own strip, panel and buttons
+    before = state(page, "settings")
+    mode("analysis")
+    page.wait_for_function("() => CS.lineart.mode === 'analysis' && document.querySelector('[data-role=\"mode\"] [data-value=\"analysis\"]').ariaChecked === 'true'")
+    check("analysis: the strip and the panel change", shown('.step-strip [data-study="card"]') and not shown('.step-strip [data-step="card"]')
+          and shown('[data-role="study-settings"]') and not shown('[data-role="settings"]') and not shown('[data-tab-button="layers"]'))
+    frame, label = page.locator('.step-strip [data-study="card"]').bounding_box(), page.locator('.step-strip [data-study="card"] span').bounding_box()
+    check("analysis: a single picture does not stretch over the strip", frame["height"] <= 147 and 0 <= frame["y"] + frame["height"] - label["y"] - label["height"] < 12, f"{frame} {label}")
+    check("analysis: what belongs to the drawing is hidden", not any(shown(s) for s in ('[data-combo="view"]', '[data-combo="click"]')))
+    page.keyboard.press("v")
+    page.keyboard.press("k")
+    box = page.locator('[data-role="canvas"]').bounding_box()
+    page.locator('[data-role="canvas"]').click(position={"x": box["width"] / 2, "y": box["height"] / 2})
+    page.wait_for_function("() => document.querySelector('.toolbar [data-combo=\"pick\"]').textContent.includes('Off')")
+    check("analysis: K switches the pipette off, and then a click picks nothing", state(page, "colors.picks.length") == 0)
+    page.keyboard.press("k")
+    page.wait_for_function("() => document.querySelector('.toolbar [data-combo=\"pick\"]').textContent.includes('Pick a colour')")
+    page.locator('[data-role="canvas"]').click(position={"x": box["width"] / 2, "y": box["height"] / 2})
+    page.wait_for_function("() => CS.lineart.colors.picks.length === 1")
+    page.click('[data-remove="0"]')
+    page.click('[data-tab-button="settings"]')
+    check("analysis: a click sets no mark, and the keys of the drawing do nothing", state(page, "settings") == before and state(page, "view") == "result" and page.locator("dialog[open]").count() == 0)
+    name, data = saved(page, "shown.png")
+    check("analysis: the card is saved as it is", (got := np.asarray(Image.open(io.BytesIO(data)).convert("RGB")).astype(int)).shape == card.shape and abs(got - card).max() <= 1, name)  # 1: rounding of half clear pixels
+    check("analysis: the save button does what the mode shows", "Picture as shown" in page.inner_text('[data-combo="save"] [data-role="main"]'))
+    if shots:
+        page.screenshot(path=str(shots / "lineart-analysis.png"))
+
+    # the part of the card counts for both
+    page.select_option('[data-role="study-window"]', "hand")
+    check("analysis: the part of the card is shared", wait_drawn(page, "Array.isArray(CS.lineart.settings.window)") and page.input_value('[data-role="window"]') == "hand" and state(page, "mode") == "analysis")
+
+    # the layout of the card as flat areas, always of the full card; the art as it was set by hand
+    page.keyboard.press("2")
+    drawn = "CS.lineart.study === 'layout' && CS.lineart.pictures.includes('layout')"
+    check("analysis: the card layout", wait_drawn(page, drawn) and shown('details[data-study="layout"] .color-key') and shown('[name="study_names"]'))
+    named = Image.open(io.BytesIO(saved(page, "layout.png")[1])).convert("RGB")
+    check("analysis: it has the shape of the card", abs(named.width / named.height - card.shape[1] / card.shape[0]) < 0.01 and named.height == 1400, str(named.size))
+    name, data = saved(page, "layout.svg")
+    check("analysis: the card layout as SVG", name.endswith("-card-layout.svg") and b'<rect id="card"' in data and b'<rect id="art"' in data)
+    if shots:
+        page.screenshot(path=str(shots / "lineart-card-layout.png"))
+    # its kinds: highlighted while pointed at, hidden with a click
+    kind = lambda k: page.locator(f'.color-key [data-kind="{k}"]')  # noqa: E731
+    bright = "() => { const c = document.querySelector('[data-role=\"canvas\"]'), p = CS.lineart.stage.place(0, 0.5, 0.95), k = c.width / c.clientWidth; return c.getContext('2d').getImageData(Math.round(p.x * k), Math.round(p.y * k), 1, 1).data[0]; }"
+    before = page.evaluate(bright)
+    kind("art").hover()
+    page.wait_for_function("() => CS.lineart.layoutCover")
+    page.wait_for_function(f"() => ({bright})() < {before} / 2")
+    check("analysis: pointing at a kind of area highlights it", True)
+    kind("stamp").hover()
+    page.wait_for_function("() => !CS.lineart.layoutCover")
+    check("analysis: a kind that the card does not have darkens nothing", True)
+    kind("art").click()
+    check("analysis: a click hides a kind", wait_drawn(page, f"CS.lineart.settings.study_hidden.join() === 'art' && {drawn}") and kind("art").get_attribute("aria-pressed") == "false" and b'id="art"' not in saved(page, "layout.svg")[1])
+    page.click('.combo-button[data-history="undo"] [data-role="toggle"]')
+    check("analysis: the undo list says so", page.locator('.combo-button__menu:not([hidden]) .combo-button__option').first.inner_text().startswith("card layout: art hidden") and page.locator('.combo-button__menu:not([hidden]) .menu-icon').first.is_visible())
+    page.keyboard.press("Escape")
+    page.click("[data-kinds-all]")
+    check("analysis: all kinds shown again", wait_drawn(page, f"!CS.lineart.settings.study_hidden.length && {drawn}") and not shown("[data-kinds-all]"))
+    page.uncheck('[name="study_names"]')
+    wait_drawn(page, f"CS.lineart.settings.study_names === false && {drawn}")
+    plain = Image.open(io.BytesIO(saved(page, "layout.png")[1])).convert("RGB")
+    check("analysis: without the names", plain.size == named.size and len(plain.getcolors(1 << 20)) < len(named.getcolors(1 << 20)))
+    page.keyboard.press("1")
+    page.keyboard.press("Control+z")
+    check("analysis: undo shows the picture that it changes", wait_drawn(page, f"CS.lineart.settings.study_names && {drawn}"))
+
+    # the composition: planes, basic shapes and main lines of the part that is drawn, each with its settings
+    x0, y0, x1, y1 = state(page, "info.study_window")
+    ratio = (x1 - x0) * card.shape[1] / ((y1 - y0) * card.shape[0])
+    for key, study, part, label in (("4", "planes", "study_planes", "planes"), ("5", "shapes", "study_shapes", "basic-shapes"), ("6", "mainlines", "study_lines", "main-lines")):
+        page.keyboard.press(key)
+        there = f"CS.lineart.study === '{study}' && CS.lineart.pictures.includes('{part}')"
+        seen = wait_drawn(page, there) and shown(f'details[data-study="{study}"] .setting')
+        name, data = saved(page, f"{part}.png")
+        image_ = Image.open(io.BytesIO(data))
+        check(f"analysis: {study}", seen and name.endswith(f"-{label}.png") and abs(image_.width / image_.height - ratio) < 0.03, f"{name} {image_.size} {ratio:.3f}")
+        strip, chosen = page.locator('.step-strip:visible').first.bounding_box(), page.locator(f'.step-strip:visible [data-study="{study}"]').first.bounding_box()
+        check(f"analysis: the strip scrolls to {study}", chosen["y"] >= strip["y"] - 1 and chosen["y"] + chosen["height"] <= strip["y"] + strip["height"] + 1)
+        if shots:
+            page.screenshot(path=str(shots / f"lineart-{study}.png"))
+    greys = lambda: len({c for _, c in Image.open(io.BytesIO(saved(page, "study_planes.png")[1])).convert("RGB").getcolors(1 << 20)})  # noqa: E731
+    page.keyboard.press("4")
+    slide(page, "study_planes", 2)
+    check("analysis: the number of planes", wait_drawn(page, "CS.lineart.settings.study_planes === 2 && CS.lineart.study === 'planes' && CS.lineart.pictures.includes('study_planes')") and greys() <= 2)
+    page.keyboard.press("1")
+    page.keyboard.press("Control+z")
+    check("analysis: undo shows the planes", wait_drawn(page, "CS.lineart.settings.study_planes === 4 && CS.lineart.study === 'planes'"))
+    page.keyboard.press("1")
+    page.wait_for_function("() => CS.lineart.study === 'card'")
+
+
+    # guides over the picture: in the list of the eye, on the art, also in Picture as shown
+    plain = np.asarray(Image.open(io.BytesIO(saved(page, "shown.png")[1])).convert("RGB")).astype(int)
+    entry = lambda v: page.locator(f'.combo-button__menu:not([hidden]) [data-value="{v}"]')  # noqa: E731
+    check("guides: no mirror button without a guide", not shown('[data-combo="mirror"]'))
+    page.click('[data-combo="overlay"] [data-role="toggle"]')
+    entry("thirds").click()
+    page.wait_for_function("() => CS.lineart.guides.join() === 'thirds'")
+    mirror_off = page.locator('[data-combo="mirror"] [data-role="main"]')
+    page.wait_for_function("() => { const b = document.querySelector('[data-combo=\"mirror\"]'); return !b.hidden && b.querySelector('button').disabled; }")
+    check("guides: thirds look the same mirrored, so the button is greyed out", mirror_off.is_disabled())
+    lined = np.asarray(Image.open(io.BytesIO(saved(page, "shown.png")[1])).convert("RGB")).astype(int)
+    h, w = plain.shape[:2]
+    x0, y0, x1, y1 = state(page, "info.study_window")
+    at_x, at_y = round(w * (x0 + (x1 - x0) / 3)), round(h * (y0 + (y1 - y0) / 2))
+    red = lined[at_y, at_x - 2:at_x + 3]
+    changed = np.argwhere(abs(lined - plain).max(2) > 40)
+    check("guides: Picture as shown has them, on the art", (red[:, 0] - red[:, 1]).max() > 100 and changed[:, 1].min() >= w * x0 - 6 and changed[:, 0].max() <= h * y1 + 6, f"{red.tolist()} {changed.min(0)} {changed.max(0)}")
+    if not entry("spiral").is_visible():
+        page.click('[data-combo="overlay"] [data-role="toggle"]')
+    entry("thirds").click()
+    entry("spiral").click()
+    page.wait_for_function("() => CS.lineart.guides.join() === 'spiral'")
+    page.keyboard.press("Escape")
+    if shots:
+        page.wait_for_timeout(200)
+        page.screenshot(path=str(shots / "lineart-guides.png"))
+    seen = []
+    for _ in range(4):
+        page.click('[data-combo="mirror"] [data-role="main"]')
+        seen.append(state(page, "mirrors.spiral || 'off'"))
+    check("guides: Mirror goes through its four ways", seen == ["x", "y", "both", "off"], str(seen))
+    # each guide is mirrored for itself: the button is for the one switched on last
+    page.click('[data-combo="mirror"] [data-role="main"]')
+    page.click('[data-combo="overlay"] [data-role="toggle"]')
+    entry("curve").click()
+    page.wait_for_function("() => /^Mirror S-curve/.test(document.querySelector('[data-combo=\"mirror\"] [data-role=\"main\"]').title)")
+    page.keyboard.press("Escape")
+    page.click('[data-combo="mirror"] [data-role="main"]')
+    page.click('[data-combo="mirror"] [data-role="main"]')
+    check("guides: Mirror changes only the last one", state(page, "mirrors") == {"spiral": "x"}, str(state(page, "mirrors")))
+    page.click('[data-combo="mirror"] [data-role="main"]')
+    check("guides: each with its own mirroring", state(page, "mirrors") == {"spiral": "x", "curve": "x"}, str(state(page, "mirrors")))
+    check("guides: the settings file has both", json.loads(saved(page, "settings")[1])["view"]["mirrors"] == {"spiral": "x", "curve": "x"})
+    page.click('[data-combo="overlay"] [data-role="toggle"]')
+    entry("curve").click()
+    page.wait_for_function("() => /^Mirror golden spiral: Left/.test(document.querySelector('[data-combo=\"mirror\"] [data-role=\"main\"]').title)")
+    page.keyboard.press("Escape")
+    for _ in range(3):
+        page.click('[data-combo="mirror"] [data-role="main"]')
+    check("guides: the one before takes over", state(page, "mirrors") == {"curve": "x"}, str(state(page, "mirrors")))
+    page.keyboard.press("h")
+    page.wait_for_function("() => !CS.lineart.picksShown")
+    hidden = np.asarray(Image.open(io.BytesIO(saved(page, "shown.png")[1])).convert("RGB")).astype(int)
+    check("guides: H hides them", (hidden == plain).all())
+    page.keyboard.press("h")
+    page.wait_for_function("() => CS.lineart.picksShown")
+    check("guides: they are in the settings file", json.loads(saved(page, "settings")[1])["view"] == {"mode": "analysis", "study": "card", "guides": ["spiral"], "mirrors": {}})
+    page.click('[data-combo="overlay"] [data-role="toggle"]')
+    entry("spiral").click()
+    page.wait_for_function("() => !CS.lineart.guides.length")
+    page.keyboard.press("Escape")
+
+    name, data = saved(page, "settings")
+    record = json.loads(data)
+    check("analysis: the mode is in the settings file", record["view"] == {"mode": "analysis", "study": "card"}, str(record.get("view")))
+
+    # back, with the key; the other mode shows what it had
+    page.keyboard.press("a")
+    page.wait_for_function("() => CS.lineart.mode === 'lineart'")
+    check("analysis: A goes back to the drawing", state(page, "shown") == "result" and shown('[data-combo="view"]') and "PNG" in page.inner_text('[data-combo="save"] [data-role="main"]'))
+    give = lambda r: page.set_input_files('[data-role="file"]', files=[{"name": "s.json", "mimeType": "application/json", "buffer": json.dumps(r).encode()}])  # noqa: E731
+    give(record | {"sha256": "0" * 64, "name": "other.png"})
+    page.locator(".toast", has_text="Left out").first.wait_for()
+    wait_drawn(page)
+    check("analysis: settings of another card keep the mode", state(page, "mode") == "lineart")
+    give(record)
+    check("analysis: those of this card bring it back", wait_drawn(page, "CS.lineart.mode === 'analysis'"))
+    give({k: v for k, v in record.items() if k != "view"})
+    check("analysis: older settings belong to a drawing", wait_drawn(page, "CS.lineart.mode === 'lineart'"))
+
+    # phone, and the next visit
+    mode("analysis")
+    check("analysis: the toolbar fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.click('[data-tab-button="steps"]')
+    check("analysis: on a phone the pictures are a tab", page.inner_text('[data-tab-button="steps"]') == "Pictures" and page.locator('.side-panel [data-study="card"].step-strip__step').is_visible())
+    if shots:
+        page.screenshot(path=str(shots / "lineart-analysis-phone.png"))
+    page.set_viewport_size({"width": 1280, "height": 760})
+    page.reload()
+    page.wait_for_function("() => window.CS && CS.lineart", timeout=20_000)
+    check("analysis: the mode is kept for the next visit", state(page, "mode") == "analysis" and shown('.step-strip [data-study="card"]'))
+
+
+def color_card(path: Path) -> Path:
+    """A flat card with colours at known places: a red block with a thin line, a block of black and white dots, and clear corners."""
+    img = np.full((670, 480, 4), (200, 180, 60, 255), np.uint8)
+    img[60:260, 40:220] = (200, 30, 30, 255)
+    img[300, 40:440] = (200, 30, 30, 255)  # a fringe
+    yy, xx = np.mgrid[60:260, 260:440]
+    img[60:260, 260:440, :3] = np.where((xx + yy)[..., None] % 2, 255, 0)
+    img[400:600, 40:440] = (30, 60, 200, 255)
+    img[620:, 440:] = 0
+    Image.fromarray(img).save(path)
+    return path
+
+
+def pipette(page: Page, url: str, _image: Path, shots: Path | None) -> None:
+    """Analysis: picking colours, what is told about them, statistics, highlighting, and saving."""
+    with tempfile.TemporaryDirectory() as tmp:
+        image = color_card(Path(tmp) / "colors.png")
+        page.goto(url)
+        page.wait_for_selector(".backend-group--connected", timeout=20_000)
+        page.set_input_files('[data-role="file"]', str(image))
+        wait_drawn(page)
+        page.click('[data-role="mode"] [data-value="analysis"]')
+
+        def holds(js: str) -> bool:
+            """Waits until `js` holds and is drawn: the panel follows the state in the next animation frame."""
+            page.wait_for_function(f"() => {{ const c = CS.lineart.colors; return {js}; }}", timeout=10_000)
+            page.after_action()
+            return True
+
+        shown = lambda sel: page.locator(sel).first.is_visible()  # noqa: E731
+        tab = lambda name: page.click(f'[data-tab-button="{name}"]')  # noqa: E731
+        text = lambda sel: page.locator(sel).first.inner_text()  # noqa: E731
+
+        def spot(u: float, v: float) -> tuple[float, float]:
+            box, p = page.locator('[data-role="canvas"]').bounding_box(), page.evaluate("([u, v]) => CS.lineart.stage.place(0, u, v)", [u, v])
+            return box["x"] + p["x"], box["y"] + p["y"]
+
+        # a click picks; the tab Colours tells about it
+        page.mouse.move(*spot(0.25, 0.2))
+        check("pipette: the loupe names the colour", holds("document.querySelector('.loupe--visible') && document.querySelector('.pick-label').textContent.startsWith('#c81e1e red')"))
+        page.mouse.click(*spot(0.25, 0.2))
+        check("pipette: a click picks the colour and shows it", holds("c.picks.length === 1 && c.picks[0].rgb.join() === '200,30,30'") and shown('[data-role="colors"]') and "#c81e1e" in text(".picked-color") and "200, 30, 30" in text(".picked-color"))
+        check("pipette: no strip for a single colour", not shown('[data-role="colors"] .pick-strip'))
+        page.mouse.click(*spot(0.73, 0.24))
+        check("pipette: dots are mixed as light, and reported", holds("c.picks.length === 2 && c.picks[1].parts") and all(180 < v < 196 for v in state(page, "colors.picks[1].rgb")) and "Mixed area" in text('[data-role="pick"]'), str(state(page, "colors.picks[1].rgb")))
+        page.mouse.click(*spot(0.5, 0.75))
+        page.mouse.click(*spot(0.97, 0.97))
+        page.locator(".toast", has_text="clear").first.wait_for()
+        check("pipette: nothing is picked where the card is clear", state(page, "colors.picks.length") == 3)
+        if shots:
+            page.mouse.move(*spot(0.3, 0.42))
+            page.screenshot(path=str(shots / "lineart-colors.png"))
+
+        # going through them, and the sampled area
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        check("pipette: the arrow keys go through the colours", holds("c.current === 0") and shown('[data-role="colors"] .pick-strip'))
+        page.mouse.click(*spot(0.5, 0.75))
+        check("pipette: a click on a marker chooses it", holds("c.current === 2 && c.picks.length === 3"))
+        before = state(page, "colors.area")
+        page.mouse.move(*spot(0.25, 0.3))
+        page.keyboard.down("Shift")
+        page.mouse.wheel(0, -120)
+        page.keyboard.up("Shift")
+        check("pipette: Shift and the wheel change the area of the next colours only, and do not zoom", holds(f"c.area > {before} && c.picks[2].d === {before}") and page.evaluate("document.querySelector('.pick-label').textContent").endswith(f" {state(page, 'colors.area')} px") and page.evaluate("CS.lineart.stage.shown.a.y") > 0)
+        kept = state(page, "colors.area")
+        page.mouse.move(*spot(0.5, 0.75))
+        page.keyboard.down("Shift")
+        page.mouse.wheel(0, -120)
+        page.keyboard.up("Shift")
+        check("pipette: over the marker of the chosen colour they change that one", holds(f"c.picks[2].d > {before} && c.area === {kept}") and f"area {state(page, 'colors.picks[2].d')} px" in text(".pick-label") and shown(".loupe--visible"))
+        page.mouse.move(*[v + 2 for v in spot(0.5, 0.75)])
+        stays = shown(".loupe--visible")
+        page.mouse.move(*spot(0.3, 0.5))
+        page.mouse.move(*spot(0.5, 0.75))
+        check("pipette: the loupe shows that until the pointer leaves the marker", stays and not shown(".loupe--visible"))
+        slide(page, "colors-area", 0)
+        output = '.setting:has([name="colors-area"]) output'
+        check("pipette: the slider changes the chosen colour only, down to one pixel", holds("c.picks[2].d === 1 && c.area > 1") and text(output) == "1 px" and "Of colour 3" in text('[data-role="area-note"]'))
+        page.focus('[name="colors-area"]')
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowRight")
+        check("pipette: the slider keeps its place where several places are the same area", page.input_value('[name="colors-area"]') == "2")
+        page.click('[data-role="colors"] [data-deselect]')
+        check("pipette: a colour can be deselected", holds("c.current === -1 && c.picks.length === 3") and "pick next" in text('[data-role="area-note"]') and not shown(".picked-color"))
+        slide(page, "colors-area", 0)
+        check("pipette: then the slider is for the next colours", holds(f"c.area === 1 && c.picks[0].d === {before}") and text(output) == "1 px")
+        page.click('[data-role="colors"] [data-reset="colors-area"]')
+        page.mouse.click(*spot(0.5, 0.75))
+        chosen = holds("c.current === 2")
+        page.mouse.click(*spot(0.5, 0.75))
+        check("pipette: a second click on a marker deselects it", chosen and holds("c.current === -1 && c.picks.length === 3"))
+        # the eye
+        inside = """([u, v]) => { const c = document.querySelector('[data-role="canvas"]'), p = CS.lineart.stage.place(0, u, v), k = c.width / c.clientWidth;
+          return [...c.getContext('2d').getImageData(Math.round((p.x + 11) * k), Math.round(p.y * k), 1, 1).data].join(); }"""
+        ringed = page.evaluate(inside, [0.5, 0.75])
+        page.keyboard.press("h")
+        hidden = holds("CS.lineart.picksShown === false") and page.evaluate(inside, [0.5, 0.75])
+        check("pipette: H hides the markers", hidden not in (False, ringed) and page.get_attribute('[data-action="marks-toggle"]', "aria-pressed") == "true" and state(page, "marksShown") is True)
+        page.mouse.click(*spot(0.5, 0.75))
+        check("pipette: a new colour shows them again", holds("CS.lineart.picksShown && c.picks.length === 4 && c.current === 3"), f"{ringed} {hidden}")
+        page.click('[data-role="colors"] [data-remove="3"]')
+        holds("c.current === 2")
+        page.mouse.click(*spot(0.3, 0.75))
+        holds("c.picks.length === 4")
+        page.click(".toast:last-child .toast__button")
+        check("pipette: Undo keeps what was picked since then", holds("c.picks.length === 5 && Math.abs(c.picks[3].x - c.picks[4].x) > 0.1 && c.current === 4"))
+        page.click('[data-role="colors"] [data-remove="4"]')
+        holds("c.picks.length === 4")
+        page.click('[data-role="colors"] [data-remove="3"]')
+        holds("c.current === 2")
+        page.click('[data-role="colors"] [data-reset="colors-area"]')
+
+        # comparing with pens
+        page.select_option('[name="colors-compare"]', "test")
+        check("pipette: the closest pens, with their match", holds("c.compare === 'test'") and "B7" in text('[data-role="pick"] .match') and "%" in text('[data-role="pick"] .match') and shown('[data-role="colors"] [data-show-pens]'), text('[data-role="pick"]'))
+        page.click('[data-role="colors"] [data-show-pens]')
+        page.uncheck('dialog[open] [data-pen="B7"]')
+        page.click("dialog[open] .dialog__close")
+        page.wait_for_function("() => !document.querySelector('[data-role=\"pick\"] .match').textContent.includes('B7')")
+        check("pipette: pens without a tick do not count", True)
+
+        # the same colour on the picture, with and without fringes
+        page.locator('[data-role="colors"] [data-pick="0"]').click()
+        page.check('[name="colors-same"]')
+        share = 200 * 180 / (480 * 670 - 50 * 40)
+        check("pipette: the same colour is highlighted, without the thin line", holds("c.mask") and abs(state(page, "colors.mask.shown") - share) < 1e-4 and state(page, "colors.mask.left") > 0.001 and "left out" in text('[data-role="colors"] [data-role="share"]'), str(state(page, "colors.mask")))
+        page.uncheck('[name="colors-calm"]')
+        check("pipette: with fringes all of it", holds(f"c.mask.left === 0 && c.mask.shown > {share + 0.001}"))
+        page.check('[name="colors-calm"]')
+
+        # statistics
+        tab("stats")
+        check("statistics: the largest main colours first", holds("!c.mask") and [t.split()[0] for t in page.locator('[data-role="main"] [data-main]').all_inner_texts()][:2] == ["#c8b43c", "#1e3cc8"], str(page.locator('[data-role="main"] [data-main]').all_inner_texts()))
+        check("statistics: transparency is told", "Transparency: 0.6 %" in text('[data-role="diagrams"]'), text('[data-role="diagrams"]')[-200:])
+        place = lambda: page.evaluate("document.querySelector('[data-role=\"stats\"] [data-role=\"main\"]').offsetTop")  # noqa: E731
+        places = [place()]
+        page.locator('[data-main="1"]').hover()
+        check("statistics: pointing at a main colour shows it on the card and in the diagrams", holds("c.mask && c.peekMain === 1") and abs(state(page, "colors.mask.shown") - 200 * 400 / (480 * 670 - 2000)) < 1e-3 and "#1e3cc8 is marked" in text('[data-role="main-note"]'), str(state(page, "colors.mask")))
+        places.append(place())
+        page.locator('[data-main="1"]').click()
+        page.mouse.move(*spot(0.5, 0.5))
+        check("statistics: a click keeps it, in place of the picked colour", holds("c.pinned === 1 && c.current === -1 && c.mask"))
+        page.locator('[data-role="stats"] .pick-strip [data-pick="0"]').click()
+        page.mouse.move(*spot(0.5, 0.5))
+        check("statistics: a picked colour takes its place, and is highlighted", holds("c.pinned === -1 && c.current === 0 && c.peek === -1 && c.mask") and abs(state(page, "colors.mask.shown") - share) < 1e-4, str(state(page, "colors.mask")))
+        page.locator('[data-role="stats"] .pick-strip [data-pick="0"]').click()
+        check("statistics: a second click takes the choice away", holds("c.current === -1"))
+        places.append(place())
+        page.locator('[data-role="picked-list"] [data-pick="0"]').hover()
+        check("statistics: a picked colour has a row, too; pointing at it shows it on the card", holds("c.peek === 0 && c.current === -1 && c.mask"))
+        badge = page.locator('[data-role="main"] [data-main="1"] [data-pick="2"], [data-role="main"] [data-pick]').first
+        number = badge.get_attribute("data-pick")
+        badge.click()
+        check("statistics: so do the numbers beside the main colours", holds(f"c.current === {number} && c.pinned === -1 && c.mask"))
+        badge.click()
+        check("statistics: and a second click ends it", holds("c.current === -1"))
+        longest = "() => { const p = document.querySelector('[data-role=\"stats\"] [data-role=\"share\"]'), was = p.textContent; p.textContent = '88.8 % of the drawn part shown, 88.8 % left out as fringes and specks.'; const top = document.querySelector('[data-role=\"stats\"] [data-role=\"main\"]').offsetTop; p.textContent = was; return top; }"
+        places.append(page.evaluate(longest))
+        check("statistics: the list stays in place while the texts above it change", len(set(places)) == 1, str(places))
+        page.locator('[data-role="stats"] .chart__hit').first.hover()
+        check("statistics: a value of a diagram is told", holds("!document.querySelector('.chart-tip').hidden && document.querySelector('.chart-tip').textContent.startsWith('Lightness 0 to 2')"))
+        red = page.locator('[aria-label^="How often each value"] .chart__hit').nth(20)
+        lines = "() => [...document.querySelectorAll('.chart__slice')].filter((l) => getComputedStyle(l).visibility === 'visible').length"
+        before = page.evaluate(lines)
+        red.hover(force=True)
+        check("statistics: a line shows which values of red, green and blue are told", before == 0 and page.evaluate(lines) == 1 and "red" in text(".chart-tip"))
+        if shots:
+            page.screenshot(path=str(shots / "lineart-slice.png"))
+        page.mouse.click(*spot(0.3, 0.3))
+        check("statistics: picking stays in this tab, and darkens nothing", holds("c.picks.length === 4 && !c.mask") and shown('[data-role="stats"]'))
+        if shots:
+            page.screenshot(path=str(shots / "lineart-statistics.png"))
+        name, data = saved(page, "stats.json")
+        found = json.loads(data)["statistics"]
+        check("statistics: as JSON", name == "colors-statistics.json" and abs(sum(c["share"] for c in found["colors"]) - 1) < 1e-3 and len(found["brightness"]["histogram"]) == 50)
+
+        # the frame comes before the pipette
+        tab("settings")
+        page.select_option('[data-role="study-window"]', "hand")
+        wait_drawn(page, "Array.isArray(CS.lineart.settings.window)")
+        page.mouse.click(*spot(0.5, 0.5))
+        page.wait_for_timeout(200)  # nothing to wait for: nothing may happen
+        check("pipette: no colours are picked while the frame is set", state(page, "colors.picks.length") == 4 and page.is_disabled('.toolbar [data-combo="pick"] [data-role="main"]') and "Drag the frame" in text('[data-role="status"]'))
+        tab("stats")
+        page.select_option('[name="stats-region"]', "drawn")
+        check("statistics: of the drawn part", holds("c.region === 'drawn'") and "Transparency" not in text('[data-role="diagrams"]'))
+        page.mouse.click(*spot(0.5, 0.5))
+        check("pipette: with another tab it works again", holds("c.picks.length === 5"))
+
+        # Off, and removing
+        choose(page, "pick", "off")
+        page.mouse.click(*spot(0.6, 0.5))
+        page.wait_for_timeout(200)
+        check("pipette: Off", state(page, "colors.picks.length") == 5 and not shown(".loupe--visible"))
+        choose(page, "pick", "pick")
+        tab("colors")
+        page.click('[data-role="colors"] [data-remove="all"]')
+        gone = holds("c.picks.length === 0")
+        page.click(".toast:last-child .toast__button")  # one from before may still be there
+        check("pipette: removing can be undone", gone and holds("c.picks.length === 5"))
+
+        # saving, and back
+        name, data = saved(page, "picks.png")
+        check("pipette: a colour card", name == "colors-picked-colours.png" and Image.open(io.BytesIO(data)).height > 5 * 100)
+        name, data = saved(page, "picks.json")
+        record = json.loads(data)
+        check("pipette: the colours as JSON", [p["hex"] for p in record["picked"]][0] == "#c81e1e" and record["picked"][0]["closest"]["code"] == "R3" and len(record["view"]["picks"]) == 5, str(record.get("picked"))[:300])
+        give = lambda r: page.set_input_files('[data-role="file"]', files=[{"name": "p.json", "mimeType": "application/json", "buffer": json.dumps(r).encode()}])  # noqa: E731
+        page.set_input_files('[data-role="file"]', str(image))
+        holds("c.picks.length === 0")
+        wait_drawn(page)
+        give(record | {"sha256": "0" * 64, "name": "other.png"})
+        page.locator(".toast", has_text="the picked colours").first.wait_for()
+        wait_drawn(page)
+        check("pipette: another card's colours are left out", state(page, "colors.picks.length") == 0)
+        give(record)
+        check("pipette: on their card they come back", holds("c.picks.length === 5") and wait_drawn(page) and state(page, "colors.picks[0].rgb") == [200, 30, 30])
+
+        # the library
+        tab("colors")
+        keep_in_library(page)
+        page.goto(url.replace("lineart.html", "library.html"))
+        page.wait_for_function("() => document.body.innerText.includes('picked colours')", timeout=20_000)
+        item = page.evaluate("""async () => { const { appLibrary } = await import('./lib/library.js'); return (await (await appLibrary()).items()).find((i) => i.made?.kind === 'picks').id; }""")
+        page.goto(f"{url}?item={item}")
+        page.wait_for_function("() => window.CS?.lineart?.info", timeout=LONG)
+        check("pipette: kept in the library, they open on their card", holds("c.picks.length === 5") and state(page, "mode") == "analysis" and shown('[data-role="colors"]') and state(page, "study") == "card")
+
+        # the shown picture, on a phone with fingers
+        page.keyboard.press("3")
+        page.wait_for_function("() => CS.lineart.study === 'tones' && CS.lineart.pictures.includes('study_tones')")
+        page.wait_for_function("() => !document.querySelector('[name=\"colors-of\"]').disabled")
+        page.select_option('[name="colors-of"]', "shown")
+        page.mouse.click(*spot(0.35, 0.5))
+        check("pipette: the colour of the shown picture", holds("c.picks.length === 6 && c.picks[5].of === 'tones' && c.picks[5].rgb.every((v) => v === c.picks[5].rgb[0])"), str(state(page, "colors.picks")))
+        page.select_option('[name="colors-of"]', "card")
+        page.set_viewport_size({"width": 390, "height": 780})
+        touch = page.context.new_cdp_session(page)
+        page.wait_for_function("() => document.querySelector('[data-role=\"canvas\"]').clientWidth <= 390")
+        (x, y), (x1, y1) = spot(0.3, 0.5), spot(0.6, 0.55)
+        send = lambda kind, *points: touch.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": a, "y": b} for a, b in points]})  # noqa: E731
+        send("touchStart", (x, y))
+        for i in range(1, 5):
+            send("touchMove", (x + (x1 - x) * i / 4, y + (y1 - y) * i / 4))
+        up = page.locator(".loupe--visible").first.is_visible()
+        still = state(page, "colors.picks.length") == 6
+        send("touchEnd")
+        check("pipette: a finger moves the loupe, and lets go to pick", up and still and holds("c.picks.length === 7 && Math.abs(c.picks[6].x - 0.6) < 0.02"))
+        if shots:
+            page.screenshot(path=str(shots / "lineart-colors-phone.png"))
+        page.set_viewport_size({"width": 1280, "height": 760})
+
+
+def shading(page: Page, url: str, image: Path, shots: Path | None) -> None:
+    """The step Shading with its two pictures, their use in the later steps, and the tones of Analysis."""
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.set_input_files('[data-role="file"]', str(image))
+    wait_drawn(page)
+    greys = lambda data: Image.open(io.BytesIO(data)).convert("RGB").getcolors(maxcolors=1 << 24)  # noqa: E731
+    on = lambda sel: page.locator(sel).is_visible()  # noqa: E731
+    toolbar_view = lambda: page.inner_text('.toolbar [data-combo="view"]')  # noqa: E731
+    drawing = saved(page, "result.png")[1]
+
+    # the two pictures
+    page.keyboard.press("6")
+    check("shading: step 6 shows the tones", wait_drawn(page, "CS.lineart.shown === 'shading' && CS.lineart.shade === 'tones'") and "Tones" in toolbar_view() and on('details[data-step="shading"] [name="tones"]'))
+    name, data = saved(page, "tones.png")
+    check("shading: four greys, and nothing else", name == f"{image.stem}-tones.png" and 2 <= len(greys(data)) <= 4 and all(r == g == b for _, (r, g, b) in greys(data)), f"{name} {len(greys(data))}")
+    page.select_option('[name="tone_from"]', "red")
+    check("shading: greys from another way", wait_drawn(page, "CS.lineart.settings.tone_from === 'red'") and saved(page, "tones.png")[1] != data)
+    page.select_option('[name="tone_from"]', "lightness")
+    slide(page, "tones", 9)
+    check("shading: the last position is black and white", wait_drawn(page, "CS.lineart.settings.tones === 0") and "smooth" in page.locator('.setting:has([name="tones"]) output').inner_text()
+          and page.is_disabled('[name="tone_area"]') and len(greys(saved(page, "tones.png")[1])) > 8)
+    page.select_option('[data-role="shade"]', "light")
+    check("shading: the list above the settings changes the picture; the tones have no effect on it", wait_drawn(page, "CS.lineart.shade === 'light' && CS.lineart.pictures.includes('light')") and on('[name="light"]') and page.is_disabled('[name="tones"]'))
+    slide(page, "light", 80)
+    check("shading: a slider changes the picture that is shown", wait_drawn(page, "CS.lineart.settings.light === 80 && CS.lineart.pictures.includes('light')") and state(page, "shade") == "light")
+    if shots:
+        page.screenshot(path=str(shots / "lineart-light.png"))
+    name, _ = saved(page, "light.png")
+    page.select_option('[data-role="shade"]', "tones")
+    check("shading: and back to the tones", wait_drawn(page, "CS.lineart.shade === 'tones'") and page.is_enabled('[name="tones"]') and not on('[name="light"]') and name == f"{image.stem}-light-and-shadow.png", name)
+    check("shading: none of it changes the drawing", saved(page, "result.png")[1] == drawing)
+
+    # in the later steps
+    slide(page, "tones", 3)
+    page.check('[name="tones_as_colors"]')
+    check("shading: tones as colours show Colours and lines", wait_drawn(page, "CS.lineart.shown === 'result' && CS.lineart.view === 'colors' && CS.lineart.pictures.includes('colors')"))
+    page.select_option('[data-role="shade"]', "light")
+    check("shading: with the tones as colours, light and shadow lie on them", wait_drawn(page, "CS.lineart.shade === 'light'") and page.is_disabled('[name="light_base"]'))
+    slide(page, "tones", 2)
+    check("shading: and the tones can be tried there", wait_drawn(page, "CS.lineart.settings.tones === 2 && CS.lineart.pictures.includes('light')") and state(page, "shade") == "light" and page.is_enabled('[name="tones"]'))
+    slide(page, "tones", 3)
+    if shots:
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(shots / "lineart-light-on-tones.png"))
+    page.select_option('[data-role="shade"]', "tones")
+    page.click('details[data-step="numbers"] summary')
+    page.check('[name="numbers"]')
+    check("shading: colour by numbers in these greys", wait_drawn(page, "CS.lineart.legend && CS.lineart.legend.colors.length <= 3"), str(state(page, "legend")))
+    check("shading: the note leads to the tones", "Tones in step 6" in page.inner_text('[data-role="note-numbers"]'))
+    page.uncheck('[name="tones_as_colors"]')
+    wait_drawn(page, "CS.lineart.legend && CS.lineart.settings.tones_as_colors === false")
+    page.select_option('[data-role="shade"]', "light")
+    page.check('[name="light_on_numbers"]')
+    check("shading: hints on the page of numbers", wait_drawn(page, "CS.lineart.shown === 'numbers' && CS.lineart.settings.light_on_numbers") and b"hatching" in saved(page, "numbers.svg")[1])
+    if shots:
+        page.screenshot(path=str(shots / "lineart-hints.png"))
+    page.uncheck('[name="numbers"]')
+    wait_drawn(page, "!CS.lineart.settings.numbers")
+
+    # Analysis has tones of its own
+    page.keyboard.press("a")
+    page.click('.step-strip [data-study="tones"]')
+    check("shading: Analysis has its own tones", wait_drawn(page, "CS.lineart.study === 'tones' && CS.lineart.pictures.includes('study_tones')") and page.input_value('[name="study_tones"]') == "4" and page.input_value('[name="tones"]') == "3")
+    page.wait_for_function("""() => { const c = document.querySelector('.step-strip [data-thumb="study-tones"]'); return c.width === 200 && c.height !== 200; }""")
+    copy = '[data-role="study-settings"] [data-copy-tones]'
+    slide(page, "study_tones", 6)
+    check("shading: trying them there leaves line art alone", wait_drawn(page, "CS.lineart.settings.study_tones === 6") and state(page, "settings.tones") == 3 and state(page, "mode") == "analysis" and on(copy))
+    if shots:
+        page.screenshot(path=str(shots / "lineart-analysis-tones.png"))
+    page.click(copy)
+    check("shading: Use in line art copies them, once", wait_drawn(page, "CS.lineart.settings.tones === 6") and state(page, "mode") == "analysis" and page.locator(copy).is_hidden())
+    page.keyboard.press("Control+z")
+    check("shading: undo goes to the mode where it can be seen", wait_drawn(page, "CS.lineart.settings.tones === 3 && CS.lineart.mode === 'lineart' && CS.lineart.shown === 'shading' && CS.lineart.shade === 'tones'"))
+    page.keyboard.press("Control+z")
+    check("shading: and back for the next one", wait_drawn(page, "CS.lineart.settings.study_tones === 4 && CS.lineart.mode === 'analysis' && CS.lineart.study === 'tones'"))
+    page.keyboard.press("a")
+    page.click('details[data-step="shading"] [data-copy-tones]')
+    check("shading: Take from Analysis", wait_drawn(page, "CS.lineart.settings.tones === 4 && CS.lineart.shown === 'shading'"))
+
+    # kept pictures open as they were
+    ids = """async () => { const db = await new Promise((r) => { const q = indexedDB.open('cs-library'); q.onsuccess = () => r(q.result); });
+      return new Promise((r) => { const q = db.transaction('items').objectStore('items').getAll(); q.onsuccess = () => r(Object.fromEntries(q.result.filter((i) => i.made).map((i) => [i.made.kind, i.id]))); }); }"""
+    keep_in_library(page)
+    choose(page, "view", "light")
+    wait_drawn(page, "CS.lineart.shade === 'light' && CS.lineart.pictures.includes('light')")
+    keep_in_library(page)
+    page.keyboard.press("a")
+    slide(page, "study_tones", 2)  # the same picture would be the same file, which the library has once
+    wait_drawn(page, "CS.lineart.settings.study_tones === 2 && CS.lineart.pictures.includes('study_tones')")
+    keep_in_library(page)
+    kept = page.evaluate(ids)
+    check("shading: each picture has versions of its own", set(kept) == {"tones", "light", "study_tones"}, str(kept))
+    for kind, that in (("tones", "mode === 'lineart' && c.shown === 'shading' && c.shade === 'tones'"), ("light", "mode === 'lineart' && c.shown === 'shading' && c.shade === 'light'"),
+                       ("study_tones", "mode === 'analysis' && c.study === 'tones'")):
+        page.goto(f"{url}?item={kept.get(kind)}")
+        page.wait_for_function("() => window.CS && CS.lineart", timeout=20_000)
+        check(f"shading: a kept picture opens as it was ({kind})", wait_drawn(page, f"((c) => c.{that})(CS.lineart)"))
+
+
 def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.goto(url)
     page.wait_for_selector(".backend-group--connected", timeout=20_000)
     check("backend: nothing can be saved before a card is open", page.locator('[data-combo="save"] [data-role="main"]').is_disabled())
     page.set_input_files('[data-role="file"]', str(image))
     check("backend: opening a card draws it without a question", wait_drawn(page), str(errors))
-    filled = page.evaluate("() => [...document.querySelectorAll('.step-strip [data-thumb]')].filter((c) => c.width === 200 && c.height !== 200).map((c) => Number(c.dataset.thumb))")
+    filled = page.evaluate("() => [...document.querySelectorAll('.step-strip [data-step] [data-thumb]')].filter((c) => c.width === 200 && c.height !== 200).map((c) => c.dataset.thumb)")
     # the subject needs a model (CI has none); the seventh, colour by numbers, is off
-    check("backend: every step has its picture", filled == ([1, 2, 3, 4, 5, 6] if "subject" in state(page, "info.pictures") else [1, 2, 4, 5, 6]), str(filled))
+    check("backend: every step has its picture", filled == [s for s in ("card", "text", "subject", "colors", "lines", "shading", "result") if s != "subject" or "subject" in state(page, "info.pictures")], str(filled))
     reference = Lineart(load_image(image).bgr)
 
     # saving
@@ -569,14 +1144,14 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     check("backend: the preset's drawing equals Python's", share > 0.999, f"{share:.3f}")
 
     # steps: a click shows the step and opens its group; opening a group does not change the picture
-    page.click('.step-strip [data-step="2"]')
-    check("backend: a click on a step shows it", state(page, "shown") == 2 and page.evaluate("() => document.querySelector('details[data-step=\"2\"]').open"))
-    page.click('details[data-step="5"] summary')
-    check("backend: opening a group keeps the picture", state(page, "shown") == 2)
+    page.click('.step-strip [data-step="text"]')
+    check("backend: a click on a step shows it", state(page, "shown") == "text" and page.evaluate("() => document.querySelector('details[data-step=\"text\"]').open"))
+    page.click('details[data-step="lines"] summary')
+    check("backend: opening a group keeps the picture", state(page, "shown") == "text")
     slide(page, "shortest", 200)
-    check("backend: a setting that the shown step does not depend on shows its own step", wait_drawn(page) and state(page, "shown") == 5, str(state(page, "shown")))
-    page.keyboard.press("6")
-    check("backend: a number key shows a step", state(page, "shown") == 6)
+    check("backend: a setting that the shown step does not depend on shows its own step", wait_drawn(page) and state(page, "shown") == "lines", str(state(page, "shown")))
+    page.keyboard.press("7")
+    check("backend: a number key shows a step", state(page, "shown") == "result")
 
     position(page)
 
@@ -633,7 +1208,7 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
 
     # a click marks an object, a click on the mark removes it
     if models.available("click"):
-        page.keyboard.press("6")
+        page.keyboard.press("7")
         choose(page, "click", "remove")
         page.locator('[data-role="canvas"]').click(position={"x": box["width"] / 2, "y": box["height"] / 2})
         check("backend: a click marks an object", wait_drawn(page, "CS.lineart.settings.marks.length === 1") and page.locator(".mark-chip").count() == 1)
@@ -659,8 +1234,8 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
         print("     (skipped: marks need the model `click`)")
 
     # views and layers
-    page.click('.step-strip [data-step="6"]')
-    coloured = ("() => { const c = document.querySelector('.step-strip [data-thumb=\"6\"]'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;"
+    page.click('.step-strip [data-step="result"]')
+    coloured = ("() => { const c = document.querySelector('.step-strip [data-thumb=\"result\"]'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;"
                 " for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - d[i + 2]) > 40) return true; return false; }")
     for view in ("colors", "side", "result"):
         choose(page, "view", view)
@@ -672,37 +1247,37 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
             page.screenshot(path=str(shots / f"lineart-{view}.png"))
     page.locator('[name="join_colors"]').evaluate("(e) => { e.closest('details').open = true; }")
     page.locator('[name="join_colors"]').fill("50")
-    check("backend: joining colours shows the view with colours", wait_drawn(page, "CS.lineart.settings.join_colors === 50 && CS.lineart.shown === 6 && CS.lineart.view === 'colors' && CS.lineart.pictures.includes('colors')"))
+    check("backend: joining colours shows the view with colours", wait_drawn(page, "CS.lineart.settings.join_colors === 50 && CS.lineart.shown === 'result' && CS.lineart.view === 'colors' && CS.lineart.pictures.includes('colors')"))
     page.click('[data-reset="join_colors"]')
     wait_drawn(page, "CS.lineart.settings.join_colors === 0")
     choose(page, "view", "result")
     page.click('[data-tab-button="layers"]')
     page.check('[data-layer="flat"] [data-role="on"]')
-    check("backend: a layer of one's own is no step any more", wait_drawn(page) and page.locator(".step-strip__step--on").count() == 0)
+    check("backend: a layer of one's own is no step any more", wait_drawn(page) and page.locator("[data-step].step-strip__step--on").count() == 0)
     page.check('[data-layer="planes"] [data-role="on"]')
     check("backend: what the lines enclose is a layer", wait_drawn(page, "CS.lineart.pictures.includes('planes')"))
-    page.click('.step-strip [data-step="6"]')
+    page.click('.step-strip [data-step="result"]')
     check("backend: a step sets the layers again", not page.is_checked('[data-layer="flat"] [data-role="on"]') or page.wait_for_function(
         "() => !document.querySelector('[data-layer=\"flat\"] [data-role=\"on\"]').checked", timeout=5000) is not None)
 
     # the step pictures keep their height in a low window; the strip scrolls to the chosen one
     size = page.viewport_size
     page.set_viewport_size({"width": 1280, "height": 560})
-    page.keyboard.press("7")
-    page.wait_for_function("() => CS.lineart.shown === 7")
-    low = page.locator('.step-strip [data-thumb="1"]').bounding_box()["height"]
+    page.keyboard.press("8")
+    page.wait_for_function("() => CS.lineart.shown === 'numbers'")
+    low = page.locator('.step-strip [data-thumb="card"]').bounding_box()["height"]
     check("backend: in a low window the step pictures stay high enough, and the strip scrolls", low >= 72
           and page.evaluate("() => { const l = document.querySelector('.step-strip .step-strip__list'), a = l.getBoundingClientRect(), b = l.lastElementChild.getBoundingClientRect(); return l.scrollTop > 0 && b.bottom <= a.bottom + 1; }"), str(low))
-    page.keyboard.press("6")
+    page.keyboard.press("7")
     page.set_viewport_size(size)
 
     # laptop and phone width
     check("backend: the toolbar fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))
     page.set_viewport_size({"width": 390, "height": 780})
     page.click('[data-tab-button="steps"]')
-    check("backend: on a phone the steps are a tab", page.locator('.side-panel [data-step="3"]').last.is_visible() and page.locator(".step-strip").is_hidden())
-    page.click('.side-panel .step-strip__step[data-step="4"]')
-    check("backend: and work there", state(page, "shown") == 4)
+    check("backend: on a phone the steps are a tab", page.locator('.side-panel [data-step="subject"]').last.is_visible() and page.locator(".step-strip").is_hidden())
+    page.click('.side-panel .step-strip__step[data-step="colors"]')
+    check("backend: and work there", state(page, "shown") == "colors")
     if shots:
         page.wait_for_timeout(300)
         page.screenshot(path=str(shots / "lineart-phone.png"))
@@ -751,7 +1326,7 @@ def static(browser, image: Path, shots: Path | None) -> None:
             check("static: the drawing equals Python's", share > 0.99, f"{share:.3f}")
         slide(page, "width", 200)
         check("static: a slider changes the drawing", wait_drawn(page, "CS.lineart.settings.width === 200"))
-        page.keyboard.press("7")
+        page.keyboard.press("8")
         page.check('[name="numbers"]')
         wait_drawn(page, "CS.lineart.legend")
         page.select_option('[data-role="palette"]', "ohuhu-kahuku-120")
@@ -760,11 +1335,24 @@ def static(browser, image: Path, shots: Path | None) -> None:
         _, data = saved(page, "numbers.svg")
         check("static: colour by numbers as SVG", ElementTree.fromstring(data).tag.endswith("svg"))
 
+        choose(page, "view", "light")
+        both = wait_drawn(page, "CS.lineart.shown === 'shading' && CS.lineart.pictures.includes('light')")
+        choose(page, "view", "tones")
+        both = both and wait_drawn(page, "CS.lineart.shade === 'tones' && CS.lineart.pictures.includes('tones')")
+        check("static: tones, and light and shadow", both and len(Image.open(io.BytesIO(saved(page, "tones.png")[1])).convert("RGB").getcolors(1 << 24)) <= 4)
+
+        page.keyboard.press("a")
+        page.keyboard.press("2")
+        laid = wait_drawn(page, "CS.lineart.study === 'layout' && CS.lineart.pictures.includes('layout')")
+        check("static: the card layout", laid and b'<rect id="card"' in saved(page, "layout.svg")[1])
+        page.keyboard.press("a")
+        page.wait_for_function("() => CS.lineart.mode === 'lineart'")
+
         page.click('[data-role="engine-menu"]')
         page.click('.combo-button__menu:not([hidden]) [data-value="models"]')
         page.wait_for_selector("dialog[open] .detect-dialog__models", timeout=10_000)
         listed = page.evaluate("() => [...document.querySelectorAll('dialog[open] [data-panel-action=\"use\"]')].map((x) => x.dataset.model)")
-        check("static: the dialog lists the models of the line art only", "depth" not in listed and {"click", "drawing", "figure"} <= set(listed), str(listed))
+        check("static: the dialog lists the models of the line art only", not {"finder", "identity", "print"} & set(listed) and {"click", "drawing", "figure", "depth"} <= set(listed), str(listed))
         page.uncheck('dialog[open] [data-panel-action="use"][data-model="edges"]')
         page.click("dialog[open] .dialog__close")
         check("static: a switched off model is not used", wait_drawn(page, "!CS.lineart.info.models.edges") and "ink" in state(page, "info.sources"), str(state(page, "info.sources")))
@@ -779,7 +1367,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SM9_EN_53.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "numbers", "settings", "measuring", "static"), default=["backend", "numbers", "settings", "measuring", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "analysis", "pipette", "shading", "numbers", "settings", "measuring", "static"), default=["backend", "analysis", "pipette", "shading", "numbers", "settings", "measuring", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -793,6 +1381,12 @@ def main() -> int:
         browser = pw.chromium.launch()
         if "backend" in args.sections:
             with_backend(browser, backend, args.image, args.shots)
+        if "analysis" in args.sections:
+            with_backend(browser, analysis, args.image, args.shots)
+        if "pipette" in args.sections:
+            with_backend(browser, pipette, args.image, args.shots)
+        if "shading" in args.sections:
+            with_backend(browser, shading, args.image, args.shots)
         if "numbers" in args.sections:
             with_backend(browser, numbers_and_pens, args.image, args.shots)
         if "settings" in args.sections:

@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-30 (version 0.22.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.25.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -53,13 +53,13 @@ wide (from 801 px)                                        phone (up to 800 px)
 | 5 | Side panel | Right, 340 px | Settings, layers, information and output, as tabs | It folds down to its tabs (`P`). Its content scrolls up and down; the page never does. |
 | 6 | Status bar | Bottom, full width, 25 px | What a click and the keys do right now; the version on the right | Fixed height, one line. |
 | 7 | Messages | Below the toolbar, centred, over everything except an open menu | Results and errors | They go by themselves, unless they ask something. |
-| | Step bar (line art only) | Between picture and side panel, 112 px | The steps of the work, as small pictures | It folds with the same arrow as the side panel, and scrolls if the pictures would get too small. |
+| | Step bar (line art only) | Between picture and side panel, 112 px | The steps of the work, or the pictures of the mode *Analysis*, as small pictures | It folds with the same arrow as the side panel, and scrolls if the pictures would get too small. |
 | | Dialog | Over everything, centred, 480 px; the help and *About* up to 1000 px | A decision, or a long text | One at a time. Prefer a message or the side panel. |
 
 **Order of the toolbar**, from left to right (a test checks it for every app):
 
 1. The app switcher, *Open…*, the name of the file (in the picker the list of images), undo and redo
-2. The view, with the ruler button for measuring first or beside the eye, and what a click does
+2. The mode switch, if the app has modes, then the view, with the ruler button for measuring first or beside the eye, and what a click does
 3. Where the work is done, if there is a choice, with the buttons that start it
 4. *Continue in ▾*, which keeps the result in the library and opens it in another app, then *Save:*
 5. `?` and `i`, at the right end; if the toolbar has to scroll, directly after *Save:*
@@ -117,7 +117,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Domain colours** (the four card edges) are tokens too, and mean the same thing everywhere: on the canvas, buttons, legends and the icon. They are never used for status.
 - **Drawing on photos:** give lines and text a dark outline so they stay visible on any background. Solid lines are the user's or the result, dashed lines are a reference or a hint, and hollow markers are secondary points.
 - **Icons on buttons** only where the meaning is common (undo, eye, ruler, `?`, `i`), always with a tooltip that names the action and its key.
-- **Icons in menus** (21 × 14 px, [ui/icons.js](../src/web/ui/icons.js)) stand in front of an entry's name, never instead of it, and the description starts at the icon's left edge. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The same thing has the same icon in every app (PNG, SVG and JSON files, whatever the entry is called); such a drawing belongs in `ui/icons.js`, and the picker's version is the baseline. The help uses the same icons next to the names.
+- **Icons in menus** (21 × 14 px, [ui/icons.js](../src/web/ui/icons.js)) stand in front of an entry's name, never instead of it, and the description starts at the icon's left edge. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The same thing has the same icon in every app (PNG, SVG and JSON files, whatever the entry is called); such a drawing belongs in `ui/icons.js`, and the picker's version is the baseline. In the undo list a changed setting has the icon of its control (slider, switch on or off, list; `settingIcon`), a mark or an edge the icon of what was done to it, and removing never looks like adding. The help uses the same icons next to the names.
 - **In help texts** a box is a button, drawn as it looks in the app, a key cap is a key, and an icon with a name in italics is a menu entry. The boxes must not make a line higher. Boxes around menu entries, tabs and fields as well were too busy.
 
 ## Controls
@@ -125,10 +125,11 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Need | Control | Example |
 | --- | --- | --- |
 | Run an action | Button; `…` if a dialog follows | *Open…* |
+| Two or three work modes of one app that share the open picture, but differ in what a click does and in the side panel | Mode switch (`createModeSwitch`): all modes visible, left of the view group, key `A`. Controls of the other mode are hidden, and their keys do nothing. What is true for the picture is shared between the modes, what is a matter of taste is not. What only changes the view is no mode, and what needs another picture is another app | *Line art* / *Analysis* |
 | Step through a few modes | Combo button: a click takes the next one, `▾` lists all | *Aid: Fade outside* |
 | An action with variants | Split button: a click runs the shown one, `▾` lists the others | *Save: PNG* |
-| Several independent switches | Button with a checklist. If several entries are usually changed together, the list stays open. | the eye, *Adopt* |
-| Hide what is drawn over the picture | The eye beside the ruler, with the key `H`: open or struck through. `▾` with a checklist only if there are several things to hide | the marks in line art; with `▾` in the picker and card info |
+| Several independent switches | Button with a checklist. If several entries are usually changed together, the list stays open. More than about ten entries: headings, and one line each with the explanation as a tooltip, so that the list fits on the screen (`group`). | the eye, *Adopt* |
+| Hide what is drawn over the picture | The eye beside the ruler, with the key `H`: open or struck through. `▾` with a checklist only if there are several things to hide | picker, card info and line art, there also for what is laid over on request (guides) |
 | A number | Input with its unit, or a slider with its value. `↺` appears only when the value differs from the default. | *Margin*, *Smoothing* |
 | A choice in a side panel | List; with icons where a drawing explains the entries | *Corners*, *Fill* |
 | Fold rows to an overview | *View* in the toolbar for all, `▸` / `▾` on the row for one; what is hidden is counted in words | the library's *Steps* / *Originals* |
@@ -244,6 +245,12 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | "If TCGdex is not allowed, it should just not show the image, so no empty black box" | Without permission there is no place for a picture; *no picture* only where TCGdex has none | A placeholder says that something is missing. What the user switched off is not missing. |
 | "CDN access but only as fallback and also with its own setting" | Each outside site has its own switch, off by default; the second one is greyed out while the first is off, and only fills its gaps | One consent does not stand for another site. |
 | The tags of the marks in line art are "good to see in other steps" but "cover part of the image". An entry in *View*, a menu *Show ▾* and a checkbox in step 3 were considered | The eye of the other apps, without `▾`; adding a mark shows them again | What is drawn over the picture can be hidden from every step with one click, in the same place in all apps. |
+| One button that goes through the ways to mirror the guides, only usable if something can be mirrored | A combo button: a click takes the next one, `▾` lists them. It offers only what changes the guide switched on last, shows its icon (a name would change the width of the button), is greyed out if nothing does, and is not there without a guide. Each guide keeps its own mirroring, so that they can be combined | A choice of a few ways that one tries in turn: click for the next, `▾` for a certain one. |
+| With the picture *Light and shadow* chosen in the step *Shading*, moving the slider *Tones* jumped to the other picture and changed nothing in the first ("Maybe it should be disabled if it doesn't have an effect") | The tones are greyed out there, with a note why, unless they lie below light and shadow (*Use the tones as colours*); then moving them stays on that picture. Hiding them was tried first, but took away trying them in place | Grey out what has no effect on the chosen picture and say why; what has one must be adjustable while looking at it. |
+| An open list "doesn't stay connected to the button and stays fixed on the screen while the button scrolls away" | The list follows its button, and closes once the button is out of sight | What belongs to a control moves with it, also in pages that scroll. |
+| While placing the frame by hand, a click must not pick a colour | The frame comes first: no loupe, *Click ▾* is greyed out and says why; the other tabs end it | Two tools that use the same click are never active at once, and the page says which one is. |
+| Thin edges and specks mislead when a colour is highlighted; does the limit mean the same on small and large scans? | *Leave out fringes* and *Smallest area*, with limits that grow with the picture; the slider sets a share and shows the px of the open card | A setting means the same on every picture; show what it means on this one. |
+| The icons of the undo list in line art "do not match the actions"; icons by topic (card, text, colours, …) were compared | One icon per kind of control, a small set shared by the apps | A few icons that are always right are better than many that have to be learned. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

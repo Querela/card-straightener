@@ -136,6 +136,15 @@
    "passed": true,
    "date": "2026-12-30"
   },
+  "e2e_lineart/analysis": {
+   "seconds": 54.6,
+   "cpu_seconds": 227.4,
+   "cores": 4.2,
+   "memory_mb": 1955,
+   "threads": 160,
+   "passed": true,
+   "date": "2026-12-31"
+  },
   "e2e_lineart/backend": {
    "seconds": 61.2,
    "cpu_seconds": 376.9,
@@ -163,12 +172,30 @@
    "passed": true,
    "date": "2026-12-30"
   },
+  "e2e_lineart/pipette": {
+   "seconds": 32.9,
+   "cpu_seconds": 173.5,
+   "cores": 5.3,
+   "memory_mb": 1776,
+   "threads": 151,
+   "passed": true,
+   "date": "2026-12-30"
+  },
   "e2e_lineart/settings": {
    "seconds": 55.8,
    "cpu_seconds": 397.5,
    "cores": 7.1,
    "memory_mb": 1769,
    "threads": 181,
+   "passed": true,
+   "date": "2026-12-30"
+  },
+  "e2e_lineart/shading": {
+   "seconds": 37.6,
+   "cpu_seconds": 85.2,
+   "cores": 2.3,
+   "memory_mb": 1572,
+   "threads": 150,
    "passed": true,
    "date": "2026-12-30"
   },
@@ -279,6 +306,15 @@
    "threads": 17,
    "passed": true,
    "date": "2026-12-30"
+  },
+  "python/test_composition": {
+   "seconds": 13.3,
+   "cpu_seconds": 17.4,
+   "cores": 1.3,
+   "memory_mb": 342,
+   "threads": 2,
+   "passed": true,
+   "date": "2026-12-31"
   },
   "python/test_fields": {
    "seconds": 1.2,
@@ -412,6 +448,15 @@
    "cores": 0.2,
    "memory_mb": 46,
    "threads": 3,
+   "passed": true,
+   "date": "2026-12-30"
+  },
+  "python/test_skeleton": {
+   "seconds": 6.1,
+   "cpu_seconds": 5.8,
+   "cores": 1.0,
+   "memory_mb": 67,
+   "threads": 2,
    "passed": true,
    "date": "2026-12-30"
   },

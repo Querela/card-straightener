@@ -1,0 +1,216 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mockup: analysis mode</title>
+<style>/*CSS*/
+.mock { display:flex; flex-wrap:wrap; gap:8px 18px; align-items:center; padding:6px 12px; background:#4a3b12; font-size:13px; }
+.mock label { cursor:pointer; }
+.mode-switch { display:flex; padding:2px; border:1px solid var(--color-border); border-radius:var(--radius); background:var(--color-bg); }
+.mode-switch__mode { padding:5px 12px; border:0; border-radius:4px; background:none; color:var(--color-muted); cursor:pointer; font:inherit; font-size:var(--text-m); }
+.mode-switch__mode:hover { color:var(--color-text); }
+.mode-switch__mode[aria-checked="true"] { background:color-mix(in srgb,var(--color-accent) 30%,var(--color-surface-2)); color:var(--color-text); font-weight:600; }
+.app-body { display:flex; flex:1; min-height:0; }
+.viewer { flex:1; position:relative; overflow:hidden; touch-action:none; }
+#stage { position:absolute; inset:0; width:100%; height:100%; cursor:crosshair; }
+.study-loupe { position:absolute; width:148px; height:148px; border:2px solid #fff; border-radius:50%; box-shadow:0 0 0 1px #000,0 4px 16px #000a; pointer-events:none; z-index:4; }
+.loupe-label { position:absolute; padding:2px 8px; border-radius:10px; background:#000c; font-size:12px; pointer-events:none; z-index:4; white-space:nowrap; transform:translateX(-50%); }
+.swatch { display:inline-block; width:22px; height:22px; border:1px solid #0008; border-radius:4px; flex:none; }
+.pick-strip { position:sticky; top:-10px; z-index:2; display:flex; gap:6px; align-items:center; margin:-10px -14px 8px; padding:8px 14px; background:var(--color-surface); border-bottom:1px solid var(--color-border); }
+.pick-strip__list { display:flex; gap:5px; overflow-x:auto; flex:1; padding:3px; }
+.pick-strip__pick { width:30px; height:30px; flex:none; padding:0; border:1px solid #0008; border-radius:5px; font:12px system-ui; cursor:pointer; }
+.pick-strip__pick[aria-current="true"] { outline:3px solid #7aa2ff; }
+.match { display:grid; grid-template-columns:22px 1fr 64px 44px; gap:8px; align-items:center; min-height:27px; font-size:13px; } .match i { height:6px; border-radius:3px; background:var(--color-surface-2); overflow:hidden; } .match i::after { content:""; display:block; height:100%; width:var(--v); background:#b9c0cc; } .match span:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+.maincolour { display:grid; grid-template-columns:88px 1fr auto; gap:8px; align-items:center; min-height:32px; padding:1px 4px; border-radius:4px; font-size:13px; font-variant-numeric:tabular-nums; cursor:pointer; } .maincolour>span { display:flex; gap:7px; align-items:center; line-height:1.2; } .maincolour--head { min-height:20px; color:var(--color-muted); font-size:12px; cursor:default; } .maincolour[aria-current="true"] { background:color-mix(in srgb,var(--color-accent) 18%,transparent); } .maincolour[data-main]:hover,.maincolour--pinned { box-shadow:inset 0 0 0 1px #7aa2ff; }
+.badge { display:inline-block; min-width:16px; padding:0 3px; border-radius:8px; background:#7aa2ff; color:#000; font-size:11px; text-align:center; }
+#area { width:92px; height:92px; border-radius:6px; flex:none; } .step-group .row { padding:0 4px; }
+.big { display:flex; gap:12px; align-items:center; margin:6px 0; }
+.big .swatch { width:56px; height:56px; }
+.vals { display:grid; grid-template-columns:auto 1fr; gap:1px 10px; font-size:13px; font-variant-numeric:tabular-nums; }
+.vals span:nth-child(odd) { color:var(--color-muted); }
+.picked { display:flex; gap:8px; align-items:center; min-height:30px; font-size:13px; font-variant-numeric:tabular-nums; }
+.picked b { width:20px; text-align:right; color:var(--color-muted); font-weight:400; } .picked .name { flex:1; }
+.picked button, .tool { border:1px solid var(--color-border); border-radius:4px; background:var(--color-surface-2); cursor:pointer; font-size:12px; padding:2px 7px; }
+.picked[aria-current="true"] { background:color-mix(in srgb,var(--color-accent) 18%,transparent); }
+h4 { margin:14px 0 4px; font-size:13px; } .note { color:var(--color-muted); font-size:12px; margin:3px 0; } .warn { color:var(--color-warn); }
+svg text { fill:var(--color-muted); font-size:11px; } svg .v { fill:var(--color-text); }
+.main { display:flex; height:34px; gap:2px; } .main span { border-radius:3px; min-width:4px; }
+.float { position:absolute; left:12px; top:12px; width:290px; max-height:calc(100% - 24px); overflow:auto; padding:8px 12px; z-index:3; border:1px solid var(--color-border); border-radius:var(--radius); background:color-mix(in srgb,var(--color-surface) 95%,transparent); }
+.row { display:grid; grid-template-columns:120px 1fr 52px; gap:8px; align-items:center; min-height:28px; font-size:13px; } .row output { text-align:right; color:var(--color-muted); }
+.row input,.row select { width:100%; } .step-strip__picture { display:block; }
+[hidden] { display:none !important; }
+@media (max-width:800px) { .app-body { flex-direction:column; } .side-panel { width:100% !important; height:45%; } }
+</style></head><body class="app lineart-app">
+<div class="mock"><b>Mockup 2</b> <span>Card:</span><select id="card"></select><span class="note" style="color:#e8d9a8">New: strip of picked colours in both tabs (← →, or just hover), closest pens in %, preview of the area, same colour on the picture, hover on markers, all settings in groups. Sliders of the pictures do nothing here.</span></div>
+<header class="toolbar"><div class="toolbar__group"><button class="toolbar__button toolbar__button--primary">Open…</button><span class="toolbar__file" id="file"></span></div>
+ <div class="mode-switch" role="radiogroup" aria-label="Mode"><button class="mode-switch__mode" role="radio" data-mode="lineart">Line art</button><button class="mode-switch__mode" role="radio" data-mode="analysis">Analysis</button></div>
+ <div class="toolbar__group" id="guides-group"><label style="font-size:13px">Guides <select class="toolbar__select" id="guide"><option value="">none</option><option value="thirds">thirds</option><option value="spiral">golden spiral</option><option value="diagonals">diagonals</option><option value="triangle">triangle</option><option value="cross">centre cross</option></select></label><div class="combo-button" id="mirror-combo"><button class="combo-button__main" id="mirror" title="Mirror the guides. Click for the next option"></button><span class="combo-button__toggle" style="position:relative;display:grid;place-items:center">▾<select id="mirror-list" aria-label="Mirror: all options" style="position:absolute;inset:0;width:100%;opacity:0;cursor:pointer"></select></span></div></div>
+ <div class="toolbar__group"><button class="toolbar__button">Continue in ▾</button><button class="toolbar__button">Save ▾</button></div></header>
+<main class="app-body"><div class="viewer" id="viewer"><canvas id="stage"></canvas><canvas class="study-loupe" id="loupe" width="148" height="148" hidden></canvas><div class="loupe-label" id="label" hidden></div></div>
+<nav class="step-strip"><div class="step-strip__toggle"><span id="strip-name"></span></div><div class="step-strip__list" id="strip"></div></nav>
+<aside class="side-panel" style="overflow:auto"><div class="side-panel__tabs"><div class="side-panel__tab-list" id="tabs"></div></div><section class="side-panel__section" id="panel" style="padding:10px 14px"></section></aside></main>
+<footer class="status-bar"><span class="status-bar__text" id="status"></span></footer>
+<script>
+const DATA = /*DATA*/;
+const $ = (s) => document.querySelector(s), NS = 'http://www.w3.org/2000/svg';
+const LINEART = [['art','Card'],['filled','Text'],['subject','Subject'],['flat','Colours'],['lines','Lines'],['light','Shading'],['result','Result'],['numbers','Colour by numbers']];
+const ANALYSIS = [['card','Card'],['layout','Card layout'],['tones','Tones'],['planes','Planes'],['shapes','Basic shapes'],['mainlines','Main lines']];
+const PART=['Part of the card',['the full card','the art window','set by hand']], TONES=[['Tones',4,2,8],['Smallest area',1600,0,4000]];
+const SETTINGS = { card:[PART], layout:[['Names','check']], tones:TONES, planes:[['Planes',4,2,6],['Simplify',50,0,100,'%'],['Smallest area',2,0,10,'%'],['Depth / brightness',60,0,100,'%'],['Subject apart','check']], shapes:[['Shapes from',['the planes (few)','the lines (more parts)']],['Polygons','off'],['Simplify',50,0,100,'%']], mainlines:[['Lines',8,3,30],['Smoothness',10,0,20],['Shortest line',8,2,30,'%']],
+ art:[PART], light:[...TONES,['Use the tones as colours','off'],['Light and shadow',60,0,100,'%'],['Base colours from',['the lines (calm)','the flat colours (as drawn)']],['Show it as',['light and dark areas','hints: dots light, hatched shadow']],['Show on the colours','off'],['Show on the numbers page','off']] };
+let mode='analysis', shown={lineart:'result',analysis:'card'}, tab='settings', open={lineart:['result'],analysis:['card']}, palette='pens', peek=-1, same=false, tol=12, pickMarks=true, region='card', size=9, picks=[], current=-1, card=DATA.cards[0], images={}, px=null, view={}, guide='', mirror=false, mirrorY=false, hover=null;
+const lin = (v) => (v/=255) <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4, gam = (v) => Math.round(255*(v <= .0031308 ? 12.92*v : 1.055*v**(1/2.4)-.055));
+const LIN = Float64Array.from({length:256},(_, i)=>lin(i));
+function lab(r,g,b){ const R=LIN[r],G=LIN[g],B=LIN[b],f=(t)=>t>.008856?Math.cbrt(t):7.787*t+16/116; const x=f((.4124*R+.3576*G+.1805*B)/.9505),y=f(.2126*R+.7152*G+.0722*B),z=f((.0193*R+.1192*G+.9505*B)/1.089); return [116*y-16,500*(x-y),200*(y-z)]; }
+const hex = (c) => '#'+c.map((v)=>v.toString(16).padStart(2,'0')).join('');
+const away = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+function hsl([r,g,b]){ r/=255;g/=255;b/=255; const M=Math.max(r,g,b),m=Math.min(r,g,b),d=M-m,l=(M+m)/2; let h=0; if(d) h=M===r?((g-b)/d+6)%6:M===g?(b-r)/d+2:(r-g)/d+4; return [Math.round(h*60),Math.round(100*(d?d/(1-Math.abs(2*l-1)):0)),Math.round(100*l)]; }
+/** CIEDE2000, as pens.py. */
+function de(p,q){ const D=Math.PI/180,m7=(v)=>Math.sqrt(v**7/(v**7+25**7)),st=1.5-.5*m7((Math.hypot(p[1],p[2])+Math.hypot(q[1],q[2]))/2),c1=Math.hypot(p[1]*st,p[2]),c2=Math.hypot(q[1]*st,q[2]),h=(b,a)=>(Math.atan2(b,a*st)/D+360)%360,h1=h(p[2],p[1]),h2=h(q[2],q[1]),grey=c1*c2===0,turn=grey?0:((h2-h1+540)%360)-180;
+  let dl=q[0]-p[0],dc=c2-c1,dh=2*Math.sqrt(c1*c2)*Math.sin(turn/2*D); const l=(p[0]+q[0])/2,c=(c1+c2)/2,H=grey?h1+h2:Math.abs(h1-h2)<=180?(h1+h2)/2:((h1+h2+360)/2)%360,t=1-.17*Math.cos((H-30)*D)+.24*Math.cos(2*H*D)+.32*Math.cos((3*H+6)*D)-.2*Math.cos((4*H-63)*D);
+  dl/=1+.015*(l-50)**2/Math.sqrt(20+(l-50)**2);dc/=1+.045*c;dh/=1+.015*c*t; return Math.sqrt(Math.max(0,dl*dl+dc*dc+dh*dh-2*m7(c)*Math.sin(60*Math.exp(-(((H-275)/25)**2))*D)*dc*dh)); }
+/** 100 %: the same; 50 %: difference 10, no longer alike; 0 %: 20 and more. */
+const alike=(d)=>Math.max(0,Math.round(100-5*d));
+const closest=(list,c,n)=>{ const L=lab(...c); return list.map((p)=>({...p,d:de(L,p.lab||(p.lab=lab(...p.rgb)))})).sort((a,b)=>a.d-b.d).slice(0,n); };
+const near = (list,c) => { const L=lab(...c); let best=null; for (const p of list) { const d=away(L,p.lab||(p.lab=lab(...p.rgb))); if(!best||d<best.d) best={...p,d}; } return best; };
+
+/** The average of a circle in linear light, and its two main colours if they are clearly different. */
+function sample(x,y,d){
+  const r=d/2, cx=Math.floor(x*px.width), cy=Math.floor(y*px.height), pts=[]; let R=0,G=0,B=0;
+  for(let j=Math.ceil(cy-r);j<=cy+r;j++) for(let i=Math.ceil(cx-r);i<=cx+r;i++){ if(i<0||j<0||i>=px.width||j>=px.height||(d>1&&(i-cx)**2+(j-cy)**2>r*r)||(d<=1&&(i!==cx||j!==cy))) continue; const k=4*(j*px.width+i),c=[px.data[k],px.data[k+1],px.data[k+2]]; pts.push(c); R+=LIN[c[0]];G+=LIN[c[1]];B+=LIN[c[2]]; }
+  const n=pts.length||1, rgb=[gam(R/n),gam(G/n),gam(B/n)]; let parts=null;
+  if(pts.length>8){ const L=pts.map((c)=>lab(...c)); let a=L[0],b=L.reduce((m,c)=>away(c,a)>away(m,a)?c:m,a), s=[];
+    for(let t=0;t<6;t++){ s=[[0,0,0,0,0,0,0],[0,0,0,0,0,0,0]]; L.forEach((c,i)=>{ const q=s[away(c,a)<=away(c,b)?0:1]; q[0]++; for(let e=0;e<3;e++){q[1+e]+=c[e];q[4+e]+=LIN[pts[i][e]];} }); if(!s[0][0]||!s[1][0]) break; a=[1,2,3].map((e)=>s[0][e]/s[0][0]); b=[1,2,3].map((e)=>s[1][e]/s[1][0]); }
+    if(s[0][0]&&s[1][0]&&away(a,b)>28&&Math.min(s[0][0],s[1][0])/n>.15) parts=s.sort((p,q)=>q[0]-p[0]).map((q)=>({rgb:[4,5,6].map((e)=>gam(q[e]/q[0])),share:q[0]/n})); }
+  return {x,y,d,rgb,parts};
+}
+/** Lightness, channels, hues and main colours of a part of the card. */
+function stats(){
+  const [x0,y0,x1,y1]=region==='card'?[0,0,1,1]:card.window, L=new Float64Array(50),C=[0,1,2].map(()=>new Float64Array(64)),H=new Float64Array(24), pts=[]; let n=0,grey=0;
+  for(let j=Math.round(y0*px.height);j<Math.round(y1*px.height);j++) for(let i=Math.round(x0*px.width);i<Math.round(x1*px.width);i++){ const k=4*(j*px.width+i),r=px.data[k],g=px.data[k+1],b=px.data[k+2],q=lab(r,g,b); n++; L[Math.min(49,Math.max(0,Math.floor(q[0]/2)))]++; C[0][r>>2]++;C[1][g>>2]++;C[2][b>>2]++; if(Math.hypot(q[1],q[2])<10) grey++; else H[Math.floor(hsl([r,g,b])[0]/15)%24]++; if(!(n%7)) pts.push([q,r,g,b]); }
+  let c=[pts[0][0]]; while(c.length<8){ let far=0,at=null; for(const p of pts){ const d=Math.min(...c.map((m)=>away(m,p[0]))); if(d>far){far=d;at=p[0];} } c.push(at); }
+  let s; for(let t=0;t<8;t++){ s=c.map(()=>[0,0,0,0,0,0,0]); for(const p of pts){ let b=0,d=1e9; c.forEach((m,i)=>{const e=away(m,p[0]); if(e<d){d=e;b=i;}}); const q=s[b]; q[0]++; for(let e=0;e<3;e++){q[1+e]+=p[0][e];q[4+e]+=LIN[p[1+e]];} } c=s.map((q,i)=>q[0]?[1,2,3].map((e)=>q[e]/q[0]):c[i]); }
+  return {n,L,C,H,grey:grey/n,main:s.filter((q)=>q[0]).sort((a,b)=>b[0]-a[0]).map((q)=>({rgb:[4,5,6].map((e)=>gam(q[e]/q[0])),share:q[0]/pts.length}))};
+}
+let cached={};
+const pct=(v)=>`${v<.095?(100*v).toFixed(1):Math.round(100*v)} %`;
+function statsHTML(){
+  const key=card.name+region, s=cached[key]||(cached[key]=stats()), W=300,HH=84, mk=peek>=0?-1:mainOver>=0?mainOver:mainPin, p=s.main[mk]?{rgb:s.main[mk].rgb,main:mk}:picks[peek>=0?peek:current], all=p?picks.map((q,i)=>({q,i})).filter(({q})=>q!==p):[], sum=(a,b)=>s.L.slice(a,b).reduce((x,y)=>x+y,0)/s.n;
+  const top=Math.max(...[...s.L].sort((a,b)=>b-a).slice(1,2)), bw=W/50, l=p?lab(...p.rgb)[0]:null;
+  const bars=[...s.L].map((v,i)=>{const h=Math.min(HH,HH*v/top); return `<g><title>Lightness ${2*i} to ${2*i+2}: ${pct(v/s.n)}</title><rect x="${i*bw}" y="0" width="${bw}" height="${HH}" fill="transparent"/><rect x="${i*bw+.5}" y="${HH-h}" width="${bw-1}" height="${h}" fill="#b9c0cc"/></g>`;}).join('');
+  const peak=Math.max(...s.C.map((c)=>[...c].sort((a,b)=>b-a)[2])), curve=(c)=>'M'+[...c].map((v,i)=>`${(i*W/63).toFixed(1)},${(HH-Math.min(HH,HH*v/peak)).toFixed(1)}`).join('L');
+  const hm=Math.max(...s.H), ring=[...s.H].map((v,i)=>{const a=(15*i-90)*Math.PI/180+.02,b=(15*i-75)*Math.PI/180-.02,r=30+38*Math.sqrt(v/hm),P=(q,t)=>`${(75+q*Math.cos(t)).toFixed(1)},${(75+q*Math.sin(t)).toFixed(1)}`; return `<path d="M${P(28,a)}L${P(r,a)}A${r},${r} 0 0 1 ${P(r,b)}L${P(28,b)}A28,28 0 0 0 ${P(28,a)}" fill="hsl(${15*i+7} 75% 55%)"><title>Hue ${15*i} to ${15*i+15}°: ${pct(v/s.n)}</title></path>`;}).join('');
+  const mh=p?hsl(p.rgb):null, L8=s.main.map((m)=>lab(...m.rgb)), at=picks.map((q)=>{ const d=L8.map((m)=>de(m,lab(...q.rgb))),b=Math.min(...d); return {i:d.indexOf(b),d:b}; }), cur=p&&p.main===undefined?at[picks.indexOf(p)]:null;
+  return `<div class="row"><span>Part of the card</span><select id="region"><option value="card">the full card</option><option value="art" ${region==='art'?'selected':''}>the drawn part (step 1)</option></select><span></span></div>
+   <div id="diagrams"><h4>Brightness</h4><svg viewBox="0 0 ${W} ${HH+32}" width="100%">${bars}${[1/3,2/3].map((t)=>`<path d="M${W*t},0V${HH}" stroke="#fff5" stroke-dasharray="2 3"/>`).join('')}${all.map(({q})=>`<path d="M${lab(...q.rgb)[0]*W/100},${HH-14}V${HH}" stroke="#7aa2ff" stroke-opacity=".7"/>`).join('')}${l!==null?`<path d="M${l*W/100},0V${HH}" stroke="#7aa2ff" stroke-width="2"/>`:''}
+    <defs><linearGradient id="gr"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><rect y="${HH+2}" width="${W}" height="6" fill="url(#gr)"/>${[['dark',0,17],['middle',17,33],['light',33,50]].map(([t,a,b],i)=>`<text x="${W*(2*i+1)/6}" y="${HH+24}" text-anchor="middle">${t} <tspan class="v">${pct(sum(a,b))}</tspan></text>`).join('')}</svg>
+   <h4>Red, green, blue</h4><svg viewBox="0 0 ${W} ${HH+4}" width="100%">${[['#ff6b6b',0],['#5fc977',1],['#6aa0ff',2]].map(([c,i])=>`<path d="${curve(s.C[i])}" fill="none" stroke="${c}" stroke-width="2"/>`).join('')}${p?[['#ff6b6b',0],['#5fc977',1],['#6aa0ff',2]].map(([c,i])=>`<path d="M${p.rgb[i]*W/255},${HH-8}V${HH+4}" stroke="${c}" stroke-width="3"/>`).join(''):''}<path d="M0,${HH}H${W}" stroke="#fff4"/></svg>
+   <p class="note"><span style="color:#ff6b6b">━</span> red &nbsp; <span style="color:#5fc977">━</span> green &nbsp; <span style="color:#6aa0ff">━</span> blue &nbsp;·&nbsp; left dark, right bright</p>
+   <h4>Hues</h4><div style="display:flex;gap:10px;align-items:center"><svg viewBox="0 0 150 150" width="150" height="150" style="flex:none">${ring}${all.map(({q})=>hsl(q.rgb)).filter((h)=>h[1]>8).map((h)=>`<circle cx="${75+71*Math.cos((h[0]-90)*Math.PI/180)}" cy="${75+71*Math.sin((h[0]-90)*Math.PI/180)}" r="2.5" fill="none" stroke="#7aa2ff"/>`).join('')}${mh&&mh[1]>8?`<circle cx="${75+71*Math.cos((mh[0]-90)*Math.PI/180)}" cy="${75+71*Math.sin((mh[0]-90)*Math.PI/180)}" r="4" fill="#7aa2ff"/>`:''}<text x="75" y="72" text-anchor="middle">grey</text><text class="v" x="75" y="86" text-anchor="middle">${pct(s.grey)}</text></svg><p class="note">How much of the picture has which hue. Grey, black and white are in the middle.</p></div></div>
+   <h4>Main colours</h4><div class="main">${s.main.map((m)=>`<span style="flex:${m.share};background:${hex(m.rgb)}" title="${hex(m.rgb)}, ${near(DATA.names,m.rgb).name}: ${pct(m.share)}"></span>`).join('')}</div>
+   <p class="note">${p&&p.main!==undefined?`${hex(p.rgb)} is marked in the diagrams.`:p?`Colour ${picks.indexOf(p)+1} is closest to ${hex(s.main[cur.i].rgb)} (${alike(cur.d)} %).`:picks.length?'No colour chosen. Click on one above or on its marker.':'Pick colours on the picture to see where they belong.'}</p>
+   ${calmRows()}<p class="note" id="main-share">Point at a colour to see where it is.</p>
+   <div class="maincolour maincolour--head"><span>on the card</span><span>${palette?`closest ${palette==='names'?'name':'pen'}`:''}</span><span>share</span></div>
+   ${s.main.map((m,i)=>{ const q=palette?closest(DATA[palette],m.rgb,1)[0]:null; return `<div class="maincolour ${i===mainPin?'maincolour--pinned':''}" data-main="${i}" aria-current="${!!cur&&cur.i===i}" title="Point at it or click to see it on the card"><span><i class="swatch" style="background:${hex(m.rgb)}"></i>${hex(m.rgb)}</span><span>${q?`<i class="swatch" style="background:${hex(q.rgb)}"></i><span>${[q.code,q.name].filter(Boolean).join(' ')}<br><small class="note">${alike(q.d)} % match${q.d>9?' <b class="warn">?</b>':''}</small></span>`:''}</span><span>${at.map((q,k)=>p&&q.i===i&&q.d<20?`<span class="badge" title="picked colour ${k+1}: ${alike(q.d)} %">${k+1}</span> `:'').join('')}${pct(m.share)}</span></div>`; }).join('')}`;
+}
+const paletteRow=()=>`<div class="row"><span>Compare with</span><select id="palette">${[['pens','Ohuhu Kahuku, 120 pens'],['names','colour names'],['','nothing']].map(([v,l])=>`<option value="${v}" ${v===palette?'selected':''}>${l}</option>`).join('')}</select><span></span></div>${palette==='pens'?'<div class="row"><span></span><button class="tool" title="The same window as in Colour by numbers">Show the palette…</button><span></span></div>':''}`;
+const stripHTML=()=>picks.length<2?`<div class="pick-strip" ${picks.length?'hidden':''}><span class="note">Click on the picture to pick colours.</span></div>`:`<div class="pick-strip"><button class="tool" data-go="-1" title="Previous picked colour (←)">‹</button><div class="pick-strip__list">${picks.map((q,i)=>`<button class="pick-strip__pick" data-pick="${i}" aria-current="${i===current}" title="${hex(q.rgb)}" style="background:${hex(q.rgb)};color:${lab(...q.rgb)[0]>55?'#000':'#fff'}">${i+1}</button>`).join('')}</div><button class="tool" data-go="1" title="Next picked colour (→)">›</button></div>`;
+function pipetteHTML(){
+  const p=picks[peek>=0?peek:current], n=picks.indexOf(p);
+  let out=`<div class="row"><span>Sampled area</span><input type="range" id="size" min="1" max="61" step="2" value="${size}"><output>${size===1?'1 px':size+' px'}</output></div><div class="row"><span>Colour of</span><select><option>the card</option><option>the shown picture</option></select><span></span></div>${paletteRow()}<div class="row"><span>Click on a marker</span><select id="pickmarks"><option value="1" ${pickMarks?'selected':''}>selects it</option><option value="" ${pickMarks?'':'selected'}>picks a new colour</option></select><span></span></div>`;
+  if(!p) return out;
+  const h=hsl(p.rgb);
+  out+=`<h4>Colour ${n+1}: ${near(DATA.names,p.rgb).name}</h4><div class="big"><span class="swatch" style="background:${hex(p.rgb)}"></span><canvas id="area" width="184" height="184" title="The sampled area"></canvas><div class="vals"><span>Hex</span><span>${hex(p.rgb)}</span><span>RGB</span><span>${p.rgb.join(', ')}</span><span>HSL</span><span>${h[0]}°, ${h[1]} %, ${h[2]} %</span><span>Lightness</span><span>${Math.round(lab(...p.rgb)[0])}</span></div></div><p style="margin:4px 0"><button class="tool" data-copy="${n}">Copy hex</button> <button class="tool" data-del="${n}">Remove</button> <button class="tool" data-del="all">Remove all</button></p>`;
+  if(p.parts) out+=`<p class="note warn">Mixed area: the average is a colour that is not there. Mainly:</p>${p.parts.map((q)=>`<div class="picked"><span class="swatch" style="background:${hex(q.rgb)}"></span><span class="name">${hex(q.rgb)} ${near(DATA.names,q.rgb).name}</span><span>${pct(q.share)}</span></div>`).join('')}`;
+  if(palette) out+=`<h4>Closest in the palette</h4>${closest(DATA[palette],p.rgb,5).map((q)=>`<div class="match" title="colour difference ${q.d.toFixed(1)}"><span class="swatch" style="background:${hex(q.rgb)}"></span><span>${q.code||''} ${q.name}${q.d>9?' <span class="warn">?</span>':''}</span><i style="--v:${alike(q.d)}%"></i><span>${alike(q.d)} %</span></div>`).join('')}`;
+  return out+`<h4>Same colour on the picture</h4><div class="row"><span>Highlight</span><input type="checkbox" id="same" ${same?'checked':''} style="justify-self:end;width:auto"><span></span></div><div class="row"><span>Tolerance</span><input type="range" id="tol" min="2" max="40" value="${tol}"><output>${tol}</output></div>${calmRows()}<p class="note" id="same-share"></p>`;
+}
+/** The enlarged area with its circle. */
+function paintArea(){ const el=$('#area'),p=picks[peek>=0?peek:current]; if(!el||!p) return; const c=el.getContext('2d'),z=Math.max(2,Math.min(18,150/p.d)),cx=Math.floor(p.x*px.width)+.5,cy=Math.floor(p.y*px.height)+.5; c.imageSmoothingEnabled=false; c.fillStyle='#111'; c.fillRect(0,0,184,184); c.drawImage(images.card,92-cx*z,92-cy*z,px.width*z,px.height*z); for(const [w,col] of [[5,'#000'],[2.5,'#fff']]){ c.beginPath(); c.arc(92,92,Math.max(z/2,p.d*z/2),0,7); c.lineWidth=w; c.strokeStyle=col; c.stroke(); } }
+let calm=true, least=12;
+/** Without fringes and specks: parts thinner than 2 px go, also where they hang on a larger piece, then pieces below the smallest area. @param {Uint8Array} m 1: shown */
+function tidy(m,w,h){ const n=w*h, core=new Uint8Array(n), back=new Uint8Array(n), out=new Uint8Array(n);
+  for(let j=0;j<h-1;j++) for(let i=0;i<w-1;i++){ const e=j*w+i; if(m[e]&&m[e+1]&&m[e+w]&&m[e+w+1]) core[e]=core[e+1]=core[e+w]=core[e+w+1]=1; }
+  for(let j=0;j<h;j++) for(let i=0;i<w;i++){ const e=j*w+i; if(!m[e]) continue; for(let b=Math.max(0,j-1);b<=Math.min(h-1,j+1)&&!back[e];b++) for(let a=Math.max(0,i-1);a<=Math.min(w-1,i+1);a++) if(core[b*w+a]){ back[e]=1; break; } }
+  for(let s=0;s<n;s++){ if(back[s]!==1) continue; const piece=[s]; back[s]=2; for(let q=0;q<piece.length;q++){ const e=piece[q],x=e%w; for(const t of [x?e-1:-1,x<w-1?e+1:-1,e-w,e+w]) if(t>=0&&t<n&&back[t]===1){ back[t]=2; piece.push(t); } } if(piece.length>=least) for(const e of piece) out[e]=1; }
+  return out; }
+/** Darkens what is not shown; `share` of the part that is counted. */
+function toMask(m,total){ const w=px.width,h=px.height,k=calm?tidy(m,w,h):m,o=new ImageData(w,h); let hit=0,all=0; for(let e=0;e<k.length;e++){ all+=m[e]; if(k[e]) hit++; else o.data[4*e+3]=205; } const c=Object.assign(document.createElement('canvas'),{width:w,height:h}); c.getContext('2d').putImageData(o,0,0); c.share=hit/total; c.all=all/total; return c; }
+const calmRows=()=>`<div class="row"><span>Leave out fringes</span><input type="checkbox" data-calm ${calm?'checked':''} style="justify-self:end;width:auto" title="Thin lines and specks, mostly from smoothed edges and image compression"><span></span></div><div class="row"><span>Smallest area</span><input type="range" data-least min="1" max="200" value="${least}" ${calm?'':'disabled'}><output>${least} px</output></div>`;
+const shareText=(m)=>m.all-m.share>.0005?`${pct(m.share)} shown, ${pct(m.all-m.share)} are fringes and specks.`:`${pct(m.share)} shown.`;
+let labs=null, mask=null, maskKey='', mainOver=-1, mainPin=-1;
+/** Exactly the pixels that were counted for a main colour: those closer to it than to the others. */
+function mainMask(k){ const main=cached[card.name+region].main, key=['main',k,region,card.name,calm,least].join(); if(key===maskKey) return mask; maskKey=key; const L=main.map((m)=>lab(...m.rgb)),[x0,y0,x1,y1]=region==='card'?[0,0,1,1]:card.window,o=new Uint8Array(px.width*px.height); let total=0;
+  for(let j=0;j<px.height;j++) for(let i=0;i<px.width;i++){ const e=j*px.width+i, inside=i>=x0*px.width&&i<x1*px.width&&j>=y0*px.height&&j<y1*px.height; let b=-1,d=1e9; if(inside){ total++; const q=lab(px.data[4*e],px.data[4*e+1],px.data[4*e+2]); L.forEach((m,n)=>{ const v=away(m,q); if(v<d){d=v;b=n;} }); } if(b===k) o[e]=1; }
+  mask=toMask(o,total); return mask; }
+/** Everything unlike the colour goes dark. */
+function sameMask(p){ const key=[hex(p.rgb),tol,card.name,calm,least].join(); if(key===maskKey) return mask; maskKey=key; const n=px.width*px.height; if(!labs){ labs=new Float32Array(3*n); for(let i=0;i<n;i++) labs.set(lab(px.data[4*i],px.data[4*i+1],px.data[4*i+2]),3*i); }
+  const L=lab(...p.rgb), o=new Uint8Array(n); for(let i=0;i<n;i++){ const q=[labs[3*i],labs[3*i+1],labs[3*i+2]]; if(Math.abs(q[0]-L[0])<3*tol&&de(q,L)<=tol) o[i]=1; }
+  mask=toMask(o,n); return mask; }
+const rowHTML=([l,v,a,b,u])=>v==='check'||v==='off'?`<div class="row"><span>${l}</span><input type="checkbox" ${v==='check'?'checked':''} style="justify-self:end;width:auto"><span></span></div>`:Array.isArray(v)?`<div class="row"><span>${l}</span><select>${v.map((o)=>`<option>${o}</option>`).join('')}</select><span></span></div>`:`<div class="row"><span>${l}</span><input type="range" min="${a}" max="${b}" value="${v}"><output>${v} ${u||''}</output></div>`;
+const EXTRA={ card:'<p class="note">The same setting as in step 1 of Line art. If the art window is recognised wrongly, choose <i>set by hand</i> and drag the frame. All pictures and the statistics follow it.</p>', tones:'<p><button class="tool">Use in line art</button></p>', planes:'<p class="note">The subject comes from step 3 of Line art. <a href="#" data-mode="lineart">Correct it there</a></p>', layout:'' };
+const settingsHTML=()=>(mode==='analysis'?ANALYSIS:LINEART).map(([k,l],i)=>`<details class="step-group" data-group="${k}" ${open[mode].includes(k)?'open':''}><summary class="step-group__title">${i+1}. ${l}</summary>${(SETTINGS[k]||[]).map(rowHTML).join('')||'<p class="note">As today.</p>'}${mode==='analysis'?EXTRA[k]||'':''}</details>`).join('');
+
+// only what changes the chosen guide; the others look the same mirrored
+const FLIPS={ spiral:['off','left–right','top–bottom','both'], triangle:['off','top–bottom'] }, flips=()=>FLIPS[guide]||['off'];
+const flip=()=>{ const f=flips(), x=mirror&&f.includes('left–right'), y=mirrorY&&f.includes('top–bottom'); return x&&y?'both':x?'left–right':y?'top–bottom':'off'; };
+function setFlip(v){ if(flips().includes('left–right')) mirror=['left–right','both'].includes(v); mirrorY=['top–bottom','both'].includes(v); }
+function render(){ peek=-1; $('#mirror').disabled=$('#mirror-list').disabled=!FLIPS[guide]; $('#mirror-combo').classList.toggle('combo-button--disabled',!FLIPS[guide]); $('#mirror').innerHTML=`<span class="combo-button__label">Mirror:</span> ${flip()}`; $('#mirror-list').innerHTML=flips().map((f)=>`<option ${f===flip()?'selected':''}>${f}</option>`).join('');
+  for(const b of document.querySelectorAll('.mode-switch__mode')) b.setAttribute('aria-checked',b.dataset.mode===mode);
+  const list=mode==='analysis'?ANALYSIS:LINEART;
+  $('#strip-name').textContent=mode==='analysis'?'Pictures':'Steps';
+  $('#strip').innerHTML=list.map(([k,l],i)=>`<button class="step-strip__step ${shown[mode]===k?'step-strip__step--on':''}" data-pic="${k}"><img class="step-strip__picture" src="${card.pictures[k]||card.pictures.result}"><span>${i+1}. ${l}</span></button>`).join('');
+  $('#file').textContent=card.name+'.png';
+  const T=mode==='lineart'?[['settings','Settings'],['layers','Layers']]:[['settings','Settings'],['stats','Statistics'],['colours','Colours']];
+  if(!T.some(([k])=>k===tab)) tab=T[0][0];
+  $('#tabs').innerHTML=T.map(([k,l])=>`<button class="side-panel__tab ${k===tab?'side-panel__tab--active':''}" data-tab="${k}">${l}</button>`).join('');
+  $('#panel').innerHTML=tab==='settings'?settingsHTML():tab==='layers'?'<p class="note">The layers, as today.</p>':stripHTML()+(tab==='stats'?paletteRow()+statsHTML():pipetteHTML());
+  paintArea();
+  $('#status').textContent=mode==='analysis'?'Click: pick a colour · Shift + wheel: size of the sampled area · ← → picked colours · 1 to 6 pictures':'Click: add an object to the subject · 1 to 8 steps';
+  paint();
+}
+const whole=()=>['card','layout'].includes(shown[mode]);
+function box(){ return whole()?[0,0,1,1]:card.window; }
+function paint(){
+  const cv=$('#stage'),r=cv.getBoundingClientRect(),q=devicePixelRatio; cv.width=r.width*q; cv.height=r.height*q; const c=cv.getContext('2d'); c.scale(q,q);
+  const im=images[shown[mode]]||images.result; if(!im||!im.complete) return;
+  const s=Math.min((r.width-40)/im.naturalWidth,(r.height-40)/im.naturalHeight),w=im.naturalWidth*s,h=im.naturalHeight*s,x=(r.width-w)/2,y=(r.height-h)/2; view={x,y,w,h}; c.imageSmoothingQuality='high'; c.fillStyle='#fff'; c.fillRect(x,y,w,h); c.drawImage(im,x,y,w,h);
+  if(guide){ let [gx,gy,gw,gh]=[x,y,w,h]; if(whole()){ const b=card.window; gx=x+b[0]*w;gy=y+b[1]*h;gw=(b[2]-b[0])*w;gh=(b[3]-b[1])*h; }
+    const lines=[]; const X=(t)=>gx+gw*(mirror?1-t:t),Y=(t)=>gy+gh*(mirrorY?1-t:t);
+    if(guide==='thirds') for(const t of [1/3,2/3]) lines.push([[t,0],[t,1]],[[0,t],[1,t]]); if(guide==='diagonals') lines.push([[0,0],[1,1]],[[1,0],[0,1]]); if(guide==='triangle') lines.push([[0,1],[.5,0],[1,1],[0,1]]); if(guide==='cross') lines.push([[.5,0],[.5,1]],[[0,.5],[1,.5]]);
+    if(guide==='spiral'){ let a=0,b=0,e=1,f=1; const g=.618034,pts=[]; for(let i=0;i<8;i++){ const arc=(cx,cy,rx,ry,t0)=>{for(let k=0;k<=16;k++){const t=(t0+k*90/16)*Math.PI/180;pts.push([cx+rx*Math.cos(t),cy+ry*Math.sin(t)]);}}; const m=i%4; if(m===0){const w2=e*g;arc(a+w2,b+f,w2,f,180);a+=w2;e-=w2;} else if(m===1){const h2=f*g;arc(a,b+h2,e,h2,270);b+=h2;f-=h2;} else if(m===2){const w2=e*g;arc(a+e-w2,b,w2,f,0);e-=w2;} else {const h2=f*g;arc(a+e,b+f-h2,e,h2,90);f-=h2;} } lines.push(pts); }
+    for(const [col,lw] of [['#000a',4],['#ff5c5c',2]]){ c.strokeStyle=col;c.lineWidth=lw; for(const l of lines){c.beginPath(); l.forEach(([a,b],i)=>i?c.lineTo(X(a),Y(b)):c.moveTo(X(a),Y(b))); c.stroke();} } }
+  if(mode==='analysis'){ const b=box(), act=picks[over>=0?over:peek>=0?peek:current];
+    const mk=mainOver>=0?mainOver:mainPin; if(mk>=0&&tab==='stats'&&cached[card.name+region]?.main[mk]){ const m=mainMask(mk), t=$('#main-share'); if(t) t.textContent=shareText(m); c.drawImage(m,b[0]*m.width,b[1]*m.height,(b[2]-b[0])*m.width,(b[3]-b[1])*m.height,x,y,w,h); }
+    if(same&&picks[current]&&tab==='colours'){ const m=sameMask(picks[current]); c.drawImage(m,b[0]*m.width,b[1]*m.height,(b[2]-b[0])*m.width,(b[3]-b[1])*m.height,x,y,w,h); const t=$('#same-share'); if(t) t.textContent=shareText(m); }
+    if(act){ const X=x+(act.x-b[0])/(b[2]-b[0])*w,Y=y+(act.y-b[1])/(b[3]-b[1])*h,R=Math.max(14,act.d/px.width/(b[2]-b[0])*w/2); c.setLineDash([5,4]); for(const [lw,col] of [[4,'#000a'],[2,'#fff']]){ c.beginPath();c.arc(X,Y,R,0,7);c.lineWidth=lw;c.strokeStyle=col;c.stroke(); } c.setLineDash([]); }
+    picks.forEach((p,i)=>{ const u=(p.x-b[0])/(b[2]-b[0]),v=(p.y-b[1])/(b[3]-b[1]); if(u<0||u>1||v<0||v>1) return; const X=x+u*w,Y=y+v*h; c.beginPath();c.arc(X,Y,11,0,7);c.fillStyle=hex(p.rgb);c.fill();c.lineWidth=i===current?4:2;c.strokeStyle='#000';c.stroke();c.lineWidth=2;c.strokeStyle=i===current?'#7aa2ff':'#fff';c.stroke(); c.fillStyle=lab(...p.rgb)[0]>55?'#000':'#fff';c.font='12px system-ui';c.textAlign='center';c.fillText(i+1,X,Y+4); }); }
+}
+let over=-1;
+const marker=(e)=>{ const b=box(),r=$('#stage').getBoundingClientRect(); return mode==='analysis'?picks.findIndex((p)=>Math.hypot(view.x+(p.x-b[0])/(b[2]-b[0])*view.w-(e.clientX-r.left),view.y+(p.y-b[1])/(b[3]-b[1])*view.h-(e.clientY-r.top))<12):-1; };
+function at(e){ const r=$('#stage').getBoundingClientRect(),b=box(),u=(e.clientX-r.left-view.x)/view.w,v=(e.clientY-r.top-view.y)/view.h; return u<0||u>=1||v<0||v>=1?null:{x:b[0]+u*(b[2]-b[0]),y:b[1]+v*(b[3]-b[1]),sx:e.clientX-r.left,sy:e.clientY-r.top}; }
+function loupe(e){
+  const p=mode==='analysis'?at(e):null, el=$('#loupe'), la=$('#label'); hover=p; el.hidden=la.hidden=!p; if(!p) return;
+  const touch=e.pointerType==='touch', R=74, r=$('#viewer').getBoundingClientRect(); let X=touch?p.sx-R:p.sx+22,Y=touch?p.sy-190:p.sy+22; if(!touch){ if(X+150>r.width) X=p.sx-170; if(Y+180>r.height) Y=p.sy-190; } if(Y<4) Y=touch?4:p.sy+22; X=Math.max(4,Math.min(r.width-152,X));
+  el.style.left=X+'px';el.style.top=Y+'px';la.style.left=X+R+'px';la.style.top=Y+154+'px';
+  const c=el.getContext('2d'),z=Math.max(2,Math.min(9,Math.floor(110/size))),cx=Math.floor(p.x*px.width)+.5,cy=Math.floor(p.y*px.height)+.5; c.imageSmoothingEnabled=false; c.fillStyle='#111';c.fillRect(0,0,148,148);c.drawImage(images.card,R-cx*z,R-cy*z,px.width*z,px.height*z);
+  c.beginPath(); if(size===1) c.rect(R-z/2,R-z/2,z,z); else c.arc(R,R,size*z/2,0,7); c.lineWidth=3;c.strokeStyle='#000';c.stroke();c.lineWidth=1.5;c.strokeStyle='#fff';c.stroke();
+  const s=sample(p.x,p.y,size); c.lineWidth=9;c.strokeStyle=hex(s.rgb);c.beginPath();c.arc(R,R,69,0,7);c.stroke(); la.textContent=`${hex(s.rgb)} ${near(DATA.names,s.rgb).name}${s.parts?' (mixed)':''}`;
+}
+const v=$('#viewer'); let down=null;
+v.addEventListener('pointermove',(e)=>{ loupe(e); const m=pickMarks?marker(e):-1; if(m!==over){ over=m; paint(); }
+  if(m>=0){ const p=picks[m],q=palette?closest(DATA[palette],p.rgb,1)[0]:null; $('#loupe').hidden=true; $('#label').textContent=`${m+1}: ${hex(p.rgb)} ${near(DATA.names,p.rgb).name} · area ${p.d} px${q?` · ${[q.code,q.name].filter(Boolean).join(' ')} ${alike(q.d)} %`:''}`; const b=$('#viewer').getBoundingClientRect(); $('#label').style.left=e.clientX-b.left+'px'; $('#label').style.top=e.clientY-b.top+20+'px'; } });
+v.addEventListener('pointerdown',(e)=>{ down=true; loupe(e); });
+v.addEventListener('pointerleave',()=>{ $('#loupe').hidden=$('#label').hidden=true; });
+v.addEventListener('pointerup',(e)=>{ if(!down) return; down=null; const p=mode==='analysis'&&at(e); if(p&&pickMarks&&marker(e)>=0) { const m=marker(e); mainPin=-1; current=m===current&&tab==='stats'?-1:m; render(); } else if(p){ mainPin=-1; picks.push(sample(p.x,p.y,size)); current=picks.length-1; if(tab==='settings') tab='colours'; render(); } if(e.pointerType==='touch') $('#loupe').hidden=$('#label').hidden=true; });
+v.addEventListener('wheel',(e)=>{ if(!e.shiftKey||mode!=='analysis') return; e.preventDefault(); size=Math.max(1,Math.min(61,size+((e.deltaY||e.deltaX)<0?2:-2))); render(); loupe(e); },{passive:false});
+document.addEventListener('click',(e)=>{ const t=e.target, g=(k)=>t.closest(`[data-${k}]`); let b;
+  if(b=g('mode')) { mode=b.dataset.mode; e.preventDefault(); } else if(b=g('main')){ mainPin=mainPin===+b.dataset.main?-1:+b.dataset.main; current=-1; /* one colour at a time */ } else if(b=g('go')) step(+b.dataset.go); else if(b=g('pic')){ shown[mode]=b.dataset.pic; open[mode]=[b.dataset.pic]; render(); document.querySelector('details[open]')?.scrollIntoView({block:'nearest'}); return; } else if(b=g('tab')) tab=b.dataset.tab; else if(b=g('copy')){ navigator.clipboard?.writeText(hex(picks[b.dataset.copy].rgb)); return; } else if(b=g('del')){ if(b.dataset.del==='all') picks=[]; else picks.splice(+b.dataset.del,1); current=picks.length-1; } else if(b=g('pick')) mainPin=-1, current=+b.dataset.pick===current&&tab==='stats'?-1:+b.dataset.pick; else if(t.closest('#mirror')) { const f=flips(); setFlip(f[(f.indexOf(flip())+1)%f.length]); } else return; render(); });
+const step=(d)=>{ mainPin=-1; if(picks.length) current=current<0?(d>0?0:picks.length-1):(current+d+picks.length)%picks.length; };
+document.addEventListener('mouseover',(e)=>{ const r=e.target.closest?.('[data-main]'), k=r?+r.dataset.main:-1; if(k!==mainOver){ mainOver=k; paint(); const d=$('#diagrams'); if(d) d.replaceWith(Object.assign(document.createElement('template'),{innerHTML:statsHTML()}).content.querySelector('#diagrams')); } }); // only the diagrams: the row under the pointer stays
+document.addEventListener('mouseover',(e)=>{ const b=e.target.closest?.('.pick-strip__pick'), n=b?+b.dataset.pick:-1; if(n===peek) return; peek=n; const old=document.querySelector('.pick-strip'); if(!old||mode!=='analysis'||tab==='settings') return; const x=old.querySelector('.pick-strip__list').scrollLeft; // only what is below the strip, so the pointer keeps its button
+  while(old.nextSibling) old.nextSibling.remove(); old.insertAdjacentHTML('afterend',tab==='stats'?paletteRow()+statsHTML():pipetteHTML()); old.querySelector('.pick-strip__list').scrollLeft=x; paintArea(); paint(); });
+document.addEventListener('toggle',(e)=>{ const k=e.target.dataset?.group; if(k&&document.contains(e.target)) open[mode]=[...document.querySelectorAll('details[open]')].map((d)=>d.dataset.group); },true);
+document.addEventListener('input',(e)=>{ const t=e.target; if(t.id==='size'){ size=+t.value; t.nextElementSibling.textContent=`${size} px`; if(current>=0){ const p=picks[current]; picks[current]=sample(p.x,p.y,size); } } else if('least' in t.dataset){ least=+t.value; t.nextElementSibling.textContent=`${least} px`; paint(); } else if(t.id==='tol'){ tol=+t.value; t.nextElementSibling.textContent=tol; paint(); } else if(t.type==='range') t.nextElementSibling.textContent=t.value+(t.nextElementSibling.textContent.includes('%')?' %':''); });
+document.addEventListener('change',(e)=>{ const t=e.target; if(t.id==='palette') palette=t.value; else if(t.id==='same') same=t.checked; else if('calm' in t.dataset) calm=t.checked; else if(t.id==='pickmarks') pickMarks=!!t.value; else if(t.id==='region') { region=t.value; mainPin=-1; } else if(t.id==='card') { open_(DATA.cards[+t.value]); return; } else if(t.id==='guide') guide=t.value; else if(t.id==='mirror-list') setFlip(t.value); else if(t.id!=='size') return; render(); });
+document.addEventListener('keydown',(e)=>{ const l=mode==='analysis'?ANALYSIS:LINEART,n=+e.key; if(n&&l[n-1]&&!e.ctrlKey){ shown[mode]=l[n-1][0]; open[mode]=[l[n-1][0]]; render(); } if(mode==='analysis'&&['ArrowLeft','ArrowRight'].includes(e.key)&&!e.target.matches('input,select')){ step(e.key==='ArrowLeft'?-1:1); render(); } });
+async function open_(c){ card=c; picks=[]; current=-1; images={}; labs=null; maskKey=''; over=peek=mainOver=mainPin=-1; await Promise.all(Object.entries(c.pictures).map(([k,u])=>{ const i=images[k]=new Image(); i.src=u; return i.decode(); })); const q=Object.assign(document.createElement('canvas'),{width:images.card.naturalWidth,height:images.card.naturalHeight}).getContext('2d'); q.drawImage(images.card,0,0); px=q.getImageData(0,0,q.canvas.width,q.canvas.height); render(); }
+$('#card').innerHTML=DATA.cards.map((c,i)=>`<option value="${i}">${c.name}</option>`).join('');
+addEventListener('resize',paint); open_(card);
+</script></body></html>

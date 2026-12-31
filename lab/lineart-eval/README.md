@@ -63,3 +63,28 @@ uv run lab/lineart-eval/mix.py
 uv run lab/lineart-eval/text.py SM9_EN_53
 uv run lab/lineart-eval/mockup.py
 ```
+
+## Shading and composition (plan 49)
+
+Trials for the tones, light and shadow, depth, planes, shapes and main lines on six cards, and a clickable mockup of the mode *Analysis*. Findings: [plan 49](../../docs/plans/49-shading-analysis.md#findings-of-the-trials). `study_cards.py` keeps the steps of `lineart` in `out/lineart-eval/cards/`, so the others take seconds.
+
+```bash
+# depth models side by side (Depth Anything 3 Small has to be in .models/lineart/da3-small/) -> out/lineart-eval/depth.jpg
+uv run lab/lineart-eval/depth_models.py
+# MoGe-2 Small as ONNX, also with 8 bits -> .models/lineart/moge2-small/ (needs Microsoft's code and weights, see the script)
+PYTHONPATH=~/.cache/plan49-moge/code lab/training/.venv/bin/python lab/lineart-eval/export_moge.py
+# all depth models with time and memory (the two larger ones have to be in .models/lineart/) -> depth2.jpg
+uv run lab/lineart-eval/depth_compare.py
+# -> tones.jpg, light.jpg
+uv run lab/lineart-eval/shading.py
+# eight ways to turn colours into greys, smooth and in 4 tones -> grey.jpg
+uv run lab/lineart-eval/grey.py
+# how the limits for fringes grow with the size of a scan: table, and a sheet per card in fringes/ (15 s, needs Node)
+uv run lab/lineart-eval/fringes.py
+# -> planes.jpg, shapes.jpg, shapes2.jpg
+uv run lab/lineart-eval/composition.py
+# three sets of icons for the undo list, among them the ones by topic that are kept for later -> undo-icons.html
+node lab/lineart-eval/undo_icons.mjs
+# -> mockup-analysis.html
+uv run lab/lineart-eval/study_mockup.py
+```

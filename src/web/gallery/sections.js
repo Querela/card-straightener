@@ -3,7 +3,7 @@
  * code to copy. A new component in ui/components.js needs a section here (tests/web/structure.test.js).
  */
 import {
-  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMeasurePanel, createMiniPreview, createObjectMenu, createPopupMenu, createSettingHelp,
+  $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMeasurePanel, createMiniPreview, createModeSwitch, createObjectMenu, createPopupMenu, createSettingHelp,
   createSidePanel, createStatusBar, esc, settingRow, updateBusyRing,
 } from '../ui/components.js';
 import { iconNames, menuIcon } from '../ui/icons.js';
@@ -130,6 +130,17 @@ view.set('result');   view.setDisabled(true);`,
         onSelect: (v) => report(demo, `Saved as ${v} (not really)`),
       });
       createComboButton($(demo, '[data-combo="place"]'), { label: 'Add', options: FRUIT, onSelect: () => {} }).setDisabled(true);
+    },
+  },
+  {
+    id: 'mode', name: 'Mode switch',
+    when: 'Two or three work modes of one app that share the open picture, but differ in what a click does and in the side panel. All are visible, unlike in a combo button. What only changes the view of the picture is no mode, and what needs another picture is another app. With the keyboard: the arrow keys.',
+    html: row('switch', '<div class="mode-switch" data-role="mode"></div>') + REPORT,
+    code: `const mode = createModeSwitch(root, { label: 'Mode', key: 'A', options: [{ value: 'draw', label: 'Drawing', title: 'Make the drawing' }, { value: 'look', label: 'Analysis', title: 'Look at the card' }], onSelect });
+mode.set('look');`,
+    run(demo) {
+      createModeSwitch($(demo, '[data-role="mode"]'), { label: 'Mode', options: [{ value: 'draw', label: 'Drawing', title: 'Make the drawing' }, { value: 'look', label: 'Analysis', title: 'Look at the card' }],
+        onSelect: (v) => report(demo, `Mode: ${v}`) });
     },
   },
   {

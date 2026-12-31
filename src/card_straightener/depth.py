@@ -1,7 +1,8 @@
-"""Optional monocular depth (Depth Anything V2 Small, ONNX) for diagnostics.
+"""Optional monocular depth (Depth Anything V2 Small, ONNX): extra evidence for the outline.
 
-The depth map is not used for the quad decision. It is shown in the debug grid, and it
-gives two measurements: whether the card region is planar (bent cards are not) and how
+A card stands out as a near plateau. Its silhouettes give candidates (signals.py), and a depth
+step across a side counts in their score (candidates.py); the occlusion mask uses the map, too.
+It also gives two measurements: whether the card region is planar (bent cards are not) and how
 far the card stands out from its surroundings.
 """
 

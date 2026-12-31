@@ -5,9 +5,10 @@ Extract a Pokémon card from a photo and turn it into a flat, scan-like image: p
 It is a [uv](https://docs.astral.sh/uv/) project: `uv run card-straightener …` installs the dependencies (pinned in `uv.lock`) into `.venv/` on the first run. Title OCR needs the `ocr` extra once: `uv sync --extra ocr`.
 
 Documentation:
-- How it works: [docs/approach.md](docs/approach.md)
+- How the extraction works: [docs/extraction-methods.md](docs/extraction-methods.md) (overview, how the steps and the picker fit together), [docs/approach.md](docs/approach.md) (every step in detail)
 - how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md)
 - what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md)
+- line art: [docs/lineart.md](docs/lineart.md) (use), [docs/lineart-methods.md](docs/lineart-methods.md) (how colours, lines, planes, tones and the rest are made)
 - running the detection in the browser or in Java (Pyodide, a JS port, WebAssembly): [docs/porting.md](docs/porting.md).
 - conventions, the feedback behind them and how to reuse them in other web apps: [docs/ui-style-guide.md](docs/ui-style-guide.md) (interface), [docs/code-style-guide.md](docs/code-style-guide.md) (code).
 - publishing the trained models and the card list: [docs/publishing-models.md](docs/publishing-models.md); training and updating them: [lab/training/README.md](lab/training/README.md).
@@ -35,7 +36,7 @@ Optional models (checksums are verified):
 # title OCR + layout classification (~16 MB)
 uv run card-straightener models ocr
 
-# depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image)
+# depth map: extra outline evidence with --depth (~27 MB, ~0.7 s per image), planes of the composition in line art
 uv run card-straightener models depth
 
 # card finder for --card-model (~5.7 MB, ~0.3 s per image)
@@ -62,7 +63,7 @@ uv run card-straightener models upscale drawing
 | `webapp` | Serve the web apps (`src/web/`: corner picker, print bleed, line art, card info), with detection hints, debug layers and saving to `data/annotations.jsonl` for the picker, and checked boxes of the card info page to `data/info-boxes.jsonl` (`--info-boxes`). Called `picker` before 0.9.0. |
 | `bleed` | Add a print bleed to flat card images: squared corners and generated image beyond the cut line ([docs/bleed.md](docs/bleed.md)). |
 | `art` | Cut the art out of flat card images; the art window comes from the recognised card layout ([lab/layouts](lab/layouts/README.md)). |
-| `lineart` | Turn flat card images into line art to colour in, with presets and single settings; also a picture in flat colours with the lines (`--colors-image`), colour by numbers with a legend (`--numbers`; `--painted` colours it in, `--no-numbered` leaves the numbers out, `--join-colors` gives both larger areas that follow the drawing), and all of them as SVG (`--svg`). `--remove-stamps` fills the set logos and the anniversary Pikachu of promo cards; `--mark` adds a cameo to the subject or removes any other object. Details: [docs/lineart.md](docs/lineart.md). |
+| `lineart` | Turn flat card images into line art to colour in, with presets and single settings; also a picture in flat colours with the lines (`--colors-image`), the card layout as flat areas (`--layout-image`), colour by numbers with a legend (`--numbers`; `--painted` colours it in, `--no-numbered` leaves the numbers out, `--join-colors` gives both larger areas that follow the drawing), the picture in a few greys (`--tones-image`), light and shadow (`--light-image`), planes, basic shapes and main lines of the art (`--composition`), and the drawing, the colours and the numbers as SVG (`--svg`). `--remove-stamps` fills the set logos and the anniversary Pikachu of promo cards; `--mark` adds a cameo to the subject or removes any other object. Details: [docs/lineart.md](docs/lineart.md). |
 | `title` | OCR of title, HP, collector number and illustrator from extracted cards. |
 | `models` | Download the optional ONNX models into `.models/`. |
 | `find-images` | Find (and download) listing images from eBay pages, other pages or saved HTML. |
@@ -262,7 +263,7 @@ uv run card-straightener info examples --json --check
 
 ## Line art (`card-straightener lineart`, `src/web/lineart.html`)
 
-Turns a flat card into a black-and-white drawing to print and colour in, as PNG or SVG, also as flat colours with the lines and as colour by numbers. How it works, models and limits: [docs/lineart.md](docs/lineart.md).
+Turns a flat card into a black-and-white drawing to print and colour in, as PNG or SVG, also as flat colours with the lines and as colour by numbers. Outputs, steps, models and limits: [docs/lineart.md](docs/lineart.md); how each picture is made: [docs/lineart-methods.md](docs/lineart-methods.md).
 
 ```bash
 # balanced preset -> out/lineart/
@@ -282,9 +283,17 @@ uv run card-straightener lineart card.png --numbers --pens data/pens/my-pens.jso
 
 # how that will look when it is finished, with the pens below as a palette
 uv run card-straightener lineart card.png --numbers --pens data/pens/my-pens.json --painted --no-numbered
+
+# the composition of the art: planes, basic shapes and main lines
+uv run card-straightener lineart card.png --composition
+
+# colour by numbers in 4 greys, with hints where light and shadow go
+uv run card-straightener lineart card.png --numbers --tones-as-colors --light-on-numbers
 ```
 
 The page does the same with sliders: the steps are shown beside the picture, a click on a step shows it, a click in the picture adds an object to the subject or removes it, *Save: Settings* keeps all of it as JSON to use again, and instead of the full card only the art window or a frame of one's own can be drawn. It draws on the backend, or in the browser with Pyodide after a question (about 19 MB, shared with the picker).
+
+Its second mode, *Analysis* (`A`), is for looking at a card before you draw or colour it: the card layout as flat areas, tones, planes, basic shapes and main lines, colour statistics, and a pipette that names the closest pens. Guides such as thirds and the golden spiral can be laid over the picture in both modes.
 
 ## Library (`src/web/library.html`)
 

@@ -231,7 +231,7 @@ def main() -> int:
             check("offline: the bleed page loads", page.locator('[data-role="file"]').count() == 1)
             page.goto(url + "lineart.html")
             page.wait_for_function("() => !!(window.CS && CS.lineart)", timeout=10000)
-            check("offline: the line art page loads", page.locator("details[data-step]").count() == 7, str(page.locator("details[data-step]").count()))
+            check("offline: the line art page loads", page.locator("details[data-step]").count() == 8, str(page.locator("details[data-step]").count()))
             page.goto(url + "info.html")
             page.wait_for_function("() => !!(window.CS && CS.info)", timeout=10000)
             check("offline: the card info page loads", page.locator('[data-tab="values"]').count() == 1)

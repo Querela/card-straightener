@@ -5,7 +5,7 @@
 import {
   acceptFiles, anyPopupOpen, createAppSwitcher, createCheckButton, createComboButton, createDialog, createHistoryButton, createSidePanel, createStatusBar, createToasts,
 } from '../ui/components.js';
-import { menuIcon } from '../ui/icons.js';
+import { menuIcon, settingIcon } from '../ui/icons.js';
 import { cardView, createMeasuring, measureHelp, MEASURE_KEYS } from '../ui/measure.js';
 import { createPanZoom } from '../ui/stage.js';
 import { CONTINUE_HELP, createContinueIn, forgetItem, idOf, openItem, sortFiles } from '../ui/handover.js';
@@ -177,7 +177,7 @@ function valueText(name, value) {
 /** @param {string} name @param {any} value @param {boolean} done */
 function change(name, value, done) {
   const label = name === 'method' ? 'fill' : (FIELDS.find((f) => f.name === name)?.label || name).toLowerCase();
-  history.set(withChange(history.state, name, value, measure()), `${label}: ${valueText(name, value)}`, 'setting', name);
+  history.set(withChange(history.state, name, value, measure()), `${label}: ${valueText(name, value)}`, settingIcon(name === 'method' ? 'select' : FIELDS.find((f) => f.name === name)?.kind, value), name);
   if (done) history.close();
   schedule(done ? 0 : 300);
 }
@@ -375,7 +375,7 @@ async function runCompare(c, mine) {
     tile.innerHTML = '<span class="bleed-compare__label"></span><canvas class="bleed-compare__canvas"></canvas>';
     /** @type {HTMLElement} */ (tile.firstChild).textContent = `${label} …`;
     tile.addEventListener('click', () => {
-      history.set({ ...history.state, method, ...(mode ? { color_mode: mode } : {}) }, `fill: ${label.toLowerCase()}`, 'setting');
+      history.set({ ...history.state, method, ...(mode ? { color_mode: mode } : {}) }, `fill: ${label.toLowerCase()}`, settingIcon('select'));
       setView('single');
     });
     return tile;

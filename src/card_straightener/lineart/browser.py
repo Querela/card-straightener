@@ -76,14 +76,14 @@ def prepare(pixels: Any, width: int, height: int, key: str) -> None:
         _results.pop(old, None)
 
 
-def run(key: str, options: str = "{}", colors: bool = False) -> str:
+def run(key: str, options: str = "{}", colors: bool = False, composition: bool = False) -> str:
     """JSON: the finished result's `pictures.info`, or the model to run next: {model, index, inputs:
     [{name, type, dims}]} (name "": the model's only input), or {error} for settings that cannot work."""
     global _wanted
     card = _cards[key]
     _cards.move_to_end(key)
     try:
-        result = card.run(from_json(json.loads(options)), colors=colors)
+        result = card.run(from_json(json.loads(options)), colors=colors, composition=composition)
     except NeedsModel as need:
         _wanted = need
         return json.dumps({"model": need.name, "index": need.index, "inputs": [

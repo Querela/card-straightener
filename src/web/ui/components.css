@@ -27,6 +27,34 @@
   align-items: center;
 }
 
+/* work modes of an app, all visible */
+.mode-switch {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+}
+
+.mode-switch__mode {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mode-switch__mode:hover { color: var(--color-text); }
+
+.mode-switch__mode[aria-checked="true"] {
+  background: color-mix(in srgb, var(--color-accent) 30%, var(--color-surface-2));
+  color: var(--color-text);
+}
+
 /* at the right end if there is room, else after the others, and it scrolls with them */
 .toolbar__group--end { margin-left: auto; }
 
@@ -338,6 +366,8 @@
 /* where the menu of an object opens: over the button that was clicked, not seen and not clickable */
 .object-menu-anchor {
   position: fixed;
+  top: 0;
+  left: 0;
   padding: 0;
   border: 0;
   opacity: 0;
@@ -416,6 +446,8 @@
   margin-right: 7px;
   vertical-align: -2px; /* centred on the label's lower-case letters */
 }
+
+.combo-button__label .menu-icon { margin-right: 0; }
 
 /* ==========================================================================
    Block: backend-group — backend buttons, underlined in the connection colour
@@ -1011,6 +1043,8 @@
   font-size: var(--text-s);
 }
 
+.hint--steady { min-height: 2lh; } /* a text that changes on hover, between one and two lines: what is below stays in place */
+
 .hint--warn {
   margin-block: var(--space-2);
   padding: var(--space-1) var(--space-2);
@@ -1188,6 +1222,9 @@
 
 .setting__button:hover { border-color: var(--color-muted); }
 
+/* in a row of its own among lists: as high as they are, with the same corners */
+.setting--select .setting__button { min-height: 26px; margin: 0; border-radius: 4px; }
+
 @media (max-width: 800px) {
   .setting { grid-template-columns: minmax(0, 1fr) 42% 48px 34px; min-height: 40px; font-size: var(--text-l); }
   .setting--check { grid-template-columns: minmax(0, 1fr) 34px 0 34px; }
@@ -1197,6 +1234,7 @@
   .setting__help { font-size: var(--text-m); }
   .field, .field-select { min-height: 32px; }
   .setting__button { min-height: 40px; }
+  .setting--select .setting__button { min-height: 32px; }
   .quick-settings__preset { min-height: 40px; }
 }
 

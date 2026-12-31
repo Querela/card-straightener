@@ -31,6 +31,24 @@ export function parsePalette(text) {
   return { name: data.name.trim().slice(0, 200), ...Object.fromEntries(ABOUT.filter((k) => data[k]).map((k) => [k, String(data[k]).slice(0, 200)])), colors };
 }
 
+/** Name and pens as text, to tell whether two palettes are the same; the order of the pens does not matter. @param {{name: string, colors: Pen[]}} p */
+const content = (p) => JSON.stringify([p.name.trim(), p.colors.map((c) => [c.code, c.hex.replace(/^#+/, '').toLowerCase(), c.name || '']).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
+
+/**
+ * The entries of a list to choose a palette from, after its own first ones. Palettes of this browser stand in a group of
+ * their own, and say so in their name, too, if another one is called the same.
+ * @param {Palette[]} all @param {string} chosen its id; a palette that is not here is listed as such
+ */
+export function paletteOptions(all, chosen) {
+  const known = ['', 'names'].includes(chosen) || all.some((p) => p.id === chosen), mine = (/** @type {{id: string}} */ p) => p.id.startsWith('file:');
+  const option = (/** @type {{id: string, name: string}} */ p) => `<option value="${esc(p.id)}">${esc(p.name)}${mine(p) && all.some((o) => !mine(o) && o.name === p.name) ? ' (in this browser)' : ''}</option>`;
+  const group = (/** @type {string} */ label, /** @type {string} */ options) => (options ? `<optgroup label="${label}">${options}</optgroup>` : '');
+  return group('Pens', all.filter((p) => !mine(p)).map(option).join(''))
+    + group('Pens kept in this browser', all.filter(mine).map(option).join(''))
+    + (known ? '' : `<option value="${esc(chosen)}">${esc(chosen.replace(/^file:/, ''))} (not here)</option>`)
+    + '<option value="load">load a palette…</option>';
+}
+
 /**
  * @param {{fetch: () => Promise<{palettes: Palette[], errors: {file: string, error: string}[]}>, onError: (text: string) => void}} env
  *   fetch: the palettes of the backend or the build
@@ -49,6 +67,11 @@ export function createPalettes(env) {
   }
   /** @param {string} id */
   const get = (id) => [...remote, ...kept.loaded].find((p) => p.id === id) || null;
+  /** The same palette from the other place: a file that the backend has as well. @param {string} id */
+  function twin(id) {
+    const p = get(id);
+    return (p && (id.startsWith('file:') ? remote : kept.loaded).find((o) => content(o) === content(p))) || null;
+  }
   return {
     /** Ask the backend; its palettes stay known if it does not answer. */
     async refresh() {
@@ -57,21 +80,26 @@ export function createPalettes(env) {
       if (answer.palettes.length) remote = answer.palettes;
       for (const e of answer.errors) env.onError(`Palette ${e.file}: ${e.error}`);
     },
-    get all() { return [...remote, ...kept.loaded]; },
+    /** Each once: of two that are the same the chosen one, else that of the backend. The copy stays stored, for a visit without the backend. @param {string} chosen its id */
+    all(chosen) {
+      const copies = new Set(kept.loaded.map((p) => p.id).filter((id) => twin(id))), other = copies.has(chosen) ? twin(chosen)?.id : null;
+      return [...remote, ...kept.loaded].filter((p) => p.id === chosen || (p.id !== other && !copies.has(p.id)));
+    },
     get,
     /** Without the pens that are not there. @param {string} id @returns {Pen[]} */
     pens(id) {
-      const missing = new Set(kept.missing[id] || []);
+      const missing = new Set(kept.missing[id] || kept.missing[twin(id)?.id || ''] || []);
       return (get(id)?.colors || []).filter((c) => !missing.has(c.code));
     },
     /** @param {string} id @param {string[]} codes the pens that somebody does not own */
     setMissing(id, codes) {
-      if (codes.length) kept.missing[id] = codes; else delete kept.missing[id];
+      for (const k of [id, twin(id)?.id]) if (k) { if (codes.length) kept.missing[k] = codes; else delete kept.missing[k]; }
       save();
     },
-    /** Add a palette, in place of a loaded one with the same name. @param {string} text of the file @returns {Palette} */
+    /** Add a palette, in place of a loaded one with the same name; one that the backend has too is not kept again. @param {string} text of the file @returns {Palette} */
     load(text) {
-      const p = parsePalette(text), palette = { ...p, id: `file:${p.name}` };
+      const p = parsePalette(text), palette = { ...p, id: `file:${p.name}` }, there = remote.find((o) => content(o) === content(p));
+      if (there) return there;
       kept.loaded = [...kept.loaded.filter((x) => x.id !== palette.id), palette];
       save();
       return palette;

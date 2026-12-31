@@ -89,6 +89,40 @@ def layout(browser, page: Page, url: str) -> None:
     app.close()
 
 
+def follows(browser, url: str) -> None:
+    """An open list stays at its button while the page, or the toolbar on a phone, scrolls, and closes with it out of sight."""
+    page = browser.new_page(viewport={"width": 900, "height": 700})
+    page.goto(url + "components.html")
+    page.wait_for_function("() => window.CS && CS.gallery")
+    gap = """(sel) => { const m = document.querySelector('.combo-button__menu:not([hidden])'), b = document.querySelector(sel).getBoundingClientRect(); if (!m) return null;
+        const r = m.getBoundingClientRect(); return [Math.round(r.left - b.left), Math.round(r.top >= b.bottom ? r.top - b.bottom : b.top - r.bottom)]; }"""
+    for name, button, anchor in (("a list", '#combo [data-combo="aid"] [data-role="toggle"]', '#combo [data-combo="aid"]'), ("a menu of an object", '[data-fruit="Pear"]', '[data-fruit="Pear"]')):
+        page.locator(button).evaluate("(e) => scrollTo(0, scrollY + e.getBoundingClientRect().top - 300)")
+        page.locator(button).click()
+        before = page.evaluate(gap, anchor)
+        page.evaluate("() => scrollBy(0, 60)")
+        page.wait_for_timeout(100)
+        after = page.evaluate(gap, anchor)
+        check(f"scrolling: {name} stays at its button", before is not None and after == before and before[1] == 4, f"{before} {after}")
+        page.evaluate("() => scrollBy(0, 600)")
+        try:
+            page.wait_for_function("() => !document.querySelector('.combo-button__menu:not([hidden])')", timeout=2000)
+            closed = True
+        except PlaywrightTimeout:
+            closed = False
+        check(f"scrolling: {name} closes with its button out of sight", closed)
+
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.goto(url + "bleed.html")
+    page.click('[data-role="apps"] [data-role="toggle"]')
+    left = page.evaluate("() => document.querySelector('[data-role=\"apps\"]').getBoundingClientRect().left")
+    page.evaluate("() => { document.querySelector('.toolbar').scrollLeft = 1000; }")
+    page.wait_for_timeout(100)
+    check("scrolling: a list closes when the toolbar on a phone moves its button away", page.locator(".combo-button__menu:not([hidden])").count() == 0
+          and page.evaluate("() => document.querySelector('[data-role=\"apps\"]').getBoundingClientRect().left") < left)
+    page.close()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shots", type=Path, default=None, help="write a screenshot to this directory")
@@ -105,12 +139,18 @@ def main() -> int:
         check("every section has a demo", len(ids) >= 15 and not empty, str(empty))
 
         layout(browser, page, url)
+        follows(browser, url)
 
         page.click('#combo [data-combo="aid"] [data-role="main"]')
         check("combo button: a click takes the next option", says(page, "combo", "Aid: outside"))
         page.click('#combo [data-combo="aid"] [data-role="toggle"]')
         page.click('.combo-button__menu:not([hidden]) [data-value="inside"]')
         check("combo button: the list chooses", says(page, "combo", "Aid: inside"))
+        page.click('#mode [data-value="look"]')
+        check("mode switch: a click chooses", says(page, "mode", "Mode: look"))
+        page.keyboard.press("ArrowRight")  # after the last one comes the first
+        check("mode switch: the arrow keys too, and the focus goes along", says(page, "mode", "Mode: draw")
+              and page.evaluate("() => [document.activeElement.dataset.value, document.activeElement.getAttribute('aria-checked')].join()") == "draw,true")
         page.click('#check [data-role="toggle"]')
         page.click('.combo-button__menu:not([hidden]) [data-value="lines"]')
         check("checklist: stays open", says(page, "check", "points, lines") and page.locator(".combo-button__menu:not([hidden])").count() == 1)
