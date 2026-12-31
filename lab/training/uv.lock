@@ -28,7 +28,7 @@ wheels = [
 
 [[package]]
 name = "card-straightener"
-version = "0.24.0"
+version = "0.26.0"
 source = { editable = "../../" }
 dependencies = [
     { name = "numpy" },

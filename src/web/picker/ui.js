@@ -4,7 +4,7 @@
  * Pattern: create(root, store, ...) -> {update(state), ...}.
  */
 import {
-  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMeasurePanel, createMiniPreview, createPopupMenu, draggable, esc, htmlUpdater, updateBusyRing,
+  $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMeasurePanel, createMiniPreview, createPopupMenu, draggable, esc, htmlUpdater, updateBusyLabel, updateBusyRing,
 } from '../ui/components.js';
 import { CONTINUE_HELP } from '../ui/handover.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
@@ -201,10 +201,11 @@ function createImagePicker(root, onPick) {
 
 /**
  * @param {HTMLElement} root the .toolbar element
+ * @param {HTMLElement} working the label on the picture that says what is running (.viewer__busy)
  * @param {any} store
  * @param {(action: string, el: HTMLElement, value?: string) => void} onAction
  */
-function createToolbar(root, store, onAction) {
+function createToolbar(root, working, store, onAction) {
   root.addEventListener('click', (e) => {
     const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
     if (el && root.contains(el)) onAction(/** @type {string} */ (el.dataset.action), el);
@@ -297,8 +298,9 @@ function createToolbar(root, store, onAction) {
     const hintBtn = $(root, '[data-action="hint-toggle"]');
     hintBtn.classList.toggle('toolbar__button--active', s.showHint && !!s.hint);
     // one indicator for the detection, around the chip's dot: a spinner while the pipeline runs,
-    // a progress ring while the browser detection downloads
-    const { busy, pct, text } = detectBusy(s.detect);
+    // a progress ring while the browser detection downloads; the same in words on the picture
+    const { busy, pct, text, label, loading } = detectBusy(s.detect);
+    updateBusyLabel(working, { busy, text: label, loading });
     const busyEl = $(root, '[data-role="detect-busy"]');
     updateBusyRing(busyEl, { busy, pct, text });
     for (const el of [hintBtn, adoptCombo.main]) el.setAttribute('aria-busy', String(busy));
@@ -316,13 +318,19 @@ function createToolbar(root, store, onAction) {
 // Section: backend-group — what the shared chip says in the picker (block: backend-group)
 // ==========================================================================
 
-/** What the detection is doing now: `pct` only while it downloads, `text` for the tooltip ('' when idle). @param {any} [det] the state's `detect` */
+/** What the picture says during a step of the detection (`OnStep` in pipeline.py); the wording of line art where it does the same. @type {Record<string, string>} */
+const STEP_TEXT = {
+  depth: 'Estimating near and far…', cards: 'Looking for the card…', outline: 'Finding the exact edges…',
+  corners: 'Checking the corners…', text: 'Finding printed text…', occlusion: 'Looking for covered parts…',
+};
+
+/** What the detection is doing now: `pct` only while it downloads, `text` for the tooltip ('' when idle), `label` and `loading` for the picture. @param {any} [det] the state's `detect` */
 function detectBusy(det = {}) {
   const loading = det.browser === 'loading';
   const pct = loading && det.progress < 1 ? Math.round(100 * (det.progress || 0)) : null;
   const text = pct !== null ? `Loading the detection into this browser: ${pct} %` : loading ? 'Starting the detection in this browser…'
     : det.running ? 'The detection is running…' : '';
-  return { busy: !!text, pct, text };
+  return { busy: !!text, pct, text, label: STEP_TEXT[det.step] || 'Detecting…', loading: loading ? det.progress || 0 : null };
 }
 
 /**

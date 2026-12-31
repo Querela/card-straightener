@@ -503,6 +503,17 @@ function updateBusyRing(el, { busy, pct, text }) {
   if (text !== undefined) el.setAttribute('aria-label', text);
 }
 
+/**
+ * The label on the picture: in words what the ring shows. Its place is in components.css (viewer__busy).
+ * @param {HTMLElement} el the .viewer__busy element (hidden at first, anywhere in the .viewer)
+ * @param {{busy: boolean, text: string, loading?: number | null}} s
+ *   text: what is running ("Drawing…"); loading: 0..1 while the Python runtime loads into this browser, which goes first
+ */
+function updateBusyLabel(el, { busy, text, loading = null }) {
+  el.hidden = !busy;
+  if (busy) el.textContent = loading === null ? text : loading < 1 ? `Loading: ${Math.round(100 * loading)} %` : 'Starting…';
+}
+
 // ==========================================================================
 // Section: opening files — the file dialog, drop and paste (block: viewer, viewer--drop)
 // ==========================================================================
@@ -1056,5 +1067,5 @@ function createMeasurePanel(root, onAction, texts) {
 }
 
 export { $, $$, esc, htmlUpdater, LIBRARY, acceptFiles, anyPopupOpen, APPS, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createLoupe,
-  createMeasurePanel, createMiniPreview, createModeSwitch, createObjectMenu, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyRing,
+  createMeasurePanel, createMiniPreview, createModeSwitch, createObjectMenu, createPopupMenu, createSidePanel, createStatusBar, createToasts, draggable, updateBusyLabel, updateBusyRing,
   createSettingHelp, settingHelp, settingName, settingRow };

@@ -70,6 +70,19 @@ def test_model_steps_around_the_pipeline(scene):
     assert strip(hint) == strip(ref)
 
 
+def test_steps_are_reported(scene):
+    _, rgba = scene
+    browser.set_models([])
+    browser.prepare(rgba.tobytes(), rgba.shape[1], rgba.shape[0], "k6")
+    heard: list[str] = []
+    hint = json.loads(browser.run("k6", json.dumps({"occlusion": True}), on_step=heard.append))
+    assert heard == ["cards", "outline", "corners", "occlusion"]
+    heard.clear()
+    again = json.loads(browser.select("k6", json.dumps({"card": 1}), heard.append))  # no new detection: from the outline on
+    assert heard == ["outline", "corners", "occlusion"]
+    assert strip(again) == strip(hint)
+
+
 def test_card_finder_runs_before_the_pipeline(scene):
     path, rgba = scene
     browser.set_models(["finder"])

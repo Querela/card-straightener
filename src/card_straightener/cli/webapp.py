@@ -33,10 +33,11 @@ import tempfile
 import threading
 import time
 from collections import OrderedDict
+from contextlib import contextmanager
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, Iterator
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import cv2
@@ -159,6 +160,7 @@ class Bridge:
         self._outlines: dict[tuple, dict[str, Any]] = {}  # per result key, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
+        self._steps: dict[str, str] = {}  # path -> what runs for this picture now; read without the locks
         self._lineart: OrderedDict[tuple[str, float], Lineart] = OrderedDict()  # per picture, with the results of its steps
         self._lineart_lock = threading.Lock()
         self.palettes_dir = palettes
@@ -234,12 +236,14 @@ class Bridge:
                 opts = Options(**{**self.options.__dict__, "single": single, "official": official})
                 t0 = time.perf_counter()
                 image = load_image(p, opts.work_size)
-                det = detect(image, opts, load_s=time.perf_counter() - t0)
+                with self._told(p) as on_step:
+                    det = detect(image, opts, load_s=time.perf_counter() - t0, on_step=on_step)
                 self._detections[dkey] = det
                 while len(self._detections) > self.cache_size:
                     self._detections.popitem(last=False)
             self._detections.move_to_end(dkey)
-            r = extract(det, card, at)
+            with self._told(p) as on_step:
+                r = extract(det, card, at, on_step)
             self._results[key] = r
             while len(self._results) > self.cache_size:
                 self._results.popitem(last=False)
@@ -399,6 +403,22 @@ class Bridge:
             return {"error": str(exc), "layers": []}
         return detect_json(r, rel_path(p))
 
+    @contextmanager
+    def _told(self, p: Path) -> Iterator[Callable[[str], None]]:
+        """For the work inside: a function that takes what runs now, for `step`."""
+        def on_step(name: str) -> None:
+            self._steps[str(p)] = name
+
+        try:
+            yield on_step
+        finally:
+            self._steps.pop(str(p), None)
+
+    def step(self, path: str | None) -> dict[str, str]:
+        """What runs for this picture now: the step of the detection (`OnStep` in pipeline.py) or the model of the line art; "" if
+        that is nothing. Answers at once, also during the work."""
+        return {"step": self._steps.get(str(self.resolve(path)), "")}
+
     def outline(self, path: str | None, choice=(False, 1, None, False)) -> dict[str, Any]:
         """The detected outline as guides to adopt ("Adopt: outline"): see `outline_guides`."""
         p = self.resolve(path)
@@ -471,8 +491,9 @@ class Bridge:
             while len(self._lineart) > 2:
                 self._lineart.popitem(last=False)
             try:
-                result = card.run(options, colors=legend or payload.get("colors") is True or (name or vector) in pictures.COLORED,
-                                  composition=payload.get("composition") is True or name in pictures.COMPOSED)
+                with self._told(p) as on_step, models.listen(on_step):
+                    result = card.run(options, colors=legend or payload.get("colors") is True or (name or vector) in pictures.COLORED,
+                                      composition=payload.get("composition") is True or name in pictures.COMPOSED)
                 if legend:
                     return json.dumps(result.legend_json()).encode("utf-8"), "application/json; charset=utf-8"
                 if vector:
@@ -542,6 +563,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     * GET /api/picks?sha256=: the saved annotations (cards) of an image identified by its content.
     * GET /api/image?path=: the image as PNG (EXIF orientation applied).
     * GET /api/detect?path=: run the pipeline: quad, side hints, candidates, cards, warnings, layer names.
+    * GET /api/step?path=: what runs for this picture now, "" if nothing: the step of /api/detect or the model of /api/lineart (the pages ask meanwhile, plan 51).
     * GET /api/outline?path=: the detected outline as guides ("Adopt: outline").
     * GET /api/layer?path=&name=: one debug layer as PNG.
       All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, &single=1 and &official=1.
@@ -643,6 +665,8 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
                     return self._send(HTTPStatus.OK, bridge.image_png(q.get("path")), "image/png")
                 if route == ("GET", "/api/detect"):
                     return self._json(bridge.detect(q.get("path"), bridge.choice(q)))
+                if route == ("GET", "/api/step"):
+                    return self._json(bridge.step(q.get("path")))
                 if route == ("GET", "/api/outline"):
                     return self._json(bridge.outline(q.get("path"), bridge.choice(q)))
                 if route == ("GET", "/api/layer"):

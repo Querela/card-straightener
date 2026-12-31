@@ -6,6 +6,7 @@ import hashlib
 import json
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -348,6 +349,63 @@ def test_hint_sides_follow_the_final_quad():
     assert abs(a) < 1e-9 and abs(abs(b) - 1) < 1e-9 and abs(c / b + 100) < 1e-9  # y = 100
 
 
+def test_step_of_a_running_detection(scene_dir, tmp_path, monkeypatch):
+    mod = load_server_module()
+    d, _ = scene_dir
+    bridge = mod.Bridge([d], tmp_path / "ann.jsonl")
+    path = str(d / "scene.jpg")
+    seen = []
+
+    def watched(what):  # asks at each step, as the page does meanwhile
+        def run(*args, on_step, **kw):
+            def tell(name):
+                on_step(name)
+                seen.append((name, bridge.step(path)["step"]))
+            return what(*args, on_step=tell, **kw)
+        return run
+
+    monkeypatch.setattr(mod, "detect", watched(mod.detect))
+    real = mod.extract
+    monkeypatch.setattr(mod, "extract", lambda det, card, at, on_step: watched(real)(det, card, at, on_step=on_step))
+    assert bridge.step(path) == {"step": ""}
+    assert bridge.detect(path)["quad"]
+    assert [name for name, _ in seen][:3] == ["cards", "outline", "corners"] and all(name == step for name, step in seen)
+    assert bridge.step(path) == {"step": ""}
+
+    # another picture is not the running one, and an error leaves no step behind
+    cv2.imwrite(str(d / "other_step.jpg"), np.zeros((40, 60, 3), np.uint8))
+
+    def fails(*_args, on_step, **_kw):
+        on_step("cards")
+        assert bridge.step(path) == {"step": ""} and bridge.step(str(d / "other_step.jpg")) == {"step": "cards"}
+        raise mod.DetectionError("nothing found")
+
+    monkeypatch.setattr(mod, "detect", fails)
+    assert bridge.detect(str(d / "other_step.jpg"))["error"] == "nothing found"
+    assert bridge.step(str(d / "other_step.jpg")) == {"step": ""}
+    (d / "other_step.jpg").unlink()
+
+
+def test_model_of_a_running_line_art(tmp_path, monkeypatch):
+    mod = load_server_module()
+    card = fake_card()
+    cv2.imwrite(str(tmp_path / "card.png"), card)
+    bridge = mod.Bridge([tmp_path], tmp_path / "ann.jsonl")
+    path, seen = str(tmp_path / "card.png"), []
+
+    def runner(name, index, x):  # while a model runs, the page can ask which one it is
+        seen.append((name, bridge.step(path)["step"]))
+        raise RuntimeError("not here")  # the drawing goes on without it
+
+    mod.models.set_runner(runner)
+    try:
+        bridge.lineart({"path": path})
+    finally:
+        mod.models.set_runner(None)
+    assert {"subject", "edges"} <= {name for name, _ in seen} and all(name == step for name, step in seen)
+    assert bridge.step(path) == {"step": ""}
+
+
 def test_bridge_http(scene_dir, tmp_path):
     mod = load_server_module()
     d, _ = scene_dir
@@ -358,6 +416,8 @@ def test_bridge_http(scene_dir, tmp_path):
     try:
         with urllib.request.urlopen(base + "/api/ping") as r:
             assert json.load(r)["ok"] is True
+        with urllib.request.urlopen(base + "/api/step?path=" + urllib.parse.quote(str(d / "scene.jpg"))) as r:
+            assert json.load(r) == {"step": ""}
         with urllib.request.urlopen(base + "/") as r:  # the static app
             assert b"picker.html" in r.read()
         # a save needs a JSON content type (no simple cross-site form posts)

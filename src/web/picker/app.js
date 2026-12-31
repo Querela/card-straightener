@@ -137,7 +137,7 @@ const edgePanel = createEdgePanel($('[data-role="edges"]'), store, onAction);
 const helperPanel = createHelperPanel($('[data-role="helpers"]'), store, onAction);
 measurePanel = createPhotoMeasurePanel($('[data-role="measure"]'), store, onAction, () => viewer.getView().scale);
 statusBar = createStatusBar($('[data-role="status"]'));
-const toolbar = createToolbar($('[data-role="toolbar"]'), store, onAction);
+const toolbar = createToolbar($('[data-role="toolbar"]'), $('[data-role="busy"]'), store, onAction);
 const continueIn = createContinueIn($('[data-combo="continue"]'), 'picker', { shown, toasts, onKept: (id) => { startedFrom = id; } });
 const chip = createStatusChip($('.backend-group'), () => checkBridge(true), (v) => onChipMenu(v), chipMenu);
 // the backend's list entry of the open image (by path, or by content for a file opened from disk): its source links
@@ -339,13 +339,14 @@ function detect(key, src, card = 1) {
       if (keyFor(src) === key) store.dispatch({ type: 'setHint', hint: { error: /** @type {Error} */ (err).message, layers: [], key, source: src } });
     } finally {
       if (detecting && detecting.promise === promise) detecting = null;
-      if (!detecting) store.dispatch({ type: 'setDetect', detect: { running: false } });
+      if (!detecting) store.dispatch({ type: 'setDetect', detect: { running: false, step: '' } });
       scheduleUI();
     }
   })();
   detecting = { key, card, promise };
   layerPanel.clear(); // its images belong to the previous result
-  store.dispatch({ type: 'setDetect', detect: src === 'browser' ? { running: true, stale: false } : { running: true } });
+  store.dispatch({ type: 'setDetect', detect: { running: true, step: '', ...(src === 'browser' ? { stale: false } : {}) } });
+  if (src === 'bridge') bridge.followSteps(key, () => !!detecting && detecting.promise === promise, (step) => store.dispatch({ type: 'setDetect', detect: { step } }));
   return promise;
 }
 

@@ -1078,8 +1078,15 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.goto(url)
     page.wait_for_selector(".backend-group--connected", timeout=20_000)
     check("backend: nothing can be saved before a card is open", page.locator('[data-combo="save"] [data-role="main"]').is_disabled())
+    page.evaluate("""() => { const l = document.querySelector('[data-role="busy"]'); window.__said = [];
+        new MutationObserver(() => { if (!l.hidden && window.__said.at(-1) !== l.textContent) window.__said.push(l.textContent); })
+            .observe(l, { attributes: true, childList: true, characterData: true, subtree: true }); }""")
     page.set_input_files('[data-role="file"]', str(image))
     check("backend: opening a card draws it without a question", wait_drawn(page), str(errors))
+    page.wait_for_function("() => !CS.lineart.working")
+    said = page.evaluate("() => window.__said")
+    named = [t for t in said if t not in ("Drawing…", "Colours…")]  # the models, which CI does not have
+    check("backend: the picture says what runs, with the models", said[0] == "Drawing…" and bool(named) == models.available("subject") and not any("once" in t for t in named), str(said))
     filled = page.evaluate("() => [...document.querySelectorAll('.step-strip [data-step] [data-thumb]')].filter((c) => c.width === 200 && c.height !== 200).map((c) => c.dataset.thumb)")
     # the subject needs a model (CI has none); the seventh, colour by numbers, is off
     check("backend: every step has its picture", filled == [s for s in ("card", "text", "subject", "colors", "lines", "shading", "result") if s != "subject" or "subject" in state(page, "info.pictures")], str(filled))
@@ -1290,7 +1297,8 @@ def backend(page: Page, url: str, image: Path, shots: Path | None) -> None:
     page.wait_for_function("() => window.CS && CS.lineart", timeout=20_000)
     kept = state(page, "settings")
     check("backend: the settings are kept, marks and window are not", kept["colors"] == 8 and kept["shortest"] == 200 and not kept["marks"] and not kept["window"], json.dumps(kept))
-    check("backend: hidden marks stay hidden at the next visit", state(page, "marksShown") is False and page.locator('[data-role="marks"]').get_attribute("hidden") is not None)
+    page.wait_for_function("() => document.querySelector('[data-action=\"marks-toggle\"]').getAttribute('aria-pressed') !== null && document.querySelector('[data-role=\"marks\"]').hidden", timeout=5000)  # drawn on the next frame
+    check("backend: hidden marks stay hidden at the next visit", state(page, "marksShown") is False)
 
 
 def static(browser, image: Path, shots: Path | None) -> None:

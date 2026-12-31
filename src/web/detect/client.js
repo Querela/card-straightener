@@ -11,8 +11,8 @@ import { loadManifest, status } from './offline.js';
 
 /**
  * @param {{base?: URL, onState?: (s: {state: DetectorState, progress: number, error?: string}) => void,
- *   onModelFailed?: (name: string, error: string) => void, onModelRuns?: (name: string) => void}} [opts]
- *   onModelRuns: the line art starts a model
+ *   onModelFailed?: (name: string, error: string) => void, onModelRuns?: (name: string) => void, onStep?: (name: string) => void}} [opts]
+ *   onModelRuns: the line art starts a model; onStep: the detection starts a step
  */
 export function createLocalDetector(opts = {}) {
   const base = opts.base || new URL('./', document.baseURI);
@@ -71,6 +71,7 @@ export function createLocalDetector(opts = {}) {
       }
       if (msg.type === 'modelFailed') { if (opts.onModelFailed) opts.onModelFailed(msg.name, msg.error); return; }
       if (msg.type === 'modelRuns') { if (opts.onModelRuns) opts.onModelRuns(msg.name); return; }
+      if (msg.type === 'step') { if (opts.onStep) opts.onStep(msg.name); return; }
       const p = pending.get(msg.id);
       if (!p) return;
       pending.delete(msg.id);

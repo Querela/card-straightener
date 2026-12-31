@@ -4,7 +4,7 @@
  * (engine.js); settings.js has the settings, stage.js the picture, panel.js the side panel.
  */
 import {
-  acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createModeSwitch, createSidePanel, createStatusBar, createToasts, esc, updateBusyRing,
+  acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createModeSwitch, createSidePanel, createStatusBar, createToasts, esc, updateBusyLabel, updateBusyRing,
 } from '../ui/components.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory, same } from '../lib/history.js';
@@ -239,7 +239,7 @@ const engine = createEngine({
     refresh();
   },
   onChanged: () => { if (card) draw(); },
-  onModelRuns: (name) => { phase = RUNS[name] || ''; refresh(); },
+  onModelRuns: (name) => { phase = engine.source() === 'browser' ? RUNS[name] || '' : (RUNS[name] || '').replace(/ \(.*\)/, ''); refresh(); }, // the times are those of the browser
 });
 const palettes = createPalettes({ fetch: () => engine.palettes(), onError: (text) => toasts.show(text, 'error', 9000) });
 const colors = createColors($('[data-role="stage"]'), $('[data-role="stats"]'), $('[data-role="colors"]'), stored.colors, {
@@ -964,9 +964,7 @@ function render() {
   // stage
   $('[data-role="empty"]').hidden = !!card;
   $('[data-action="start"]').hidden = !card || !!info || working;
-  const busy = $('[data-role="busy"]');
-  busy.hidden = !working && !fetching;
-  busy.textContent = loading ? (s.progress < 1 ? `Loading: ${Math.round(100 * s.progress)} %` : 'Starting…') : phase || 'Drawing…';
+  updateBusyLabel($('[data-role="busy"]'), { busy: working || fetching, text: phase || 'Drawing…', loading: loading ? s.progress : null });
 
   // steps
   $('[data-role="strip"]').classList.toggle('step-strip--folded', !strip);

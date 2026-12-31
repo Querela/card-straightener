@@ -6,7 +6,7 @@
  * (plan 44): answer.js has what the user can answer, card.js the tab, compare.js the official card beside the user's own.
  */
 import {
-  acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createMiniPreview, createSidePanel, createStatusBar, createToasts, updateBusyRing,
+  acceptFiles, anyPopupOpen, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createDialog, createHistoryButton, createMiniPreview, createSidePanel, createStatusBar, createToasts, updateBusyLabel, updateBusyRing,
 } from '../ui/components.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory } from '../lib/history.js';
@@ -622,9 +622,7 @@ function render() {
   // stage
   $('[data-role="empty"]').hidden = !!card;
   $('[data-action="start"]').hidden = !card || !!record || working;
-  const busy = $('[data-role="busy"]');
-  busy.hidden = !working;
-  busy.textContent = loading ? (s.progress < 1 ? `Loading: ${Math.round(100 * s.progress)} %` : 'Starting…') : 'Examining…';
+  updateBusyLabel($('[data-role="busy"]'), { busy: working, text: 'Examining…', loading: loading ? s.progress : null });
   const at = chosenAt();
   stage.show(card && { name: card.name, image: card.bitmap, entries, chosen: at, editing: editing && !!record, part, labels: labelsShow() && !!record, width, hidden: boxes ? hidden : new Set(entries.map((e) => e.id)) });
 

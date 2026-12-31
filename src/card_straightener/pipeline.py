@@ -11,7 +11,7 @@ import math
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import cv2
 import numpy as np
@@ -37,6 +37,16 @@ from .warp import Bend, card_rect, card_size, compose_output, homography, rectif
 
 class DetectionError(RuntimeError):
     pass
+
+
+# Hears the name of each step that starts, for a page that shows what is going on (plan 51): "depth", "cards",
+# "outline", "corners", "text", "occlusion". Coarse on purpose: single functions are too short to be read. The results
+# never depend on it.
+OnStep = Callable[[str], object]
+
+
+def _silent(_name: str) -> None:
+    """Nobody listens to the steps."""
 
 
 # Steps that Options.skip can switch off (ablation study, scripts/ablation.py).
@@ -771,13 +781,13 @@ def process_cards(image: LoadedImage, options: Options | None = None, which: str
     return [finish(det, k.candidate, k.rank) for k in det.cards[:n]]
 
 
-def extract(det: Detection, card: int = 1, at: tuple[float, float] | None = None) -> Result:
+def extract(det: Detection, card: int = 1, at: tuple[float, float] | None = None, on_step: OnStep = _silent) -> Result:
     """Another card of an earlier detection (the picker switching cards): `select_card` and
     `finish` with these choices, without detecting again. det.cards is shared, so a card found
     with `at` stays in the list."""
     d = dataclasses.replace(det, options=dataclasses.replace(det.options, card=card, at=at))
     seed, rank = select_card(d)
-    return finish(d, seed, rank)
+    return finish(d, seed, rank, on_step)
 
 
 def select_card(det: Detection) -> tuple[int | None, int]:
@@ -809,9 +819,10 @@ def select_card(det: Detection) -> tuple[int | None, int]:
 
 
 def detect(image: LoadedImage, options: Options | None = None, depth_map: np.ndarray | None = None,
-           load_s: float = 0.0, found: list[Found] | None = None) -> Detection:
+           load_s: float = 0.0, found: list[Found] | None = None, on_step: OnStep = _silent) -> Detection:
     """Steps 1-3 of `process_image`: flat or photo, depth, signals, ranked candidates, card list.
-    `found`: the answer of the card finder if it ran elsewhere (the browser), as `depth_map`."""
+    `found`: the answer of the card finder if it ran elsewhere (the browser), as `depth_map`.
+    `on_step` hears "depth" (only if the model runs here) and "cards"."""
 
     # 1. Loaded by the caller (`process`, or the browser from pixels). A given outline must fit the image.
     opts = options or Options()
@@ -836,6 +847,7 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
         from . import depth as depth_mod
 
         if depth_mod.available():
+            on_step("depth")
             t = time.perf_counter()
             try:
                 depth_map = depth_mod.estimate_depth(image.work)
@@ -843,6 +855,8 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
                 depth_map = None  # noted below (model_failed)
             timings["depth"] = time.perf_counter() - t
 
+    if not flat and given is None:
+        on_step("cards")
     if flat or given is not None:
         found = None
     elif found is None and opts.finder and finder.available():
@@ -887,13 +901,14 @@ def detect(image: LoadedImage, options: Options | None = None, depth_map: np.nda
                      mask_rounds, found)
 
 
-def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
+def finish(det: Detection, seed: int | None, rank: int = 1, on_step: OnStep = _silent) -> Result:
     """Steps 4-9 of `process_image` for one card: `seed` indexes det.candidates (None: flat or
     given). The seed goes first in the result's candidates, so the analysis describes that card.
 
     The refinement of the seed (the end of step 3) runs here too, since it is per card. Steps 5-7
     change the outline (`quad`, `bend`) in turn and record what they did in `steps`; from step 8
-    on the outline is fixed."""
+    on the outline is fixed. `on_step` hears "outline" (from the refinement on), "corners" (from step 7
+    on) and, if they run, "text" and "occlusion"."""
     image, opts = det.image, det.options
     t_start = time.perf_counter()
     timings = dict(det.timings)
@@ -903,6 +918,9 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     given = opts.given
     flat, signals, depth_map, cards = det.flat, det.signals, det.depth_map, det.cards
     candidates = det.candidates if not seed else [det.candidates[seed]] + [c for i, c in enumerate(det.candidates) if i != seed]
+
+    if not flat and given is None:
+        on_step("outline")
 
     # 3 (end). Starting outline: the given one, the whole image (flat), or the seed refined to straight
     # edges at full resolution.
@@ -985,6 +1003,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
 
     # 7. Side ends onto clearly visible rounded corners, then rectification, corner check and
     # final output (alpha cut-out if transparent).
+    on_step("corners")
     anchors: list[Anchor] = []
     if not flat and given is None and "corner_anchor" not in opts.skip:
         t = time.perf_counter()
@@ -1079,6 +1098,8 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     # Layout classification (optional): reads the output card, may adjust the warnings.
     layout = None
     if opts.classify:
+        if models.available("ocr"):
+            on_step("text")
         t = time.perf_counter()
         try:
             layout = classify_layout(card_only)
@@ -1097,6 +1118,7 @@ def finish(det: Detection, seed: int | None, rank: int = 1) -> Result:
     # 9. Occlusion mask (diagnostic: it changes nothing above).
     occlusion = None
     if opts.occlusion and not flat:
+        on_step("occlusion")
         t = time.perf_counter()
         occlusion = detect_occlusion(image.bgr, quad, bend, radius if radius is not None else CORNER_RADIUS_RATIO,
                                      size, opts.margin, depth_map, image.to_work(quad) if depth_map is not None else None,

@@ -589,7 +589,7 @@
   margin: 0;
 }
 
-/* what is being computed, over the picture */
+/* what is being computed, over the picture; clicks go to the picture below */
 .viewer__busy {
   position: absolute;
   top: var(--space-2);
@@ -600,6 +600,21 @@
   border-radius: 12px;
   background: rgb(0 0 0 / 0.7);
   font-size: var(--text-s);
+  pointer-events: none;
+}
+
+/* another place where the corner is taken: by a small preview at the top right ... */
+.viewer:has(.mini-preview--visible:not(.mini-preview--left)) .viewer__busy {
+  top: auto;
+  bottom: var(--space-3);
+}
+
+/* ... and in a narrower window, where the floating panels at the top left reach it (the picker's below about 1200 px) */
+@media (max-width: 1250px) {
+  .viewer .viewer__busy {
+    top: auto;
+    bottom: var(--space-3);
+  }
 }
 
 /* ==========================================================================

@@ -157,6 +157,16 @@ def main() -> int:
         page.keyboard.press("Escape")
         page.click('#history [data-action="undo"]')
         check("undo: one step", says(page, "history", "2 steps back, 1 forward"))
+        busy = page.locator('#busy [data-role="label"]')
+        at = lambda: page.evaluate("""() => { const v = document.querySelector('#busy .viewer').getBoundingClientRect(), l = document.querySelector('#busy .viewer__busy').getBoundingClientRect();
+            return `${l.top + l.height / 2 < v.top + v.height / 2 ? 'top' : 'bottom'} ${l.left + l.width / 2 > v.left + v.width / 2 ? 'right' : 'left'}`; }""")  # noqa: E731
+        first = busy.inner_text(), at()
+        page.check('#busy [data-role="loading"]')
+        page.check('#busy [data-role="preview"]')
+        check("busy label: at the top right, and at the bottom right with a preview there", (first, busy.inner_text(), at()) == (("Drawing…", "top right"), "Loading: 40 %", "bottom right"),
+              f"{first} {busy.inner_text()} {at()}")
+        page.uncheck('#busy [data-role="working"]')
+        check("busy label: hidden when nothing runs", busy.is_hidden())
         page.click('#panel [data-tab-button="two"]')
         check("side panel: the other tab", page.locator('#panel [data-tab="two"]').is_visible() and not page.locator('#panel [data-tab="one"]').is_visible())
         tab = lambda name: page.locator(f'#panel [data-tab-button="{name}"]')  # noqa: E731

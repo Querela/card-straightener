@@ -217,8 +217,9 @@ export function createEngine(opts) {
      * @param {string} key the picture's sha256 @param {Uint8Array | Uint8ClampedArray} rgba @param {number} width @param {number} height
      * @param {{occlusion?: boolean, edgeModel?: boolean, name?: string, single?: boolean, official?: boolean, card?: number}} [o]
      *   single: forced single card mode; official: use the known designs of official cards; card: rank of the card to give (plan 20)
+     * @param {(step: string) => void} [onStep] a step starts; the names are those of the pipeline (`OnStep` in pipeline.py)
      */
-    async detect(key, rgba, width, height, o = {}) {
+    async detect(key, rgba, width, height, o = {}, onStep = () => {}) {
       await load();
       browser.set_models(py.toPy([...enabled].filter((n) => !failed.has(n))));
       const t0 = Date.now();
@@ -227,6 +228,7 @@ export function createEngine(opts) {
       /** @type {Record<string, number>} the model steps around the pipeline, in s */
       const steps = {};
       if (usable('depth')) {
+        onStep('depth');
         const t = Date.now();
         const x = /** @type {{data: Uint8Array, shape: number[]}} */ (pair(browser.depth_input, key));
         depth = await runModel('depth', 0, floats(x.data), x.shape).catch(() => null);
@@ -234,6 +236,7 @@ export function createEngine(opts) {
       }
       /** @type {{data: Float32Array, dims: number[]} | null} */ let cells = null;
       if (usable('finder')) {
+        onStep('cards');
         const t = Date.now();
         const x = /** @type {{data: Uint8Array, shape: number[]}} */ (pair(browser.finder_input, key));
         cells = await runModel('finder', 0, floats(x.data), x.shape).catch(() => null);
@@ -241,24 +244,24 @@ export function createEngine(opts) {
       }
       const optsJSON = JSON.stringify({ occlusion: !!o.occlusion, edge_model: !!o.edgeModel, single: !!o.single, official: !!o.official, card: o.card || 1 });
       const args = [key, optsJSON, depth ? bytes(depth.data) : undefined, depth ? depth.dims : undefined,
-        cells ? bytes(cells.data) : undefined, cells ? cells.dims : undefined]; // undefined: Python None
+        cells ? bytes(cells.data) : undefined, cells ? cells.dims : undefined, onStep]; // undefined: Python None
       // TEED runs inside the pipeline: only with stack switching (JSPI); otherwise it is skipped and noted
       const hint = JSON.parse(o.occlusion && o.edgeModel && usable('edges') && jspi
         ? await browser.run.callPromising(...args) : browser.run(...args));
-      return afterRun(key, hint, steps, t0);
+      return afterRun(key, hint, steps, t0, onStep);
     },
     /**
      * Another card of the last detection of this picture (plan 20): no new detection, only the steps
      * after it (refinement, output, occlusion) and the text detector.
-     * @param {string} key @param {{card: number, occlusion?: boolean, edgeModel?: boolean}} o
+     * @param {string} key @param {{card: number, occlusion?: boolean, edgeModel?: boolean}} o @param {(step: string) => void} [onStep]
      */
-    async select(key, o) {
+    async select(key, o, onStep = () => {}) {
       await load();
       const t0 = Date.now();
-      const args = [key, JSON.stringify({ card: o.card })];
+      const args = [key, JSON.stringify({ card: o.card }), onStep];
       const hint = JSON.parse(o.occlusion && o.edgeModel && usable('edges') && jspi
         ? await browser.select.callPromising(...args) : browser.select(...args));
-      return afterRun(key, hint, {}, t0);
+      return afterRun(key, hint, {}, t0, onStep);
     },
     /**
      * The line art of a flat card (plan 30). A newer call makes a waiting or running older one stop at the
@@ -356,13 +359,15 @@ export function createEngine(opts) {
   /**
    * The steps after the pipeline: the text detector on the straightened card, the timings.
    * @param {string} key @param {any} hint @param {Record<string, number>} steps @param {number} t0
+   * @param {(step: string) => void} onStep
    */
-  async function afterRun(key, hint, steps, t0) {
+  async function afterRun(key, hint, steps, t0, onStep) {
     if (!hint.error) {
       let prob = null;
       if (usable('ocr')) {
         const x = pair(browser.layout_input, key);
         const t = Date.now();
+        if (x) onStep('text');
         if (x) prob = await runModel('ocr', 0, floats(x.data), x.shape).catch(() => null);
         if (prob) steps.layout_model = (Date.now() - t) / 1000;
       }

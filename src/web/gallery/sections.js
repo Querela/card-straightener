@@ -4,7 +4,7 @@
  */
 import {
   $, $$, acceptFiles, createAppSwitcher, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createLoupe, createMeasurePanel, createMiniPreview, createModeSwitch, createObjectMenu, createPopupMenu, createSettingHelp,
-  createSidePanel, createStatusBar, esc, settingRow, updateBusyRing,
+  createSidePanel, createStatusBar, esc, settingRow, updateBusyLabel, updateBusyRing,
 } from '../ui/components.js';
 import { iconNames, menuIcon } from '../ui/icons.js';
 import { createContinueIn } from '../ui/handover.js';
@@ -228,6 +228,23 @@ mode.set('look');`,
       const show = () => { for (const r of $$(demo, '.detect-busy')) updateBusyRing(r, { busy: busy.checked, pct: pct.checked ? 40 : null, text: 'Working' }); };
       busy.addEventListener('change', show);
       pct.addEventListener('change', show);
+    },
+  },
+  {
+    id: 'busy', name: 'Busy label',
+    when: 'Says on the picture what is running, together with the ring of the chip, in every app that takes longer than a moment. It is at the top right, and at the bottom right where that corner is taken: by a small preview there, in a window up to 1250 px and on a phone. It moves nothing, and clicks go through it. Name a step only if it can be read (about a second); short ones share a name.',
+    html: `<div class="gallery__things"><label><input type="checkbox" data-role="working" checked> working</label> <label><input type="checkbox" data-role="loading"> loading</label> <label><input type="checkbox" data-role="preview"> small preview at the top right</label></div>
+      <div class="viewer" style="height:190px"><section class="mini-preview" aria-label="Live preview"><header class="mini-preview__header"><span class="mini-preview__title">Preview</span></header></section>
+      <p class="viewer__busy" data-role="label" hidden></p></div>`,
+    code: '<p class="viewer__busy" data-role="busy" hidden></p>   <!-- in the .viewer -->\n\nupdateBusyLabel(el, { busy: true, text: \'Drawing…\' });\nupdateBusyLabel(el, { busy: true, text: \'Drawing…\', loading: 0.4 });   // while the Python runtime loads: "Loading: 40 %"',
+    run(demo) {
+      const on = (/** @type {string} */ role) => /** @type {HTMLInputElement} */ ($(demo, `[data-role="${role}"]`)).checked;
+      const show = () => {
+        $(demo, '.mini-preview').classList.toggle('mini-preview--visible', on('preview'));
+        updateBusyLabel($(demo, '[data-role="label"]'), { busy: on('working'), text: 'Drawing…', loading: on('loading') ? 0.4 : null });
+      };
+      demo.addEventListener('change', show);
+      show();
     },
   },
   {

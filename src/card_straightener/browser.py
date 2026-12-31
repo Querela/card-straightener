@@ -39,7 +39,7 @@ from .info import inspect
 from .layers import render_layer
 from .layout import Layout
 from .pipeline import DetectionError, Options, Result, apply_layout as pipeline_apply_layout, note_model_failures
-from .pipeline import Detection, detect, extract
+from .pipeline import Detection, OnStep, detect, extract
 
 KEEP = 3  # pictures kept (loaded image and result), for outline and layers after the detection
 
@@ -131,14 +131,19 @@ def finder_input(key: str) -> tuple[bytes, list[int]]:
     return _out(finder_mod.finder_input(_entry(key).image.work))
 
 
+def _steps(on_step: Any) -> OnStep:
+    """The page's callback for the steps; without one nobody hears them."""
+    return (lambda _name: None) if _none(on_step) else on_step
+
+
 def _choice(o: dict[str, Any]) -> tuple[int, tuple[float, float] | None]:
     at = o.get("at")
     return int(o.get("card") or 1), (float(at[0]), float(at[1])) if at else None
 
 
-def _finish(e: _Entry, card: int, at: tuple[float, float] | None, depth_used: bool) -> str:
+def _finish(e: _Entry, card: int, at: tuple[float, float] | None, depth_used: bool, on_step: Any) -> str:
     try:
-        e.result = extract(e.detection, card, at)
+        e.result = extract(e.detection, card, at, _steps(on_step))
     except DetectionError as exc:
         e.result, e.hint = None, {"error": str(exc), "layers": []}
         return json.dumps(e.hint)
@@ -147,19 +152,21 @@ def _finish(e: _Entry, card: int, at: tuple[float, float] | None, depth_used: bo
     return json.dumps(e.hint)
 
 
-def select(key: str, options: str = "{}") -> str:
+def select(key: str, options: str = "{}", on_step: Any = None) -> str:
     """Another card of the last detection of this picture; `options` JSON: card (rank) or at ([x, y],
-    photo px). Returns the hint JSON (or {"error": ...}); the text detector runs after it as after `run`."""
+    photo px). `on_step`: as for `run`. Returns the hint JSON (or {"error": ...}); the text detector runs after it as after `run`."""
     e = _entry(key)
     if e.detection is None:
         return json.dumps({"error": "no detection to choose a card from", "layers": []})
     card, at = _choice(json.loads(options or "{}"))
-    return _finish(e, card, at, e.detection.depth_map is not None)
+    return _finish(e, card, at, e.detection.depth_map is not None, on_step)
 
 
-def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = None, cells: Any = None, cells_shape: Any = None) -> str:
+def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = None, cells: Any = None, cells_shape: Any = None,
+        on_step: Any = None) -> str:
     """The detection; `options` JSON: occlusion, edge_model, single, official (bool), card (rank) or at ([x, y]).
-    `depth`: the depth model's output for `depth_input`, `cells`: the card finder's for `finder_input`. Returns the hint JSON (or {"error": ...})."""
+    `depth`: the depth model's output for `depth_input`, `cells`: the card finder's for `finder_input`. `on_step`: called with the name
+    of each step that starts (see `pipeline.detect` and `finish`). Returns the hint JSON (or {"error": ...})."""
     e = _entry(key)
     o = json.loads(options or "{}")
     depth_map = None
@@ -171,12 +178,12 @@ def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = Non
                    edge_model=bool(o.get("occlusion") and o.get("edge_model")), single=bool(o.get("single")),
                    official=bool(o.get("official")))
     try:
-        e.detection = detect(e.image, opts, depth_map=depth_map, found=found)
+        e.detection = detect(e.image, opts, depth_map=depth_map, found=found, on_step=_steps(on_step))
     except DetectionError as exc:
         e.detection, e.result, e.hint = None, None, {"error": str(exc), "layers": []}
         return json.dumps(e.hint)
     card, at = _choice(o)
-    return _finish(e, card, at, depth_map is not None)
+    return _finish(e, card, at, depth_map is not None, on_step)
 
 
 def layout_input(key: str) -> tuple[bytes, list[int]] | None:

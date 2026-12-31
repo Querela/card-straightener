@@ -304,7 +304,23 @@ def note(used: Iterable[tuple[str, int]]) -> None:
         now.update(used)
 
 
+_listener: ContextVar[Callable[[str], object] | None] = ContextVar("listener", default=None)
+
+
+@contextmanager
+def listen(on_run: Callable[[str], object]) -> Iterator[None]:
+    """`on_run` hears the name of each model that starts inside, for a page that shows what is going on. Per thread, as `watch`."""
+    token = _listener.set(on_run)
+    try:
+        yield
+    finally:
+        _listener.reset(token)
+
+
 def _run(name: str, index: int, x: np.ndarray | dict[str, np.ndarray]) -> list[np.ndarray]:
+    listener = _listener.get()
+    if listener is not None:
+        listener(name)
     out = _answer(name, index, x)
     note([(name, index)])
     return out

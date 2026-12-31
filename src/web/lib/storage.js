@@ -153,6 +153,7 @@ function countPoints(picks) {
 const FAST_RETRIES = [1000, 2000, 5000, 10000, 20000]; // ms after the 1st..5th failure
 const SLOW_RETRY = 5 * 60 * 1000;
 const HEARTBEAT = 30 * 1000;
+const STEP_MS = 300; // between two questions for the running step; the steps take about a second
 
 /** Delay before the next ping after `failures` consecutive failures (0 = connected).
  * @param {number} failures */
@@ -281,6 +282,28 @@ function createBridge(opts) {
     return data;
   }
 
+  /** What the backend does for a picture now ('' = not known); null when that cannot be asked. Never counts as a lost connection. @param {string} path @returns {Promise<string | null>} */
+  async function step(path) {
+    try {
+      const res = await fetch(`${base}/api/step?path=${encodeURIComponent(path)}`, { cache: 'no-store' });
+      return res.ok ? String((await res.json()).step || '') : null;
+    } catch { return null; /* the work itself reports the error */ }
+  }
+
+  /**
+   * Ask for the step again and again while a request works on a picture, as its answer comes only at the end.
+   * @param {string} path @param {() => boolean} running @param {(step: string) => void} onStep a new step
+   */
+  async function followSteps(path, running, onStep) {
+    for (let last = '';;) {
+      await new Promise((resolve) => setTimeout(resolve, STEP_MS));
+      const now = running() ? await step(path) : null;
+      if (now === null || !running()) return;
+      if (now && now !== last) onStep(now);
+      last = now;
+    }
+  }
+
   /** The line art of a flat card as a file: `picture` (PNG) or `svg`. @param {any} payload @returns {Promise<Blob>} */
   async function lineartFile(payload) {
     const res = await post('/api/lineart', payload);
@@ -312,6 +335,7 @@ function createBridge(opts) {
     picks: (/** @type {string} */ sha) => getJSON(`/api/picks?sha256=${q(sha)}`),
     image: (/** @type {string} */ path) => getBlob(`/api/image?path=${q(path)}`),
     detect: (/** @type {string} */ path, /** @type {Choice | undefined} */ c) => getJSON(`/api/detect?path=${q(path)}${cq(c)}`),
+    followSteps,
     outline: (/** @type {string} */ path, /** @type {Choice | undefined} */ c) => getJSON(`/api/outline?path=${q(path)}${cq(c)}`),
     layerURL: (/** @type {string} */ path, /** @type {string} */ name, /** @type {Choice | undefined} */ c) => `${base}/api/layer?path=${q(path)}&name=${q(name)}${cq(c)}`,
     layer: (/** @type {string} */ path, /** @type {string} */ name, /** @type {Choice | undefined} */ c) => getBlob(`/api/layer?path=${q(path)}&name=${q(name)}${cq(c)}`),

@@ -243,13 +243,43 @@ def bridge_mode(browser, base: str, image: str, truth, ann: Path, shots: Path | 
     idle, spin = lefts(), busy_as({**was, "running": True})
     ring_at = page.evaluate("""() => { const c = q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
         const a = c('[data-role="detect-busy"]'), b = c('.backend-group__dot'); return Math.hypot(a[0] - b[0], a[1] - b[1]); }""")
+    busy_text = lambda: page.text_content('[data-role="busy"]') if page.locator('[data-role="busy"]').is_visible() else None  # noqa: E731
+    said = [busy_text()]
     shot("02a_busy.png")
     load = busy_as({**was, "browser": "loading", "progress": 0.37})
     settle(page, '[data-action="bridge-check"][title^="Loading"]')  # the ring was already there: wait for the redraw
     tip = page.get_attribute('[data-action="bridge-check"]', "title") or ""
+    said.append(busy_text())
     shot("02a_loading.png")
+    # the label on the picture: in the corner of the other apps, and out of the way of the live preview there
+    aid = page.evaluate("() => { const { mask, preview } = CS.app.store.getState(); return { mask, preview }; }")
+    label_at = """() => { const r = q => document.querySelector(q).getBoundingClientRect(), v = r('[data-role="viewer"]'), l = r('[data-role="busy"]');
+        const over = [...document.querySelectorAll('.mini-preview, .edge-panel, .minimap')].filter(e => e.offsetParent).filter(e => { const o = e.getBoundingClientRect();
+            return o.left < l.right && l.left < o.right && o.top < l.bottom && l.top < o.bottom; }).map(e => e.className);
+        return { right: v.right - l.right < 20, top: l.top - v.top < 20, over }; }"""
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setAid', mask: 'off', preview: false })")
+    settle(page, ".mini-preview", state="hidden")
+    alone = page.evaluate(label_at)
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setAid', mask: 'off', preview: true })")
+    settle(page, ".mini-preview")
+    beside = page.evaluate(label_at)
+    shot("02a_loading_preview.png")
+    # in a narrower window the edges panel reaches into the corner, also on a phone
+    page.evaluate("() => CS.app.store.dispatch({ type: 'setAid', mask: 'off', preview: false })")
+    size, narrow = page.viewport_size, {}
+    for w in (1250, 1000, 780, 390):
+        page.set_viewport_size({"width": w, "height": 800})
+        page.wait_for_function("w => innerWidth === w", arg=w)
+        narrow[w] = page.evaluate(label_at)
+    page.set_viewport_size(size)
+    page.wait_for_function("w => innerWidth === w", arg=size["width"])
+    page.evaluate("a => CS.app.store.dispatch({ type: 'setAid', ...a })", aid)
+    check("the label on the picture is at the top right, and covers neither the live preview nor the panels",
+          alone == {"right": True, "top": True, "over": []} and beside == {"right": True, "top": False, "over": []}, f"{alone} {beside}")
+    check("in a narrower window the label is at the bottom right", all(v == {"right": True, "top": False, "over": []} for v in narrow.values()), str(narrow))
     check("the busy ring is centred on the connection dot and moves no button", idle == spin == load == busy_as(was) and ring_at < 0.75
           and page.locator('[data-role="detect-busy"]').is_hidden(), f"{ring_at:.2f} px off the dot")
+    check("the picture says what is running, and nothing when idle", said == ["Detecting…", "Loading: 37 %"] and busy_text() is None, str(said))
     check("the chip's tooltip says what is running", tip.startswith("Loading the detection into this browser: 37 %"), tip)
 
     # preview icons in front of the entries, except in the grid menu

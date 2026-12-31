@@ -3,7 +3,7 @@
  * algorithms are in lib/bleed.js; settings.js has the settings, panel.js the side panel.
  */
 import {
-  acceptFiles, anyPopupOpen, createAppSwitcher, createCheckButton, createComboButton, createDialog, createHistoryButton, createSidePanel, createStatusBar, createToasts,
+  acceptFiles, anyPopupOpen, createAppSwitcher, createCheckButton, createComboButton, createDialog, createHistoryButton, createSidePanel, createStatusBar, createToasts, updateBusyLabel,
 } from '../ui/components.js';
 import { menuIcon, settingIcon } from '../ui/icons.js';
 import { cardView, createMeasuring, measureHelp, MEASURE_KEYS } from '../ui/measure.js';
@@ -516,7 +516,7 @@ function render() {
   saveCombo.setDisabled(nothing);
   continueIn.setDisabled(nothing);
   $('[data-role="empty"]').hidden = !!source;
-  $('[data-role="busy"]').hidden = !busy;
+  updateBusyLabel($('[data-role="busy"]'), { busy, text: 'Computing…' });
   panel.update(history.state, notes());
   statusBar.update(!source ? [[{ text: 'Open, drop or paste a flat card image' }], [{ kbd: 'Ctrl' }, { text: '+' }, { kbd: 'O' }]]
     : view === 'compare' ? [[{ text: 'Click a method to use it' }], [{ kbd: 'V' }, { text: ' back to the result' }], [{ kbd: 'L' }, { text: ' guides' }]]

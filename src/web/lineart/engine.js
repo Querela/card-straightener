@@ -152,11 +152,13 @@ export function createEngine(env) {
         const here = await local.lineart(card.sha, card.bitmap, { models: models.inUse(), options, colors, composition });
         return { ...here, maker: maker('lineart', { where: 'browser', models: usedModels(here.used, local.manifest?.models) }) };
       }
-      const p = await path(card);
+      const p = /** @type {string} */ (await path(card));
       await last.catch(() => {});
       if (mine !== turn) return { superseded: true };
       const job = bridge.lineart({ path: p, options, colors, composition });
-      last = job.catch(() => {});
+      let done = false;
+      last = job.catch(() => {}).then(() => { done = true; });
+      bridge.followSteps(p, () => !done && mine === turn, env.onModelRuns); // in the browser the worker tells
       const info = await job;
       return mine === turn ? { ...info, maker: maker('lineart', { where: 'backend', models: usedModels(info.used) }) } : { superseded: true };
     },

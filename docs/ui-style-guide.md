@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.25.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.26.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -64,7 +64,7 @@ wide (from 801 px)                                        phone (up to 800 px)
 4. *Continue in ▾*, which keeps the result in the library and opens it in another app, then *Save:*
 5. `?` and `i`, at the right end; if the toolbar has to scroll, directly after *Save:*
 
-**Where does a control go?** Next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work. What changes the result is a setting in the side panel; what changes only the view is in the toolbar.
+**Where does a control go?** Next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work, with a label on the picture that says the same in words ([Long work](#behaviour)). What changes the result is a setting in the side panel; what changes only the view is in the toolbar.
 
 **Every app also has** drop and paste, wheel and pinch, the measuring panel, the keys `Ctrl+O`, `Ctrl+S`, `I` (*Continue in*), `Ctrl+Z`, `F`, `P` and `?`, those of measuring (`G`, `M`, `Z`, `X`, `C`), and the key hints on `Alt`. A new function gets a letter that is not among these; a test checks that no app uses one twice. See [Behaviour](#behaviour).
 
@@ -157,7 +157,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Precision:** a magnifier while dragging, arrow keys for 1 px and `Shift` for 0.1 px, `Shift` to lock an axis. Use a crosshair where the exact position matters.
 - **Keys:** single letters for modes, the usual `Ctrl` combinations for undo, redo, open and save. Single letters are ignored in input fields, all keys in dialogs. A letter is the first one of the label where possible, and keys that are standard in other programs keep their meaning. Buttons that write data or remove everything (*Annotate*, *Clear*) have no key. Keys with `Alt` are left to the browser. `Esc` goes back one level at a time. Keys are listed in the help and in the tooltips, a tap on `Alt` shows them on the buttons (drawn by [lib/keyhints.js](../src/web/lib/keyhints.js); each page has its own list), and what a key does can also be done with the mouse.
 - **Undo:** the tooltip names the step (*Undo: add point (top)*), `▾` jumps several steps, and a drag or a held arrow key is one step.
-- **Long work:** one indicator per process, however many buttons wait for it; a ring if progress is known, a spinner if not. It must not take or free space when it comes and goes. A first click during the work is queued, a second one only says so.
+- **Long work:** one indicator per process, however many buttons wait for it; a ring if progress is known, a spinner if not. It must not take or free space when it comes and goes. A label on the picture says in words what is running (*Loading: 37 %*, *Finding the exact edges…*), the same in every app (`updateBusyLabel`, *Busy label* in the gallery). It is at the top right, and at the bottom right where that corner is taken: by a small preview there, in windows up to 1250 px and on phones. Clicks go through it. Steps shorter than about a second share a name, or nobody could read them. A first click during the work is queued, a second one only says so.
 - **Failed or replaced input:** clear the old result and disable its download, so it is never taken for the result of the new input or settings.
 - **Automatic or on request:** automatic when it is cheap (detection on the backend), a button when it is slow or needs a download (detection in the browser).
 - **Background updates** (a finished detection, a connection check) never swallow a click, close an open list or move the keyboard focus.
@@ -251,6 +251,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | While placing the frame by hand, a click must not pick a colour | The frame comes first: no loupe, *Click ▾* is greyed out and says why; the other tabs end it | Two tools that use the same click are never active at once, and the page says which one is. |
 | Thin edges and specks mislead when a colour is highlighted; does the limit mean the same on small and large scans? | *Leave out fringes* and *Smallest area*, with limits that grow with the picture; the slider sets a share and shows the px of the open card | A setting means the same on every picture; show what it means on this one. |
 | The icons of the undo list in line art "do not match the actions"; icons by topic (card, text, colours, …) were compared | One icon per kind of control, a small set shared by the apps | A few icons that are always right are better than many that have to be learned. |
+| "I would like processing hints […] also for 'picker'", and to put them into the gallery "with same rules (placement and behaviour, mobile)" | One shared label with one rule for its place, and in the picker the running step of the detection | What one app says while it works, all say, at the same place. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

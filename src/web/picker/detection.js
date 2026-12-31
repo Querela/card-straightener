@@ -34,6 +34,7 @@ export function createDetection(env) {
   const local = createLocalDetector({
     onState: ({ state, progress }) => { store.dispatch({ type: 'setDetect', detect: { browser: state, progress } }); update(); },
     onModelFailed: (name, error) => models.onFailed(name, error),
+    onStep: (step) => { if (store.getState().detect.running) store.dispatch({ type: 'setDetect', detect: { step } }); },
   });
 
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* private mode */ } };

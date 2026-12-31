@@ -222,7 +222,10 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
         page.evaluate("""() => { window.__busy = { ring: false, spin: false };
             const b = document.querySelector('[data-role="detect-busy"]');
             new MutationObserver(() => { if (b.hidden) return;
-                if (b.classList.contains('detect-busy--progress')) window.__busy.ring = true; else window.__busy.spin = true; }).observe(b, { attributes: true }); }""")
+                if (b.classList.contains('detect-busy--progress')) window.__busy.ring = true; else window.__busy.spin = true; }).observe(b, { attributes: true });
+            const l = document.querySelector('[data-role="busy"]'); window.__said = [];
+            new MutationObserver(() => { if (!l.hidden && window.__said.at(-1) !== l.textContent) window.__said.push(l.textContent); })
+                .observe(l, { attributes: true, childList: true, characterData: true, subtree: true }); }""")
         t0 = time.time()
         page.click('dialog[open] .dialog__button--primary')
         h = wait_hint(page, "browser")
@@ -236,6 +239,11 @@ def static_build(browser, image: Path, rgba: np.ndarray, site: Path, cards_image
         check("static: the hint is shown", page.evaluate("() => CS.app.store.getState().showHint"))
         busy = page.evaluate("() => window.__busy")
         check("static: the indicator around the connection dot shows a progress ring while downloading, then a spinner", busy["ring"] and busy["spin"], str(busy))
+        said = page.evaluate("() => window.__said")
+        steps = ["Looking for the card…", "Finding the exact edges…", "Checking the corners…"]
+        check("static: the picture says what is loaded and which step runs, in order", any(t.startswith("Loading: ") for t in said)
+              and [t for t in said if t in steps] == steps, str([t for t in said if not t.startswith("Loading: ")]))
+        check("static: the label is hidden when done", page.locator('[data-role="busy"]').is_hidden())
         check("static: the indicator is hidden when done", page.locator('[data-role="detect-busy"]').is_hidden())
         check("static: the chip says where the detection runs", "in browser" in (page.text_content(".backend-group__label") or ""),
               page.text_content(".backend-group__label") or "")
@@ -461,9 +469,16 @@ def bridge_mode(browser, image: Path, tmp: Path) -> None:
         check("bridge: no Detect button while the backend detects", page.locator('[data-action="detect"]').is_hidden())
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or None
         footer(page, "bridge", importlib.metadata.version("card-straightener"), head)
+        page.evaluate("""() => { const l = document.querySelector('[data-role="busy"]'); window.__said = [];
+            new MutationObserver(() => { if (!l.hidden && window.__said.at(-1) !== l.textContent) window.__said.push(l.textContent); })
+                .observe(l, { attributes: true, childList: true, characterData: true, subtree: true }); }""")
         page.set_input_files('[data-role="file"]', str(image))
         h = wait_hint(page, "bridge", 60_000)
         check("bridge: the backend detects an opened picture", bool(h and h.get("quad")))
+        said = page.evaluate("() => window.__said")
+        check("bridge: the picture says which step of the detection runs", said[0] == "Detecting…" and len(said) > 1
+              and set(said[1:]) <= {"Detecting…", "Looking for the card…", "Finding the exact edges…", "Checking the corners…", "Finding printed text…"}, str(said))
+        page.wait_for_selector('[data-role="busy"]', state="hidden")
         # a flat picture (a scan or a digital render filling it, e.g. examples/image16.jpg) has no signal
         # layers: the panel says why (the hint as the pipeline gives it for one)
         page.evaluate("""() => { const h = CS.app.store.getState().hint;

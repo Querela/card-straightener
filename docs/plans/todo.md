@@ -492,7 +492,6 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - The last settings stay the start of a visit for now. Whether a chosen preset can take their place is open.
 - **A light theme.** The colours are tokens in `ui/base.css`, but icons and canvas drawings have fixed ones. `big` [32](32-webapp-cleanup.md)
 - **The [known gaps](../ui-style-guide.md#known-gaps) of the style guide:** contrast of two status colours, reduced motion, messages that cover the floating panel. `small` [32](32-webapp-cleanup.md) [33](33-layout-guideline.md)
-- **No text on the picture during work in the picker,** unlike the other apps. `small` [33](33-layout-guideline.md)
 - **Small differences between the picker's `viewer.js` and `ui/stage.js`** when dragging, pinching and resizing. `small` [32](32-webapp-cleanup.md)
   <details><summary>Details</summary>
 

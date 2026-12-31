@@ -2,7 +2,7 @@
 /* Module worker for the detection in the browser (plan 17): runs detect/engine.js off the page's
  * thread. Created by detect/client.js with new Worker(new URL('./worker.js', import.meta.url),
  * {type: 'module'}), which works unbuilt and in the Vite build. Messages: {id, type, ...} in,
- * {id, ok, value | error} out, plus {type: 'progress' | 'modelFailed' | 'modelRuns'} events.
+ * {id, ok, value | error} out, plus {type: 'progress' | 'modelFailed' | 'modelRuns' | 'step'} events.
  */
 import { createEngine } from './engine.js';
 import { cachedFetch, cleanup } from './offline.js';
@@ -10,6 +10,9 @@ import { cachedFetch, cleanup } from './offline.js';
 /** @type {ReturnType<typeof createEngine> | null} */
 let engine = null;
 const post = (/** @type {any} */ msg, /** @type {Transferable[]} */ transfer = []) => /** @type {any} */ (self).postMessage(msg, transfer);
+
+/** The detection starts a step; arrives while Python still computes. @param {string} name */
+const onStep = (name) => post({ type: 'step', name });
 
 /** @param {any} msg */
 async function handle(msg) {
@@ -26,8 +29,8 @@ async function handle(msg) {
     }
     case 'load': await need().load(); return true;
     case 'models': need().setModels(msg.names); if (msg.clear) need().clearFailed(); return need().failed;
-    case 'detect': return need().detect(msg.key, new Uint8Array(msg.pixels), msg.width, msg.height, msg.options || {});
-    case 'select': return need().select(msg.key, msg.options);
+    case 'detect': return need().detect(msg.key, new Uint8Array(msg.pixels), msg.width, msg.height, msg.options || {}, onStep);
+    case 'select': return need().select(msg.key, msg.options, onStep);
     case 'outline': return need().outline(msg.key);
     case 'lineart': return need().lineart(msg.key, { ...msg.options, ...(msg.pixels ? { pixels: new Uint8Array(msg.pixels) } : {}) },
       (model) => post({ type: 'modelRuns', name: model }));
