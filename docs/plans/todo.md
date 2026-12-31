@@ -484,12 +484,8 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 ## All apps
 
-- **Named presets for the settings of the apps**, planned as plan 50 after [49](49-shading-analysis.md) (agreed with the user, 2026-12-30). `wish` `big`
-  - Why: line art starts with the settings of the last time, so many reset buttons show at a new picture, and good settings for a kind of card cannot be kept by name.
-  - A preset has a name, a description, when it was made and the version of the app. It stores all values, as a default can change later, and shows the differences from the defaults.
-  - Save and apply them in each app, with *Reset all*. A page or a part of the library lists them: rename, describe, delete, export and import; the backup has them, too.
-  - Line art and print bleed first, as both can already save their settings as a file (`lib/settings-record.js`); the detection settings of the picker could follow.
-  - The last settings stay the start of a visit for now. Whether a chosen preset can take their place is open.
+- **Start a visit with a chosen preset.** Presets exist since [plan 50](50-presets.md); the last settings are still the start, and *Reset all* is one click. `small` [50](50-presets.md)
+- **Offer the optional models after loading a backup.** `models.json` in the backup says which models were downloaded and switched on, with their hashes; loading ignores it so far. Offer the downloads with their size, and switch the models on as they were. `small` [50](50-presets.md)
 - **A light theme.** The colours are tokens in `ui/base.css`, but icons and canvas drawings have fixed ones. `big` [32](32-webapp-cleanup.md)
 - **The [known gaps](../ui-style-guide.md#known-gaps) of the style guide:** contrast of two status colours, reduced motion, messages that cover the floating panel. `small` [32](32-webapp-cleanup.md) [33](33-layout-guideline.md)
 - **Small differences between the picker's `viewer.js` and `ui/stage.js`** when dragging, pinching and resizing. `small` [32](32-webapp-cleanup.md)

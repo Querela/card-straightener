@@ -305,7 +305,11 @@ A result keeps the settings that it was made with: opened in the app that made i
 
 JSON that the apps saved can be added with its picture or later (*Add…*, drop, share). It is attached to the picture with the same content, else the same file name, and the app loads it when the picture is opened there; if it may belong to another picture, the app asks first. Every app also takes its own JSON directly.
 
-The library belongs to one browser and one address (another port or the LAN address has its own), and the browser may clear it when the disk gets full. *Backup ▾* saves everything, or one project, as a ZIP file with the pictures and the JSON of the apps in folders, and loads it again, also in another browser or at another address. Loading replaces nothing: a picture that is there stays, the newer points count, and the others are a choice in the corner picker. Pictures whose original was removed go back below it when it returns. Each folder of a backup is complete by itself, so projects can be deleted from it or put together by hand. What is stored and the format of the backup: [docs/library.md](docs/library.md).
+The library belongs to one browser and one address (another port or the LAN address has its own), and the browser may clear it when the disk gets full. *Backup ▾* saves everything, or one project, as a ZIP file with the pictures and the JSON of the apps in folders, and loads it again, also in another browser or at another address. Loading replaces nothing: a picture that is there stays, the newer points count, and the others are a choice in the corner picker. Pictures whose original was removed go back below it when it returns. Each folder of a backup is complete by itself, so projects can be deleted from it or put together by hand. A full backup also has the presets and your own palettes of pens, and *Save presets and palettes* saves only those. What is stored and the format of the backup: [docs/library.md](docs/library.md).
+
+## Presets in all apps
+
+The sliders at the right end of the toolbar (`R`) keep the settings under a name and a description, in line art, print bleed and the corner picker (detection switches and *Output* tab), in card info only what is shown. A row unfolds to what the preset changes from the defaults. *Apply* takes everything, its `▾` only the changed settings, so that presets can be combined, or only the settings or the view; each says how many values it changes now. *Reset all* goes back to the defaults. Points, marks, frames set by hand and corrections are never touched. Presets can be saved as a file and dropped into any app, and stay in the browser. Format: [docs/library.md](docs/library.md#presets).
 
 ## Measuring in all apps
 
@@ -394,12 +398,12 @@ src/card_straightener/lineart/  line art from flat cards: options, step chain, t
 src/card_straightener/cli/  the card-straightener command, one module per subcommand
 src/web/                 web apps: home screen (index.html), corner picker (picker.html), print bleed (bleed.html), line art (lineart.html), card info (info.html), library (library.html);
                          ES modules with JSDoc types, run unbuilt by the backend, built by Vite
-  ui/                    the look and the controls of all apps: base.css, components.css, components.js, icons.js, stage.js (movable picture), measure.js (measuring tools), handover.js (between apps and library)
+  ui/                    the look and the controls of all apps: base.css, components.css, components.js, icons.js, stage.js (movable picture), measure.js (measuring tools), presets.js (window with the named settings), handover.js (between apps and library)
   gallery/               components.html, for developers: the layout of an app and every shared component to try out (in the build, but not linked and not offline)
-  lib/                   shared and pure: geometry, bend, warp, bleed, measure, keyhints, minimap, wheel, storage (bridge client), records (saved JSON), library (kept pictures), maker (what made a picture), backup and zip (its backup file), share (shared files), update, about, qr (QR code encoder)
+  lib/                   shared and pure: geometry, bend, warp, bleed, measure, keyhints, minimap, wheel, storage (bridge client), records (saved JSON), presets (named settings), palettes (own pens), library (kept pictures), maker (what made a picture), backup and zip (its backup file), share (shared files), update, about, qr (QR code encoder)
   home/                  the home screen: a card for each app, and the QR code of the address
   picker/                the picker: app (composition), ui, viewer, layers, picker (model), detection (source, models)
-  detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache), models (dialog)
+  detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache), models (dialog), setup (which models are set up, for the backup)
   bleed/                 the print bleed page: app (composition), settings (model), panel, icons
   lineart/               the line art page: app (composition), settings (model), engine (backend or browser), stage, panel, icons
   info/                  the card info page: app (composition), values and edits (model), labels (their places), engine, stage, panel, icons

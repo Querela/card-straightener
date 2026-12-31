@@ -7,6 +7,7 @@ import {
 } from '../ui/components.js';
 import { menuIcon, settingIcon } from '../ui/icons.js';
 import { cardView, createMeasuring, measureHelp, MEASURE_KEYS } from '../ui/measure.js';
+import { createPresets, presetsHelp } from '../ui/presets.js';
 import { createPanZoom } from '../ui/stage.js';
 import { CONTINUE_HELP, createContinueIn, forgetItem, idOf, openItem, sortFiles } from '../ui/handover.js';
 import { mountAbout, openAbout } from '../lib/about.js';
@@ -21,8 +22,9 @@ import { canvasPNG, CORNER_RADIUS_RATIO, downloadBlob, downloadJSON, stem } from
 import './icons.js'; // registers them
 import { createPanel } from './panel.js';
 import {
-  bleedSpec, chosenDpi, defaultFor, FIELDS, fromStored, GUIDES, guidesFromStored, methodName, METHODS, PRESETS, toOptions, toRecord, toStored, withChange, withPreset,
+  bleedSpec, chosenDpi, defaultFor, FIELDS, fromStored, GUIDES, guidesFromStored, methodName, METHODS, PRESETS, toOptions, toRecord, toStored, valueText, withChange, withPreset,
 } from './settings.js';
+import { BUILT_IN, cleanParts, PRESET_DEFAULTS, SETTING_FIELDS, TOGETHER, VIEW_FIELDS } from './presets.js';
 // The modules as namespaces, only for the window.CS hook at the end.
 import * as bleed from '../lib/bleed.js';
 import * as warp from '../lib/warp.js';
@@ -57,6 +59,7 @@ const KEYS = [
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-action="presets"]', key: 'R', press: 'r' },
   { button: '[data-action="help"]', key: '?' },
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
 ];
@@ -159,27 +162,29 @@ const guidesCheck = createCheckButton($('[data-combo="guides"]'), {
 const drawnSteps = (/** @type {{label: string, icon: string}[]} */ steps) => steps.map(({ label, icon }) => ({ label, icon: menuIcon('steps', icon) }));
 const undoButton = createHistoryButton($('[data-history="undo"]'), () => drawnSteps(history.pastSteps), (v) => step('undo', v));
 const redoButton = createHistoryButton($('[data-history="redo"]'), () => drawnSteps(history.futureSteps), (v) => step('redo', v));
+const presets = createPresets($('[data-action="presets"]'), {
+  app: 'bleed', name: 'Print bleed', dialog, toasts, inHistory: true, fields: SETTING_FIELDS, viewFields: VIEW_FIELDS, together: TOGETHER, defaults: PRESET_DEFAULTS, builtIn: BUILT_IN,
+  current: () => ({ settings: toRecord(history.state), view: { view, guides: [...guides] } }), clean: cleanParts, apply: applyPreset, maker: () => maker('bleed'), shown: 'View and guides',
+});
 
 // ==========================================================================
 // Section: changing the settings
 // ==========================================================================
 
-/** A value as the undo list shows it. @param {string} name @param {any} value */
-function valueText(name, value) {
-  if (name === 'method') return methodName(value);
-  const f = FIELDS.find((x) => x.name === name);
-  if (f?.kind === 'check') return value ? 'on' : 'off';
-  if (f?.kind === 'select') return (f.options || []).find(([v]) => v === value)?.[1] || String(value);
-  const unit = f?.group === 'bleed' ? history.state.unit : f?.unit;
-  return value === null ? 'automatic' : `${value}${unit ? ` ${unit}` : ''}`;
-}
-
 /** @param {string} name @param {any} value @param {boolean} done */
 function change(name, value, done) {
   const label = name === 'method' ? 'fill' : (FIELDS.find((f) => f.name === name)?.label || name).toLowerCase();
-  history.set(withChange(history.state, name, value, measure()), `${label}: ${valueText(name, value)}`, settingIcon(name === 'method' ? 'select' : FIELDS.find((f) => f.name === name)?.kind, value), name);
+  history.set(withChange(history.state, name, value, measure()), `${label}: ${valueText(name, value, history.state.unit)}`, settingIcon(name === 'method' ? 'select' : FIELDS.find((f) => f.name === name)?.kind, value), name);
   if (done) history.close();
   schedule(done ? 0 : 300);
+}
+
+/** Settings and view of a preset. @param {import('../lib/presets.js').Parts} parts @param {string} label of the step @param {import('../lib/presets.js').Preset | null} preset */
+function applyPreset({ settings, view: look }, label, preset) {
+  if (settings && !same(fromStored(settings), history.state)) history.set(fromStored(settings), label, 'preset');
+  if (look) { view = look.view; setGuides(look.guides); }
+  schedule();
+  return settings && preset?.maker ? warningText({ app: 'bleed', maker: preset.maker }, maker('bleed'), 'bleed', false) : '';
 }
 
 /** @param {'undo' | 'redo'} which @param {string} [steps] a number, or "all" */
@@ -221,7 +226,9 @@ function takeSettings(record, from) {
 
 /** A picture, settings, or both in one drop. @param {File[]} files */
 async function openFiles(files) {
-  const { image, attached, unusable } = await sortFiles('bleed', files, source);
+  const others = await presets.takeFiles(files);
+  if (!others.length) return;
+  const { image, attached, unusable } = await sortFiles('bleed', others, source);
   if (unusable.length) toasts.show(`${unusable[0]} holds no settings of print bleed.`, 'error', 6000);
   if (image) { forgetItem(); await openFile(image, { attached }); return; }
   if (!attached.length) return;
@@ -537,13 +544,14 @@ function helpHTML() {
     <li>If a white or dark line remains between card and bleed, raise <i>Ignore edge</i>.</li>
     <li>The guides are only on the screen, not in the file. The file records its dpi, so it prints in the right size.</li>
     <li><i>Save: Settings</i> writes them as JSON. Open or drop that file here to use them again, also for another card. In the library every result keeps its settings: open it in print bleed to get its card with them.</li>
+    ${presetsHelp('all settings', '<i>Apply</i> takes everything, its <b class="help__button">▾</b> only the changed settings, so that presets can be combined. ')}
     ${CONTINUE_HELP}</ul>
     <h3 class="help__heading">Guides</h3><ul class="help__list help__list--plain">${entries('guides', GUIDE_ENTRIES)}</ul>
     ${measureHelp(' of the result from the corner of the card (negative in the bleed), and how far from the cut line.')}</div>
     <div class="help__column"><h3 class="help__heading">Fill</h3><ul class="help__list help__list--plain">${entries('fill', METHODS)}</ul>
     <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
     <li>Drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits · <kbd>+</kbd>/<kbd>-</kbd> zoom</li>
-    <li><kbd>V</kbd> compare methods · <kbd>L</kbd> guides · <kbd>P</kbd> side panel</li>
+    <li><kbd>V</kbd> compare methods · <kbd>L</kbd> guides · <kbd>R</kbd> presets · <kbd>P</kbd> side panel</li>
     <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
     <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 }

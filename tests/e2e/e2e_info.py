@@ -207,6 +207,7 @@ def edit(browser, image: Path, shots: Path | None) -> None:
         editing(page, image, shots)
         adding(page, image, shots)
         test_data(page, image, kept)
+        presets(page, shots)
         page.unroute("**/api/info")
         page.route("**/api/info", lambda r: r.fulfill(json=FULL_ART))
         open_card(page, image)
@@ -581,6 +582,40 @@ def json_again(page: Page, image: Path) -> None:
     check("JSON: of another card, it asks first", "different picture" in page.inner_text("dialog[open]"))
     page.keyboard.press("Escape")
     check("JSON: and Cancel takes nothing over", until(page, "!document.querySelector('dialog[open]')") and state(page, "edits") == {})
+
+
+def presets(page: Page, shots: Path | None) -> None:
+    """Named presets: only the view; the corrections of the card stay. The window itself is checked with the gallery."""
+    window = page.locator("dialog[open] .presets")
+    page.keyboard.press("Escape")
+    if not state(page, "editing"):
+        page.click('[data-action="edit"]')
+    page.click(f'[data-choose="{index(page, "text:hp")}"]')
+    page.keyboard.press("Delete")  # a correction
+    page.click('[data-action="edit"]')
+    before = state(page, "edits"), state(page, "online")
+    page.click('[data-eye="border"]')
+    page.locator('[data-role="drawing"] [name="width"]').focus()
+    page.keyboard.press("End")
+    page.click('[data-action="presets"]')
+    window.locator('[data-panel-action="save"]').click()
+    check("presets: nothing to choose, as there is only the view", page.locator('dialog[open] [type="checkbox"]').count() == 0)
+    page.fill('dialog[open] [name="name"]', "Bold")
+    page.click('dialog[open] [value="ok"]')
+    window.locator(".presets__name", has_text="Bold").wait_for()
+    text = window.inner_text()
+    check("presets: line width and hidden boxes", all(t in text for t in ("in use", "4×", "Border")) and window.locator('[data-panel-action="how"]').count() == 0, text)
+    if shots:
+        page.screenshot(path=str(shots / "info-presets.png"))
+    window.locator('[data-panel-action="reset"]').click()
+    check("presets: Reset all", until(page, "CS.info.width === 1 && !CS.info.hidden.length"), str(state(page, "hidden")))
+    page.click('[data-action="presets"]')
+    window.locator('[data-panel-action="apply"]').click()
+    check("presets: Apply, and the slider follows", until(page, "CS.info.width === 4 && CS.info.hidden.includes('border')") and page.input_value('[data-role="drawing"] [name="width"]') == "4")
+    page.locator(".toast", has_text="Applied Bold").locator(".toast__button").click()
+    check("presets: Undo in the message", until(page, "CS.info.width === 1 && !CS.info.hidden.length"))
+    check("presets: corrections and the permission for other sites stay", (state(page, "edits"), state(page, "online")) == before and bool(before[0]), str(before[0]))
+    page.evaluate("() => localStorage.removeItem('cs.presets')")
 
 
 def test_data(page: Page, image: Path, kept: Path) -> None:

@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.26.1). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.27.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -24,7 +24,7 @@ To try it out: the first section of the **component gallery**, `components.html`
 ```
 wide (from 801 px)                                        phone (up to 800 px)
 ┌──────────────────────────────────────────────────┐      ┌──────────────────────┐
-│ 1  apps  Open…  file  ↶ ↷ │ view │ save     ? i │      │ 1  apps  Open…  fil →│
+│ 1  apps  Open…  file  ↶ ↷ │ view │ save   ≡ ? i │      │ 1  apps  Open…  fil →│
 ├──────────────────────────────────┬───────────────┤      ├──────────────────────┤
 │ ┌───────────┐  ┌────────────┐    │ » │ tab │ tab │      │ ┌───┐ ┌────────────┐ │
 │ │ 3 panel   │  │ 7 message  │    ├───────────────┤      │ │ 3 │ │ 7 message  │ │
@@ -62,18 +62,18 @@ wide (from 801 px)                                        phone (up to 800 px)
 2. The mode switch, if the app has modes, then the view, with the ruler button for measuring first or beside the eye, and what a click does
 3. Where the work is done, if there is a choice, with the buttons that start it
 4. *Continue in ▾*, which keeps the result in the library and opens it in another app, then *Save:*
-5. `?` and `i`, at the right end; if the toolbar has to scroll, directly after *Save:*
+5. Presets (sliders), `?` and `i`, at the right end, in every app and mode; if the toolbar has to scroll, directly after *Save:*
 
 **Where does a control go?** Next to what it affects: *Fit* is beside the zoom factor, the panel toggle is on the panel, and the busy indicator is a ring around the connection dot, whose backend or browser does the work, with a label on the picture that says the same in words ([Long work](#behaviour)). What changes the result is a setting in the side panel; what changes only the view is in the toolbar.
 
-**Every app also has** drop and paste, wheel and pinch, the measuring panel, the keys `Ctrl+O`, `Ctrl+S`, `I` (*Continue in*), `Ctrl+Z`, `F`, `P` and `?`, those of measuring (`G`, `M`, `Z`, `X`, `C`), and the key hints on `Alt`. A new function gets a letter that is not among these; a test checks that no app uses one twice. See [Behaviour](#behaviour).
+**Every app also has** drop and paste, wheel and pinch, the measuring panel, the keys `Ctrl+O`, `Ctrl+S`, `I` (*Continue in*), `Ctrl+Z`, `F`, `P`, `R` (presets) and `?`, those of measuring (`G`, `M`, `Z`, `X`, `C`), and the key hints on `Alt`. A new function gets a letter that is not among these; a test checks that no app uses one twice. See [Behaviour](#behaviour).
 
 ### Widths
 
 | Width | What changes |
 | --- | --- |
 | Above 1500 px | Nothing: the normal size. |
-| 801 to 1500 px | The toolbar gets smaller text and gaps, and the connection chip shows only its dot, so that everything fits at 1280 px. |
+| 801 to 1500 px | The toolbar gets smaller text and gaps, and the connection chip shows only its dot, so that everything fits at 1280 px. A long file name gives way first, if need be completely. |
 | Up to 800 px (phones) | The side panel moves below the picture, 42 % of the window high, and folds down to a row of tabs; its arrow points down or up. The toolbar scrolls sideways. Rows of settings get higher. The step bar becomes a tab of the side panel. |
 
 Nothing is left out on a phone: every function stays, at another place if needed. The only wide layout inside a dialog is the help, with two columns from 900 px.
@@ -92,12 +92,12 @@ Nothing is left out on a phone: every function stays, at another place if needed
 | Card info | A click shows one entry alone, until *Edit* is switched on | The app is mostly for looking; the few controls for corrections stand above the values |
 | Card info | Two tabs that do not depend on each other: *Card* (which one it is) and *Regions and Values* (what is on it and where). Your answer to the first is kept without checking the second | Knowing the card is quick, correcting all boxes is not |
 | Card info | *Side by side* covers the picture with two cards; pointing at a card in a list swaps the official one, and the loupe shows the same place on both | Two printings differ in small things such as the set symbol |
-| Library (`library.html`) | Toolbar, side panel, messages and status bar as in an app, but rows of pictures instead of one, so no minimap, measuring or *Save:*. *Add…* stands in the place of *Open…*. The side panel starts folded and opens with a click on a picture | It keeps pictures instead of working on one. It is not in `APPS`, but has its own entry in the switcher, and a tile on the home screen that is always the last and fills its row |
+| Library (`library.html`) | Toolbar, side panel, messages and status bar as in an app, but rows of pictures instead of one, so no minimap, measuring, *Save:* or presets (open whether its view should have them). *Add…* stands in the place of *Open…*. The side panel starts folded and opens with a click on a picture | It keeps pictures instead of working on one. It is not in `APPS`, but has its own entry in the switcher, and a tile on the home screen that is always the last and fills its row |
 | Home screen (`index.html`) | None of these areas: a normal page that scrolls, with *About* and the QR code of the address at the bottom. On a phone the dialog of the QR code fills the screen in white | It has no picture to work on. A QR code is dark on white in any theme, as many scanners fail on the reverse, and a page cannot make the screen brighter |
 
 ### A new app
 
-Copy [gallery/layout.html](../src/web/gallery/layout.html) with its script and stylesheet: it has all areas in the right order and the usual keys. Then decide in this order: what the picture is, what a left click does, what belongs into the side panel, and only then what else the toolbar needs. Leave out what the app has no use for instead of filling it (floating panel, connection chip). A difference from this layout needs a reason and a row in the table above. Files and entries to add: [code style guide](code-style-guide.md#structure).
+Copy [gallery/layout.html](../src/web/gallery/layout.html) with its script and stylesheet: it has all areas in the right order and the usual keys. Then decide in this order: what the picture is, what a left click does, what belongs into the side panel, and only then what else the toolbar needs. Leave out what the app has no use for instead of filling it (floating panel, connection chip). Presets belong to every app; leave them out only if it has no setting and no view that is worth keeping. A difference from this layout needs a reason and a row in the table above. Files and entries to add: [code style guide](code-style-guide.md#structure).
 
 ## Look
 
@@ -116,7 +116,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Type:** the system font at 14 px; 12 px for secondary text, 11 px for group headings. Toolbar controls are 34 px high.
 - **Domain colours** (the four card edges) are tokens too, and mean the same thing everywhere: on the canvas, buttons, legends and the icon. They are never used for status.
 - **Drawing on photos:** give lines and text a dark outline so they stay visible on any background. Solid lines are the user's or the result, dashed lines are a reference or a hint, and hollow markers are secondary points.
-- **Icons on buttons** only where the meaning is common (undo, eye, ruler, `?`, `i`), always with a tooltip that names the action and its key.
+- **Icons on buttons** only where the meaning is common (undo, eye, ruler, sliders for presets, `?`, `i`), always with a tooltip that names the action and its key.
 - **Icons in menus** (21 × 14 px, [ui/icons.js](../src/web/ui/icons.js)) stand in front of an entry's name, never instead of it, and all lines of the description start below the name, not below the icon: the drawings differ in width, so their left edges do not line up. They are small drawings of what the entry does, in the drawing language of the canvas, or familiar symbols (reload, download). A menu whose entries would look alike gets none (*Grid*). The same thing has the same icon in every app (PNG, SVG and JSON files, whatever the entry is called); such a drawing belongs in `ui/icons.js`, and the picker's version is the baseline. In the undo list a changed setting has the icon of its control (slider, switch on or off, list; `settingIcon`), a mark or an edge the icon of what was done to it, and removing never looks like adding. The help uses the same icons next to the names.
 - **In help texts** a box is a button, drawn as it looks in the app, a key cap is a key, and an icon with a name in italics is a menu entry. The boxes must not make a line higher. Boxes around menu entries, tabs and fields as well were too busy.
 
@@ -135,6 +135,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Fold rows to an overview | *View* in the toolbar for all, `▸` / `▾` on the row for one; what is hidden is counted in words | the library's *Steps* / *Originals* |
 | Go on with the result in another app | *Continue in ▾* (`createContinueIn`): the other apps and the library with their icons, and whether the result is kept already. *Open in* is for a picture of the library | before *Save:* |
 | Use settings again | *Save: Settings* as JSON; *Open…*, dropping and sharing take it back; the library keeps them with each result. Loaded settings are one step of *Undo*, and the message says so | print bleed, line art |
+| Keep settings under a name | *Presets* (`createPresets` in [ui/presets.js](../src/web/ui/presets.js)): a window with the user's own presets first and the built-in ones below. A row unfolds to the differences from the defaults. *Apply* takes everything, its `▾` only a part; *only the changed settings* never touches what is shown. Each entry says how many values it changes now, a row how many are different (*3 different now*), and values that differ from the current ones have those in yellow (*now 14*). The app says what its settings are; what belongs to one card (marks, frame, points, corrections) and permissions for other sites are never in a preset | sliders in the toolbar of every app |
 | Go to another app | App switcher: the icon of this app, `▾` lists all and the home screen as real links. It asks first only if something would be lost. | first in every toolbar |
 | Actions on one object | Small menu at the object, or behind a `⋮` in a list; it closes on an outside click and as soon as the object moves: pan, zoom, drag, nudge, undo | point menu |
 
@@ -247,6 +248,10 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | The tags of the marks in line art are "good to see in other steps" but "cover part of the image". An entry in *View*, a menu *Show ▾* and a checkbox in step 3 were considered | The eye of the other apps, without `▾`; adding a mark shows them again | What is drawn over the picture can be hidden from every step with one click, in the same place in all apps. |
 | One button that goes through the ways to mirror the guides, only usable if something can be mirrored | A combo button: a click takes the next one, `▾` lists them. It offers only what changes the guide switched on last, shows its icon (a name would change the width of the button), is greyed out if nothing does, and is not there without a guide. Each guide keeps its own mirroring, so that they can be combined | A choice of a few ways that one tries in turn: click for the next, `▾` for a certain one. |
 | With the picture *Light and shadow* chosen in the step *Shading*, moving the slider *Tones* jumped to the other picture and changed nothing in the first ("Maybe it should be disabled if it doesn't have an effect") | The tones are greyed out there, with a note why, unless they lie below light and shadow (*Use the tones as colours*); then moving them stays on that picture. Hiding them was tried first, but took away trying them in place | Grey out what has no effect on the chosen picture and say why; what has one must be adjustable while looking at it. |
+| Presets "like the *?* and *i* icons on the right", with rendered mockups before the decision | An icon button beside them that opens a window; of a gear, pen and paper, and sliders the last won, as a gear reads as preferences of the whole app | What is the same in every app has the same place in every app. |
+| "Can the settings view maybe also give a preview count of how many settings it would update" (presets) | The number of values that change now at each way to apply, and the current value in yellow beside those of the preset; the settings and *What is shown* are separated by a line | Say what an action will do before it is done, with the numbers of now. |
+| "The presets button should also be a layout default next to ?/i"; to be left out only if there is nothing to save | In the template of a new app, with `R`; the library, which manages instead of processing, has none for now | What is useful in every app is part of the template, not added later. |
+| "The 'Only the 6 changed settings' doesn't include the view settings, correct?" (presets) | It does not; the view has an entry of its own in the menu | What changes the result and what is only shown are chosen separately, and a label counts only what it applies. |
 | An open list "doesn't stay connected to the button and stays fixed on the screen while the button scrolls away" | The list follows its button, and closes once the button is out of sight | What belongs to a control moves with it, also in pages that scroll. |
 | While placing the frame by hand, a click must not pick a colour | The frame comes first: no loupe, *Click ▾* is greyed out and says why; the other tabs end it | Two tools that use the same click are never active at once, and the page says which one is. |
 | Thin edges and specks mislead when a colour is highlighted; does the limit mean the same on small and large scans? | *Leave out fringes* and *Smallest area*, with limits that grow with the picture; the slider sets a share and shows the px of the open card | A setting means the same on every picture; show what it means on this one. |

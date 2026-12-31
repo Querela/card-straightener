@@ -11,7 +11,7 @@ Everything stays in the browser, separately for each address (protocol, host and
 | IndexedDB `cs-library`, store `files` | the pictures, unchanged, by the SHA-256 of the file |
 | store `thumbs` | a preview of each picture |
 | store `items` | everything else about a picture, see [pictures](#pictures) |
-| `localStorage` | what the apps save for a picture themselves: points of the corner picker, corrections of card info. The library only reads it, and copies it into a backup |
+| `localStorage` | what the apps save for a picture themselves: points of the corner picker, corrections of card info. The library only reads it, and copies it into a backup. Also what belongs to no picture: the [presets](#presets) of all apps (`cs.presets`) and the user's own palettes of pens (`cs.lineart.palettes`) |
 
 A removed picture is deleted for good about an hour later, so that *Undo* works. What was made from it stays, moves up to the next picture that is still there, and goes back to its place when the removed one returns.
 
@@ -27,13 +27,20 @@ card-library-2026-12-29.zip
 │ ├ foto01.jpg
 │ ├ foto01_corners.json   points, as the corner picker saves them
 │ └ foto01_card.png
-└ card4/
-  ├ project.json
-  ├ card4.png
-  └ card4-info.json       corrections, as card info saves them
+├ card4/
+│ ├ project.json
+│ ├ card4.png
+│ └ card4-info.json       corrections, as card info saves them
+├ presets.json            the presets of all apps
+├ palettes/
+│ ├ My pens.json          a palette that this browser keeps
+│ └ ticks.json            the pens that you do not have, by palette
+└ models.json             which optional models are downloaded and switched on
 ```
 
 The pictures are the original files. The JSON files of the apps can also be opened in their app on their own.
+
+The last four are only there if there is something to save, and not in the backup of one project. *Backup ▾* › *Save presets and palettes* writes them without the pictures, as `card-presets-<date>.zip`. Loading adds the presets and palettes and replaces nothing: the same content is skipped, another one with the same name becomes *Name (2)*, and ticks only count for a palette that has none here. `models.json` is only a note for now: loading it downloads nothing and switches nothing on. It never contains the models themselves. Older versions of the app ignore these files, so the format is still 2.
 
 ### Changing a backup by hand
 
@@ -146,10 +153,35 @@ Line art also has `view` beside `settings` since 0.25: the `mode` (`lineart` or 
 
 What else is only on the screen (the view of a drawing, layers) is not in it. The corner picker saves the fields of its output in `output`: `resolution`, `width`, `margin`, `transparent`, `radius` (% of a standard card's) and `bend`.
 
+## Presets
+
+A preset is a set of settings with a name, for any picture. The window behind the sliders in an app (`R`) lists those of that app. The storage (`cs.presets`), `presets.json` in a backup and `<name>-preset.json` (*Save as file*) have the same format:
+
+```json
+{
+  "format": 1,
+  "defaults": [{ "id": "3f9a1c0b7d2e4a68", "app": "bleed", "version": "0.27.0", "values": { "settings": { "unit": "in", "all": 0.125, "method": "auto" }, "view": { "guides": ["cut", "safe"] } } }],
+  "presets": [{
+    "id": "…", "app": "bleed", "name": "Print shop", "description": "3 mm all around",
+    "created": "2026-12-31T10:00:00.000Z", "updated": "2026-12-31T10:00:00.000Z",
+    "maker": { "version": "0.27.0" }, "defaults": "3f9a1c0b7d2e4a68",
+    "settings": { "unit": "mm", "all": 3, "method": "auto" }, "view": { "guides": ["cut"] }
+  }]
+}
+```
+
+- `settings` changes the result and has every value, as a default may change later. `view` is what is only shown. A preset has at least one of them; those of card info only have a `view`. The example leaves most settings out.
+- `defaults` are the default values at the time of saving, to show what a preset changes. Presets with the same defaults share an entry; its `id` comes from the values, so it is the same in every browser. An entry goes with the last preset that uses it. If it is missing, the current defaults are used.
+- `updated` is the time at which the values were last replaced (*Update with the current settings*). A new name or description leaves it, so that it says how old the settings are.
+- Marks, a frame set by hand, picked colours, points, corrections and the permissions for other sites are never in a preset.
+- A preset of line art has its palette inside, so that the file works alone.
+
+The code: [lib/presets.js](../src/web/lib/presets.js) (list, format, merging) and [ui/presets.js](../src/web/ui/presets.js) (the window). Which settings an app has is in `presets.js` of its folder, for the corner picker in [settings.js](../src/web/picker/settings.js).
+
 ## `library.json`
 
 `format`, `version` and `saved` as above, and `projects` with the `folder`, `name`, number of `pictures` and `id` of each. It is used only to say which projects are not there.
 
 In **format 1** (versions 0.13 and 0.14) there was no `project.json`; `library.json` held all pictures in `items` (with `project`, `star` and `group` in each) and the files of the apps in `annotations`. Such backups can still be loaded.
 
-The code: [backup.js](../src/web/lib/backup.js) (content), [zip.js](../src/web/lib/zip.js) (the ZIP file), [library.js](../src/web/lib/library.js) (storage and merging).
+The code: [backup.js](../src/web/lib/backup.js) (content), [zip.js](../src/web/lib/zip.js) (the ZIP file), [library.js](../src/web/lib/library.js) (storage and merging), [palettes.js](../src/web/lib/palettes.js) (own palettes and ticks), [setup.js](../src/web/detect/setup.js) (`models.json`).

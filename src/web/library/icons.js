@@ -16,6 +16,7 @@ registerIcons({
   backup: {
     all: BOX + path('M13 2V13M9 9L13 13L17 9', ACCENT, 1.6),
     project: BOX + path('M13 2V13M9 9L13 13L17 9', ACCENT, 1.6) + disc(26, 5, 2.6, OK),
+    presets: path('M3 4H27M3 9H27', INK, 1.4) + disc(20, 4, 2.4, ACCENT) + disc(9, 9, 2.4, ACCENT) + path('M15 11V18M11.5 15L15 18.5L18.5 15', ACCENT, 1.6),
     load: BOX + path('M13 13V2M9 6L13 2L17 6', ACCENT, 1.6),
   },
   groups: {

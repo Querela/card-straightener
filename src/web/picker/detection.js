@@ -10,6 +10,7 @@
 import { createLocalDetector } from '../detect/client.js';
 import { createModels } from '../detect/models.js';
 import { megabytes, missingBytes } from '../detect/offline.js';
+import { DETECTION } from './settings.js';
 
 const KEY = 'cs.detect';
 /** @typedef {{source: 'auto' | 'browser', use: Record<string, boolean>, occlusion: boolean, cards: boolean, official: boolean}} Settings
@@ -19,7 +20,7 @@ const KEY = 'cs.detect';
 /** @returns {Settings} */
 function loadSettings() {
   /** @type {Settings} */
-  const s = { source: 'auto', use: {}, occlusion: false, cards: true, official: false };
+  const s = { source: 'auto', use: {}, ...DETECTION };
   try { Object.assign(s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* defaults */ }
   return s;
 }
@@ -202,5 +203,8 @@ export function createDetection(env) {
     /** Official cards only: compare the outline with the known designs; kept in localStorage. */
     get official() { return settings.official === true; },
     set official(on) { settings.official = !!on; save(); },
+    /** The occlusion layer, only of the detection in this browser; kept in localStorage. */
+    get occlusion() { return settings.occlusion === true; },
+    set occlusion(on) { settings.occlusion = !!on; save(); },
   };
 }

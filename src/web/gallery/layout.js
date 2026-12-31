@@ -7,10 +7,12 @@ import {
   acceptFiles, createAppSwitcher, createComboButton, createDialog, createHistoryButton, createSettingHelp, createSidePanel, createStatusBar, createToasts, settingRow,
 } from '../ui/components.js';
 import { createContinueIn, forgetItem, openItem } from '../ui/handover.js';
+import { createPresets } from '../ui/presets.js';
 import { createPanZoom } from '../ui/stage.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
+import { maker } from '../lib/maker.js';
 import { canvasPNG, downloadBlob, stem } from '../lib/warp.js';
 
 /** The keys of the buttons, for the keyboard and the hints on Alt. @type {import('../lib/keyhints.js').ButtonKey[]} */
@@ -22,6 +24,7 @@ const KEYS = [
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-action="save"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-action="presets"]', key: 'R', press: 'r' },
   { button: '[data-action="help"]', key: '?' },
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
 ];
@@ -115,6 +118,17 @@ const continueIn = createContinueIn($('[data-combo="continue"]'), 'picker', { sh
 createSidePanel($('[data-role="side"]'), () => {});
 const undoButton = createHistoryButton($('[data-history="undo"]'), () => history.pastSteps, (n) => step('undo', n));
 const redoButton = createHistoryButton($('[data-history="redo"]'), () => history.futureSteps, (n) => step('redo', n));
+/** @type {string | null} */ let kept = null;
+const presets = createPresets($('[data-action="presets"]'), {
+  app: 'picker', name: 'Layout of an app', dialog, toasts, inHistory: true, // a new app: its own id in APPS (lib/presets.js)
+  fields: [{ name: 'border', label: 'Border', group: 'Settings', text: (v) => `${v} px` }],
+  viewFields: [], defaults: { settings: { border: BORDER }, view: {} }, // what is only shown, if the app has something
+  builtIn: [{ name: 'Wide', note: 'For a frame.', settings: { border: 100 } }],
+  current: () => ({ settings: { ...history.state }, view: {} }),
+  clean: ({ settings }) => ({ settings: { border: Number.isFinite(settings?.border) ? Math.max(0, Math.min(MOST, settings?.border)) : BORDER } }),
+  apply({ settings }, label) { if (settings) { history.set({ border: settings.border }, label); refresh(); } },
+  maker: () => maker('picker'), shown: '',
+}, { getItem: () => kept, setItem: (_, value) => { kept = value; } }); // a new app: without this, so that the browser keeps them
 const stage = createPanZoom($('[data-role="stage"]'), $('[data-role="canvas"]'), {
   get: () => (picture ? { key: `${picture.name} ${history.state.border}`, w: picture.w + 2 * history.state.border, h: picture.h + 2 * history.state.border, pixel: 1 } : null),
   paint,
@@ -167,7 +181,10 @@ document.addEventListener('click', (e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
   if (el) ACTIONS[el.dataset.action || '']?.();
 });
-acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), ([file]) => { forgetItem(); void openFile(file); });
+acceptFiles($('[data-role="stage"]'), $('[data-role="file"]'), async (files) => {
+  const [file] = await presets.takeFiles(files);
+  if (file) { forgetItem(); void openFile(file); }
+});
 
 addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();

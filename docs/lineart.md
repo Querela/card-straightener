@@ -39,7 +39,7 @@ The page shows these seven steps, and colour by numbers as an eighth that is off
 
 **Clicks on the picture:** *Click* in the toolbar says what a click does: *Subject*, *Background* or *Remove* mark an object, *Off* does nothing, so that no accidental click starts the drawing again. The eye in the toolbar (`H`) hides the tags of the marks, which cover a part of the picture. Hidden marks still count and stay in the list of step 3, and the next mark you add shows them all again. Its `▾` hides only the marks, or lays [guides](#guides) over the picture. Both choices are kept for the next visit.
 
-**Presets:** *Simple* (few lines, large areas, 8 colours), *Balanced* (default, 14 colours), *Detailed* (nearly all lines, 22 colours). They change only the detail, the number of colours and the smallest area. Lengths are px at a working size of 1024 px and scale with it.
+**Presets:** *Simple* (few lines, large areas, 8 colours), *Balanced* (default, 14 colours), *Detailed* (nearly all lines, 22 colours). They change only the detail, the number of colours and the smallest area. The sliders in the toolbar (`R`) list them together with presets of your own, which hold all settings and on request also what is shown ([library.md](library.md#presets)); marks and a frame set by hand are never in them. Lengths are px at a working size of 1024 px and scale with it.
 
 ## Shading
 
@@ -173,7 +173,7 @@ With a palette of pens (`--pens FILE`, in the page under *Legend*) the legend sa
 - **Closest** means the smallest CIEDE2000 difference ([pens.py](../src/card_straightener/lineart/pens.py)). Plain distances in Lab gave worse pens for yellows, purples and dark blues.
 - **Poor matches:** from a difference of 9 on (*Poor match from*, `--poor-match`) the legend shows a `?` behind the code, the page lays stripes over these areas (never saved) and lists them. 1 is just visible; from about 10 on two colours no longer look alike.
 - **Two colours per entry:** left the card's, right the pen's; can be switched off (`--no-compare-pens`). The boxes are open to the white paper, because a dark line all around changes how a colour looks.
-- **Pens you do not have:** *Show the palette…* lists all pens with where the colours come from. A pen without its tick is not used. The ticks are kept in the browser.
+- **Pens you do not have:** *Show the palette…* lists all pens with where the colours come from. A pen without its tick is not used. The ticks are kept in the browser. The library's backup saves them together with your own palettes.
 
 The list has the palettes of the project (`data/pens/`) and, in a group of their own, those that this browser keeps: loaded from a file, or brought along by saved settings. The same palette from both places is listed once. Another one with the same name is marked *(in this browser)*.
 

@@ -40,7 +40,7 @@ Dependencies point one way: `lib` ← `ui` ← `detect` ← app, and in an app: 
 
 **A new component** starts in the app that needs it. When a second app needs it, move it to `ui/components.js` and `ui/components.css` (section of the same name) and add a section to [gallery/sections.js](../src/web/gallery/sections.js); a test fails if it is missing there. It gets what is special about an app through its options.
 
-**A new app** is a page with the three stylesheets, a folder with `app.js`, `<app>.css` and `icons.js`, and entries in `vite.config.mjs` (input, shortcut). What every app has is listed in the [UI guide](ui-style-guide.md#layout).
+**A new app** is a page with the three stylesheets, a folder with `app.js`, `<app>.css` and `icons.js`, and entries in `vite.config.mjs` (input, shortcut). For its presets it needs its id in `APPS` (`lib/presets.js`) and its name in `NAMES` (`ui/presets.js`), and says in its own `presets.js` what its settings are. What every app has is listed in the [UI guide](ui-style-guide.md#layout).
 
 ## JavaScript
 

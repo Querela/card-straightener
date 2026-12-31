@@ -883,6 +883,65 @@ def backup(browser, url: str, args) -> None:
     here.close()
 
 
+def backup_extras(browser, url: str, args) -> None:
+    """Presets, palettes and how the models are set up: with everything, on their own, and in another browser (plan 50)."""
+    here = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = open_page(here, url)
+    choose(page, "backup", "presets")
+    check("extras: nothing to save yet", said(page, "There are no presets and no palettes of your own to save yet"))
+    pens = [{"code": "A", "hex": "112233"}, {"code": "B", "hex": "445566"}]
+    page.evaluate("""([presets, palettes]) => {
+      localStorage.setItem('cs.presets', JSON.stringify(presets));
+      localStorage.setItem('cs.lineart.palettes', JSON.stringify(palettes));
+      localStorage.setItem('cs.lineart.engine', JSON.stringify({ use: { ocr: false } }));
+    }""", [{"format": 1, "defaults": [{"id": "defaults01", "app": "bleed", "version": "0.1", "values": {"settings": {"all": 1}}}],
+            "presets": [{"id": "preset01", "app": "bleed", "name": "Shop", "defaults": "defaults01", "settings": {"all": 3, "unit": "mm"}}, {"id": "preset02", "app": "lineart", "name": "Calm", "view": {"view": "colors"}}]},
+           {"loaded": [{"id": "file:Own", "name": "Own", "colors": pens}], "missing": {"file:Own": ["B"], "built-in": ["X"]}}])
+    choose(page, "backup", "all")
+    check("extras: Save all without a picture says where they are saved", said(page, "Save presets and palettes, in the same list, saves the rest"))
+    with page.expect_download() as dl:
+        choose(page, "backup", "presets")
+    check("extras: saved on their own", dl.value.suggested_filename.startswith("card-presets-20") and said(page, "Saved 2 presets and 1 palette as"), dl.value.suggested_filename)
+    data = Path(dl.value.path()).read_bytes()
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        files = {n: json.loads(z.read(n)) for n in z.namelist()}
+    check("extras: the files", list(files) == ["presets.json", "palettes/Own.json", "palettes/ticks.json", "models.json"], list(files))
+    check("extras: a palette in its normal format, and which models are switched off", files["palettes/Own.json"] == {"name": "Own", "colors": pens} and files["models.json"]["enabled"]["lineart"] == {"ocr": False}, files)
+    add(page, picture("a.png", (300, 400), "#f2c84b"))
+    with page.expect_download() as dl:
+        choose(page, "backup", "all")
+    whole = Path(dl.value.path()).read_bytes()
+    with zipfile.ZipFile(io.BytesIO(whole)) as z:
+        check("extras: they are in Save all", {"library.json", *files} <= set(z.namelist()), z.namelist())
+    with page.expect_download() as dl:
+        in_menu(page, "a", "backup")
+    with zipfile.ZipFile(dl.value.path()) as z:
+        check("extras: but not in the backup of a project", not set(files) & set(z.namelist()), z.namelist())
+
+    # another browser, with a preset of the same name
+    there = open_page(browser.new_context(viewport={"width": 1280, "height": 800}), url)
+    kept = "() => [JSON.parse(localStorage['cs.presets']).presets.map((p) => p.name).join(), JSON.parse(localStorage['cs.lineart.palettes'] || '{\"loaded\":[]}').loaded.map((p) => p.name).join()].join(' | ')"
+    mine = {"format": 1, "presets": [{"id": "other001", "app": "bleed", "name": "Shop", "settings": {"all": 9}}]}
+    load = lambda name, kind, content: there.locator('[data-role="backup-file"]').set_input_files({"name": name, "mimeType": kind, "buffer": content})  # noqa: E731
+    load("shop-preset.json", "application/json", json.dumps(mine).encode())
+    check("extras: a single file with a preset", said(there, "Added the preset Shop (Print bleed)") and there.evaluate(kept) == "Shop | ")
+    load("card-presets.zip", "application/zip", data)
+    check("extras: a backup without pictures, nothing here is replaced", said(there, "Loaded 2 presets, 1 palette") and there.evaluate(kept) == "Shop,Shop (2),Calm | Own", there.evaluate(kept))
+    check("extras: pens that are not there, and no model is switched", there.evaluate("() => JSON.stringify(JSON.parse(localStorage['cs.lineart.palettes']).missing) + localStorage['cs.lineart.engine']") == '{"file:Own":["B"],"built-in":["X"]}undefined')
+    there.locator(".toast__button", has_text="Undo").last.click()
+    check("extras: Undo takes them back", until(there, f"() => ({kept})() === 'Shop | '"), there.evaluate(kept))
+    there.evaluate("() => { said.length = 0; }")
+    there.locator('[data-role="file"]').set_input_files({"name": "card-library.zip", "mimeType": "application/zip", "buffer": whole})
+    check("extras: with the pictures, also with Add", said(there, "Loaded 1 picture, 2 presets, 1 palette"), there.evaluate("said"))
+    there.goto(url + "bleed.html")
+    there.locator('[data-action="presets"]').click()
+    there.locator(".presets__name", has_text="Shop (2)").click()
+    text = there.locator(".presets__row--open").inner_text()
+    check("extras: the app has the preset, with the defaults of its time", "3 mm" in text and "Other defaults since then: All sides 0.125 in" in text, text)
+    there.close()
+    here.close()
+
+
 def settings(browser, url: str, args) -> None:
     """The settings of print bleed: as a file, and with a kept result."""
     context = browser.new_context(viewport={"width": 1280, "height": 800})
@@ -1042,6 +1101,7 @@ def main() -> int:
             sharing(browser, url, args)
         if "backup" in args.sections:
             backup(browser, url, args)
+            backup_extras(browser, url, args)
         if "none" in args.sections:
             no_library(browser, url)
         if "full" in args.sections:

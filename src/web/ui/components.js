@@ -132,6 +132,11 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
 
   /** @param {boolean} on */
   function open(on) {
+    if (on) { // while a window is open, nothing outside of it can be clicked
+      const host = at().closest('dialog[open]') || document.body;
+      if (menu.parentElement !== host) host.append(menu);
+      if (host !== document.body) host.addEventListener('close', () => open(false), { once: true });
+    }
     if (on && itemsOnOpen) setItems(itemsOnOpen());
     menu.hidden = !on;
     if (on) openPopups.add(menu); else openPopups.delete(menu);
@@ -206,6 +211,7 @@ function createObjectMenu(name, label, items, onPick) {
   at.className = 'object-menu-anchor';
   at.tabIndex = -1;
   at.setAttribute('aria-hidden', 'true');
+  at.ariaLabel = label;
   document.body.append(at);
   const popup = createPopupMenu(at, at, label, (value) => onPick(id, value), () => items(id), undefined, false, () => button || at);
   at.addEventListener('focus', () => button?.focus()); // the menu gives the focus back
@@ -216,6 +222,7 @@ function createObjectMenu(name, label, items, onPick) {
     toggle(from, object) {
       if (wasOpen && object === id) { wasOpen = false; return; }
       [button, id] = [from, object];
+      (from.closest('dialog[open]') || document.body).append(at); // it has to take the focus there
       popup.open(true);
     },
   };
@@ -748,6 +755,9 @@ function createToasts(root) {
 // Section: dialog — modal choices such as "restore points?" (block: dialog)
 // ==========================================================================
 
+/** What a form was answered with: the button ('' when dismissed), the names of the checked boxes, and the texts by name.
+ * @typedef {{value: string, checked: Set<string>, texts: Record<string, string>}} FormAnswer */
+
 /** One dialog at a time: a question that comes up while another dialog is open (the backend is gone while the help is
  * read) takes its place in the same window, and the one before counts as dismissed.
  * @param {HTMLDialogElement} el the .dialog element */
@@ -833,28 +843,42 @@ function createDialog(el) {
   }
   /**
    * A question with trusted HTML content (e.g. a checklist built by the caller) and buttons.
-   * @param {{title: string, html: string, buttons: {label: string, value: string, primary?: boolean}[]}} opts
-   * @returns {Promise<{value: string, checked: Set<string>}>} the button ('' when dismissed) and the names of the checked boxes
+   * @param {{title: string, html: string, buttons: {label: string, value: string, primary?: boolean}[], narrow?: boolean, check?: (answer: FormAnswer) => string}} opts
+   *   check: why this answer cannot be taken, '' if it can; the dialog then stays open and says so
+   * @returns {Promise<FormAnswer>}
    */
   function form(opts) {
     if (dismiss) dismiss();
-    el.classList.add('dialog--wide');
+    el.classList.toggle('dialog--wide', !opts.narrow);
     el.innerHTML = `<form method="dialog" class="dialog__form">
       <h2 class="dialog__title">${esc(opts.title)}</h2>
       <div class="dialog__content">${opts.html}</div>
+      <p class="dialog__warning" role="alert" data-role="check" hidden></p>
       <div class="dialog__buttons">${opts.buttons.map((b) =>
         `<button class="dialog__button${b.primary ? ' dialog__button--primary' : ''}" value="${esc(b.value)}">${esc(b.label)}</button>`).join('')}</div>
     </form>`;
+    /** @param {string} value @returns {FormAnswer} */
+    const answer = (value) => ({ value, checked: new Set(/** @type {HTMLInputElement[]} */ ($$(el, 'input[type="checkbox"]')).filter((c) => c.checked).map((c) => c.name)),
+      texts: Object.fromEntries($$(el, 'input[type="text"], textarea').map((t) => [t.name, t.value.trim()])) });
+    const { check } = opts;
+    if (check) {
+      const warning = $(el, '[data-role="check"]');
+      $(el, 'form').addEventListener('submit', (/** @type {SubmitEvent} */ e) => {
+        const value = /** @type {HTMLButtonElement | null} */ (e.submitter)?.value || '', problem = value ? check(answer(value)) : '';
+        if (problem) e.preventDefault();
+        warning.hidden = !problem;
+        warning.textContent = problem;
+      });
+    }
     return new Promise((resolve) => {
       whenClosed(() => {
         el.classList.remove('dialog--wide');
-        const checked = new Set(/** @type {HTMLInputElement[]} */ ($$(el, 'input[type="checkbox"]')).filter((c) => c.checked).map((c) => c.name));
-        resolve({ value: el.returnValue || '', checked });
+        resolve(answer(el.returnValue || ''));
       });
       el.returnValue = '';
       if (!el.open) el.showModal();
-      const primary = /** @type {HTMLElement | null} */ (el.querySelector('.dialog__button--primary'));
-      if (primary) primary.focus();
+      const first = /** @type {HTMLElement | null} */ (el.querySelector('[data-first]') || el.querySelector('.dialog__button--primary'));
+      if (first) first.focus();
     });
   }
   /**
@@ -872,8 +896,18 @@ function createDialog(el) {
       <div class="dialog__content" data-role="panel"></div>
     </form>`;
     const body = /** @type {HTMLElement} */ (el.querySelector('[data-role="panel"]'));
-    const refresh = () => { if (el.open) body.innerHTML = opts.render(); };
-    body.innerHTML = opts.render();
+    let shown = '';
+    /** Only if something changed, as a menu may stand at one of the buttons; the keyboard focus stays on its control. */
+    const refresh = () => {
+      const html = el.open && body.isConnected ? opts.render() : shown;
+      if (html === shown) return;
+      const { panelAction, value, model } = /** @type {HTMLElement} */ (body.contains(document.activeElement) ? document.activeElement : body).dataset;
+      shown = html;
+      body.innerHTML = html;
+      if (panelAction) $$(body, '[data-panel-action]').find((x) => x.dataset.panelAction === panelAction && x.dataset.value === value && x.dataset.model === model)?.focus({ preventScroll: true });
+    };
+    shown = opts.render();
+    body.innerHTML = shown;
     /** @param {Event} e */
     const act = async (e) => {
       const t = /** @type {HTMLElement} */ (/** @type {HTMLElement} */ (e.target).closest('[data-panel-action]'));

@@ -63,8 +63,7 @@ test('structure: the toolbars have the order of the style guide', () => {
     assert.equal(all.indexOf('continue'), at('save', 'export') - 1, `${file}: Continue in stands before Save`);
     assert.ok(found[0] === 0 && found[1] === 1, `${file}: ${all}`);
     assert.deepEqual(found, [...found].sort((a, b) => a - b), `${file}: ${all}`);
-    assert.deepEqual(all.slice(-2), ['help', 'about'], file);
-    assert.equal(all.length - 3, at('save', 'export'), `${file}: only help and about after Save`);
+    assert.deepEqual(all.slice(at('save', 'export') + 1), ['presets', 'help', 'about'], `${file}: only these after Save`);
   }
 });
 

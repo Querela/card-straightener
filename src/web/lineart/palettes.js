@@ -1,38 +1,14 @@
 // @ts-check
 /* Palettes of pens for colour by numbers (plan 31): those of the backend (data/pens/) or, on a
- * static page, of the build (palettes.json), and those loaded from a file, which this browser keeps. The file format and the matching are in lineart/pens.py.
+ * static page, of the build (palettes.json), and those loaded from a file, which this browser keeps. What it keeps is in
+ * ../lib/palettes.js. The file format and the matching are in lineart/pens.py.
  */
+import { onKeptElsewhere, paletteContent, parsePalette, readKept, writeKept } from '../lib/palettes.js';
 import { esc } from '../ui/components.js';
 
-/** @typedef {{code: string, hex: string, name?: string}} Pen */
-/** @typedef {{id: string, name: string, brand?: string, series?: string, kind?: string, source?: string, url?: string, colors: Pen[]}} Palette */
+/** @typedef {import('../lib/palettes.js').Pen} Pen @typedef {import('../lib/palettes.js').Palette} Palette */
 /** @typedef {{number: number, color: string, share: number, pen?: string, pen_color?: string, difference?: number, poor?: boolean}} LegendColor */
 /** @typedef {{colors: LegendColor[], poor_share: number}} Legend */
-
-const KEY = 'cs.lineart.palettes';
-const LONGEST_LABEL = 24; // these limits as in pens.py
-const MOST = 1000;
-const ABOUT = /** @type {const} */ (['brand', 'series', 'kind', 'source', 'url']);
-
-/** A palette from the text of a file; an Error says what is wrong with it. @param {string} text @returns {Omit<Palette, 'id'>} */
-export function parsePalette(text) {
-  /** @type {any} */ let data;
-  try { data = JSON.parse(text); } catch { throw new Error('the file is not JSON'); }
-  if (!data || typeof data !== 'object' || typeof data.name !== 'string' || !data.name.trim()) throw new Error('it has no "name"');
-  if (!Array.isArray(data.colors) || !data.colors.length || data.colors.length > MOST) throw new Error(`"colors" must be a list of 1 to ${MOST} colours`);
-  const colors = data.colors.map((/** @type {any} */ c) => {
-    if (!c || typeof c.code !== 'string' || typeof c.hex !== 'string' || (c.name !== undefined && typeof c.name !== 'string')) throw new Error('every colour needs "code" and "hex" as text');
-    const code = c.code.trim(), name = (c.name || '').trim(), hex = c.hex.trim().replace(/^#+/, '').toLowerCase();
-    if (!code || code.length > LONGEST_LABEL || name.length > LONGEST_LABEL) throw new Error(`a code is missing, or a code or name has more than ${LONGEST_LABEL} characters`);
-    if (!/^[0-9a-f]{6}$/.test(hex)) throw new Error(`${code}: "hex" must be six hex digits`);
-    return { code, hex, ...(name ? { name } : {}) };
-  });
-  if (new Set(colors.map((/** @type {Pen} */ c) => c.code)).size < colors.length) throw new Error('two colours have the same code');
-  return { name: data.name.trim().slice(0, 200), ...Object.fromEntries(ABOUT.filter((k) => data[k]).map((k) => [k, String(data[k]).slice(0, 200)])), colors };
-}
-
-/** Name and pens as text, to tell whether two palettes are the same; the order of the pens does not matter. @param {{name: string, colors: Pen[]}} p */
-const content = (p) => JSON.stringify([p.name.trim(), p.colors.map((c) => [c.code, c.hex.replace(/^#+/, '').toLowerCase(), c.name || '']).sort((a, b) => (a[0] < b[0] ? -1 : 1))]);
 
 /**
  * The entries of a list to choose a palette from, after its own first ones. Palettes of this browser stand in a group of
@@ -55,22 +31,17 @@ export function paletteOptions(all, chosen) {
  */
 export function createPalettes(env) {
   /** @type {Palette[]} */ let remote = [];
-  /** @type {{loaded: Palette[], missing: Record<string, string[]>}} missing: codes of the pens that somebody does not own, by palette */
-  const kept = { loaded: [], missing: {} };
-  try {
-    const data = JSON.parse(localStorage.getItem(KEY) || '{}');
-    if (Array.isArray(data.loaded)) kept.loaded = data.loaded;
-    if (data.missing && typeof data.missing === 'object') kept.missing = data.missing;
-  } catch { /* none */ }
+  let kept = readKept();
+  onKeptElsewhere(() => { kept = readKept(); }); // else the next change here would undo what the library has loaded
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { env.onError('This browser could not keep the palette for the next visit.'); }
+    try { writeKept(kept); } catch { env.onError('This browser could not keep the palette for the next visit.'); }
   }
   /** @param {string} id */
   const get = (id) => [...remote, ...kept.loaded].find((p) => p.id === id) || null;
   /** The same palette from the other place: a file that the backend has as well. @param {string} id */
   function twin(id) {
     const p = get(id);
-    return (p && (id.startsWith('file:') ? remote : kept.loaded).find((o) => content(o) === content(p))) || null;
+    return (p && (id.startsWith('file:') ? remote : kept.loaded).find((o) => paletteContent(o) === paletteContent(p))) || null;
   }
   return {
     /** Ask the backend; its palettes stay known if it does not answer. */
@@ -98,7 +69,7 @@ export function createPalettes(env) {
     },
     /** Add a palette, in place of a loaded one with the same name; one that the backend has too is not kept again. @param {string} text of the file @returns {Palette} */
     load(text) {
-      const p = parsePalette(text), palette = { ...p, id: `file:${p.name}` }, there = remote.find((o) => content(o) === content(p));
+      const p = parsePalette(text), palette = { ...p, id: `file:${p.name}` }, there = remote.find((o) => paletteContent(o) === paletteContent(p));
       if (there) return there;
       kept.loaded = [...kept.loaded.filter((x) => x.id !== palette.id), palette];
       save();

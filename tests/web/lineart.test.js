@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createWheelReader } from '../../src/web/lib/wheel.js';
-import { createPalettes, legendNotes, paletteHTML, paletteOptions, parsePalette } from '../../src/web/lineart/palettes.js';
+import { parsePalette } from '../../src/web/lib/palettes.js';
+import { createPalettes, legendNotes, paletteHTML, paletteOptions } from '../../src/web/lineart/palettes.js';
 import { settingsRecord } from '../../src/web/lib/settings-record.js';
 import { countColors, histograms, SPECK } from '../../src/web/lib/color-stats.js';
 import { brightnessChart, channelsChart, hueRing, percent } from '../../src/web/lineart/analysis/charts.js';

@@ -29,7 +29,7 @@ BROWSER: dict[str, tuple[list[str], list[str]]] = {
     "e2e_home": ([], []),
     "e2e_bleed": (["--synthetic"], []),
     "e2e_library": ([], ["page", "structure", "handover", "settings", "sharing", "backup", "none", "full"]),
-    "e2e_lineart": (["--synthetic"], ["backend", "analysis", "pipette", "shading", "numbers", "settings", "measuring"]),
+    "e2e_lineart": (["--synthetic"], ["backend", "analysis", "pipette", "shading", "numbers", "settings", "presets", "measuring"]),
     "e2e_info": (["--synthetic"], ["backend", "edit", "card", "measuring"]),
     "e2e_picker": (["--synthetic", "--skip-reconnect"], []),
 }

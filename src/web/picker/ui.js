@@ -7,8 +7,10 @@ import {
   $, $$, createBackendChip, createCheckButton, createComboButton, createHistoryButton, createMeasurePanel, createMiniPreview, createPopupMenu, draggable, esc, htmlUpdater, updateBusyLabel, updateBusyRing,
 } from '../ui/components.js';
 import { CONTINUE_HELP } from '../ui/handover.js';
+import { presetsHelp } from '../ui/presets.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { stepIcon } from './icons.js';
+import { inRange, intoRange } from './settings.js';
 import {
   adoptedState, canHelp, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, measureReference, MIN_POINTS,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
@@ -691,11 +693,11 @@ function createPreviewPanel(root, store, getSource) {
 
   function options() {
     return {
-      width: Math.min(6000, Math.max(50, parseInt(inputs.width.value, 10) || native || 750)),
-      margin: Math.min(500, Math.max(-500, parseInt(inputs.margin.value, 10) || 0)),
+      width: intoRange('width', parseInt(inputs.width.value, 10) || native || 750),
+      margin: intoRange('margin', parseInt(inputs.margin.value, 10) || 0),
       transparent: inputs.transparent.checked,
       // corner radius in % of a standard card's (100 % ≈ 3 mm, 0 % = square)
-      radiusRatio: CORNER_RADIUS_RATIO * Math.min(200, Math.max(0, Number(inputs.radius.value) || 0)) / 100,
+      radiusRatio: CORNER_RADIUS_RATIO * intoRange('radius', Number(inputs.radius.value) || 0) / 100,
       bend: bend(),
     };
   }
@@ -842,15 +844,20 @@ function createPreviewPanel(root, store, getSource) {
       const o = options();
       return { resolution: resolution.value, width: o.width, margin: o.margin, transparent: o.transparent, radius: Math.round(100 * o.radiusRatio / CORNER_RADIUS_RATIO), bend: inputs.debend.checked };
     },
-    /** Set the fields from a saved card; what is missing or wrong stays as it is. The points have to be set before. @param {any} saved see `fields` */
+    /** The same for a preset, which is used for other cards: `width` only if it was typed, `radius` only if it does not follow the card. */
+    choices() {
+      const all = this.fields();
+      return { ...all, width: all.resolution === 'custom' ? all.width : null, radius: inputs.radius.value === inputs.radius.defaultValue ? null : all.radius };
+    },
+    /** Set the fields from a saved card or a preset; what is missing or wrong stays as it is. The points have to be set before. @param {any} saved see `fields` and `choices` */
     setFields(saved) {
       if (!saved || typeof saved !== 'object') return;
       sync();
       if ([...resolution.options].some((o) => o.value === saved.resolution)) resolution.value = saved.resolution;
-      const within = (/** @type {any} */ v, /** @type {number} */ min, /** @type {number} */ max) => Number.isFinite(v) && v >= min && v <= max;
-      if (resolution.value === 'custom' && within(saved.width, 50, 6000)) inputs.width.value = String(saved.width);
-      if (within(saved.margin, -500, 500)) inputs.margin.value = String(saved.margin);
-      if (within(saved.radius, 0, 200)) inputs.radius.value = String(saved.radius);
+      if (resolution.value === 'custom' && inRange('width', saved.width)) inputs.width.value = String(saved.width);
+      if (inRange('margin', saved.margin)) inputs.margin.value = String(saved.margin);
+      if (saved.radius === null) inputs.radius.value = inputs.radius.defaultValue;
+      else if (inRange('radius', saved.radius)) inputs.radius.value = String(saved.radius);
       if (typeof saved.transparent === 'boolean') inputs.transparent.checked = saved.transparent;
       if (typeof saved.bend === 'boolean') inputs.debend.checked = saved.bend;
       updateResets();
@@ -1066,6 +1073,7 @@ function helpHTML() {
       <li>Click or tap a point or corner for its menu (delete, move to another edge, unpin), or drag it onto the trash at the bottom.</li>
       <li><b>Share</b> a photo from another app (gallery, camera) to <i>Card straightener</i>: it opens here. Only in the installed app on Android (Chrome, Edge, Samsung Internet), not on iPhone or iPad. Of several shared photos the first opens. HEIC photos do not open (the browser cannot decode them): set the camera to JPEG.</li>
       <li>Drop or open a JSON from ${drawCombo('Save', 'JSON')} to restore its points (replace or add); one of another picture is flagged.</li>
+      ${presetsHelp('the switches of the detection and the Output tab', '<i>Apply</i> takes everything, its <b class="help__button">▾</b> only the changed settings, so that presets can be combined. The points stay as they are. ')}
       ${CONTINUE_HELP}
       <li>Measuring (ruler button ${drawIconButton('measure-panel-toggle')}; drag the panel by ⠿): the photo pixel under the pointer and its distance to the card outline (+ outward, − inside). ${drawCombo('Grid')} lines run through pixel centres (whole numbers, as in the pipeline); <i>Auto</i> follows the zoom. ${drawCombo('Measure')} (▾ chooses the kind): ${entry('measure', 'point', '<i>Point</i>')} gives one point's coordinate, ${entry('measure', 'distance', '<i>Distance</i>')} two points' distance, ${entry('measure', 'polygon', '<i>Polygon</i>')} any number of points as a closed shape with perimeter and area. Hold <kbd>Shift</kbd> to keep the next point horizontal or vertical to the last one. A right click or <kbd>Backspace</kbd> removes the last point (a right drag still pans), <kbd>Esc</kbd> clears all; on touch screens use ${drawButton('Remove last')} and ${drawButton('Clear')}. ${drawCombo('Copy')}: as text, for feedback, or (▾) the points as JSON. The bar at the bottom shows what a click and the keys do at the moment. ${drawButton('Loupe')} (<kbd>Z</kbd>): the magnifier follows the mouse, to place points precisely while zoomed out. ${drawButton('Crosshair')} (<kbd>X</kbd>): while measuring, dashed lines run horizontally and vertically through the pointer across the view, to line the next point up with landmarks of the photo; with <kbd>Shift</kbd> they follow the constrained point.</li>
       <li>Wheel or pinch zooms; drag with the right (or middle) mouse button, swipe the trackpad, or drag one or two fingers to pan. The minimap (bottom left) shows the visible area; its zoom label cycles fit / 100 % / 400 %.</li>
@@ -1078,7 +1086,7 @@ function helpHTML() {
       <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>D</kbd> detect (in this browser) · <kbd>N</kbd> hint · <kbd>T</kbd> adopt · <kbd>E</kbd> image edges · <kbd>S</kbd> helpers (<kbd>Ctrl</kbd> while placing: no snapping)</li>
       <li><kbd>←↑→↓</kbd> nudge the selection 1 px (<kbd>Shift</kbd> 0.1 px) · <kbd>Del</kbd> delete point / unpin corner · <kbd>Esc</kbd> deselect</li>
       <li><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo (hover to see what; ▾ lists the history to jump several steps)</li>
-      <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
+      <li><kbd>H</kbd> hide / show points and lines (the eye; its ▾ keeps its choice) · <kbd>R</kbd> presets · <kbd>P</kbd> side panel · <kbd>?</kbd> this help</li>
       <li><kbd>G</kbd> grid · <kbd>M</kbd> measure · <kbd>Backspace</kbd> last measure point off · <kbd>Z</kbd> loupe at the mouse · <kbd>X</kbd> crosshair while measuring · <kbd>C</kbd> copy the pointer position</li>
     </ul></div></div>`;
 }

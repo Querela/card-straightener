@@ -17,6 +17,7 @@ export const BUTTON_KEYS = [
   { button: '[data-combo="adopt"]', key: 'T', press: 't' },
   { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-combo="export"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-action="presets"]', key: 'R', press: 'r' },
   { button: '[data-action="help"]', key: '?' },
   // edges panel
   { button: '[data-combo="place"]', key: 'B' },

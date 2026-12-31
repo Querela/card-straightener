@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 photos = ROOT / "examples"  # the folder the bridge serves, with its links.jsonl (--synthetic: a temporary one)
 static_url = ""  # the pages without the bridge (static mode), set in main
 # the parts of the check, in order; each works on its own (--sections), so they can run in parallel
-SECTIONS = ("bridge", "measuring", "upload", "static", "corners", "helpers", "cards", "saved", "edges", "navigation", "laptop", "keys", "phone", "reconnect")
+SECTIONS = ("bridge", "measuring", "upload", "static", "corners", "helpers", "cards", "saved", "edges", "presets", "navigation", "laptop", "keys", "phone", "reconnect")
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -1185,6 +1185,92 @@ def edge_grid(browser, image: Path, truth, shots: Path | None) -> None:
     page.wait_for_timeout(400)
     check("edges tab: no drawing while the side panel is hidden", page.evaluate("() => CS.app.edgeGrid.renders") == after)
     ctx.close()
+
+
+def presets(browser, base: str, image: str, truth, shots: Path | None) -> None:
+    """Plan 50: named presets with the settings of the detection and of the output. The points stay, the detection
+    runs again once, and Undo is in the message. The window itself is checked with the gallery."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800})
+    watch(page)
+    runs: list[str] = []
+    page.on("request", lambda q: runs.append(q.url) if q.url.split("?")[0].endswith("/api/detect") else None)
+    # the message with Undo goes after 10 s; a detection can take longer here, while other checks run
+    page.add_init_script("const later = window.setTimeout; window.setTimeout = (run, ms, ...rest) => later(run, ms === 10000 ? 120000 : ms, ...rest);")
+    page.goto(f"{base}/picker.html?image={image}")
+    page.wait_for_selector(".backend-group--connected", timeout=10000)
+    page.wait_for_function("() => { const h = CS.app.store.getState().hint; return h && h.quad; }", timeout=60000)
+    if page.locator("dialog[open]").count():
+        page.click("dialog .dialog__button:has-text('Start fresh')")
+    place(page, truth)
+    wait_points(page, 8)
+    window = page.locator("dialog[open] .presets")
+    row = lambda name: window.locator(".presets__row", has=page.locator(".presets__name", has_text=name))  # noqa: E731
+    now = """() => { const s = CS.app.store.getState(), v = (n) => document.querySelector(`.preview-panel [name="${n}"]`);
+        return [CS.app.det.lookForCards, CS.app.det.official, s.cards.look, s.detect.official, v('resolution').value, v('width').value, v('margin').value, v('radius').value, v('transparent').checked, s.lineMode, s.show.curves].join(); }"""
+
+    def becomes(name: str, wanted: str) -> None:
+        try:
+            page.wait_for_function(f"(w) => ({now})() === w", arg=wanted, timeout=5000)
+            check(name, True)
+        except PlaywrightTimeout:
+            check(name, False, page.evaluate(now))
+
+    def detected(name: str, count: int) -> None:
+        """The detection is finished, and ran so often since the last time."""
+        page.wait_for_function("() => { const s = CS.app.store.getState(); return !s.detect.running && s.hint && s.hint.quad; }", timeout=60000)
+        check(name, len(runs) == count, str(len(runs)))
+        runs.clear()
+
+    runs.clear()
+    page.keyboard.press("r")
+    window.locator('[data-panel-action="save"]').click()
+    check("presets: a new visit is at the defaults", "All of them; 0 differ" in page.inner_text("dialog[open]"), page.inner_text("dialog[open]"))
+    page.keyboard.press("Escape")
+    window.locator('[data-panel-action="save"]').wait_for()
+    page.keyboard.press("Escape")
+    start = page.evaluate(now)
+    page.click('[data-tab-button="info"]')
+    page.click('.info-panel [data-action="detect-official"]')
+    detected("presets: (a switch in the Info tab detects again)", 1)
+    # the other switch is only there for a photo with several cards
+    page.evaluate("() => { CS.app.det.lookForCards = false; CS.app.store.dispatch({ type: 'setCards', look: false }); }")
+    page.click('[data-tab-button="output"]')
+    page.select_option('[name="resolution"]', "custom")
+    page.fill('[name="width"]', "900")
+    page.fill('[name="margin"]', "12")
+    page.check('[name="transparent"]')
+    page.fill('[name="radius"]', "50")
+    page.click('[data-action="presets"]')
+    window.locator('[data-panel-action="save"]').click()
+    page.fill('dialog[open] [name="name"]', "Stand")
+    page.check('dialog[open] [name="view"]')
+    page.click('dialog[open] [value="ok"]')
+    row("Stand").wait_for()
+    text = row("Stand").inner_text()
+    check("presets: the row says what is changed", all(t in text for t in ("7 changed", "in use", "900 px", "12 px", "50 %", "Official cards only", "Custom")), text)
+    if shots:
+        page.screenshot(path=str(shots / "picker-presets.png"))
+    points = page.evaluate("() => JSON.stringify(CS.app.store.getState().points)")
+
+    window.locator('[data-panel-action="reset"]').click()
+    becomes("presets: Reset all sets the switches and the fields", start)
+    detected("presets: both switches changed, but it detects once", 1)
+    page.keyboard.press("l")  # the view
+    page.click('[data-action="presets"]')
+    row("Stand").locator('[data-panel-action="apply"]').click()
+    becomes("presets: Apply sets them, and the view", "false,true,false,true,custom,900,12,50,true,fitted,true")
+    detected("presets: it detects once here, too", 1)
+    page.locator(".toast", has_text="Applied Stand").locator(".toast__button").click()
+    becomes("presets: Undo in the message brings back all", start.replace("fitted", "segments"))
+    detected("presets: with one more detection", 1)
+    check("presets: the points stay", page.evaluate("() => JSON.stringify(CS.app.store.getState().points)") == points and page.evaluate("() => CS.app.store.getState().image !== null"))
+
+    data = {"format": 1, "presets": [{"id": "abcdef12", "app": "picker", "name": "From a file", "settings": {"margin": 3}}]}
+    page.locator('[data-role="file"]').set_input_files({"name": "x-preset.json", "mimeType": "application/json", "buffer": json.dumps(data).encode()})
+    page.locator(".toast", has_text="Added the preset From a file").wait_for()
+    check("presets: a file is no corner file", page.evaluate("() => JSON.stringify(CS.app.store.getState().points)") == points and page.locator("dialog[open]").count() == 0)
+    page.evaluate("() => localStorage.clear()")
+    page.close()
 
 
 def click_during_update(page, selector: str, action: str) -> None:
@@ -2347,6 +2433,7 @@ def main() -> int:
                     "cards": lambda: several_cards(browser, base, two_cards),
                     "saved": lambda: saved_cards(browser, base, ann, two_cards),
                     "edges": lambda: edge_grid(browser, image, truth, args.shots),
+                    "presets": lambda: presets(browser, base, args.image, truth, args.shots),
                     "navigation": lambda: navigation(browser, image),
                     "laptop": lambda: laptop_mode(browser, image, truth, args.shots),
                     "keys": lambda: button_keys(pw, browser, image, truth, args.shots),

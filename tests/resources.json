@@ -181,6 +181,15 @@
    "passed": true,
    "date": "2026-12-30"
   },
+  "e2e_lineart/presets": {
+   "seconds": 55.8,
+   "cpu_seconds": 288.7,
+   "cores": 5.2,
+   "memory_mb": 2254,
+   "threads": 181,
+   "passed": true,
+   "date": "2026-12-31"
+  },
   "e2e_lineart/settings": {
    "seconds": 55.8,
    "cpu_seconds": 397.5,

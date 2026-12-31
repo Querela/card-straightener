@@ -55,6 +55,16 @@ export const FIELDS = [
     options: [['original', 'Original'], ['300', '300 dpi'], ['600', '600 dpi'], ['1200', '1200 dpi']] },
 ];
 
+/** A value in words, as the undo list and the presets show it. @param {string} name @param {any} value @param {string} [unit] of the bleed */
+export function valueText(name, value, unit) {
+  if (name === 'method') return methodName(value);
+  const f = FIELDS.find((x) => x.name === name);
+  if (f?.kind === 'check') return value ? 'on' : 'off';
+  if (f?.kind === 'select') return (f.options || []).find(([v]) => v === value)?.[1] || String(value);
+  const of = f?.group === 'bleed' ? unit : f?.unit;
+  return value === null ? 'automatic' : `${value}${of ? ` ${of}` : ''}`;
+}
+
 /** Which rows count with these settings; the others are hidden. @param {Settings} s @param {string} name */
 export function shows(s, name) {
   if (name === 'all') return !s.perSide;

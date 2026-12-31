@@ -21,6 +21,7 @@ import { canvasPNG, downloadBlob, stem } from '../lib/warp.js';
 import { EYE_ICONS, menuIcon } from '../ui/icons.js';
 import { CONTINUE_HELP, createContinueIn, forgetItem, idOf, openItem } from '../ui/handover.js';
 import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
+import { createPresets, presetsHelp } from '../ui/presets.js';
 import './icons.js'; // registers them
 import { answerText, cardJSON, cardNumber, chosenCard, languageName, sameAnswer, suggested, tcgdexCode, usableAnswer } from './answer.js';
 import { pictured, createCardTab } from './card.js';
@@ -28,6 +29,7 @@ import { createCompare } from './compare.js';
 import { createEngine } from './engine.js';
 import { applyEdits, dragBox, editedEntries, editedOf, keepEdits, keptEdits, originals, savedEdits, startBox, usableEdits, withEdit, without } from './edits.js';
 import { createCorrections, createDrawing, createPanel, paintPiece } from './panel.js';
+import { cleanParts, PRESET_DEFAULTS, VIEW_FIELDS } from './presets.js';
 import { createStage, NARROW, WHOLE } from './stage.js';
 import { GROUPS, LABELS, LINE_WIDTH, shownOf, toggleGroup, toggleOne } from './values.js';
 
@@ -53,6 +55,7 @@ const KEYS = [
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-action="presets"]', key: 'R', press: 'r' },
   { button: '[data-action="help"]', key: '?' },
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
 ];
@@ -202,6 +205,17 @@ const placesButton = createCheckButton($('[data-combo="places"]'), {
     for (const e of entries) if (e.group === group && e.box) { if (hide) next.add(e.id); else next.delete(e.id); }
     setHidden(next);
   },
+});
+const presets = createPresets($('[data-action="presets"]'), {
+  app: 'info', name: 'Card info', dialog, toasts, fields: [], viewFields: VIEW_FIELDS, defaults: PRESET_DEFAULTS, clean: cleanParts, maker: () => maker('info'), shown: '',
+  current: () => ({ settings: {}, view: { width, labels, hidden: [...hidden].sort(), beside, loupe } }),
+  apply({ view }) {
+    if (!view) return;
+    ({ width, labels, beside, loupe } = view);
+    if (beside && editing) setEditing(false);
+    setHidden(new Set(view.hidden));
+  },
+  left: 'Kept is what the page shows. Corrections and which card it is belong to this card.',
 });
 const labelsCombo = createComboButton($('[data-combo="labels"]'), { label: 'Labels', options: LABELS, key: 'L', onSelect: (v) => { labels = v; remember(); refresh(); } });
 const continueIn = createContinueIn($('[data-combo="continue"]'), 'info', { shown, toasts });
@@ -458,8 +472,10 @@ async function openFile(file, { attached = [], taken } = {}) {
   await examine();
 }
 
-/** A picture, JSON, or both in one drop. @param {File[]} files */
-async function openFiles(files) {
+/** A picture, JSON, or both in one drop; presets go into their list. @param {File[]} dropped */
+async function openFiles(dropped) {
+  const files = await presets.takeFiles(dropped);
+  if (!files.length) return;
   const image = files.find(isImageFile), others = files.filter((f) => !isImageFile(f));
   if (!image) { await importFiles(others); return; }
   forgetItem();
@@ -672,7 +688,8 @@ const HELP = `<div class="help"><div class="help__column">
   <li><i>Possibly custom</i> is a hint and no proof: new sets are missing in the list, and about a third of the cards have no picture there.</li>
   <li><b class="help__button">✓ Confirm</b> keeps your answer for this picture, also without checking the boxes. If the card is wrong, choose another one from the lists.</li>
   <li><i>Load from TCGdex</i> adds pictures of the cards and more data. It is off until you switch it on; only then the page asks tcgdex.net, and never sends your picture. <i>Missing pictures from malie.io</i> fills gaps, and has a switch of its own.</li>
-  <li><b class="help__button">Side by side</b> (<kbd>B</kbd>) shows the official card beside yours; pointing at another one in a list swaps it. There, <b class="help__button">Loupe</b> (<kbd>U</kbd>) magnifies the same place on both, and the wheel changes how much.</li></ul>
+  <li><b class="help__button">Side by side</b> (<kbd>B</kbd>) shows the official card beside yours; pointing at another one in a list swaps it. There, <b class="help__button">Loupe</b> (<kbd>U</kbd>) magnifies the same place on both, and the wheel changes how much.</li>
+  ${presetsHelp('what is shown (line width, labels, hidden boxes, side by side)', 'Corrections stay. ')}</ul>
   <h3 class="help__heading">Correcting the boxes</h3><ul class="help__list help__list--plain">
   <li><b class="help__button">Edit</b> (<kbd>E</kbd>) switches from looking to editing. A click then selects a box. Only the selected box can be dragged: inside it moves, at a side or corner it changes its size. The dashed line is where it was recognised.</li>
   <li>The preview at the top left shows what is in the selected box, also while it is dragged. It can be moved by its header, and ▾ folds it.</li>
@@ -684,7 +701,7 @@ const HELP = `<div class="help"><div class="help__column">
   ${measureHelp(' of the file, and how far from the chosen box, or without one from the edge of the card.')}
   <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click shows a value alone · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
-  <li><kbd>H</kbd> boxes · <kbd>L</kbd> labels · <kbd>E</kbd> edit · <kbd>B</kbd> side by side · <kbd>U</kbd> loupe · <kbd>P</kbd> side panel · <kbd>Esc</kbd> show all</li>
+  <li><kbd>H</kbd> boxes · <kbd>L</kbd> labels · <kbd>E</kbd> edit · <kbd>B</kbd> side by side · <kbd>U</kbd> loupe · <kbd>R</kbd> presets · <kbd>P</kbd> side panel · <kbd>Esc</kbd> show all</li>
   <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo</li>
   <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 

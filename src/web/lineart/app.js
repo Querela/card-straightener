@@ -10,12 +10,14 @@ import { mountAbout, openAbout } from '../lib/about.js';
 import { createHistory, same } from '../lib/history.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
 import { settingsRecord, takenText, warningText } from '../lib/settings-record.js';
+import { maker } from '../lib/maker.js';
 import { sha256 } from '../lib/storage.js';
 import { offerUpdates } from '../lib/update.js';
 import { canvasPNG, downloadBlob, downloadJSON, stem } from '../lib/warp.js';
 import { EYE_ICONS, menuIcon, settingIcon } from '../ui/icons.js';
 import { CONTINUE_HELP, createContinueIn, forgetItem, openItem, sortFiles } from '../ui/handover.js';
 import { measureHelp, MEASURE_KEYS } from '../ui/measure.js';
+import { createPresets, presetsHelp } from '../ui/presets.js';
 import './icons.js'; // registers them
 import { colorCard } from './analysis/color-card.js';
 import { createColors } from './analysis/colors.js';
@@ -27,6 +29,7 @@ import { createEngine } from './engine.js';
 import { GUIDES, guideLines, mirrorsFor, readGuides } from './guides.js';
 import { countText, createPalettes, paletteHTML } from './palettes.js';
 import { createPanel } from './panel.js';
+import { BUILT_IN, cleanParts, presetOfPage, PRESET_DEFAULTS, SETTING_FIELDS, TOGETHER, viewOfPage, VIEW_FIELDS } from './presets.js';
 import { DEFAULTS, FIELDS, fromRecord, fromStored, keptWindow, modeOfChange, numberOf, optionsOf, otherTones, PER_CARD, shadingAfterChange, stepAfterChange, STEPS, storedGroups, studyOfChange, toOptions, toRecord, toStored, usesPens, valueText, withPreset } from './settings.js';
 import { createStage } from './stage.js';
 
@@ -103,6 +106,7 @@ const KEYS = [
   { button: '[data-action="fit"]', key: 'F', press: 'f' },
   { button: '[data-combo="continue"]', key: 'I', press: 'i' },
   { button: '[data-combo="save"]', key: 'Ctrl+S', press: 's' },
+  { button: '[data-action="presets"]', key: 'R', press: 'r' },
   { button: '[data-action="help"]', key: '?' },
   ...STEPS.map((_, i) => ({ button: `.step-strip .step-strip__list:not([hidden]) > :nth-child(${i + 1})`, key: String(i + 1), press: String(i + 1) })),
   { button: '.side-panel [data-role="collapse"]', key: 'P', press: 'p' },
@@ -243,6 +247,11 @@ const engine = createEngine({
   onModelRuns: (name) => { phase = engine.source() === 'browser' ? RUNS[name] || '' : (RUNS[name] || '').replace(/ \(.*\)/, ''); refresh(); }, // the times are those of the browser
 });
 const palettes = createPalettes({ fetch: () => engine.palettes(), onError: (text) => toasts.show(text, 'error', 9000) });
+const presets = createPresets($('[data-action="presets"]'), {
+  app: 'lineart', name: 'Line art', dialog, toasts, inHistory: true, fields: SETTING_FIELDS, viewFields: VIEW_FIELDS, together: TOGETHER, defaults: PRESET_DEFAULTS, builtIn: BUILT_IN,
+  current: () => presetNow(), clean: cleanParts, apply: applyPreset, maker: () => info?.maker || maker('lineart'),
+  shown: 'View, card below, own layers, poor matches, guides', left: 'Marks, a frame set by hand and picked colours belong to this card and are not saved.',
+});
 const colors = createColors($('[data-role="stage"]'), $('[data-role="stats"]'), $('[data-role="colors"]'), stored.colors, {
   card: () => card,
   enabled: () => mode === 'analysis' && picking === 'pick' && !framing() && !stage.measuring.on,
@@ -496,6 +505,53 @@ function showStep(id) {
 // Section: opening a card
 // ==========================================================================
 
+/** The palette with the pens of saved settings: the same one, or they become one of their own. @param {Settings} settings gets its id @param {any} saved @returns {Promise<string>} the name of a new one */
+async function fitPens(settings, saved) {
+  if (!usesPens(settings)) return '';
+  await askPalettes();
+  try {
+    const { id, added } = palettes.fitting(settings.palette, String(saved.palette_name || ''), saved.pens);
+    settings.palette = id;
+    return added;
+  } catch { settings.palette = ''; return ''; } // no valid pens: numbers only
+}
+
+/** The settings and the view of the page. */
+const presetNow = () => {
+  const p = palettes.get(history.state.palette);
+  return { settings: presetOfPage(history.state, p && { name: p.name, colors: palettes.pens(p.id) }),
+    view: viewOfPage({ view: shown === 'shading' && !ownLayers ? shade : view, below, layers: ownLayers, mark_poor: history.state.mark_poor, guides, mirrors }) };
+};
+
+/**
+ * Settings and view of a preset. What belongs to the card stays: its marks and a frame set by hand.
+ * @param {import('../lib/presets.js').Parts} parts @param {string} label of the step @param {import('../lib/presets.js').Preset | null} preset
+ */
+async function applyPreset(parts, label, preset) {
+  const { settings, view: look } = parts, next = settings ? fromRecord(settings, false).settings : { ...history.state };
+  const added = settings ? await fitPens(next, settings) : '', now = history.state;
+  next.marks = now.marks;
+  if (Array.isArray(now.window)) next.window = now.window;
+  next.mark_poor = look ? look.mark_poor : now.mark_poor;
+  if (!same(next, now)) history.set(next, label, 'preset');
+  if (settings) {
+    shown = next.numbers ? 'numbers' : 'result';
+    ownLayers = null;
+    if (preset?.maker) loaded = { app: 'lineart', maker: preset.maker, name: '', sha256: '', size: [0, 0], created: '', settings }; // of no picture: only what can be said about any
+  }
+  if (look) {
+    if (SHADES.includes(look.view)) { shade = look.view; shown = 'shading'; } else { view = look.view; if (shown !== 'numbers') shown = 'result'; }
+    ({ below, layers: ownLayers } = look);
+    guides = [...look.guides];
+    mirrors = readGuides({ mirrors: { ...mirrors, ...Object.fromEntries(guides.map((g) => [g, 'off'])), ...look.mirrors } }).mirrors;
+    if (guides.length) showOverlay(true);
+  }
+  remember();
+  compose();
+  void draw(); // the message does not wait for it
+  return added ? `Its pens are here now as the palette ${added}.` : '';
+}
+
 /**
  * Use settings of a file or of a kept drawing. Those from before are one undo away.
  * Flow:
@@ -508,15 +564,9 @@ async function takeSettings(record, from, own) {
   // 1. the picture
   const { settings, left: others } = fromRecord(record.settings, own), picks = readPicks(record.view).length;
   const left = [others, !own && picks ? 'the picked colours' : ''].filter(Boolean).join(', ');
-  let added = '';
 
   // 2. the pens
-  if (usesPens(settings)) {
-    await askPalettes();
-    try {
-      ({ id: settings.palette, added } = palettes.fitting(settings.palette, String(record.settings.palette_name || ''), record.settings.pens));
-    } catch { settings.palette = ''; } // no valid pens: numbers only
-  }
+  const added = await fitPens(settings, record.settings);
 
   // 3. the settings
   settings.mark_poor = history.state.mark_poor; // only on the screen
@@ -539,7 +589,9 @@ async function takeSettings(record, from, own) {
 
 /** A picture, settings, or both in one drop. @param {File[]} files */
 async function openFiles(files) {
-  const { image, attached, unusable } = await sortFiles('lineart', files, card && { name: card.name, sha256: card.sha });
+  const others = await presets.takeFiles(files);
+  if (!others.length) return;
+  const { image, attached, unusable } = await sortFiles('lineart', others, card && { name: card.name, sha256: card.sha });
   if (unusable.length) toasts.show(`${unusable[0]} holds no settings of line art.`, 'error', 6000);
   if (image) { forgetItem(); await openFile(image, { attached }); return; }
   if (!attached.length) return;
@@ -1020,11 +1072,12 @@ const HELP = `<div class="help"><div class="help__column">
   <li>The eye's <b class="help__button">▾</b> also lays guides over the picture: ${GUIDES.map((g) => entry('overlay', g.value, g.label)).join(', ')}. They stand on the art window or the chosen frame. <i>Mirror</i> turns the one that you switched on last, where that makes a difference; the others keep theirs. For an earlier one, switch it off and on again.</li>
   <li><i>Save: Picture as shown</i> is what you see, also with your own layers and the guides. The other pictures are saved without guides.</li>
   <li><i>Save: Settings</i> writes them as JSON, with the marks, the frame and the pens. Open or drop that file here to use them again; for another card without marks and frame. In the library every drawing keeps its settings: open it in line art to get its card with them.</li>
+    ${presetsHelp('the settings of all steps', '<i>Apply</i> takes everything, its <b class="help__button">▾</b> only the changed settings, so that presets can be combined. Marks and a frame set by hand stay. ')}
     ${CONTINUE_HELP}</ul></div>
   <div class="help__column">${measureHelp(' of the opened card (also when the drawing is larger, and in both pictures of <i>Side by side</i>), and how far from the edge of the card.')}
   <h3 class="help__heading">Mouse and keys</h3><ul class="help__list help__list--plain">
   <li>Click marks an object, or picks a colour in Analysis · drag or two fingers move · wheel or pinch zooms · <kbd>F</kbd> fits</li>
-  <li><kbd>1</kbd> to <kbd>${STEPS.length}</kbd> steps · <kbd>A</kbd> line art / analysis · <kbd>H</kbd> hide what lies over the picture: marks, picked colours, guides · <kbd>V</kbd> view · <kbd>K</kbd> what a click does · <kbd>P</kbd> side panel</li>
+  <li><kbd>1</kbd> to <kbd>${STEPS.length}</kbd> steps · <kbd>A</kbd> line art / analysis · <kbd>H</kbd> hide what lies over the picture: marks, picked colours, guides · <kbd>V</kbd> view · <kbd>K</kbd> what a click does · <kbd>R</kbd> presets · <kbd>P</kbd> side panel</li>
   <li>Analysis: <kbd>Shift</kbd> + wheel sampled area of the next colours, or of the chosen one over its marker · <kbd>←</kbd> <kbd>→</kbd> picked colours, while <i>Statistics</i> or <i>Colours</i> is open</li>
   <li><kbd>Ctrl</kbd>+<kbd>O</kbd> open · <kbd>Ctrl</kbd>+<kbd>S</kbd> save · <kbd>I</kbd> continue in · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> undo / redo</li>
   <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;

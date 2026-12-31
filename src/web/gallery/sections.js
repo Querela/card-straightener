@@ -8,6 +8,7 @@ import {
 } from '../ui/components.js';
 import { iconNames, menuIcon } from '../ui/icons.js';
 import { createContinueIn } from '../ui/handover.js';
+import { createPresets } from '../ui/presets.js';
 import { createPanZoom } from '../ui/stage.js';
 import { createKeyHints } from '../lib/keyhints.js';
 import '../picker/icons.js'; // the apps register their icons
@@ -372,16 +373,45 @@ mode.set('look');`,
   {
     id: 'dialog', name: 'Dialog',
     when: 'Only when a decision is needed, or for the help. Never open a dialog from a dialog. The focus returns to the button that opened it. With <code>html</code>, a question has more content; a button in it with a <code>value</code> is an answer too, <code>data-primary</code> gives it the focus.',
-    html: row('ask, with more to choose, info, prompt', ['ask', 'choice', 'info', 'prompt'].map((k) => `<button type="button" class="toolbar__button" data-dialog="${k}">${k}</button>`).join('')) + REPORT,
-    code: "const dialog = createDialog(element);\nconst answer = await dialog.ask({ title, message, buttons: [{ label: 'Download', value: 'yes', primary: true }, { label: 'Cancel', value: '' }] });\nawait dialog.info('Help', html);   await dialog.prompt({ title, message, confirm: 'Save' });   // also form and panel",
+    html: row('ask, with more to choose, info, prompt, form', ['ask', 'choice', 'info', 'prompt', 'form'].map((k) => `<button type="button" class="toolbar__button" data-dialog="${k}">${k}</button>`).join('')) + REPORT,
+    code: "const dialog = createDialog(element);\nconst answer = await dialog.ask({ title, message, buttons: [{ label: 'Download', value: 'yes', primary: true }, { label: 'Cancel', value: '' }] });\nawait dialog.info('Help', html);   await dialog.prompt({ title, message, confirm: 'Save' });\nconst { value, checked, texts } = await dialog.form({ title, html, buttons, check: ({ texts }) => (texts.name ? '' : 'It needs a name.') });   // also panel",
     run(demo, { dialog }) {
       const open = /** @type {Record<string, () => Promise<any>>} */ ({
         ask: () => dialog.ask({ title: 'Restore the points?', message: 'There are saved points for this picture.', warnings: ['They are older than the picture.'], buttons: [{ label: 'Restore', value: 'yes', primary: true }, { label: 'Start empty', value: 'no' }] }),
         choice: () => dialog.ask({ title: 'Open photo.jpg', html: '<p class="dialog__message"><button class="toolbar__button" value="one" data-primary>First app</button> <button class="toolbar__button" value="two">Second app</button></p>', buttons: [{ label: 'Cancel', value: '' }] }),
         info: () => dialog.info('Help', '<div class="help"><div class="help__column"><h3 class="help__heading">Keys</h3><ul class="help__list help__list--plain"><li><kbd>F</kbd> fits the picture</li></ul></div></div>'),
         prompt: () => dialog.prompt({ title: 'Note', message: 'What is unusual about this picture?', confirm: 'Save' }),
+        form: async () => {
+          const { value, checked, texts } = await dialog.form({ title: 'Save as', narrow: true, html: '<label class="preset-form__field">Name <input class="dialog__input" type="text" name="name" data-first></label><label class="preset-form__check"><input type="checkbox" name="notes" checked> <span>With the notes</span></label>',
+            buttons: [{ label: 'Save', value: 'ok', primary: true }, { label: 'Cancel', value: '' }], check: (a) => (a.texts.name ? '' : 'It needs a name.') });
+          return value && `${texts.name}${checked.has('notes') ? ', with the notes' : ''}`;
+        },
       });
       for (const b of $$(demo, '[data-dialog]')) b.addEventListener('click', async () => report(demo, `Answer: ${(await open[b.dataset.dialog]()) || '(none)'}`));
+    },
+  },
+  {
+    id: 'presets', name: 'Presets',
+    when: 'The settings of an app under a name, from <code>ui/presets.js</code>: the button stands left of <i>?</i> and <i>i</i>, and the key is <kbd>R</kbd>. The app says which settings it has, how a value reads, and how they are set; what belongs to one picture is never in them. What is only shown is kept apart, as a second choice when saving. If the settings are not steps of <i>Undo</i>, leave out <code>inHistory</code>: the message then has a button for it. The example keeps nothing.',
+    html: row('button and window', '<button type="button" class="toolbar__button toolbar__button--icon" data-presets aria-label="Presets"><svg class="toolbar__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h2M12 12h8M4 18h7M17 18h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="16" cy="6" r="2.4"/><circle cx="9" cy="12" r="2.4"/><circle cx="14" cy="18" r="2.4"/></g></svg></button>')
+      + row('the settings', '<label>Border <input type="number" name="border" min="0" max="20" value="4"></label> <label>Colour <input type="text" name="colour" value="black"></label> <label><input type="checkbox" name="grid"> Grid</label>') + REPORT,
+    code: "const presets = createPresets(button, { app: 'bleed', name: 'Print bleed', dialog, toasts, fields, viewFields, defaults, builtIn, current, clean, apply, inHistory: true, maker, shown });\nconst others = await presets.takeFiles(files);   // before other files are opened",
+    run(demo, { dialog, toasts }) {
+      const field = (/** @type {string} */ name) => /** @type {HTMLInputElement} */ ($(demo, `[name="${name}"]`));
+      const current = () => ({ settings: { border: field('border').valueAsNumber || 0, colour: field('colour').value }, view: { grid: field('grid').checked } });
+      const kept = new Map(), defaults = current();
+      createPresets($(demo, '[data-presets]'), {
+        app: 'bleed', name: 'Example', dialog, toasts, defaults, current, maker: () => ({ version: '1.2.3' }), shown: 'The grid',
+        fields: [{ name: 'border', label: 'Border', group: 'Size', text: (v) => `${v} px` }, { name: 'colour', label: 'Colour', group: 'Look', text: String }],
+        viewFields: [{ name: 'grid', label: 'Grid', group: 'View', text: (v) => (v ? 'on' : 'off') }],
+        builtIn: [{ name: 'Wide', note: 'For posters.', settings: { border: 12 } }],
+        clean: (parts) => parts,
+        apply({ settings, view }, label) {
+          if (settings) { field('border').value = settings.border; field('colour').value = settings.colour; }
+          if (view) field('grid').checked = view.grid;
+          report(demo, `Set: ${label}`);
+        },
+      }, { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => { kept.set(key, value); } });
     },
   },
   {

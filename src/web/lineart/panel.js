@@ -10,7 +10,7 @@ import { MARK_NAMES } from './stage.js';
 /** @typedef {import('./settings.js').Field} Field @typedef {import('./settings.js').Settings} Settings */
 
 const MARK_SIZES = [['auto', 'automatic'], ['small', 'small'], ['medium', 'medium'], ['large', 'large']];
-const PRESET_NAMES = /** @type {Record<string, [string, string]>} */ ({
+export const PRESET_NAMES = /** @type {Record<string, [string, string]>} */ ({
   simple: ['Simple', 'Few lines and large areas: for small children'], balanced: ['Balanced', 'The default'], detailed: ['Detailed', 'Nearly all lines, small areas'],
 });
 const LAYOUTS = /** @type {Record<string, string>} */ ({ unknown: 'Unknown layout: the whole card without its border is taken as art.' });

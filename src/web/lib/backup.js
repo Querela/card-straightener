@@ -2,7 +2,10 @@
 /* The backup of the library (docs/library.md): a ZIP with a folder for each project, in it the pictures, what the apps have
  * saved for them as their normal JSON files, and project.json with everything else. A folder is complete by itself, so folders
  * can be deleted, renamed and put together by hand; library.json is only a table of contents. Names from a ZIP are only text.
+ * Beside the projects are the presets, the palettes and how the models are set up; a backup can also have only these.
  */
+import { parsePalette } from './palettes.js';
+import { isPresets } from './presets.js';
 import { appOf, recordPicks } from './records.js';
 import { stem } from './warp.js';
 import { createZip, readZip } from './zip.js';
@@ -12,11 +15,16 @@ import { createZip, readZip } from './zip.js';
 /** @typedef {{item: Item, read: () => Promise<File>}} Packed */
 /**
  * What is in a backup. missing: pictures that are listed but not there; gone: names of projects that library.json lists
- * but that are not there; unread: the project.json files that are damaged
- * @typedef {{pictures: Packed[], annotations: (Annotation & {file: string})[], missing: number, gone: string[], unread: string[]}} Opened
+ * but that are not there; unread: the JSON files that are damaged
+ * @typedef {{pictures: Packed[], annotations: (Annotation & {file: string})[], missing: number, gone: string[], unread: string[], extras: Extras}} Opened
+ */
+/**
+ * What belongs to no project. presets: as in their files, null for none; palettes, missing: see palettes.js; models: detect/setup.js
+ * @typedef {{presets: any, palettes: Omit<import('./palettes.js').Palette, 'id'>[], missing: Record<string, string[]>, models?: any}} Extras
  */
 
 const FORMAT = 2, LIST = 'library.json', PROJECT = 'project.json'; // format 1 (until 0.14): all projects in library.json
+const PRESETS = 'presets.json', MODELS = 'models.json', PALETTES = 'palettes', TICKS = 'ticks.json';
 const APPS = ['picker', 'bleed', 'lineart', 'info'];
 const LARGEST_LIST = 200e6; // bytes of JSON that are read at most
 
@@ -44,17 +52,18 @@ function createNames() {
  * 1. Every picture into the folder of its project, and the JSON of the apps beside it.
  * 2. project.json of each folder: what is said once for the project, then its pictures.
  * 3. library.json: which projects there are.
- * @param {Item[]} items without removed ones
- * @param {{file: (id: string) => Promise<File | null>, annotations: (item: Item) => Annotation[], progress?: (done: number) => void, now?: Date, version?: string | null}} deps
+ * 4. What belongs to no project.
+ * @param {Item[]} items without removed ones; empty: only the extras
+ * @param {{file: (id: string) => Promise<File | null>, annotations: (item: Item) => Annotation[], extras?: Extras, progress?: (done: number) => void, now?: Date, version?: string | null}} deps
  *   version: of the app
  * @returns {Promise<Blob>} rejects with ZipTooLarge
  */
-async function makeBackup(items, { file, annotations, progress = () => {}, now = new Date(), version }) {
+async function makeBackup(items, { file, annotations, extras, progress = () => {}, now = new Date(), version }) {
   const zip = createZip(now), named = createNames(), head = given({ format: FORMAT, version: version || undefined, saved: now.toISOString() });
   /** @type {Map<string, {folder: string, name: string, star?: boolean, group?: Item['group'], pictures: any[]}>} */ const projects = new Map();
   const heads = new Map(items.map((i) => [i.id, i]));
   const json = (/** @type {any} */ value) => new Blob([JSON.stringify(value, null, 2)]);
-  named('', LIST); // no folder gets this name
+  for (const name of [LIST, PRESETS, MODELS, PALETTES]) named('', name); // no folder of a project gets these names
 
   // 1. the pictures
   for (const [i, item] of items.entries()) {
@@ -82,7 +91,13 @@ async function makeBackup(items, { file, annotations, progress = () => {}, now =
   for (const [id, { folder, name, star, group, pictures }] of projects) await zip.add(folder + PROJECT, json(given({ ...head, id, name, star, group, pictures })));
 
   // 3. the table of contents
-  await zip.add(LIST, json({ ...head, projects: [...projects].map(([id, { folder, name, pictures }]) => ({ folder: folder.slice(0, -1), name, pictures: pictures.length, id })) }));
+  if (items.length) await zip.add(LIST, json({ ...head, projects: [...projects].map(([id, { folder, name, pictures }]) => ({ folder: folder.slice(0, -1), name, pictures: pictures.length, id })) }));
+
+  // 4. the rest
+  if (extras?.presets) await zip.add(PRESETS, json(extras.presets));
+  for (const p of extras?.palettes || []) await zip.add(named(`${PALETTES}/`, `${p.name}.json`), json(p));
+  if (Object.keys(extras?.missing || {}).length) await zip.add(`${PALETTES}/${TICKS}`, json({ format: 1, missing: extras?.missing }));
+  if (extras?.models) await zip.add(MODELS, json(extras.models));
   return zip.finish();
 }
 
@@ -95,6 +110,7 @@ const text = (/** @type {any} */ v) => (typeof v === 'string' ? v : undefined);
 const time = (/** @type {any} */ v) => (typeof v === 'string' && Number.isFinite(Date.parse(v)) ? new Date(v).toISOString() : undefined);
 const number = (/** @type {any} */ v) => (Number.isInteger(v) && v > 0 ? v : undefined);
 const object = (/** @type {any} */ v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : undefined);
+const array = (/** @type {any} */ v) => (Array.isArray(v) ? v : []);
 
 /** Without the fields that are not there. @template {object} T @param {T} o @returns {T} */
 const given = (o) => /** @type {T} */ (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)));
@@ -132,7 +148,7 @@ function parentsFirst(all) {
  * Look into a backup, wherever its folders are. The pictures are read one by one later.
  * Flow:
  * 1. Every library.json and project.json. One damaged project.json does not stop the others.
- * 2. Which pictures they list: a project.json its own, a library.json of format 1 all of them.
+ * 2. Which pictures they list: a project.json its own, a library.json of format 1 all of them. Presets and palettes, which can also be there alone.
  * 3. The pictures that are there, with the JSON of the apps.
  * 4. Which projects library.json lists that are not there. Their number counts, as a folder may have another name now.
  * @param {Blob} file @returns {Promise<Opened>} rejects what is none
@@ -156,7 +172,6 @@ async function openBackup(file) {
 
   // 2. what they list
   /** @type {{folder: string, raw: any, annotations: any[]}[]} */ const listed = [];
-  const array = (/** @type {any} */ v) => (Array.isArray(v) ? v : []);
   for (const { folder, list } of projects) {
     const { id: project, star, group } = list;
     for (const raw of list.pictures) listed.push({ folder, raw: object(raw) && { ...raw, project, star, group }, annotations: array(raw?.annotations) });
@@ -165,7 +180,8 @@ async function openBackup(file) {
   for (const { folder, list } of first) {
     for (const raw of list.items) listed.push({ folder, raw, annotations: array(list.annotations).filter((/** @type {any} */ a) => object(a) && a.id === raw?.id) });
   }
-  if (!projects.length && !first.length) throw new Error(unread.length ? `${unread[0]} is damaged` : none);
+  const extras = await openExtras(files, json, unread);
+  if (!projects.length && !first.length && !extras.presets && !extras.palettes.length && !Object.keys(extras.missing).length) throw new Error(unread.length ? `${unread[0]} is damaged` : none);
 
   // 3. the pictures
   /** @type {Packed[]} */ const pictures = [], /** @type {Opened['annotations']} */ annotations = [];
@@ -187,7 +203,27 @@ async function openBackup(file) {
   const there = new Set(projects.map(({ list }) => list.id)), broken = new Set(unread.map((p) => p.slice(0, -PROJECT.length)));
   const gone = contents.flatMap(({ folder, list }) => array(list.projects).filter((/** @type {any} */ p) => object(p) && !there.has(p.id) && !broken.has(`${folder}${p.folder}/`))
     .map((/** @type {any} */ p) => text(p.name) || text(p.folder) || 'a project'));
-  return { pictures: parentsFirst(pictures), annotations, missing, gone, unread };
+  return { pictures: parentsFirst(pictures), annotations, missing, gone, unread, extras };
+}
+
+/**
+ * Presets and palettes, wherever their folder is. What is no preset is sorted out when they are added (`cleanPresets`).
+ * @param {Awaited<ReturnType<typeof readZip>>} files @param {(path: string) => Promise<any>} json @param {string[]} unread gets the damaged ones @returns {Promise<Extras>}
+ */
+async function openExtras(files, json, unread) {
+  /** @type {Extras} */ const out = { presets: null, palettes: [], missing: {} };
+  for (const path of files.keys()) {
+    const [name, folder = ''] = path.split('/').reverse(), inside = path.slice(0, -name.length);
+    const ofPalettes = folder === PALETTES && /\.json$/i.test(name) && !files.has(inside + PROJECT); // a project of an older backup can have this name
+    if (!ofPalettes && name !== PRESETS) continue;
+    try {
+      const data = await json(path);
+      if (!ofPalettes) { if (isPresets(data)) out.presets = out.presets ? { ...data, defaults: [...array(out.presets.defaults), ...array(data.defaults)], presets: [...out.presets.presets, ...data.presets] } : data; }
+      else if (name !== TICKS) out.palettes.push(parsePalette(JSON.stringify(data)));
+      else for (const [id, codes] of Object.entries(object(data?.missing) || {})) if (Array.isArray(codes)) out.missing[id] = codes.filter((c) => typeof c === 'string');
+    } catch { unread.push(path); }
+  }
+  return out;
 }
 
 // ==========================================================================

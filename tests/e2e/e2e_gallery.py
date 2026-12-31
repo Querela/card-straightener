@@ -8,11 +8,12 @@ Run:          uv run --group e2e tests/e2e/e2e_gallery.py [--shots DIR]
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from page_clock import follow_page
-from playwright.sync_api import Page, TimeoutError as PlaywrightTimeout, sync_playwright
+from playwright.sync_api import Locator, Page, TimeoutError as PlaywrightTimeout, sync_playwright
 from static_server import StaticServer
 
 results: dict[str, bool] = {}
@@ -28,6 +29,15 @@ def says(page: Page, section: str, text: str) -> bool:
     """Until the demo of a section reports `text`."""
     try:
         page.locator(f'#{section} [data-role="report"]', has_text=text).wait_for(timeout=5000)
+        return True
+    except PlaywrightTimeout:
+        return False
+
+
+def says_in(found: Locator) -> bool:
+    """Until it is there."""
+    try:
+        found.first.wait_for(timeout=5000)
         return True
     except PlaywrightTimeout:
         return False
@@ -69,6 +79,20 @@ def layout(browser, page: Page, url: str) -> None:
     check("layout: undo, and the setting follows", app.input_value('[name="border"]') == "50" and app.inner_text('output[for="field-border"]') == "50 px")
     app.click('[data-reset="border"]')
     check("layout: the setting can be reset", app.input_value('[name="border"]') == "40" and not app.locator('[data-reset="border"]').is_visible())
+    app.click('[data-action="thicker"]')
+    app.keyboard.press("r")
+    app.click('dialog[open] [data-panel-action="save"]')
+    check("layout: presets, without a choice for an app that has only settings", app.locator('dialog[open] input[type="checkbox"]').count() == 0)
+    app.fill('dialog[open] [name="name"]', "Fifty")
+    app.click('dialog[open] [value="ok"]')
+    app.locator("dialog[open] .presets__use").wait_for()
+    app.click('dialog[open] [data-panel-action="built-in"]')
+    app.locator(".toast", has_text="Applied Wide").wait_for()
+    wide = app.input_value('[name="border"]')
+    app.keyboard.press("r")
+    app.locator("dialog[open] .presets__row", has_text="Fifty").locator('[data-panel-action="apply"]').click()
+    app.locator(".toast", has_text="Applied Fifty").wait_for()
+    check("layout: presets are applied, and nothing is kept in the browser", [wide, app.input_value('[name="border"]')] == ["100", "50"] and app.evaluate("() => localStorage.getItem('cs.presets')") is None, wide)
     app.keyboard.press("?")
     check("layout: the help opens", app.locator("dialog[open]").count() == 1)
     app.keyboard.press("Escape")
@@ -123,6 +147,162 @@ def follows(browser, url: str) -> None:
     page.close()
 
 
+def presets_at_start(browser, url: str) -> None:
+    """Every app starts with a preset that was saved earlier: the list is there before the app has its settings."""
+    entry = {"description": "", "created": "2026-12-31T10:00:00.000Z", "updated": "2026-12-31T10:00:00.000Z", "settings": {}, "view": {}}
+    data = {"format": 1, "defaults": [], "presets": [{**entry, "id": f"preset-{app}", "app": app, "name": f"Mine {app}"} for app in ("picker", "bleed", "lineart", "info")]}
+    for app in ("picker", "bleed", "lineart", "info"):
+        context = browser.new_context(viewport={"width": 1280, "height": 760})
+        context.add_init_script(f"localStorage.setItem('cs.presets', {json.dumps(json.dumps(data))})")
+        page, broken = context.new_page(), []
+        page.on("pageerror", lambda e, broken=broken: broken.append(str(e)))
+        page.goto(f"{url}{app}.html")
+        button = page.locator('[data-action="presets"]')
+        button.hover()
+        title = button.get_attribute("title") or ""
+        button.click()
+        name = page.locator("dialog[open] .presets__name", has_text=f"Mine {app}")
+        try:
+            name.wait_for(timeout=10_000)
+        except Exception:  # noqa: BLE001 - the check says so
+            pass
+        check(f"presets: {app} starts with a saved preset", not broken and name.count() == 1 and f"In use: Mine {app}" in title, f"{title} {broken}")
+        context.close()
+
+
+def presets(browser, url: str, shots: Path | None) -> None:
+    """The window with the presets of an app, with the example of the gallery."""
+    page = browser.new_page(viewport={"width": 1280, "height": 760})
+    follow_page(page)
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(url + "components.html")
+    page.wait_for_function("() => window.CS && CS.gallery")
+    window, menu = page.locator("dialog[open] .presets"), page.locator("dialog[open] .combo-button__menu:not([hidden])")
+    row = lambda name: window.locator(".presets__row", has=page.locator(".presets__name", has_text=name))  # noqa: E731
+    note = lambda text: says_in(window.locator(".presets__note", has_text=text))  # noqa: E731
+    values = lambda: [page.input_value('#presets [name="border"]'), page.input_value('#presets [name="colour"]'), page.is_checked('#presets [name="grid"]')]  # noqa: E731
+
+    def keep(name: str, view: bool = False, settings: bool = True) -> None:
+        window.locator('[data-panel-action="save"]').click()
+        page.fill('dialog[open] [name="name"]', name)
+        page.set_checked('dialog[open] [name="settings"]', settings)
+        page.set_checked('dialog[open] [name="view"]', view)
+        page.click('dialog[open] [value="ok"]')
+
+    # saving
+    page.click("#presets [data-presets]")
+    check("presets: an empty list says what a preset is for", "keeps the settings under a name" in window.inner_text())
+    page.keyboard.press("Escape")
+    page.fill('#presets [name="border"]', "9")
+    page.check('#presets [name="grid"]')
+    page.click("#presets [data-presets]")
+    window.locator('[data-panel-action="save"]').click()
+    check("presets: the name has the focus", page.evaluate("() => document.activeElement.name") == "name")
+    page.click('dialog[open] [value="ok"]')
+    check("presets: it needs a name", page.locator("dialog[open]", has_text="It needs a name.").count() == 1)
+    page.keyboard.press("Escape")
+    window.locator('[data-panel-action="save"]').wait_for()
+    keep("Calm", view=True)
+    check("presets: a saved one is in use, unfolded with what it changes", note("Saved Calm") and row("Calm").locator(".presets__use").count() == 1
+          and "4 px" in row("Calm").inner_text() and "9 px" in row("Calm").inner_text() and "Look" not in row("Calm").inner_text(), window.inner_text())
+    row("Calm").locator('[data-panel-action="values"]').click()
+    check("presets: all values on request, and the focus stays", "Look" in row("Calm").inner_text() and page.evaluate("() => document.activeElement.dataset.panelAction") == "values")
+    window.locator('[data-panel-action="save"]').click()
+    page.fill('dialog[open] [name="name"]', "calm")
+    page.click('dialog[open] [value="ok"]')
+    check("presets: each name once", page.locator("dialog[open]", has_text="a preset with this name").count() == 1)
+    page.keyboard.press("Escape")
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=shots / "presets.png")
+
+    # applying
+    window.locator('[data-panel-action="reset"]').click()
+    check("presets: Reset all closes the window and leaves the view", says(page, "presets", "Set: all settings reset") and values() == ["4", "black", True] and window.count() == 0, str(values()))
+    page.uncheck('#presets [name="grid"]')
+    page.fill('#presets [name="colour"]', "red")
+    page.click("#presets [data-presets]")
+    row("Calm").locator('[data-panel-action="fold"]').click()
+    lines = [row(n).inner_text() for n in ("Calm", "Wide")]
+    check("presets: a folded row says how many values are different now", "3 different now" in lines[0] and "Border" not in lines[0] and "1 different now" in lines[1], str(lines))
+    if shots:
+        page.screenshot(path=shots / "presets-folded.png")
+    row("Calm").locator('[data-panel-action="fold"]').click()
+    row("Calm").locator('[data-panel-action="how"]').click()
+    check("presets: the parts to apply, in the open window", menu.locator('[data-value]').count() == 4 and "Only the 1 changed setting" in menu.inner_text(), menu.inner_text())
+    texts = [e.inner_text() for e in menu.locator("[data-value]").all()]
+    counts = ["Changes 3 values now", "Changes 1 value now", "Changes 2 values now", "Changes 1 value now"]
+    check("presets: each says how many values it changes now", all(c in t for c, t in zip(counts, texts, strict=True)), str(texts))
+    if shots:
+        page.screenshot(path=shots / "presets-apply.png")
+    page.keyboard.press("Escape")
+    check("presets: Escape closes only the list", menu.count() == 0 and window.count() == 1)
+    marks = row("Calm").locator(".presets__now").all_inner_texts()
+    check("presets: how many values are different, also those not listed", marks == ["3 different now", "1 of the 3 different now only under Show all values", "now 4 px", "now off"], str(marks))
+    row("Calm").locator('[data-panel-action="values"]').click()
+    marks = row("Calm").locator(".presets__now").all_inner_texts()
+    check("presets: with all values, each current one that is another", marks == ["3 different now", "now 4 px", "now red", "now off"], str(marks))
+    row("Calm").locator('[data-panel-action="how"]').click()
+    menu.locator('[data-value="changed"]').click()
+    check("presets: only what is changed, over the other settings", says(page, "presets", "Set: changes of preset Calm") and values() == ["9", "red", False], str(values()))
+    page.click('.toast--actions .toast__button >> nth=-1')
+    check("presets: Undo in the message", says(page, "presets", "Set: earlier settings") and values() == ["4", "red", False], str(values()))
+    page.click("#presets [data-presets]")
+    row("Calm").locator('[data-panel-action="apply"]').click()
+    check("presets: Apply takes everything", says(page, "presets", "Set: preset Calm") and values() == ["9", "black", True], str(values()))
+    page.click("#presets [data-presets]")
+    row("Calm").locator('[data-panel-action="how"]').click()
+    check("presets: nothing to change once it is applied", menu.inner_text().count("Changes nothing now") == 4 and row("Calm").locator(".presets__now").count() == 0, menu.inner_text())
+    page.keyboard.press("Escape")
+    row("Wide").locator('[data-panel-action="built-in"]').click()
+    check("presets: a built-in one", says(page, "presets", "Set: preset Wide") and values() == ["12", "black", True], str(values()))
+
+    # changing the list
+    page.click("#presets [data-presets]")
+    keep("Only a grid", view=True, settings=False)
+    check("presets: one with only the view", note("Saved Only a grid") and "only the view" in row("Only a grid").inner_text() and row("Only a grid").locator('[data-panel-action="how"]').count() == 0)
+    row("Calm").locator('[data-panel-action="more"]').click()
+    menu.locator('[data-value="remove"]').click()
+    check("presets: delete", note("Deleted Calm") and row("Calm").count() == 0)
+    window.locator('[data-panel-action="undo"]').click()
+    row("Calm").wait_for()
+    check("presets: and undo", "1 changed" in row("Calm").inner_text(), window.inner_text())
+    row("Calm").locator('[data-panel-action="more"]').click()
+    menu.locator('[data-value="rename"]').click()
+    page.fill('dialog[open] [name="name"]', "Quiet <b>")
+    page.fill('dialog[open] [name="description"]', "For old cards")
+    page.click('dialog[open] [value="ok"]')
+    row("Quiet <b>").wait_for()
+    check("presets: rename and describe", row("Quiet <b>").count() == 1 and row("Calm").count() == 0)
+    row("Quiet <b>").locator('[data-panel-action="more"]').click()
+    menu.locator('[data-value="update"]').click()
+    check("presets: update with the current settings", note("has the current settings now") and row("Quiet <b>").locator(".presets__use").count() == 1)
+    row("Quiet <b>").locator('[data-panel-action="more"]').click()
+    with page.expect_download() as got:
+        menu.locator('[data-value="file"]').click()
+    path = got.value.path()
+    check("presets: save as file", got.value.suggested_filename == "Quiet _b_-preset.json", got.value.suggested_filename)
+
+    # files
+    saved = {"name": "copy.json", "mimeType": "application/json", "buffer": path.read_bytes()}
+    page.locator('[data-role="preset-file"]').set_input_files(saved)
+    check("presets: a file with what is here already adds nothing", note("No new presets; one is here already"))
+    page.locator('[data-role="preset-file"]').set_input_files({"name": "other.json", "mimeType": "application/json", "buffer": b'{"a": 1}'})
+    check("presets: a file without presets", note("other.json holds no presets"))
+    row("Quiet <b>").locator('[data-panel-action="more"]').click()
+    menu.locator('[data-value="remove"]').click()
+    note("Deleted")
+    page.locator('[data-role="preset-file"]').set_input_files(saved)
+    check("presets: a file brings one back", note("Added the preset Quiet <b>") and row("Quiet <b>").count() == 1)
+
+    # a phone
+    page.set_viewport_size({"width": 390, "height": 780})
+    check("presets: the window fits a phone", page.evaluate("() => { const d = document.querySelector('dialog[open]'); return d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth; }"))
+    if shots:
+        page.screenshot(path=shots / "presets-phone.png")
+    page.close()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shots", type=Path, default=None, help="write a screenshot to this directory")
@@ -140,6 +320,8 @@ def main() -> int:
 
         layout(browser, page, url)
         follows(browser, url)
+        presets(browser, url, args.shots)
+        presets_at_start(browser, url)
 
         page.click('#combo [data-combo="aid"] [data-role="main"]')
         check("combo button: a click takes the next option", says(page, "combo", "Aid: outside"))

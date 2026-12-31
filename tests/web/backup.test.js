@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 
 import { makeBackup, newerPicks, openBackup } from '../../src/web/lib/backup.js';
+import { mergedPalettes } from '../../src/web/lib/palettes.js';
+import { cleanPresets } from '../../src/web/lib/presets.js';
 import { createZip, readZip } from '../../src/web/lib/zip.js';
+import { describeModels } from '../../src/web/detect/setup.js';
 
 const QUAD = [[0, 0], [63, 0], [63, 88], [0, 88]];
 const id = (/** @type {string} */ c) => c.repeat(64);
@@ -143,4 +146,54 @@ test('newerPicks: the newer points win, the same ones are no change', () => {
   assert.equal(newerPicks(mine, { ...theirs, created: '2026-12-28T11:00:00Z' }), 'theirs');
   assert.equal(newerPicks(mine, { ...theirs, created: '2026-12-28T09:00:00Z' }), 'mine');
   assert.equal(newerPicks(mine, theirs), 'mine');
+});
+
+const PRESETS = { format: 1, defaults: [], presets: [{ id: 'preset01', app: 'bleed', name: 'Mine', settings: { all: 3 } }] };
+const PENS = { name: 'My/pens', colors: [{ code: 'A', hex: '112233' }, { code: 'B', hex: '445566' }] };
+const bare = { file, annotations: () => [] };
+
+test('backup: presets, palettes and how the models are set up, with pictures and alone', async () => {
+  const extras = { presets: PRESETS, palettes: [PENS], missing: { 'file:My/pens': ['A'], built: ['X'] }, models: { format: 1 } };
+  const all = await makeBackup([item('a', { name: 'palettes.png' })], { ...bare, extras }), alone = await makeBackup([], { ...bare, extras });
+  assert.deepEqual([...(await readZip(all)).keys()], ['palettes (2)/palettes.png', 'palettes (2)/project.json', 'library.json', 'presets.json', 'palettes/My_pens.json', 'palettes/ticks.json', 'models.json']);
+  assert.deepEqual([...(await readZip(alone)).keys()], ['presets.json', 'palettes/My_pens.json', 'palettes/ticks.json', 'models.json']);
+  for (const [zip, pictures] of /** @type {[Blob, number][]} */ ([[all, 1], [alone, 0]])) {
+    const opened = await openBackup(zip);
+    assert.deepEqual([opened.pictures.length, opened.unread.length], [pictures, 0]);
+    assert.equal(cleanPresets(opened.extras.presets).presets[0].name, 'Mine');
+    assert.deepEqual([opened.extras.palettes, opened.extras.missing], [[PENS], extras.missing]);
+  }
+  const plain = await openBackup(await makeBackup([item('a')], bare));
+  assert.deepEqual(plain.extras, { presets: null, palettes: [], missing: {} });
+  await assert.rejects(openBackup(await makeBackup([], bare)), /holds no library/);
+});
+
+test('backup: damaged presets and palettes do not stop the rest', async () => {
+  const zip = createZip();
+  await zip.add('presets.json', new Blob(['{']));
+  await zip.add('palettes/bad.json', new Blob(['{}']));
+  await zip.add('palettes/good.json', new Blob([JSON.stringify(PENS)]));
+  await zip.add('palettes/ticks.json', new Blob([JSON.stringify({ missing: { x: ['A', 4], y: 'B' } })]));
+  const opened = await openBackup(zip.finish());
+  assert.deepEqual(opened.unread, ['presets.json', 'palettes/bad.json']);
+  assert.deepEqual([opened.extras.palettes.length, opened.extras.missing], [1, { x: ['A'] }]);
+});
+
+test('palettes of a backup: nothing here is replaced, twice is once', () => {
+  const other = { ...PENS, colors: [{ code: 'Z', hex: '000000' }] }, here = { loaded: [{ ...other, id: 'file:My/pens' }], missing: { built: ['Y'] } };
+  const once = mergedPalettes(here, { palettes: [PENS], missing: { 'file:My/pens': ['A'], built: ['X'] } });
+  assert.deepEqual([once.added, once.known, once.ticks], [['My/pens (2)'], 0, 1]);
+  assert.deepEqual(once.kept.missing, { built: ['Y'], 'file:My/pens (2)': ['A'] }); // own ticks stay, those of the renamed one go along
+  const twice = mergedPalettes(once.kept, { palettes: [PENS], missing: { 'file:My/pens': ['A'] } });
+  assert.deepEqual([twice.added, twice.known, twice.ticks, twice.kept], [[], 1, 0, once.kept]);
+  assert.equal(here.loaded.length, 1);
+});
+
+test('models of a backup: what is downloaded and switched on, by app; without a manifest only the switches', () => {
+  const model = (/** @type {string} */ name, /** @type {string[]} */ uses) => ({ name, uses, files: [{ path: name, sha256: `${name}-hash` }] });
+  const manifest = /** @type {any} */ ({ models: [model('edges', ['detection', 'lineart']), model('ocr', ['lineart'])] }), now = new Date(0);
+  const setup = describeModels(manifest, { edges: 'complete' }, { picker: { edges: false }, lineart: { ocr: 'x' } }, { version: '1.0', now });
+  assert.deepEqual(setup, { format: 1, version: '1.0', saved: now.toISOString(),
+    downloaded: { edges: { state: 'complete', sha256: ['edges-hash'] }, ocr: { state: 'missing', sha256: ['ocr-hash'] } }, enabled: { picker: { edges: false }, lineart: { edges: true, ocr: true }, info: {} } });
+  assert.deepEqual(describeModels(null, {}, { info: { print: false } }, { now }), { format: 1, saved: now.toISOString(), enabled: { picker: {}, lineart: {}, info: { print: false } } });
 });

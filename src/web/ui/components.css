@@ -978,6 +978,14 @@
     gap: 3px;
   }
 
+  /* a long name gives way, so that the last buttons stay in view; the group must be out of its way, as only parts of the toolbar shrink */
+  .toolbar__group:has(> .toolbar__file) { display: contents; }
+
+  .toolbar__file:not(:empty) {
+    flex: 0 1 auto;
+    min-width: 0; /* down to nothing: in line art with a long view name and Mirror every px is needed at 1280 px */
+  }
+
   .backend-group__label {
     display: none;
   }
@@ -1914,4 +1922,123 @@
 /* flat cards: the lengths have mm, too */
 .measure-panel--card .measure-panel__readout {
   width: 26em;
+}
+
+/* ==========================================================================
+   Block: presets, preset-form — the window with the presets of an app (ui/presets.js)
+   ========================================================================== */
+
+.presets { width: min(668px, calc(96vw - 2 * var(--space-4) - 2px)); }
+
+.presets__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.presets__tools > :last-child { margin-left: auto; }
+
+/* its line is always there, so that nothing moves when a message comes */
+.presets__note {
+  min-height: 20px;
+  margin: var(--space-2) 0;
+  font-size: var(--text-m);
+}
+
+.presets__note--error { color: var(--color-warn); }
+.presets__empty { margin: 0 0 var(--space-3); color: var(--color-muted); }
+
+.presets__heading {
+  margin: var(--space-3) 0 6px;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.presets__heading span { font-size: var(--text-s); font-weight: 400; letter-spacing: 0; text-transform: none; }
+.presets__note + .presets__heading { margin-top: 0; }
+
+.presets__list { margin: 0; padding: 0; list-style: none; }
+
+.presets__row {
+  margin-bottom: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.presets__row--open { border-color: var(--color-muted); }
+
+.presets__line {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: 5px;
+}
+
+.presets__fold {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 var(--space-1) 0 22px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  cursor: pointer;
+  text-align: left;
+  position: relative;
+}
+
+.presets__fold:hover { background: var(--color-surface-2); }
+.presets__arrow { position: absolute; top: 8px; left: var(--space-1); color: var(--color-muted); }
+.presets__name { max-width: 100%; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.presets__use {
+  padding: 0 7px;
+  border: 1px solid var(--color-ok);
+  border-radius: 9px;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.presets__count { color: var(--color-muted); font-size: var(--text-s); white-space: nowrap; }
+.presets__buttons { display: flex; flex: none; gap: var(--space-2); }
+.presets__body { padding: 2px var(--space-3) 10px 31px; }
+.presets__text { margin: 0 0 2px; white-space: pre-line; }
+.presets__meta { margin: 0 0 var(--space-2); color: var(--color-muted); font-size: var(--text-s); }
+
+.presets__values { width: 100%; margin-bottom: 6px; border-collapse: collapse; font-size: var(--text-m); }
+.presets__values :is(th, td) { padding: 2px var(--space-2) 2px 0; text-align: left; vertical-align: top; }
+/* the settings of the result above, what is only shown below */
+.presets__values tbody + tbody { border-top: 1px solid var(--color-border); }
+.presets__values tbody:not(:last-child) > :last-child > * { padding-bottom: 6px; }
+.presets__values tbody + tbody > :first-child > * { padding-top: 6px; }
+.presets__values th { width: 112px; color: var(--color-muted); font-weight: 400; }
+.presets__values td:last-child { width: 210px; }
+.presets__from { color: var(--color-muted); }
+.presets__now { display: inline-block; color: var(--color-warn); font-size: var(--text-s); }
+
+.preset-form__field { display: block; color: var(--color-muted); font-size: var(--text-m); }
+.preset-form__field .dialog__input { margin: var(--space-1) 0 var(--space-3); font-size: var(--text-l); }
+
+.preset-form__check {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 0 6px;
+  margin-bottom: var(--space-2);
+}
+
+.preset-form__check input { margin: 3px 0 0; }
+.preset-form__check small { grid-column: 2; color: var(--color-muted); font-size: var(--text-s); }
+
+@media (max-width: 800px) {
+  .presets__body { padding-left: var(--space-3); }
+  .presets__values th { width: 76px; }
+  .presets__values td:last-child { width: 118px; }
 }

@@ -23,6 +23,8 @@ import { createImageMinimap, createViewer } from './viewer.js';
 import { createLayerPanel } from './layers.js';
 import { createEdgeGridPanel } from './edgegrid.js';
 import { createDetection } from './detection.js';
+import { cleanParts, PRESET_DEFAULTS, SETTING_FIELDS, TOGETHER, VIEW_FIELDS, viewActions, viewOf } from './settings.js';
+import { createPresets } from '../ui/presets.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
 import { BUTTON_KEYS } from './keyhints.js';
 import { isImageFile, isJSONFile } from '../lib/share.js';
@@ -169,6 +171,35 @@ $('.info-panel').addEventListener('click', (/** @type {Event} */ e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
   if (el) onAction(/** @type {string} */ (el.dataset.action), el, el.dataset.value);
 });
+
+const presets = createPresets($('[data-action="presets"]'), {
+  app: 'picker', name: 'Corner picker', dialog, toasts, fields: SETTING_FIELDS, viewFields: VIEW_FIELDS, together: TOGETHER, defaults: PRESET_DEFAULTS,
+  current: () => ({ settings: { cards: need(det).lookForCards, official: need(det).official, occlusion: need(det).occlusion, ...preview.choices() }, view: viewOf(store.getState()) }),
+  clean: cleanParts, apply: applyPreset, maker: () => maker('picker'),
+  shown: 'Lines, aid, live preview, hidden points and lines, which cards', left: 'Points and guides belong to this picture and are not saved. Optional models are not either, as they need a download.',
+});
+
+/**
+ * Settings and view of a preset; the points stay as they are. A setting of the detection that a shown result depends on runs it again, once for all of them.
+ * @param {import('../lib/presets.js').Parts} parts
+ */
+function applyPreset({ settings, view }) {
+  if (settings) {
+    const d = need(det), { hint, image } = store.getState();
+    const look = d.lookForCards !== settings.cards, official = d.official !== settings.official, occlusion = d.occlusion !== settings.occlusion;
+    d.lookForCards = settings.cards;
+    d.official = settings.official;
+    d.occlusion = settings.occlusion;
+    store.dispatch({ type: 'setCards', look: settings.cards });
+    store.dispatch({ type: 'setDetect', detect: { official: settings.official } });
+    if (occlusion) settingsChanged();
+    if (image && hint && (official || (look && !hint.error))) void detectAgain(); // as with the switches in the Info tab
+    preview.setFields(settings);
+    edgeGrid.update();
+  }
+  if (view) for (const action of viewActions(store.getState(), view)) store.dispatch(action);
+  mini.update();
+}
 
 /** The settings of the browser detection changed (models, occlusion): the open picture's result is from
  * before, so Detect is highlighted (it runs only when asked). */
@@ -592,8 +623,9 @@ async function importPicks(file) {
   toasts.show(`${choice === 'add' ? 'Added' : 'Imported'} ${what} from ${file.name}.`, 'ok');
 }
 
-/** Open an image and/or import a corner file (both may come in one drop). @param {File[]} files */
-async function openFiles(files) {
+/** Open an image and/or import a corner file (both may come in one drop); presets go into their list. @param {File[]} dropped */
+async function openFiles(dropped) {
+  const files = await presets.takeFiles(dropped);
   const image = files.find(isImageFile);
   if (image) forgetItem();
   const json = files.find(isJSONFile);

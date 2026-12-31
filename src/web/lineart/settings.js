@@ -217,8 +217,11 @@ export function fromRecord(data, own) {
   return { settings, left: own ? '' : [marks.length ? 'the marks' : '', frame ? 'the frame' : ''].filter(Boolean).join(' and ') };
 }
 
+/** The settings that a preset of the panel sets. @param {string} name @returns {Settings} */
+export const presetSettings = (name) => Object.fromEntries(PRESET_KEYS.map((k) => [k, PRESETS[name][k] ?? DEFAULTS[k]]));
+
 /** @param {Settings} s @param {string} name */
-export const withPreset = (s, name) => ({ ...s, ...Object.fromEntries(PRESET_KEYS.map((k) => [k, PRESETS[name][k] ?? DEFAULTS[k]])) });
+export const withPreset = (s, name) => ({ ...s, ...presetSettings(name) });
 
 /** The preset these settings match, null for none. @param {Settings} s */
 export const presetOf = (s) => Object.keys(PRESETS).find((p) => PRESET_KEYS.every((k) => s[k] === (PRESETS[p][k] ?? DEFAULTS[k]))) || null;

@@ -69,6 +69,8 @@ Results on random cards of all eras (`lab/icons/rarity.py test`): 600 px images 
 
 `src/web/info.html` runs the same Python code, on the backend (`POST /api/info`) or in the browser (`browser.info`, Pyodide, no model needed), and gives the same values; [e2e_info.py](../tests/e2e/e2e_info.py) compares them. A dot tells how clear a match is: green from a similarity of 0.7, amber below (`CLEAR` in [values.js](../src/web/info/values.js)); era and category have no such number. The border is the rim outside its box, every other entry is what lies in its box. *Line width* scales the lines of the drawing, as in the picker.
 
+*Presets* (the sliders in the toolbar, `R`) keep what is shown under a name: line width, labels, hidden boxes and groups, *Side by side* and its loupe. They change neither corrections nor the permissions for TCGdex and malie.io ([library.md](library.md#presets)).
+
 ### Correcting the boxes
 
 *Edit* changes what a click does: it selects a box, which can then be moved, resized or removed, and missing ones can be added. The page keeps only the corrections, as a list of boxes by name (`layout`, `border`, `type`, `stamp:2`, `text:hp` …; null for a removed one), and lays them over the record ([edits.js](../src/web/info/edits.js)). So the list, the labels and both saved files follow from one place, and the recognised box stays known. The undo history holds these lists; the browser keeps them for the last 50 pictures, by their SHA-256.

@@ -39,9 +39,10 @@ const LAYOUTS = [
   { value: 'originals', label: 'Originals', title: 'Only the originals, with a count of what was made from them' },
 ];
 const BACKUPS = [
-  { value: 'all', label: 'Save all', title: 'Every picture with its notes, points and results in one ZIP file' },
+  { value: 'all', label: 'Save all', title: 'Every picture with its notes, points and results in one ZIP file, with your presets and palettes' },
   { value: 'project', label: 'Save the project', title: 'The same, only for the project of the chosen picture' },
-  { value: 'load', label: 'Load…', title: 'Add the pictures of a backup. What is here stays' },
+  { value: 'presets', label: 'Save presets and palettes', title: 'The presets of all apps and your own palettes of pens, without a picture' },
+  { value: 'load', label: 'Load…', title: 'Add what is in a backup, or in a file with presets. What is here stays' },
 ];
 /** @type {import('../lib/keyhints.js').ButtonKey[]} */
 const KEYS = [
@@ -127,15 +128,16 @@ const showCombo = createComboButton($('[data-combo="groups"]'), { label: 'Show',
 const layoutCombo = createComboButton($('[data-combo="layout"]'), { label: 'View', key: 'V', options: LAYOUTS, onSelect: (v) => { keep({ layout: v }); flipped.clear(); render(); chooseVisible(); } });
 const orderCombo = createComboButton($('[data-combo="order"]'), { label: 'Order', key: 'O', options: ORDERS, onSelect: (v) => { keep({ order: v }); render(); } });
 const backup = createBackup({ library: () => library, toasts, version: () => about?.version, undoMs: UNDO_MS, refresh, busy: (text) => { adding = text; render(); } });
-const backupCombo = createComboButton($('[data-combo="backup"]'), { label: 'Backup', key: 'B', split: true, more: 'one project, or loading', options: BACKUPS, onSelect: (v) => {
+const backupCombo = createComboButton($('[data-combo="backup"]'), { label: 'Backup', key: 'B', split: true, more: 'one project, only the presets, or loading', options: BACKUPS, onSelect: (v) => {
   if (v === 'load') $('[data-role="backup-file"]').click();
-  else if (v === 'all') saveBackup(projects);
-  else if (chosen) saveBackup(projects.filter((p) => p === find(chosen)?.project));
+  else if (v === 'all') saveBackup();
+  else if (v === 'presets') queue = queue.then(() => backup.saveExtras()).catch(failed);
+  else if (chosen && find(chosen)) saveBackup(find(chosen)?.project);
   else toasts.show('Click a picture of the project first', 'info');
 } });
-/** @param {Project[]} which one: named after it */
-function saveBackup(which) {
-  queue = queue.then(() => backup.save(which.flatMap((p) => p.items), which.length === 1 ? which[0].head.name : undefined)).catch(failed);
+/** @param {Project} [one] only this project, and the file is named after it */
+function saveBackup(one) {
+  queue = queue.then(() => backup.save((one ? [one] : projects).flatMap((p) => p.items), one?.head.name)).catch(failed);
 }
 const side = createSidePanel($('[data-role="side"]'), () => {});
 /** @type {Map<string, number>} how far each project is scrolled sideways */ let places = new Map();
@@ -237,7 +239,7 @@ function chooseVisible() {
 async function add(all) {
   if (!library) return;
   for (const file of all.filter(isZipFile)) await backup.load(file);
-  all = all.filter((f) => !isZipFile(f));
+  all = await backup.loadPresets(all.filter((f) => !isZipFile(f)));
   if (!all.length) return;
   const files = all.filter(isImageFile), { records, names, unusable } = await readRecords(all.filter((f) => !isImageFile(f)));
   /** @type {{name: string, sha256: string}[]} */ const fresh = [];
@@ -312,7 +314,7 @@ const menu = createObjectMenu('project', 'Project', (id) => {
 }, (id, value) => {
   const project = projects.find((p) => p.id === id);
   if (!project) return;
-  if (value === 'backup') { saveBackup([project]); return; }
+  if (value === 'backup') { saveBackup(project); return; }
   if (value === 'remove') { remove(project.items.map((i) => i.id), `Removed ${project.head.name}`).catch(failed); return; }
   library?.project(id, { group: /** @type {import('../lib/library.js').Group} */ (value.slice('group:'.length)) || null }).catch(failed);
 });
@@ -338,7 +340,8 @@ function helpHTML() {
     <li>An update only replaces the newest version, and only if nothing was made from it. If you change an earlier one, or one with further results, it stays, and the change becomes a new version with the next number.</li>
     <li>The icons on the border of a picture are the apps that have saved points or corrections for it, or that attached JSON is for.</li>
     <li>The library belongs to this browser and this address. Clearing the data of the browser removes it, so save a <i>Backup</i> of what you cannot lose. It is a ZIP file with the pictures and the JSON of the apps in folders.</li>
-    <li><i>Backup: Load…</i> adds its pictures, also in another browser or on another device. Nothing here is replaced; the newer points count, the others are a choice in the corner picker. You can also unpack a backup and delete or add folders of projects before you load it.</li></ul></div>
+    <li><i>Backup: Load…</i> adds its pictures, also in another browser or on another device. Nothing here is replaced; the newer points count, the others are a choice in the corner picker. You can also unpack a backup and delete or add folders of projects before you load it.</li>
+    <li>A full backup also has your presets of all apps and your own palettes of pens; <i>Backup: Save presets and palettes</i> saves only those. <i>Load…</i> takes either, and a single preset file.</li></ul></div>
     <div class="help__column"><h3 class="help__heading">Groups</h3><ul class="help__list help__list--plain">${entries('groups', SHOWN)}</ul>
     <p>The group follows from what was done. The ⋮ of a project puts it into another one.</p>
     <h3 class="help__heading">View</h3><ul class="help__list help__list--plain">${entries('layout', LAYOUTS)}<li>▸ and ▾ on a project do the same for this one alone</li></ul>
@@ -391,7 +394,7 @@ acceptFiles($('[data-role="drop-area"]'), $('[data-role="file"]'), (files) => { 
 $('[data-role="backup-file"]').addEventListener('change', (/** @type {Event} */ e) => {
   const input = /** @type {HTMLInputElement} */ (e.target), files = [...(input.files || [])];
   input.value = ''; // the same file can be chosen again
-  queue = queue.then(async () => { for (const file of files) await backup.load(file); }).catch(failed);
+  queue = queue.then(async () => { for (const file of await backup.loadPresets(files)) await backup.load(file); }).catch(failed);
 });
 $('[data-role="search"]').addEventListener('input', (/** @type {Event} */ e) => { search = /** @type {HTMLInputElement} */ (e.target).value; render(); });
 

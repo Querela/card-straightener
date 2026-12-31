@@ -8,6 +8,8 @@ Not part of the pytest suite. Sections (all by default, the ones that can run):
 - analysis: the mode Analysis, and Save: Picture as shown.
 - numbers: colour by numbers, also with the backend: palettes of pens from the backend and from a file, the window
   with a palette, pens that somebody does not own, poor matches, the saved page.
+- settings: as a file and with a kept drawing.
+- presets: named presets (plan 50).
 - measuring: the measuring tools (plan 36): both pictures of Side by side, a part of the card, no marks while measuring.
 - static: the build on a plain server, computing in the browser. The question before the download, the
   drawing (compared with Python and the same models), SVG, the models dialog. Needs
@@ -20,6 +22,7 @@ Run:          uv run --group e2e tests/e2e/e2e_lineart.py [--synthetic | --image
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import socket
@@ -495,6 +498,98 @@ def settings(page: Page, url: str, image: Path, shots: Path | None) -> None:
     menu = page.locator('.combo-button__menu[data-combo="continue"]')
     menu.wait_for(state="visible")
     check("settings: it is in the library already", "Already there, unchanged" in menu.inner_text(), menu.inner_text())
+
+
+def presets(page: Page, url: str, image: Path, shots: Path | None) -> None:
+    """Named presets: what they hold and leave alone, one step of undo, stacking, pens, a file. The window itself is checked with the gallery."""
+    window, menu = page.locator("dialog[open] .presets"), page.locator("dialog[open] .combo-button__menu:not([hidden])")
+    row = lambda name: window.locator(".presets__row", has=page.locator(".presets__name", has_text=name))  # noqa: E731
+    says = lambda text: page.locator(".toast", has_text=text).last.wait_for(timeout=30_000) is None  # noqa: E731
+
+    def keep(name: str, view: bool = False) -> None:
+        page.keyboard.press("r")
+        window.locator('[data-panel-action="save"]').click()
+        page.fill('dialog[open] [name="name"]', name)
+        page.set_checked('dialog[open] [name="view"]', view)
+        page.click('dialog[open] [value="ok"]')
+        row(name).wait_for()
+
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    check("presets: the window opens without a card", page.keyboard.press("r") is None and window.count() == 1 and "Simple" in window.inner_text())
+    page.keyboard.press("Escape")
+    long_name = "a card with a very long name, as phones and shops like to give them.png"
+    page.set_input_files('[data-role="file"]', {"name": long_name, "mimeType": "image/png", "buffer": image.read_bytes()})
+    wait_drawn(page)
+    choose(page, "overlay", "spiral")  # its list stays open, and the button Mirror comes
+    page.keyboard.press("Escape")
+    choose(page, "view", "light")  # the longest labels
+    choose(page, "mirror", "y")
+    fits = page.evaluate("() => { const t = document.querySelector('.toolbar'); return [t.scrollWidth, t.clientWidth, !document.querySelector('[data-combo=mirror]').hidden]; }")
+    check("presets: the toolbar still fits, with a long name, the longest view and Mirror", fits[0] <= fits[1] and fits[2], str(fits))
+    choose(page, "mirror", "off")
+    choose(page, "view", "result")
+
+    if shots:
+        page.locator(".toolbar").screenshot(path=str(shots / "lineart-toolbar.png"))
+
+    # what a preset holds
+    mark, frame = {"kind": "remove", "x": 0.4, "y": 0.4}, [0.1, 0.1, 0.9, 0.6]
+    base = {"app": "lineart", "settings": {"colors": 9, "gap": 3, "window": frame, "marks": [mark]}, "sha256": hashlib.sha256(image.read_bytes()).hexdigest(), "name": long_name, "size": [1, 1], "maker": {}}
+    page.set_input_files('[data-role="file"]', {"name": "mine.json", "mimeType": "application/json", "buffer": json.dumps(base).encode()})
+    wait_drawn(page, "CS.lineart.settings.colors === 9 && CS.lineart.settings.marks.length === 1")
+    choose(page, "view", "colors")
+    keep("Calm", view=True)
+    text = row("Calm").inner_text()
+    check("presets: the row says what is changed", all(t in text for t in ("2 changed", "with view", "in use", "Close gaps", "3 px", "Colours and lines", "Golden spiral")) and "Part of the card" not in text, text)
+    parts = row("Calm").locator(".presets__values tbody")
+    line = parts.last.evaluate("e => getComputedStyle(e).borderTopWidth")
+    check("presets: a line between the settings and what is shown", parts.count() == 2 and "Close gaps" in parts.first.inner_text() and "Golden spiral" in parts.last.inner_text() and line == "1px", line)
+    if shots:
+        page.screenshot(path=str(shots / "lineart-presets.png"))
+
+    # Reset all, and back
+    window.locator('[data-panel-action="reset"]').click()
+    here = "CS.lineart.settings.marks.length === 1 && CS.lineart.settings.window[3] === 0.6"
+    check("presets: Reset all keeps the marks and the frame of the card", wait_drawn(page, f"CS.lineart.settings.colors === 14 && CS.lineart.settings.gap === 6 && {here}"), str(state(page, "settings")))
+    page.keyboard.press("Control+z")
+    check("presets: it is one step of undo", wait_drawn(page, f"CS.lineart.settings.colors === 9 && CS.lineart.settings.gap === 3 && {here}"), str(state(page, "settings")))
+    page.keyboard.press("Control+y")
+    choose(page, "view", "result")
+    page.keyboard.press("r")
+    row("Calm").locator('[data-panel-action="apply"]').click()
+    check("presets: Apply sets the settings and the view, the card keeps its marks and its frame", says("Applied Calm. Undo brings back")
+          and wait_drawn(page, f"CS.lineart.settings.colors === 9 && CS.lineart.view === 'colors' && {here}"), str(state(page, "settings")))
+    page.hover('[data-action="presets"]')
+    check("presets: the tooltip names the one in use", "In use: Calm" in (page.get_attribute('[data-action="presets"]', "title") or ""))
+
+    # one on top of the other: Calm has not changed the detail
+    page.click('[data-preset="simple"]')
+    wait_drawn(page, "CS.lineart.settings.colors === 8")
+    page.keyboard.press("r")
+    row("Calm").locator('[data-panel-action="how"]').click()
+    menu.locator('[data-value="changed"]').click()
+    check("presets: only the changed settings, on top of others", wait_drawn(page, "CS.lineart.settings.colors === 9 && CS.lineart.settings.gap === 3 && CS.lineart.settings.detail_subject === 0 && CS.lineart.settings.min_area === 2400"), str(state(page, "settings")))
+
+    # pens, and a browser that does not have them
+    page.set_input_files('[data-role="palette-file"]', {"name": "own.json", "mimeType": "application/json", "buffer": json.dumps(PALETTE | {"name": "Own pens", "colors": PALETTE["colors"][:3]}).encode()})
+    wait_drawn(page, "CS.lineart.settings.palette === 'file:Own pens' && CS.lineart.legend")
+    keep("With pens")
+    check("presets: the pens are named", "Own pens (3 pens)" in row("With pens").inner_text(), row("With pens").inner_text())
+    row("With pens").locator('[data-panel-action="more"]').click()
+    with page.expect_download() as got:
+        menu.locator('[data-value="file"]').click()
+    data = Path(got.value.path()).read_bytes()
+    page.keyboard.press("Escape")
+    page.evaluate("() => localStorage.clear()")
+    page.goto(url)
+    page.wait_for_selector(".backend-group--connected", timeout=20_000)
+    page.set_input_files('[data-role="file"]', [{"name": image.name, "mimeType": "image/png", "buffer": image.read_bytes()}, {"name": "pens-preset.json", "mimeType": "application/json", "buffer": data}])
+    check("presets: a file dropped with a card goes into the list, and the card opens", says("Added the preset With pens") and wait_drawn(page, "CS.lineart.settings.colors === 14"))
+    page.keyboard.press("r")
+    row("With pens").locator('[data-panel-action="apply"]').click()
+    check("presets: pens that are not here become a palette, and the page by numbers is shown", says("Its pens are here now as the palette Own pens")
+          and wait_drawn(page, "CS.lineart.settings.numbers && CS.lineart.shown === 'numbers' && CS.lineart.legend && CS.lineart.palettes.pens(CS.lineart.settings.palette).length === 3"), str(state(page, "settings")))
 
 
 def sent(page: Page) -> dict:
@@ -1391,7 +1486,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--image", type=Path, default=ROOT / "examples" / "SM9_EN_53.png")
     ap.add_argument("--synthetic", action="store_true", help="use a card made here instead of an example (CI)")
-    ap.add_argument("--sections", nargs="*", choices=("backend", "analysis", "pipette", "shading", "numbers", "settings", "measuring", "static"), default=["backend", "analysis", "pipette", "shading", "numbers", "settings", "measuring", "static"])
+    ap.add_argument("--sections", nargs="*", choices=("backend", "analysis", "pipette", "shading", "numbers", "settings", "presets", "measuring", "static"), default=["backend", "analysis", "pipette", "shading", "numbers", "settings", "presets", "measuring", "static"])
     ap.add_argument("--shots", type=Path, help="write screenshots to this directory")
     args = ap.parse_args()
     if args.shots:
@@ -1415,6 +1510,8 @@ def main() -> int:
             with_backend(browser, numbers_and_pens, args.image, args.shots)
         if "settings" in args.sections:
             with_backend(browser, settings, args.image, args.shots)
+        if "presets" in args.sections:
+            with_backend(browser, presets, args.image, args.shots)
         if "measuring" in args.sections:
             with_backend(browser, measuring, args.image, args.shots)
         if "static" in args.sections:

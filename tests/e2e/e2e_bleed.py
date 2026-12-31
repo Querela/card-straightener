@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import base64
 import io
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -170,6 +171,77 @@ def common(page, args) -> None:
     page.wait_for_url("**/bleed.html")
     page.wait_for_function("() => !!(window.CS && CS.bleedApp)")
     check("the apps lead to each other, and the settings are kept", page.evaluate("() => CS.bleedApp.settings.all") == 7)
+
+
+def presets(browser, url: str, args) -> None:
+    """Named presets: settings as one step of undo, only what is changed with its unit, the view, a file. The window itself is checked with the gallery."""
+    page = browser.new_context(viewport={"width": 1280, "height": 760}).new_page()  # a context: with a second tab
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    follow_page(page)
+    page.goto(url + "bleed.html")
+    page.locator('[data-role="file"]').set_input_files(str(args.image))
+    wait_result(page)
+    window = page.locator("dialog[open] .presets")
+    row = lambda name: window.locator(".presets__row", has=page.locator(".presets__name", has_text=name))  # noqa: E731
+    now = lambda: page.evaluate("() => { const a = CS.bleedApp, s = a.settings; return [s.all, s.unit, s.method, s.inset, a.view, a.guides.join()]; }")  # noqa: E731
+
+    def becomes(name: str, wanted: list) -> None:
+        try:
+            page.wait_for_function("(w) => { const a = CS.bleedApp, s = a.settings; return a.settled && JSON.stringify([s.all, s.unit, s.method, s.inset, a.view, a.guides.join()]) === w; }",
+                                   arg=json.dumps(wanted, separators=(",", ":")), timeout=20_000)
+            check(name, True)
+        except PlaywrightTimeout:
+            check(name, False, str(now()))
+
+    page.locator(".quick-settings__preset", has_text="3 mm").click()
+    set_field(page, "method", "mirror")
+    page.keyboard.press("l")
+    page.keyboard.press("r")
+    window.locator('[data-panel-action="save"]').click()
+    page.fill('dialog[open] [name="name"]', "Shop")
+    page.check('dialog[open] [name="view"]')
+    page.click('dialog[open] [value="ok"]')
+    row("Shop").wait_for()
+    check("presets: what is changed", all(t in row("Shop").inner_text() for t in ("3 changed", "in use", "0.125 in", "3 mm", "inches", "millimetres", "mirror", "none")), row("Shop").inner_text())
+    if args.shots:
+        page.screenshot(path=args.shots / "bleed-presets.png")
+    window.locator('[data-panel-action="reset"]').click()
+    becomes("presets: Reset all sets the settings, not the view", [0.125, "in", "auto", 0, "single", ""])
+    page.keyboard.press("Control+z")
+    becomes("presets: one step of undo", [3, "mm", "mirror", 0, "single", ""])
+    page.keyboard.press("Control+y")
+    page.keyboard.press("l")
+    set_field(page, "inset", "4")
+    page.keyboard.press("Escape")
+    page.locator('[data-action="presets"]').click()
+    row("Shop").locator('[data-panel-action="how"]').click()
+    page.locator('dialog[open] .combo-button__menu:not([hidden]) [data-value="changed"]').click()
+    becomes("presets: only the changed settings, the amount with its unit", [3, "mm", "mirror", 4, "single", "cut,safe"])
+    page.locator('[data-action="presets"]').click()
+    row("Shop").locator('[data-panel-action="apply"]').click()
+    becomes("presets: Apply sets all, with the view", [3, "mm", "mirror", 0, "single", ""])
+    page.locator('[data-action="presets"]').click()
+    row("1/8 in").locator('[data-panel-action="built-in"]').click()
+    becomes("presets: a built-in one leaves the others", [0.125, "in", "mirror", 0, "single", ""])
+
+    # a second tab sees the list, and a file with a preset of another app is kept for it
+    other = page.context.new_page()
+    other.goto(url + "bleed.html")
+    other.locator('[data-action="presets"]').click()
+    other.locator("dialog[open] .presets__name", has_text="Shop").wait_for()
+    data = {"format": 1, "presets": [{"id": "abcdef12", "app": "lineart", "name": "Lines", "settings": {"colors": 9}}]}
+    page.locator('[data-role="file"]').set_input_files({"name": "lines-preset.json", "mimeType": "application/json", "buffer": json.dumps(data).encode()})
+    page.locator(".toast", has_text="Added the preset Lines (in Line art).").wait_for()
+    check("presets: a file with one of another app", page.evaluate("() => JSON.parse(localStorage['cs.presets']).presets.map((p) => p.app).join()") == "bleed,lineart")
+    page.locator('[data-action="presets"]').click()
+    row("Shop").locator('[data-panel-action="more"]').click()
+    page.locator('dialog[open] .combo-button__menu:not([hidden]) [data-value="remove"]').click()
+    try:
+        other.locator("dialog[open] .presets__name", has_text="Shop").wait_for(state="detached", timeout=5000)
+        check("presets: an open window in another tab follows", True)
+    except PlaywrightTimeout:
+        check("presets: an open window in another tab follows", False)
+    page.context.close()
 
 
 def measuring(browser, url: str, args, w: int, h: int) -> None:
@@ -369,6 +441,7 @@ def main() -> int:
         common(page, args)
         measuring(browser, static_url, args, w, img.bgr.shape[0])
         phone(browser, static_url, args)
+        presets(browser, static_url, args)
         browser.close()
 
     check("no console errors", not errors, "; ".join(errors[:3]))

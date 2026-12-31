@@ -22,7 +22,7 @@ const settingsRecord = (app, image, settings, maker, view) => ({ app, maker, ...
  */
 const takenText = ({ from, changed, left }) => `${changed ? `Settings ${from} loaded. Undo brings back yours.` : `The settings ${from} are the same as yours.`}${left ? ` Left out, as they belong to another picture: ${left}.` : ''}`;
 
-/** Why the result may differ from the one that the settings were saved with; '' if there is no reason. @param {SettingsRecord} record @param {Maker} now @param {string} noun "drawing" @param {boolean} [samePicture] see `differences` */
+/** Why the result may differ from the one that the settings were saved with; '' if there is no reason. @param {Pick<SettingsRecord, 'app' | 'maker'>} record @param {Maker} now @param {string} noun "drawing" @param {boolean} [samePicture] see `differences` */
 function warningText(record, now, noun, samePicture = true) {
   const why = differences(record.app, record.maker, now, samePicture);
   return why.length ? `The ${noun} may differ from the one that these settings were saved with: ${why.join('; ')}.` : '';
