@@ -4,7 +4,7 @@
     identity.best.card.name        # "Acerola's Mischief"
     json.dumps(identity.record())
 
-Three small networks give the signs, and a list of about 42,800 cards (`Known`) puts them together:
+Three small networks give the signs, and a list of about 53,700 cards (`Known`) puts them together:
 
 - *Picture:* our own network turns the card into 128 numbers that are alike for cards with the same art. Reprints and
   translations have the same art, so this alone does not tell the printing.

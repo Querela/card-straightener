@@ -135,7 +135,7 @@ New sets need no training to be recognised: their pictures only have to get into
    lab/training/.venv/bin/python lab/training/missing.py
    ```
 
-   The Simplified Chinese cards come from a copy of tcg.mik.moe (`data/tcgmikmoe`), only if it has changed. When TCGdex has these sets, delete `out/training/chinese.json` and leave this out.
+   The Simplified Chinese cards come from a copy of tcg.mik.moe (`data/tcgmikmoe`), only if it has changed. The script stops at a series it does not know (`SERIES`). It reads from the scans how the numbers of a set end (`020/072`), but the reader drops repeated digits: compare the endings it prints for new sets with a card, and enter wrong or missing ones in `PRINTED`. When TCGdex has these sets, delete `out/training/chinese.json` and leave this out.
 
    ```bash
    PYTHONPATH=out/cardcorpus/code/scanner lab/training/.venv/bin/python lab/training/chinese.py
@@ -149,7 +149,7 @@ New sets need no training to be recognised: their pictures only have to get into
    lab/training/.venv/bin/python lab/training/link.py --register
    ```
 
-4. **Measure.** `measure` compares made-up photos of new arts with those of trained ones and says whether training is needed; the results are kept in `updates.jsonl`. `identity_tune.py` repeats the measurement with real photos, which must not get worse.
+4. **Measure.** `measure` compares made-up photos of new arts with those of trained ones and says whether training is needed; the results are kept in `updates.jsonl`. An equal scan with the same name counts as found, as reprints of energies are not linked. `identity_tune.py` repeats the measurement with real photos, which must not get worse.
 
    ```bash
    lab/training/.venv/bin/python lab/training/update.py measure

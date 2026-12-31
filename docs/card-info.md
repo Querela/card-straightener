@@ -94,9 +94,9 @@ For each box it gives the largest difference of a side and the shared area, when
 
 ## Which card it is
 
-[identity.py](../src/card_straightener/identity.py), only with the optional models `identity` and `print` (`card-straightener info --identity`, and the tab *Card* of the page). Three small networks give the signs, and a list of about 40,000 cards puts them together:
+[identity.py](../src/card_straightener/identity.py), only with the optional models `identity` and `print` (`card-straightener info --identity`, and the tab *Card* of the page). Three small networks give the signs, and a list of about 50,000 cards puts them together:
 
-1. **Picture.** Our own network (1.7 MB) turns the card into 128 numbers that are alike for cards with the same art. They are compared with those of 27,000 pictures. Reprints and translations have the same art, so this gives a few printings, not one.
+1. **Picture.** Our own network (1.7 MB) turns the card into 128 numbers that are alike for cards with the same art. They are compared with those of 29,000 pictures. Reprints and translations have the same art, so this gives a few printings, not one.
 2. **Number.** The reader does not have to read freely: it says how well six strips of the lower edge fit to each number that is still possible. A number that is read freely also brings in cards the list has no picture of: if the translated name fits, it is that printing.
 3. **Language.** A classifier looks at name, text and lower edge.
 
@@ -110,6 +110,6 @@ The three are added up, with weights that hardly matter within a factor of three
 
 - *Japanese:* two thirds of the Asian cards have no picture. They are found by the number that was read, if kind, type, stage and language fit and no known name speaks against it.
 - *Korean:* TCGdex has 239 cards. Since Sun & Moon the sets have the codes of the Japanese ones and for Pokémon nearly always their numbers, so a Korean card is named by the Japanese printing, and the page says so. Trainers and energies often have another number (checked with the cards: Premium Power Pro in `M1L` 082, Japanese 081; Jet Energy in `SV8a` 187, Japanese 185). It is certain only if the number was read.
-- *Simplified Chinese:* 9,568 cards come from tcg.mik.moe, until TCGdex has them. The page has no picture of them and shows another printing with the same drawing.
+- *Simplified Chinese:* 13,360 cards come from tcg.mik.moe, until TCGdex has them. The page has no picture of them and shows another printing with the same drawing.
 
 **Pictures** come from TCGdex, and with a switch of its own from malie.io, only for cards TCGdex has no picture of (515 English ones since Scarlet & Violet). Both are off until the user allows them ([card-pictures.js](../src/web/lib/card-pictures.js)).

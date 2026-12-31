@@ -65,7 +65,7 @@ EFFECT = {
     "edges": {"summary": "A learned edge detector that finds clear acrylic stands for the occlusion layer. Needs a browser "
                          "with JavaScript Promise Integration (Chromium); elsewhere the occlusion layer runs without it.",
               "changes_outline": False, "layers": [], "needs_jspi": True},
-    "identity": {"summary": "Recognises the card by its picture, with a list of about 40,000 cards. Without the second one the set is a guess if there are reprints.",
+    "identity": {"summary": "Recognises the card by its picture, with a list of about 50,000 cards. Without the second one the set is a guess if there are reprints.",
                  "changes_outline": False, "layers": []},
     "print": {"summary": "Reads the number and the language, to tell the exact printing. Works only together with the first one.",
               "changes_outline": False, "layers": []},

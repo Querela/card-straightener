@@ -22,6 +22,7 @@ from art_photo import photo
 from art_train import FOLDER, Net, embed, key, load_index, read, save_index, small, weights
 from art_train import cards as pictured
 from gallery import OUT, ROOT, art, cards
+from link import LIMIT, all_names
 
 HISTORY = Path(__file__).with_name("updates.jsonl")
 PHOTOS = 1500  # made-up photos of each kind: a difference of 1 % is clear
@@ -93,7 +94,8 @@ def measure(name: str) -> dict:
         chosen = rng.choice(rows, PHOTOS, replace=len(rows) < PHOTOS)
         made = (photo(read(items[i][1]), lambda: read(items[int(rng.integers(len(items)))][1]), rng) for i in chosen)
         s = embed(net, made, PHOTOS) @ index.T
-        right = arts[s.argmax(1)] == arts[chosen]
+        # Equal scans with the same name count as right: link.py leaves energies apart, so their reprints are arts of their own.
+        right = np.array([arts[j] == arts[i] or bool(index[j] @ index[i] >= LIMIT and all_names(items[j][0]) & all_names(items[i][0])) for i, j in zip(chosen, s.argmax(1))])
         own = np.array([row[arts == arts[i]].max() for row, i in zip(s, chosen)])
         other = np.array([row[arts != arts[i]].max() for row, i in zip(s, chosen)])
         result[kind] = {"arts": len(set(arts[rows])), "right": round(float(right.mean()), 4), "likeness, lowest 5 %": round(float(np.quantile(own, .05)), 3),

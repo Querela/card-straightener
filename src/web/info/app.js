@@ -684,7 +684,7 @@ const HELP = `<div class="help"><div class="help__column">
   <li>Texts are only located, not read, except for the number.</li>
     ${CONTINUE_HELP}</ul></div>
   <div class="help__column"><h3 class="help__heading">Which card it is</h3><ul class="help__list help__list--plain">
-  <li>The tab <i>Card</i> tells the card, its set, number and language. It compares the picture with a list of about 40,000 cards and reads the number. This needs two models, see <i>Optional models…</i> in the menu of the connection dot.</li>
+  <li>The tab <i>Card</i> tells the card, its set, number and language. It compares the picture with a list of about 50,000 cards and reads the number. This needs two models, see <i>Optional models…</i> in the menu of the connection dot.</li>
   <li><i>Possibly custom</i> is a hint and no proof: new sets are missing in the list, and about a third of the cards have no picture there.</li>
   <li><b class="help__button">✓ Confirm</b> keeps your answer for this picture, also without checking the boxes. If the card is wrong, choose another one from the lists.</li>
   <li><i>Load from TCGdex</i> adds pictures of the cards and more data. It is off until you switch it on; only then the page asks tcgdex.net, and never sends your picture. <i>Missing pictures from malie.io</i> fills gaps, and has a switch of its own.</li>

@@ -10,6 +10,7 @@ The translation of a name is learned from the groups: the names their members ha
 import json
 import sys
 from collections import defaultdict
+from collections.abc import Callable
 
 import cv2
 import numpy as np
@@ -49,15 +50,15 @@ def same_rules(a: str, b: str) -> bool:
     return cards()[a]["category"] == cards()[b]["category"] and all(x is None or y is None or x == y for x, y in zip(cards()[a]["rules"], cards()[b]["rules"]))
 
 
-def pairs() -> list[tuple[float, int, int]]:
-    """(likeness, row, row) of pictures with a common name in different groups, only the best partner group of each picture."""
+def pairs(group: Callable[[str], str] = art) -> list[tuple[float, int, int]]:
+    """(likeness, row, row) of pictures with a common name in different groups (`group`: card -> group), only the best partner group of each picture."""
     items, index, names = pictured(), load_index(), translations()
     rows = defaultdict(list)
     for i, (u, _) in enumerate(items):
         if cards()[u]["category"] != "Energy":  # one frame and name for different pictures
             for name in {m for n in all_names(u) for m in names[n]}:
                 rows[name].append(i)
-    arts, out = [art(u) for u, _ in items], []
+    arts, out = [group(u) for u, _ in items], []
     for i, (u, _) in enumerate(items):
         others = [j for j in {j for n in all_names(u) for j in rows[n]} if arts[j] != arts[i]]
         if others:
@@ -89,27 +90,35 @@ def main() -> None:
             band = [p for p in found if a <= p[0] < b]
             sheet([band[i] for i in sorted(rng.permutation(len(band))[:20])], f"links-{a}.png")
         return
-    # 1. The same card if the rules are the same, too. Joined one by one.
-    items, parent, other = pictured(), {}, []
+    # 1. The same card if the rules are the same, too. Joined one by one, and again with the groups made so far until nothing is new: else two equal
+    #    scans only find each other, and not the group both belong to.
+    items, parent, other, rounds = pictured(), {}, {}, 0
 
     def root(a: str) -> str:
         while a in parent:
             a = parent[a]
         return a
 
-    for _, i, j in [p for p in found if p[0] >= LIMIT]:
-        if not same_rules(items[i][0], items[j][0]):
-            other.append((i, j))
-            continue
-        a, b = sorted((root(art(items[i][0])), root(art(items[j][0]))))
-        if a != b:
-            parent[b] = a
+    while True:
+        before, rounds = len(parent), rounds + 1
+        for _, i, j in [p for p in found if p[0] >= LIMIT]:
+            if not same_rules(items[i][0], items[j][0]):
+                other[i, j] = None
+                continue
+            a, b = sorted((root(art(items[i][0])), root(art(items[j][0]))))
+            if a != b:
+                parent[b] = a
+        if len(parent) == before:
+            break
+        found = pairs(lambda uid: root(art(uid)))
     (OUT / "links.json").write_text(json.dumps({a: root(a) for a in parent}))
     # 2. Else only the same drawing, for all cards of both groups.
     members, drawn = defaultdict(set), json.loads((OUT / "drawings.json").read_text())  # without those of an earlier run
     for uid in cards():
         members[root(art(uid))].add(uid)
     for i, j in other:
+        if root(art(items[i][0])) == root(art(items[j][0])):  # joined by way of another card
+            continue
         uids = members[root(art(items[i][0]))] | members[root(art(items[j][0]))]
         old = sorted({drawn[u] for u in uids if u in drawn})
         name = old[0] if old else "d-" + min(uids)
@@ -118,7 +127,7 @@ def main() -> None:
                 drawn[u] = name
         drawn |= dict.fromkeys(uids, name)
     (OUT / "more-drawings.json").write_text(json.dumps(drawn, sort_keys=True))
-    print(len(parent), "groups joined to another one;", len(other), "pairs are different cards with the same drawing;", len(set(drawn.values())), "such drawings")
+    print(len(parent), "groups joined to another one in", rounds, "rounds;", len(other), "pairs are different cards with the same drawing;", len(set(drawn.values())), "such drawings")
 
 
 if __name__ == "__main__":

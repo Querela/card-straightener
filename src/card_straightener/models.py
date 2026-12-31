@@ -29,7 +29,7 @@ from .imageio import file_sha256
 
 HF = "https://huggingface.co"
 PROJECT = "https://github.com/Querela/card-straightener"
-OWN = f"{PROJECT}/releases/download/models-1"  # what this project trained or converted itself; a new version gets a new release
+OWN = f"{PROJECT}/releases/download/models-2"  # what this project trained or converted itself; a new version gets a new release
 
 
 @dataclass(frozen=True)
@@ -99,7 +99,7 @@ MODELS: dict[str, dict] = {
         "files": [ModelFile(f"{OWN}/art-8bit.onnx", "identity/art-8bit.onnx",
                             "49f49ba25fb3bb1662faaf4c81a1cbb698ae1ee41dbcd39e7c3cb313f7ff8b0f", 1.7),
                   ModelFile(f"{OWN}/known-cards.npz", "identity/known-cards.npz",
-                            "79a8437dd31716f2f3d73261a3e67aedab606849f795d80e275acfb21e3c213c", 3.9)],
+                            "89380e1b02ddfaa2f68dc2cbd2e88d52119071acf5d76dd4cec3509edfa9c785", 3.9)],
     },
     "print": {
         "description": "Number reader and language classifier of CardCorpus (ONNX, Apache-2.0): the exact printing of a card",
