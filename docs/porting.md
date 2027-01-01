@@ -126,6 +126,24 @@ A CPU profile of the JS slice puts 77% of the time in `computeSignals`, a third 
 
 All five ONNX files (TEED edges, PP-OCRv4 det/rec/cls, Depth Anything V2 small q8) load and run unchanged in onnxruntime-web 1.31.1 (wasm execution provider); depth at 518×518 takes ~5.7 s single-threaded in Node. Both routes use them the same way: the JS port calls onnxruntime-web directly, Pyodide through the JS bridge.
 
+## GPU in the browser (WebGPU)
+
+**Rule:** the browser build always runs by default with Pyodide and WebAssembly, without a GPU, a server or a further download. Whatever is added for a GPU is off by default and falls back to WebAssembly. This also holds for settings of the Python side such as `CS_DEVICE`, which the browser must never notice ([test](../tests/python/test_models_device.py)).
+
+As of 2027-01-01, WebGPU is possible for the models, and not worthwhile for NumPy and OpenCV:
+
+| Part | State | For us |
+| --- | --- | --- |
+| **onnxruntime-web** | WebGPU backend, also in a worker | Candidates are the models that take long on one CPU thread: drawing (4.5–19 s), upscaler (about 1 s per tile), U²-Net, and ISNet with other weights. |
+| **Download** | Its WebGPU build has a WebAssembly file of 28.8 instead of 14.9 MB | Only as an extra download for those who switch it on. |
+| **8-bit models** (depth, SlimSAM, the browser's ISNet) | Other projects report them slower than on the CPU, some with wrong results | Stay on WebAssembly, or get a 16-bit copy (ISNet about 88 instead of 44 MB). |
+| **16-bit models** (drawing) | Run only where the GPU and the browser have `shader-f16` | Needs a check, and a fallback. |
+| **Browsers** | In workers: Chrome and Edge from 113, Firefox from 141 on Windows, not by default on Linux and Android. Safari from 26, which is not a focus | Never for everyone. |
+| **NumPy** | None in NumPy or Pyodide. WgPy, a similar library, has had no commit since March 2025 | No: the time goes into tens of thousands of calls on tiny arrays, which a GPU makes slower. |
+| **OpenCV** | No backend found; the [pull request](https://github.com/opencv/opencv/pull/18066) for its network part was closed unmerged in November 2026 | No: own shaders for `remap` or filters would be a second code base with other rounding. |
+
+It comes in only if it fits in seamlessly; without it nothing is missing, and the target to optimize for stays WebAssembly on phones. **Parked** after the [trial](../lab/webgpu-eval/README.md): in Firefox on Windows the drawing model failed on the GPU, and the browser then gave out no GPU at all until it was restarted. Of four small models only the upscaler was clearly faster (4×), the others 1.2–1.5× and slower in their first run.
+
 ## Java
 
 Details: [`lab/port-eval/java/README.md`](../lab/port-eval/java/README.md).

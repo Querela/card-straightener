@@ -2,6 +2,7 @@
 
   uv run card-straightener models            # list models and install state
   uv run card-straightener models ocr depth  # download (checksums are verified)
+  CS_DEVICE=cuda uv run card-straightener models  # also tells whether the GPU can be used (docs/online-demo.md)
 
 Models:
   ocr    PP-OCRv4 text detection/recognition (~16 MB): title OCR + layout classification
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 import argparse
 
-from card_straightener.models import MODELS, download, is_installed
+from card_straightener.models import MODELS, cuda_ready, device, download, is_installed, onnxruntime_ok
 
 
 def main() -> int:
@@ -33,6 +34,10 @@ def main() -> int:
         for name, info in MODELS.items():
             state = "installed" if is_installed(name) else "missing"
             print(f"{name:6s} {state:9s} {info['description']}")
+        if not onnxruntime_ok():
+            print("\nThey cannot run: onnxruntime is not installed")
+            return 1
+        print(f"\nThey run on: {'cuda, the 8-bit ones on the cpu' if device() == 'cuda' and cuda_ready() else 'cpu'}")
         return 0
     names = list(MODELS) if "all" in args.names else args.names
     for name in names:

@@ -133,6 +133,8 @@ RULES: list[tuple[str, tuple[str, ...]]] = [
     (".ai/", ()),
     (".github/", ()),
     ("CLAUDE.md", ()),
+    ("notebooks/", ("python/test_demo", "lint")),
+    ("lab/webgpu-eval/", ("lint",)),
     ("README.md", ()),
     ("data/benchmarks/", ()),
     ("tests/resources.json", ("python/test_run_tests",)),

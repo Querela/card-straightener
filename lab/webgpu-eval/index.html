@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>WebGPU trial</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 2rem auto; max-width: 75rem; padding: 0 1rem; }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid #bbb; padding: .3rem .6rem; text-align: right; vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; }
+  td.error { color: #a00; text-align: left; max-width: 30rem; }
+  canvas { max-width: 24rem; border: 1px solid #bbb; margin-right: 1rem; }
+  button { font: inherit; padding: .3rem .8rem; }
+  @media (prefers-color-scheme: dark) { :root { color-scheme: dark; } td.error { color: #f88; } }
+</style>
+<h1>WebGPU trial: our models on the CPU and on the GPU of this computer</h1>
+<p>Each model runs with WebAssembly, as in the apps today, and then with WebGPU. Keep this tab in front and the computer idle until it is done; that takes a few minutes, mostly for the large model (ISNet) on the CPU.</p>
+<p id="gpu"></p>
+<p><button id="start">Start</button> <button id="copy" disabled>Copy the results</button> <span id="status" role="status"></span></p>
+<table><thead><tr><th>Model<th>Load, CPU / GPU<th>First run, CPU / GPU<th>Later runs, CPU<th>Later runs, GPU<th>Faster<th>Difference, largest / mean</tr></thead><tbody id="rows"></tbody></table>
+<div id="pictures"></div>
+<script type="module" src="page.js"></script>
+</html>

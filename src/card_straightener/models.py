@@ -7,6 +7,9 @@ The models run through `run(name, index, x)`. Its default runner is onnxruntime 
 browser (Pyodide, `browser.py`) sets its own with `set_runner`, which calls onnxruntime-web.
 Every model is optional on its own: a step whose model is missing or fails runs without it
 (`available(name)` is false), so the pipeline never depends on a model.
+
+`CS_DEVICE=cuda` runs the models on an NVIDIA GPU where that helps (docs/online-demo.md). It is read only
+for onnxruntime: with another runner, as in the browser, the variable has no effect.
 """
 
 from __future__ import annotations
@@ -14,9 +17,11 @@ from __future__ import annotations
 import base64
 import gzip
 import json
+import os
 import shutil
+import sys
 import urllib.request
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +47,7 @@ class ModelFile:
     quantized: str | None = None  # the browser gets this copy with 8-bit weights, made by scripts/quantize.py
     recipe: str | None = None  # the address has only the weights; the ONNX file is made with this file of the package (`assemble`)
     weights_sha256: str | None = None  # with a recipe: of the file at the address (`sha256` is that of the ONNX file)
+    cpu_only: bool = False  # 8-bit weights: CUDA lacks some of their operators, so the data would go back and forth
 
 
 MODELS: dict[str, dict] = {
@@ -56,7 +62,7 @@ MODELS: dict[str, dict] = {
         "paper": "https://arxiv.org/abs/2406.09414",
         "files": [ModelFile(f"{HF}/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_quantized.onnx",
                             "depth/depth-anything-v2-small-q8.onnx",
-                            "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d", 26.7)],
+                            "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d", 26.7, cpu_only=True)],
     },
     "edges": {
         "description": "TEED edge detector (ONNX export of xavysp/TEED, MIT, 58k parameters): filters the occlusion's edge crossings",
@@ -97,7 +103,7 @@ MODELS: dict[str, dict] = {
         "paper": None,
         # Made by lab/training: art_train.py, export_identity.py, export_known.py.
         "files": [ModelFile(f"{OWN}/art-8bit.onnx", "identity/art-8bit.onnx",
-                            "49f49ba25fb3bb1662faaf4c81a1cbb698ae1ee41dbcd39e7c3cb313f7ff8b0f", 1.7),
+                            "49f49ba25fb3bb1662faaf4c81a1cbb698ae1ee41dbcd39e7c3cb313f7ff8b0f", 1.7, cpu_only=True),
                   ModelFile(f"{OWN}/known-cards.npz", "identity/known-cards.npz",
                             "89380e1b02ddfaa2f68dc2cbd2e88d52119071acf5d76dd4cec3509edfa9c785", 3.9)],
     },
@@ -162,10 +168,10 @@ MODELS: dict[str, dict] = {
         "paper": "https://arxiv.org/abs/2312.05284",
         "files": [ModelFile(f"{HF}/vikasghodke/quietchip-slimsam-lowmem-onnx/resolve/494e75775fcfad314f18e8b46a50dfc893cbe4da/onnx/vision_encoder_quantized.onnx",
                             "lineart/slimsam-encoder.onnx",
-                            "75601d10da50c75568dc5fb27723fa633a8b1c3db4b3b8e828d8486e2a42ed32", 8.6),
+                            "75601d10da50c75568dc5fb27723fa633a8b1c3db4b3b8e828d8486e2a42ed32", 8.6, cpu_only=True),
                   ModelFile(f"{HF}/vikasghodke/quietchip-slimsam-lowmem-onnx/resolve/494e75775fcfad314f18e8b46a50dfc893cbe4da/onnx/prompt_encoder_mask_decoder_quantized.onnx",
                             "lineart/slimsam-decoder.onnx",
-                            "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2", 4.9)],
+                            "cb90b279f549d2cab7fd6e20c38522438c65d84bdcca3d2a764cff7d857fdce2", 4.9, cpu_only=True)],
     },
     "drawing": {
         "description": "Informative Drawings, anime style (ONNX, MIT): clean, complete drawn lines, for the line art",
@@ -233,18 +239,75 @@ _failed: dict[str, str] = {}  # model -> error, for this process (a broken file 
 def set_runner(runner: Runner | None, available_fn: Callable[[str], bool] | None = None) -> None:
     """Run the models elsewhere (the browser: onnxruntime-web). `available_fn(name)` says which
     models that runner has; None restores onnxruntime. Forgets earlier failures."""
-    global _runner, _available
+    global _runner, _available, _cuda
     _runner, _available = runner, available_fn
+    _cuda = None
     _sessions.clear()
     _failed.clear()
 
 
-def _onnxruntime_ok() -> bool:
+def onnxruntime_ok() -> bool:
     try:
         import onnxruntime  # noqa: F401
     except ImportError:
         return False
     return True
+
+
+DEVICES = ("cpu", "cuda")
+# The smallest ONNX model, y = x for one number: onnxruntime tells only with a session whether CUDA starts.
+_PROBE = bytes.fromhex("08083a370a100a017812017922084964656e746974791201675a0f0a0178120a0a08080112040a020801620f0a0179120a0a08080112040a0208014202100d")
+_cuda: bool | None = None  # can onnxruntime use CUDA here? None: not tried yet
+
+
+def device() -> str:
+    """Where the models should run: `CS_DEVICE`, the CPU by default. ValueError for an unknown value."""
+    name = os.environ.get("CS_DEVICE", "").strip().lower() or "cpu"
+    if name not in DEVICES:
+        raise ValueError(f"CS_DEVICE={name}: expected {' or '.join(DEVICES)}")
+    return name
+
+
+def cuda_ready() -> bool:
+    """Can onnxruntime use CUDA? Tried once per process; if not, one message says why the CPU is used. On stderr, as
+    stdout may be JSON. The libraries come from the packages of onnxruntime-gpu[cuda,cudnn]."""
+    global _cuda
+    if _cuda is None:
+        try:
+            import onnxruntime as ort
+        except ImportError:
+            ort = None
+        if ort is None:
+            problem = "onnxruntime is not installed"
+        elif "CUDAExecutionProvider" not in ort.get_available_providers():
+            problem = "this onnxruntime has no CUDA (it needs onnxruntime-gpu in place of onnxruntime)"
+        else:
+            with redirect_stdout(sys.stderr):  # it prints what it cannot load
+                ort.preload_dlls()
+            probe = ort.InferenceSession(_PROBE, providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+            works = "CUDAExecutionProvider" in probe.get_providers()  # onnxruntime falls back without an error
+            problem = "" if works else "CUDA could not be started (no NVIDIA GPU, an old driver, or missing libraries)"
+        if problem:
+            print(f"CS_DEVICE=cuda: {problem}; the models run on the CPU", file=sys.stderr)
+        _cuda = not problem
+    return _cuda
+
+
+def _open_session(name: str, index: int, where: str) -> Any:
+    """The onnxruntime session of a model file, on the GPU if `where` is cuda and the file gains from it."""
+    import onnxruntime as ort
+
+    so = ort.SessionOptions()
+    so.log_severity_level = 3
+    # Give the working memory back after each run. Kept, the line art's models held 1.7 GB and
+    # needed 2.3 GB at the peak (now 0.55 and 1.0 GB, for 0.1-0.4 s more per run).
+    # unused (2026-12-25, plan 30): read by onnxruntime
+    so.enable_cpu_mem_arena = False
+    # unused (2026-12-25, plan 30): read by onnxruntime
+    so.enable_mem_pattern = False
+    gpu = where == "cuda" and not MODELS[name]["files"][index].cpu_only and cuda_ready()
+    providers = ["CUDAExecutionProvider", "CPUExecutionProvider"] if gpu else ["CPUExecutionProvider"]
+    return ort.InferenceSession(str(model_path(name, index)), so, providers=providers)
 
 
 def available(name: str) -> bool:
@@ -253,7 +316,7 @@ def available(name: str) -> bool:
         return False
     if _runner is not None:
         return bool(_available(name)) if _available is not None else True
-    return _onnxruntime_ok() and is_installed(name)
+    return onnxruntime_ok() and is_installed(name)
 
 
 def failures() -> dict[str, str]:
@@ -327,23 +390,14 @@ def _run(name: str, index: int, x: np.ndarray | dict[str, np.ndarray]) -> list[n
 
 
 def _answer(name: str, index: int, x: np.ndarray | dict[str, np.ndarray]) -> list[np.ndarray]:
+    where = "" if _runner is not None else device()  # outside the try: a mistyped CS_DEVICE is no failed model
     try:
         if _runner is not None:
             out = _runner(name, index, x)
             return [np.asarray(v) for v in (out if isinstance(out, list) else [out])]
         sess = _sessions.get((name, index))
         if sess is None:
-            import onnxruntime as ort
-
-            so = ort.SessionOptions()
-            so.log_severity_level = 3
-            # Give the working memory back after each run. Kept, the line art's models held 1.7 GB and
-            # needed 2.3 GB at the peak (now 0.55 and 1.0 GB, for 0.1-0.4 s more per run).
-            # unused (2026-12-25, plan 30): read by onnxruntime
-            so.enable_cpu_mem_arena = False
-            # unused (2026-12-25, plan 30): read by onnxruntime
-            so.enable_mem_pattern = False
-            sess = ort.InferenceSession(str(model_path(name, index)), so, providers=["CPUExecutionProvider"])
+            sess = _open_session(name, index, where)
             _sessions[(name, index)] = sess
         inputs = x if isinstance(x, dict) else {sess.get_inputs()[0].name: x}  # type: ignore[attr-defined]
         return sess.run(None, inputs)  # type: ignore[attr-defined]

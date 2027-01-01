@@ -156,4 +156,6 @@ uv run card-straightener lineart card.png --composition
 | `info --identity` | `identity`, `print` |
 | `lineart` | `subject` (main subject), `click` (objects at marked points), `figure` (drawn figures, 176 MB, briefly needs more than 1 GB of memory), `edges`, `drawing` (sources of lines), `upscale` (small scans), `depth` (planes), `ocr` |
 
+They run on the CPU. With an NVIDIA GPU and `onnxruntime-gpu`, `CS_DEVICE=cuda` runs most of them there, which helps mainly `lineart`: [online-demo.md](online-demo.md#models-on-an-nvidia-gpu).
+
 Where they come from: [modules.md](modules.md#models).

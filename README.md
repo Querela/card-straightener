@@ -14,6 +14,7 @@ It is for people who photograph, print, colour in or catalogue their cards. Ever
 | **Use** | |
 | options of `extract`, several cards, given outlines, warnings, models | [docs/cli.md](docs/cli.md) |
 | how the web apps run, store and exchange data; backend, offline, sharing | [docs/webapp.md](docs/webapp.md) |
+| trying the commands on Google Colab; models on an NVIDIA GPU | [docs/online-demo.md](docs/online-demo.md) |
 | line art: outputs, steps, settings | [docs/lineart.md](docs/lineart.md) |
 | print bleed: methods, units | [docs/bleed.md](docs/bleed.md) |
 | library: what is stored, format of backup and presets | [docs/library.md](docs/library.md) |
@@ -33,7 +34,7 @@ It is for people who photograph, print, colour in or catalogue their cards. Ever
 
 ## Quick start
 
-Without installing anything: open the [web apps](https://querela.github.io/card-straightener/).
+Without installing anything: open the [web apps](https://querela.github.io/card-straightener/), or try the commands in a [notebook on Google Colab](https://colab.research.google.com/github/Querela/card-straightener/blob/main/notebooks/colab-demo.ipynb) (a [demo](docs/online-demo.md), needs a Google account).
 
 For the command line you need [uv](https://docs.astral.sh/uv/); the first run installs the rest into `.venv/`.
 
@@ -175,6 +176,7 @@ src/web/                 the web apps, one folder each, and what they share (ui/
 tests/                   python/, web/ (Node), e2e/ (browser), fixtures/ (shared by both languages)
 scripts/                 tests, evaluation, builds
 lab/                     makes data files and models; experiments
+notebooks/               the demo for Google Colab
 docs/                    documentation; plans/ with the plan and prompt of each larger change
 data/                    reference data and history of the evaluation
 examples/                photos (not in git) and where they come from (links.jsonl)

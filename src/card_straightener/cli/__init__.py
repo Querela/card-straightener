@@ -10,6 +10,7 @@ Each subcommand is a module in this package with its own argparse main().
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 
 # subcommand: (module, one-line help)
@@ -48,6 +49,13 @@ def main(argv: list[str] | None = None) -> int:
     if name not in COMMANDS:
         print(f"card-straightener: unknown command {name!r}\n\n{usage()}", file=sys.stderr)
         return 2
+    if os.environ.get("CS_DEVICE"):  # a mistyped one is an error before the work starts, not at the first model
+        from card_straightener.models import device
+        try:
+            device()
+        except ValueError as exc:
+            print(f"card-straightener: {exc}", file=sys.stderr)
+            return 2
     module = importlib.import_module(f"{__name__}.{COMMANDS[name][0]}")
     # the commands parse sys.argv; argparse takes the program name for --help from argv[0]
     sys.argv = [f"card-straightener {name}", *rest]

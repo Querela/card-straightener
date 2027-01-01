@@ -343,6 +343,15 @@
    "passed": true,
    "date": "2026-12-31"
   },
+  "python/test_demo": {
+   "seconds": 4.8,
+   "cpu_seconds": 7.7,
+   "cores": 1.6,
+   "memory_mb": 299,
+   "threads": 14,
+   "passed": true,
+   "date": "2027-01-01"
+  },
   "python/test_fields": {
    "seconds": 1.2,
    "cpu_seconds": 1.6,
@@ -412,6 +421,15 @@
    "cores": 0.9,
    "memory_mb": 93,
    "threads": 9,
+   "passed": true,
+   "date": "2027-01-01"
+  },
+  "python/test_models_device": {
+   "seconds": 0.6,
+   "cpu_seconds": 0.6,
+   "cores": 1.0,
+   "memory_mb": 88,
+   "threads": 2,
    "passed": true,
    "date": "2027-01-01"
   },

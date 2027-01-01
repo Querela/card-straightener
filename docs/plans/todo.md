@@ -183,6 +183,8 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - In `score_quad`; also `complete_side` (2,309 `ratio_at` calls per photo). A photo takes 5–10 s in the browser, with depth about 5 s more. Guarded by `scripts/regression.py check`.
 
   </details>
+- **16-bit copies of the 8-bit models for `CS_DEVICE=cuda`:** depth, SlimSAM. On Colab the depth model is most of what the models of the detection still take (1.3 s), but the detection as a whole gains little. [58](58-online-demo.md)
+- **The 8-bit ISNet is slower than the original** in the browser (20.7 against 12.9 s, Firefox on Windows), but 44 instead of 176 MB. Look for weights that are small and fast, or a smaller input. [58](58-online-demo.md)
 - **Pyodide start-up:** a memory snapshot would cut the 3–4 s, once Pyodide makes it public API. [17](17-pyodide.md)
 - **Firefox and Safari** are not in the browser checks. Depth and text detection should work, TEED reports "not used". [17](17-pyodide.md)
 - **`imageio.from_pixels` drops an opaque alpha channel, `load_image` keeps it.** `small` [17](17-pyodide.md)
@@ -562,3 +564,5 @@ Tried without success, or unlikely to be worth it. Not part of the regular revie
 - **Java:** JEP (CPython beside the JVM), or a port on bytedeco OpenCV with the same guards. [13](13-port-eval.md)
 - **OCR titles in the browser:** `card-straightener title` stays on the command line; the browser needs only the text detector. [17](17-pyodide.md)
 - **A web VM** like [minipg](https://progrium.github.io/minipg/) on [hyper9](https://progrium.github.io/hyper9/). `wish`
+- **WebGPU for the models in the browser.** The drawing model failed on the GPU in Firefox on Windows and took the GPU away from the browser; of four small models only the upscaler gains clearly (4×). Only if it fits in seamlessly. [58](58-online-demo.md) [trial](../../lab/webgpu-eval/README.md)
+- **GitHub Codespaces as a second demo,** for the web apps with the Python backend. Could cost something beyond the free quota. [58](58-online-demo.md)

@@ -177,6 +177,7 @@ New sets need no training, only new vectors and a new list (`update.py vectors`,
 | port-eval | how detection can run in the browser ([porting.md](porting.md)) | the choice of Pyodide; now `browser.py` and `scripts/pyodide/` |
 | [mirage-eval](../lab/mirage-eval/README.md) | evaluation of one model | not used |
 | [tag-words](../lab/tag-words/README.md) | trial of one small language model for the tags of the library | not used |
+| [webgpu-eval](../lab/webgpu-eval/README.md) | trial page: the models in the browser on the GPU | parked ([porting.md](porting.md#gpu-in-the-browser-webgpu)) |
 | library, placement-aids | mockups of pages | built since, in `src/web/` |
 
 Within the lab, `icons` also uses `layouts` (names of the eras, frames), and nearly all use `collection/common.py`.
