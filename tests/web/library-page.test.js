@@ -77,3 +77,21 @@ test('lineOf: the way from the original, and what was made from the picture', ()
   const line = (/** @type {string} */ id) => [...lineOf(items, id)].sort().join(' ');
   assert.deepEqual(['photo', 'a', 'a1', 'a2', 'b'].map(line), ['a a1 a11 a2 b photo', 'a a1 a11 a2 photo', 'a a1 a11 photo', 'a a2 photo', 'b photo']);
 });
+
+test('rows: tags of the project, those of a picture below it, both on a folded project, and names are only text', () => {
+  const all = projectsOf([item('a', { tags: ['<i>'] }), item('b', { project: 'a', parent: 'a', tags: ['<i>'], ownTags: ['fire'], made: { app: 'picker', time: '', key: '' } })], () => ({}));
+  const from = { thumb: (/** @type {string} */ id) => id, annotations: () => ({}), now: NOW }, out = rowsHTML(all, from);
+  assert.ok(out.includes('&lt;i&gt;') && !out.includes('<i>'));
+  assert.match(out, /<span class="tags tags--picture"><span class="tag"[^>]*>fire<\/span><\/span><\/button>/);
+  assert.equal([...out.matchAll(/data-action="tag-filter"/g)].length, 1);
+  const folded = rowsHTML(all, { ...from, folded: () => true, filtered: new Set(['fire']) });
+  assert.equal([...folded.matchAll(/data-action="tag-filter"/g)].length, 2);
+  assert.match(folded, /class="tag tag--on"[^>]*data-value="fire" aria-pressed="true"/);
+  assert.ok(!folded.includes('tags--picture'));
+});
+
+test('rows: a small project has at most six tags and the number of the others', () => {
+  const out = html([item('a', { tags: [...'abcdefgh'] })]);
+  assert.equal([...out.matchAll(/data-action="tag-filter"/g)].length, 6);
+  assert.match(out, /data-action="details" data-value="a"[^>]*>\+2</);
+});

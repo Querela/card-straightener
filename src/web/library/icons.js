@@ -12,6 +12,9 @@ const letters = (a, z) => path(`M${a} 15L${a + 3.5} 5L${a + 7} 15M${a + 1.2} 12H
 // a box, and an arrow out of the library or into it
 const BOX = path('M5 9V17H21V9', INK, 1.6);
 
+// a tag, as on the button of the toolbar
+const tag = (/** @type {number} */ x, /** @type {string} */ color, more = '') => path(`M${x} 3h6.5L${x + 14} 10.5L${x + 7.5} 17L${x} 9.5z`, color, 1.6, more) + disc(x + 3.6, 6.4, 1.3, color);
+
 registerIcons({
   backup: {
     all: BOX + path('M13 2V13M9 9L13 13L17 9', ACCENT, 1.6),
@@ -25,6 +28,7 @@ registerIcons({
     progress: disc(15, 10, 5, WARN),
     finished: disc(15, 10, 5, OK),
     starred: `<path d="M15 2L17.4 7.3L23.2 8L18.9 11.9L20 17.6L15 14.8L10 17.6L11.1 11.9L6.8 8L12.6 7.3z" fill="${B}"/>`,
+    untagged: tag(8, INK, 'stroke-dasharray="2.5 2"'),
   },
   layout: {
     steps: rect(2, 6, 7, 9, 1.5, INK) + path('M11.5 10.5H18M15.5 8L18 10.5L15.5 13', ACCENT, 1.6) + rect(20.5, 6, 7, 9, 1.5, INK),
@@ -35,5 +39,6 @@ registerIcons({
     oldest: CLOCK + UP,
     name: letters(2, 12) + DOWN,
     'name-reversed': letters(12, 2) + DOWN,
+    tags: tag(3, INK) + DOWN,
   },
 });

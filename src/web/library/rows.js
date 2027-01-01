@@ -4,6 +4,8 @@
  */
 import { APPS, esc } from '../ui/components.js';
 import { pointsChanged, versionOf, versionsOf, when } from '../lib/library.js';
+import { allTags } from '../lib/tags.js';
+import { pictureTags, projectTags, unknownTag } from './tags.js';
 import { annotated, count, facts, icons, label, madeOf } from './texts.js';
 
 /** @typedef {import('../lib/library.js').Project} Project */
@@ -23,11 +25,13 @@ const app = (id) => /** @type {typeof APPS[number]} */ (APPS.find((a) => a.id ==
 
 /**
  * @param {Project[]} projects as they are to be shown, in order
- * @param {{thumb: (id: string) => string, annotations: (id: string) => Annotations, open?: Set<string>, folded?: (id: string) => boolean, now?: Date}} from
+ * @param {{thumb: (id: string) => string, annotations: (id: string) => Annotations, open?: Set<string>, folded?: (id: string) => boolean, now?: Date,
+ *   tags?: (names: string[]) => import('../lib/tags.js').Listed[], filtered?: Set<string>}} from
  *   thumb: the address of a preview; open: the stacks of versions that are unfolded, by their first version; folded: whether a
- *   project shows only its original, with what was made from it in words
+ *   project shows only its original, with what was made from it in words; tags: what is known of them; filtered: the keys of those
+ *   that are in the search
  */
-function rowsHTML(projects, { thumb, annotations, open = new Set(), folded: isFolded = () => false, now }) {
+function rowsHTML(projects, { thumb, annotations, open = new Set(), folded: isFolded = () => false, now, tags = (names) => names.map(unknownTag), filtered = new Set() }) {
   /** @param {Node} node @param {Project} project */
   function picture({ item }, project) {
     const versions = versionsOf(project.items, item), newest = item === versions[0];
@@ -52,11 +56,11 @@ function rowsHTML(projects, { thumb, annotations, open = new Set(), folded: isFo
   }
 
   /** @param {import('../lib/library.js').Item} item @param {Project} project @param {import('../lib/library.js').Item[]} versions @param {number} behind pictures drawn behind it */
-  const single = (item, project, versions, behind) => `<button type="button" class="picture" data-action="choose" data-value="${item.id}" title="${esc(item.name)}"><span class="picture__frame${behind ? ` picture__frame--stack-${behind}` : ''}">`
+  const single = (item, project, versions, behind, own = item.ownTags || []) => `<button type="button" class="picture" data-action="choose" data-value="${item.id}" title="${esc(item.name)}"><span class="picture__frame${behind ? ` picture__frame--stack-${behind}` : ''}">`
     + `<img class="picture__image" src="${thumb(item.id)}" width="${item.width}" height="${item.height}" alt="">`
     + icons(annotations(item.id), item.attached)
     + `</span>${esc(label(item, project))}${versions.length > 1 ? `<span class="picture__version${item === versions[0] ? ' picture__version--newest' : ''}">version ${versionOf(versions, item)}${item === versions[0] ? ' · newest' : ''}</span>` : ''}`
-    + `${pointsChanged(item, versions) ? '<span class="picture__outdated" title="The points of the photo were changed after this card was made. Open it in the corner picker to make it again.">points changed since</span>' : ''}</button>`;
+    + `${pointsChanged(item, versions) ? '<span class="picture__outdated" title="The points of the photo were changed after this card was made. Open it in the corner picker to make it again.">points changed since</span>' : ''}${pictureTags(tags(own))}</button>`;
 
   /** @param {Node} node @param {Project} project @returns {string} */
   function tree(node, project) {
@@ -78,11 +82,12 @@ function rowsHTML(projects, { thumb, annotations, open = new Set(), folded: isFo
     const made = !folded ? '' : changed + madeOf(project).map((m) => `<span class="project__made"><img src="${app(m.app).icon}" alt="" title="${app(m.app).name}">${m.text}</span>`).join('')
       + (outdated ? '<span class="picture__outdated">points changed since</span>' : '') + (note ? `<span>${esc(note)}</span>` : '');
     const fold = results ? `<button type="button" class="project__fold" data-action="fold" data-value="${id}" aria-expanded="${!folded}" title="${folded ? 'Show the steps' : 'Show only the original'}" aria-label="Steps">${folded ? '▸' : '▾'}</button>` : '';
+    const chips = projectTags(project, tags(folded ? allTags(project) : project.tags), filtered, small); // folded: also those of the pictures that are not to be seen
     return `<article class="project${small ? ' project--small' : ''}" data-project="${id}">
       <header class="project__head"><button type="button" class="project__star${star ? ' project__star--on' : ''}" data-action="star" data-value="${id}" aria-pressed="${star}" title="${star ? 'Remove the star' : 'Mark with a star'}" aria-label="Star">${star ? '★' : '☆'}</button>
-        <span class="project__name" title="${esc(head.name)}">${esc(head.name)}</span>${small ? '' : `<span class="project__facts">${esc(facts(project, now))}</span>`}
+        <span class="project__name" title="${esc(head.name)}">${esc(head.name)}</span>${small ? '' : `${chips}<span class="project__facts">${esc(facts(project, now))}</span>`}
         ${fold}<button type="button" class="project__menu" data-action="menu" data-value="${id}" aria-haspopup="menu" title="Group, backup, remove" aria-label="Group, backup, remove">⋮</button></header>
-      <div class="project__tree">${folded ? single(head, project, versionsOf(items, head), Math.min(results, MOST_BEHIND)) : visible(project.tree, project).map((n) => tree(n, project)).join('<span class="project__divider"></span>')}${small ? `<span class="project__none">${made}${none.map((t) => `<span>${esc(t)}</span>`).join('')}</span>` : ''}</div>
+      <div class="project__tree">${folded ? single(head, project, versionsOf(items, head), Math.min(results, MOST_BEHIND), []) : visible(project.tree, project).map((n) => tree(n, project)).join('<span class="project__divider"></span>')}${small ? `<span class="project__none">${made}${none.map((t) => `<span>${esc(t)}</span>`).join('')}${chips}</span>` : ''}</div>
     </article>`;
   }
 

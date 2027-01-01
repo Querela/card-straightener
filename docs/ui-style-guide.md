@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2026-12-31 (version 0.27.1). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2027-01-01 (version 0.30.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -136,6 +136,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | Go on with the result in another app | *Continue in ▾* (`createContinueIn`): the other apps and the library with their icons, and whether the result is kept already. *Open in* is for a picture of the library | before *Save:* |
 | Use settings again | *Save: Settings* as JSON; *Open…*, dropping and sharing take it back; the library keeps them with each result. Loaded settings are one step of *Undo*, and the message says so | print bleed, line art |
 | Keep settings under a name | *Presets* (`createPresets` in [ui/presets.js](../src/web/ui/presets.js)): a window with the user's own presets first and the built-in ones below. A row unfolds to the differences from the defaults. *Apply* takes everything, its `▾` only a part; *only the changed settings* never touches what is shown. Each entry says how many values it changes now, a row how many are different (*3 different now*), and values that differ from the current ones have those in yellow (*now 14*). The app says what its settings are; what belongs to one card (marks, frame, points, corrections) and permissions for other sites are never in a preset | sliders in the toolbar of every app |
+| Words that the user gives to things | Tags (`library/tags.js`): chips in a colour of their own, always with the name. A click filters by it. They are added in a list with a field above it, which stays open and offers what is there before it makes something new. All of them are managed in one window, with *Undo* in it, as a toast cannot be clicked below a window | the library |
 | Go to another app | App switcher: the icon of this app, `▾` lists all and the home screen as real links. It asks first only if something would be lost. | first in every toolbar |
 | Actions on one object | Small menu at the object, or behind a `⋮` in a list; it closes on an outside click and as soon as the object moves: pan, zoom, drag, nudge, undo | point menu |
 
@@ -165,7 +166,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 - **Messages:** a toast for results (3.5 s, longer for errors), a dialog only when a decision is needed, the status bar for guidance. A toast with buttons stays until it is answered; one that only offers *Undo* goes after 10 s.
 - **Memory:** work is saved automatically and restoring it is offered. View settings are kept for the next image. Removing a detected result leaves the user's own points. Where applying one replaces them (*Adopt* for the corners), the toast says so and one undo brings them back.
 - **Notes** save by themselves. One visit to the field is one change, and *↺ Previous note* swaps with the text from before it; its tooltip shows that text.
-- **Search** is a filter: every word has to occur, without case and accents, and the order of the list stays. Newly added things are never hidden by it.
+- **Search** is a filter: every word has to occur, without case and accents, and the order of the list stays. A word with `#` is a tag, `-#` leaves it out; if no tag begins like that, it is searched as text. Newly added things are never hidden by it.
 - **Copying:** a value that follows the pointer needs a way to keep it: a click holds it, and a key copies it without moving the mouse.
 
 ## Text
@@ -256,6 +257,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | While placing the frame by hand, a click must not pick a colour | The frame comes first: no loupe, *Click ▾* is greyed out and says why; the other tabs end it | Two tools that use the same click are never active at once, and the page says which one is. |
 | Thin edges and specks mislead when a colour is highlighted; does the limit mean the same on small and large scans? | *Leave out fringes* and *Smallest area*, with limits that grow with the picture; the slider sets a share and shows the px of the open card | A setting means the same on every picture; show what it means on this one. |
 | The icons of the undo list in line art "do not match the actions"; icons by topic (card, text, colours, …) were compared | One icon per kind of control, a small set shared by the apps | A few icons that are always right are better than many that have to be learned. |
+| "Do we want to have scoped tags, so that I can also tag single images in a project?" and "the details side panel could also list the tags" | One list of tags for projects and pictures; the details show both with their scope, above the note | If something can belong to the whole or to a part, say which of the two at the place where it is changed. |
 | "I would like processing hints […] also for 'picker'", and to put them into the gallery "with same rules (placement and behaviour, mobile)" | One shared label with one rule for its place, and in the picker the running step of the detection | What one app says while it works, all say, at the same place. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).

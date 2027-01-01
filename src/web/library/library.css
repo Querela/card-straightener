@@ -134,7 +134,7 @@
 .project__divider { flex: none; align-self: stretch; margin: var(--space-1) var(--space-3); border-left: 1px solid var(--color-border); }
 .project__none { align-self: center; min-width: 0; margin-left: var(--space-3); color: var(--color-muted); font-size: var(--text-s); line-height: 1.6; }
 .project__made img { width: 14px; height: 14px; margin-right: 5px; border-radius: 3px; vertical-align: -2px; }
-.project__none span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project__none > span:not(.tags) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .picture {
   position: relative;
@@ -239,9 +239,135 @@
 .arrival__image { display: block; max-width: 110px; height: 84px; border-radius: 3px; object-fit: contain; }
 .arrival__more { color: var(--color-muted); font-size: var(--text-s); }
 
+/* ==========================================================================
+   Block: tag, tags — a tag in its own colour, and several of them (library/tags.js)
+   ========================================================================== */
+
+/* --tag: its colour; --tag-text: the same, light enough to be read. The tint is also in lib/tags.js (TINT). */
+.tag {
+  display: inline-block;
+  flex: none;
+  max-width: 190px;
+  height: 20px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tag) 60%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tag) 24%, var(--color-surface));
+  color: var(--tag-text);
+  font-size: var(--text-s);
+  font-weight: 400;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.tag { cursor: pointer; }
+button.tag:hover { border-color: var(--tag); }
+.tag--on { box-shadow: 0 0 0 1.5px var(--color-text); }
+
+/* in the details: the name filters, the × takes it off */
+.tag--off { display: inline-flex; max-width: 100%; height: 24px; padding: 0; line-height: 22px; }
+.tag__name, .tag__off { border: 0; background: none; color: inherit; cursor: pointer; font-size: inherit; }
+.tag__name { min-width: 0; padding: 0 2px 0 9px; overflow: hidden; text-overflow: ellipsis; }
+.tag__off { flex: none; width: 22px; padding: 0 4px 0 0; }
+.tag__off:hover { background: color-mix(in srgb, var(--tag) 45%, transparent); }
+
+.tags { display: flex; flex: none; gap: var(--space-1); align-items: center; min-width: 0; }
+.tags--all { flex-wrap: wrap; gap: 6px; }
+.tags__icon { flex: none; width: 13px; height: 13px; }
+.library__tags { display: inline-flex; gap: 6px; align-items: center; }
+.library__tags .toolbar__icon { width: 16px; height: 16px; margin: 0; }
+
+.tags__add {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px dashed var(--color-border);
+  border-radius: 12px;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+  font-size: var(--text-s);
+}
+
+.tags__add:hover { border-color: var(--color-muted); color: var(--color-text); }
+.tags--all .tags__add { gap: 5px; height: 24px; padding: 0 10px; }
+.tags__more { flex: none; padding: 0 2px; border: 0; background: none; color: var(--color-muted); font-size: var(--text-s); }
+button.tags__more { cursor: pointer; }
+
+/* beside the picture of a small project, and below a picture */
+.project__none > .tags { flex-wrap: wrap; margin-top: 5px; }
+.project__none .tag { max-width: 100%; }
+.tags--picture { flex-wrap: wrap; justify-content: center; max-width: 130px; margin: 3px auto 0; }
+.tags--picture .tag { max-width: 100%; height: 17px; padding: 0 6px; font-size: var(--text-xs); line-height: 15px; }
+.tags--picture .tags__more { font-size: var(--text-xs); }
+
+.details__scopes { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-3); align-items: start; }
+.details__scopes > span { color: var(--color-muted); font-size: var(--text-m); line-height: 24px; }
+
+/* the list to add tags: a field above, each entry on one line */
+.tags__field { position: sticky; top: 0; z-index: 1; padding: var(--space-1); background: var(--color-surface); }
+.tags__field input, .tag-window input[type="text"], .tag-window textarea {
+  width: 100%;
+  min-height: 34px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface-2);
+  color: inherit;
+  font: inherit;
+}
+
+.combo-button__menu[data-combo="tags"] { width: min(310px, 92vw); }
+.combo-button__menu:is([data-combo="tags"], [data-combo="tag-merge"]) .combo-button__option,
+.tag-search .combo-button__option { flex-direction: row; gap: var(--space-2); align-items: center; justify-content: space-between; min-height: 30px; }
+.combo-button__menu:is([data-combo="tags"], [data-combo="tag-merge"]) .combo-button__option-label { display: flex; align-items: center; min-width: 0; }
+.combo-button__menu:is([data-combo="tags"], [data-combo="tag-merge"]) .combo-button__option-text { flex: none; }
+.tag-search { min-width: 210px; }
+.tag-search .combo-button__option { padding-left: 10px; }
+.tag-search__at { background: var(--color-surface-2); }
+
+/* ==========================================================================
+   Block: tag-window — all tags; its rows are those of the presets (library/tag-window.js)
+   ========================================================================== */
+
+.tag-window__tools { display: flex; gap: var(--space-2); margin-top: var(--space-1); }
+.tag-window__tools input { flex: 1; min-width: 0; }
+.tag-window__tools button { flex: none; }
+.tag-window__label { color: var(--color-muted); }
+.tag-window__fold { flex-wrap: nowrap; }
+.tag-window__text { flex: 1; min-width: 0; overflow: hidden; color: var(--color-muted); font-size: var(--text-s); text-overflow: ellipsis; white-space: nowrap; }
+.tag-window__fields { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-3); align-items: center; }
+.tag-window__fields > :is(label, span) { color: var(--color-muted); font-size: var(--text-m); }
+.tag-window__line { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
+.tag-window__line textarea { resize: vertical; }
+.tag-window__line .toolbar__button { flex: none; }
+.tag-window__line code { flex: none; max-width: 50%; overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; }
+.tag-window__actions { grid-column: 1 / -1; flex-wrap: wrap; }
+.tag-window__actions > :last-child { margin-left: auto; }
+.tag-window__colors { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+.tag-window__color { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--tag); cursor: pointer; }
+.tag-window__color[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-text); }
+.tag-window__own { position: relative; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.tag-window__own .tag-window__color { width: 16px; height: 16px; }
+.tag-window__own--on { border-color: var(--color-text); }
+.tag-window__own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.tag-window__own:focus-within { outline: 2px solid var(--color-accent); }
+
 @media (max-width: 800px) {
   .library { padding-inline: var(--space-2); }
   .project__tree { --picture-height: 76px; }
+  /* the tags of a wide project on a line of their own */
+  .project:not(.project--small) > .project__head { display: grid; grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto auto; }
+  .project__head > .tags { grid-row: 2; grid-column: 1 / -1; flex-wrap: wrap; padding: 0 var(--space-2); }
+  .tag:not(.tags--picture *, .presets__fold *, .combo-button__menu *), .tags__add { height: 26px; line-height: 24px; }
+  .tag-window__fields { grid-template-columns: 1fr; gap: var(--space-1); }
+  .tag-window__text { display: none; }
   /* the picture beside its facts, so that the apps are visible without scrolling */
   .details { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); align-items: start; }
   .details > * { grid-column: 1 / -1; }

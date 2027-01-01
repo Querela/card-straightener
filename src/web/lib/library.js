@@ -9,6 +9,7 @@
 import { differences } from './maker.js';
 import { cardOf, overlappingCard, recordPicks } from './records.js';
 import { countPoints, loadInfoAnswer, loadInfoEdits, loadLocal, localKey, sha256 } from './storage.js';
+import { allTags, hasAll, parseSearch, plain, renamed, tagKey, withTags } from './tags.js';
 import { CARD_RATIO } from './warp.js';
 
 /** @typedef {'new' | 'progress' | 'finished'} Group */
@@ -33,13 +34,15 @@ import { CARD_RATIO } from './warp.js';
  * @property {string} [note] @property {string} [previousNote]
  * @property {boolean} [star] of the project: the same on all of its items, like `group`
  * @property {Group | null} [group] chosen by hand
+ * @property {string[]} [tags] of the project: the same on all of its items, like `star`; the names as they are written (tags.js)
+ * @property {string[]} [ownTags] only of this picture
  * @property {Attachment[]} [attached] JSON that came with it; used: an app has taken it over
  * @property {string} [removed] time; deleted for good later, see `purge`
  */
 /** @typedef {{item: Item, children: Node[]}} Node */
 /** @typedef {{picker?: {points: number, savedAt: string}, info?: {corrections: number, card?: string}}} Annotations card: the answer which card it is, in words */
 /** @typedef {import('./records.js').Attached & {used?: boolean}} Attachment */
-/** @typedef {{id: string, head: Item, items: Item[], tree: Node[], group: Group, star: boolean, changed: string}} Project */
+/** @typedef {{id: string, head: Item, items: Item[], tree: Node[], group: Group, star: boolean, tags: string[], changed: string}} Project */
 
 // ==========================================================================
 // Section: projects — what follows from the items
@@ -109,7 +112,7 @@ function projectsOf(items, annotations = annotationsOf) {
   return [...all].map(([id, own]) => {
     const tree = treeOf(own), head = tree[0].item;
     const times = own.flatMap((i) => [i.added, i.opened || '', annotations(i.id).picker?.savedAt || '']);
-    return { id, head, items: own, tree, group: head.group || automaticGroup(own, annotations), star: !!head.star, changed: times.sort()[times.length - 1] };
+    return { id, head, items: own, tree, group: head.group || automaticGroup(own, annotations), star: !!head.star, tags: head.tags || [], changed: times.sort()[times.length - 1] };
   });
 }
 
@@ -117,23 +120,34 @@ function projectsOf(items, annotations = annotationsOf) {
 const waitingText = (projects) => /** @type {[Group, string][]} */ ([['new', 'new'], ['progress', 'in progress']])
   .map(([group, name]) => ({ n: projects.filter((p) => p.group === group).length, name })).filter(({ n }) => n).map(({ n, name }) => `${n} ${name}`).join(', ');
 
-/** For the search: "Pokémon" and "pokemon" are the same. @param {string} text */
-const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 /**
- * A filter, no ranking: every word occurs somewhere in the names and notes of the project.
- * @param {Project} project @param {string} text what was typed
+ * The pictures that have all tags of a search. A picture has its own tags, those of the pictures that it was made from, and
+ * those of the project, so the bleed of a card counts as that card. @param {Project} project @param {import('./tags.js').Search['include']} include @returns {Set<string>} ids
  */
-function matches(project, text) {
-  const all = plain(project.items.map((i) => `${i.name}\n${i.note || ''}`).join('\n'));
-  return plain(text).split(/\s+/).every((word) => all.includes(word));
+function picturesWith({ items, tags }, include) {
+  return new Set(items.filter((i) => hasAll(new Set([...tags, ...items.filter((x) => x.ownTags && isBelow(items, i.id, x.id)).flatMap((x) => x.ownTags || [])].map(tagKey)), include)).map((i) => i.id));
 }
 
-/** @typedef {'newest' | 'oldest' | 'name' | 'name-reversed'} Order */
-/** By the last change or by the name of the original, numbers as numbers. @param {Project[]} projects @param {Order} order */
+/**
+ * A filter, no ranking: every word occurs somewhere in the names, notes and tags of the project, one picture has all the `#tags`,
+ * and no `-#tag` is there, neither on the project nor on a picture.
+ * @param {Project} project @param {string} text what was typed @param {Set<string>} [keys] of all tags of the library
+ */
+function matches(project, text, keys = new Set()) {
+  const { words, include, exclude } = parseSearch(text, keys), tags = allTags(project), own = new Set(tags.map(tagKey));
+  const all = plain([...project.items.map((i) => `${i.name}\n${i.note || ''}`), ...tags].join('\n'));
+  return words.every((word) => all.includes(word)) && !exclude.some((key) => own.has(key)) && (!include.length || picturesWith(project, include).size > 0);
+}
+
+/** @typedef {'newest' | 'oldest' | 'name' | 'name-reversed' | 'tags'} Order */
+/** By the last change, by the name of the original (numbers as numbers), or by the tags A–Z, without tags last and the newest first among equals. @param {Project[]} projects @param {Order} order */
 function sorted(projects, order) {
   const name = (/** @type {Project} */ a, /** @type {Project} */ b) => a.head.name.localeCompare(b.head.name, undefined, { numeric: true, sensitivity: 'base' });
   const time = (/** @type {Project} */ a, /** @type {Project} */ b) => (a.changed < b.changed ? -1 : a.changed > b.changed ? 1 : 0);
+  if (order === 'tags') {
+    const key = new Map(projects.map((p) => [p.id, allTags(p).join('\n')])), of = (/** @type {Project} */ p) => key.get(p.id) || '';
+    return [...projects].sort((a, b) => Number(!of(a)) - Number(!of(b)) || of(a).localeCompare(of(b), undefined, { numeric: true, sensitivity: 'base' }) || -time(a, b));
+  }
   const by = order.startsWith('name') ? name : time, sign = order === 'newest' || order === 'name-reversed' ? -1 : 1;
   return [...projects].sort((a, b) => sign * by(a, b));
 }
@@ -353,7 +367,7 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
      * Flow:
      * 1. The picture that it was made from is there too, else the project would have no beginning.
      * 2. The same file is there already: at most other settings gave the same picture, which are noted.
-     * 3. A new result, with the number of its card if it is one of several.
+     * 3. A new result, with the number of its card if it is one of several, and the tags of the version before it.
      * 4. As an update it takes the place of the newest version, with its note and number, if that may be (`resultState`).
      * All of it is one write, so a full storage leaves nothing half done.
      * `version`: a new version in any case; `from`: the version that the work started from.
@@ -382,9 +396,9 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
       const siblings = all.filter((i) => !i.removed && originOf(i) === parent && i.made?.app === made.app);
       const card = made.app === 'picker' && made.record ? state.item?.made?.card || Math.max(0, ...siblings.map((i) => cardOf(i.made))) + 1 : undefined;
       const earlier = version || !state.replace ? null : state.item, number = earlier ? state.number : state.next;
-      const { star, group, project } = from;
+      const { star, group, project, tags } = from, ownTags = state.item?.ownTags;
       const result = await incoming(file, id, {
-        name: file.name, added: now(), project, parent, star, group, made: { ...made, time: now(), version: number, ...(card ? { card } : {}) },
+        name: file.name, added: now(), project, parent, star, group, tags, ...(ownTags ? { ownTags } : {}), made: { ...made, time: now(), version: number, ...(card ? { card } : {}) },
         ...(earlier ? { note: earlier.note, previousNote: earlier.previousNote } : {}),
       }, all);
       if (result) writes.push(...result.writes);
@@ -397,9 +411,9 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
     /**
      * Bring a picture of a backup in, after the one that it was made from.
      * Flow:
-     * 1. It is here already: only a note that is missing here and attached JSON are added. If it lost its place because the
+     * 1. It is here already: only a note and tags that are missing here and attached JSON are added. If it lost its place because the
      *    picture that it was made from was removed, the backup knows where it belongs: the same hash is the same file.
-     * 2. Its place: below its parent, in the project that this one has here, with the star and group of that project.
+     * 2. Its place: below its parent, in the project that this one has here, with the star, group and tags of that project.
      * 3. The number of its card: the same outline is the same card, another one gets a number that is free here.
      * 4. The versions of a result are counted again if two have the same number now.
      * @returns {Promise<{state: 'same' | 'added', moved: number, undo: Undo}>} moved: pictures that were here and are back in
@@ -412,18 +426,21 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
       // 1. here already
       if (there) {
         const note = there.note || !item.note ? {} : { note: item.note, previousNote: there.previousNote };
-        const more = joined(there, item.attached || []), news = 'note' in note || more.attached.length > (there.attached || []).length;
+        const more = joined(there, item.attached || []), ownTags = !there.ownTags && item.ownTags ? { ownTags: item.ownTags } : {};
+        const news = 'note' in note || 'ownTags' in ownTags || more.attached.length > (there.attached || []).length;
+        const tags = !there.tags && item.tags ? { tags: item.tags } : null; // of the project, so for all of its pictures
         const lost = !here.some((i) => i.id === there.parent);
         const back = !!there.made && !!origin && origin.project === there.project && there.parent !== origin.id
           && (lost || isBelow(here, origin.id, /** @type {string} */ (there.parent))) && !isBelow(here, origin.id, there.id);
         const place = back ? { parent: origin.id, origin: undefined } : there.made && lost && !there.origin && from && !origin ? { origin: from } : {};
-        return { state: 'same', moved: back ? 1 : 0, undo: news || 'origin' in place ? await patch([item.id], () => ({ ...(news ? { ...note, ...more } : {}), ...place })) : [] };
+        return { state: 'same', moved: back ? 1 : 0, undo: news || tags || 'origin' in place
+          ? await patch([item.id, ...(tags ? all.filter((i) => i.project === there.project).map((i) => i.id) : [])], (i) => ({ ...tags, ...(i.id !== item.id ? {} : { ...(news ? { ...note, ...ownTags, ...more } : {}), ...place }) })) : [] };
       }
       if (await hash(file) !== item.id) throw new Error('damaged');
 
       // 2. its place
       const parent = origin || here.find((i) => i.id === item.parent), project = parent?.project || item.project;
-      const { star, group } = here.find((i) => i.project === project) || item;
+      const { star, group, tags } = here.find((i) => i.project === project) || item;
 
       // 3. its card
       let { made } = item;
@@ -431,7 +448,7 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
         const same = earlierResults(here, from, made)[0], taken = here.filter((i) => originOf(i) === from && i.made?.app === made?.app).map((i) => cardOf(i.made));
         made = { ...made, card: same ? same.made?.card : taken.includes(cardOf(made)) ? Math.max(...taken) + 1 : made.card };
       }
-      const fresh = await incoming(file, item.id, { ...item, parent: parent?.id || null, origin: from && parent?.id !== from ? from : undefined, project, ...(star === undefined ? {} : { star }), ...(group === undefined ? {} : { group }), ...(made ? { made } : {}) }, all);
+      const fresh = await incoming(file, item.id, { ...item, parent: parent?.id || null, origin: from && parent?.id !== from ? from : undefined, project, ...(star === undefined ? {} : { star }), ...(group === undefined ? {} : { group }), tags, ...(made ? { made } : {}) }, all);
       if (!fresh) return { state: 'same', moved: 0, undo: [] }; // not to be reached: it is not here
 
       // 4. its version
@@ -451,6 +468,16 @@ function createLibrary(db, { read, storage, now = () => new Date().toISOString()
     /** group null: automatic */
     project: inTurn(async (/** @type {string} */ project, /** @type {{star?: boolean, group?: Group | null}} */ change) =>
       patch((await items()).filter((i) => i.project === project).map((i) => i.id), () => change)),
+
+    /** Tags of a project, or of one picture. Those that are there stay. @param {{project?: string, picture?: string}} of @param {{add?: string[], remove?: string[]}} change @returns {Promise<Undo>} */
+    tag: inTurn(async (/** @type {{project?: string, picture?: string}} */ { project, picture }, /** @type {{add?: string[], remove?: string[]}} */ change) => (picture
+      ? patch([picture], (i) => ({ ownTags: withTags(i.ownTags, change) }))
+      : patch((await items()).filter((i) => i.project === project).map((i) => i.id), (i) => ({ tags: withTags(i.tags, change) })))),
+    /** Another name for a tag everywhere, which also merges two, or null to remove it. Removed pictures too: they may come back. @param {string} from key @param {string | null} to @returns {Promise<Undo>} */
+    retag: inTurn(async (/** @type {string} */ from, /** @type {string | null} */ to) => {
+      const has = (/** @type {string[] | undefined} */ tags) => !!tags?.some((t) => tagKey(t) === from);
+      return patch((await items()).filter((i) => has(i.tags) || has(i.ownTags)).map((i) => i.id), (i) => ({ tags: renamed(i.tags, from, to), ownTags: renamed(i.ownTags, from, to) }));
+    }),
 
     /**
      * Remove pictures; what was made from them stays and moves up to the next one that is still there, but keeps its `origin`.
@@ -561,5 +588,5 @@ async function libraryWaiting() {
 }
 
 export {
-  waitingText, libraryWaiting, annotationsOf, projectsOf, lineOf, matches, sorted, isCardShaped, resultState, versionsOf, versionOf, pointsChanged, withNote, swappedNote, createLibrary, LibraryFull, openLibrary, appLibrary, readPicture, when,
+  waitingText, libraryWaiting, annotationsOf, projectsOf, lineOf, matches, picturesWith, sorted, isCardShaped, resultState, versionsOf, versionOf, pointsChanged, withNote, swappedNote, createLibrary, LibraryFull, openLibrary, appLibrary, readPicture, when,
 };

@@ -23,7 +23,7 @@ flowchart LR
   subgraph lab["lab: makes and measures"]
     shapes["layouts, borders, icons, stamps"]
     training[training]
-    trials["lineart-eval, port-eval, mirage-eval"]
+    trials["lineart-eval, port-eval, mirage-eval, tag-words"]
   end
   subgraph package["src: the package"]
     npz["Data files *.npz"]
@@ -176,6 +176,7 @@ New sets need no training, only new vectors and a new list (`update.py vectors`,
 | [lineart-eval](../lab/lineart-eval/README.md) | comparison of methods and models for line art | the choice; the first draft of the steps moved to `lineart/` |
 | port-eval | how detection can run in the browser ([porting.md](porting.md)) | the choice of Pyodide; now `browser.py` and `scripts/pyodide/` |
 | [mirage-eval](../lab/mirage-eval/README.md) | evaluation of one model | not used |
+| [tag-words](../lab/tag-words/README.md) | trial of one small language model for the tags of the library | not used |
 | library, placement-aids | mockups of pages | built since, in `src/web/` |
 
 Within the lab, `icons` also uses `layouts` (names of the eras, frames), and nearly all use `collection/common.py`.

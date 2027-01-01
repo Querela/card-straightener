@@ -450,6 +450,10 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 ## Library and sharing
 
+- **Tag many projects at once.** So far one by one. [55](55-library-tags.md)
+- **Tags by themselves** from what card info knows (type, rarity, set), as a suggestion. [55](55-library-tags.md)
+- **Names of Pokémon and trainers in the word list of the tags,** from `../card-data`; so far only the name of a card that card info found is suggested. [55](55-library-tags.md)
+- **Show the tags in the other apps,** for example beside the name of an opened picture. [55](55-library-tags.md)
 - **Synchronise between devices;** so far the backup file moves a library by hand. `big` [37](37-library.md)
 - **Pictures of the backend (`examples/`) in the library.** [37](37-library.md)
 - **"Share image" in Chrome on Android opens the app without the picture;** sharing a downloaded picture works. `bug` [19](19-share-target.md)

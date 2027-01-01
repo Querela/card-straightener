@@ -11,7 +11,7 @@ Everything stays in the browser, separately for each address (protocol, host and
 | IndexedDB `cs-library`, store `files` | the pictures, unchanged, by the SHA-256 of the file |
 | store `thumbs` | a preview of each picture |
 | store `items` | everything else about a picture, see [pictures](#pictures) |
-| `localStorage` | what the apps save for a picture themselves: points of the corner picker, corrections of card info. The library only reads it, and copies it into a backup. Also what belongs to no picture: the [presets](#presets) of all apps (`cs.presets`) and the user's own palettes of pens (`cs.lineart.palettes`) |
+| `localStorage` | what the apps save for a picture themselves: points of the corner picker, corrections of card info. The library only reads it, and copies it into a backup. Also what belongs to no picture: the [presets](#presets) of all apps (`cs.presets`) and the user's own palettes of pens (`cs.lineart.palettes`), and the colours and descriptions of the [tags](#tags) (`cs.tags`) |
 
 A removed picture is deleted for good about an hour later, so that *Undo* works. What was made from it stays, moves up to the next picture that is still there, and goes back to its place when the removed one returns.
 
@@ -35,12 +35,13 @@ card-library-2026-12-29.zip
 ├ palettes/
 │ ├ My pens.json          a palette that this browser keeps
 │ └ ticks.json            the pens that you do not have, by palette
+├ tags.json               the colours and descriptions of the tags
 └ models.json             which optional models are downloaded and switched on
 ```
 
 The pictures are the original files. The JSON files of the apps can also be opened in their app on their own.
 
-The last four are only there if there is something to save, and not in the backup of one project. *Backup ▾* › *Save presets and palettes* writes them without the pictures, as `card-presets-<date>.zip`. Loading adds the presets and palettes and replaces nothing: the same content is skipped, another one with the same name becomes *Name (2)*, and ticks only count for a palette that has none here. `models.json` is only a note for now: loading it downloads nothing and switches nothing on. It never contains the models themselves. Older versions of the app ignore these files, so the format is still 2.
+The last five are only there if there is something to save. The backup of one project has only `tags.json`, with the tags of this project. *Backup ▾* › *Save presets and palettes* writes them without the pictures and the tags, as `card-presets-<date>.zip`. Loading adds the presets and palettes and replaces nothing: the same content is skipped, another one with the same name becomes *Name (2)*, and ticks only count for a palette that has none here. `models.json` is only a note for now: loading it downloads nothing and switches nothing on. It never contains the models themselves. Older versions of the app ignore these files, so the format is still 2.
 
 ### Changing a backup by hand
 
@@ -52,14 +53,14 @@ Every folder is complete by itself. When a backup is loaded, every `project.json
 | Put backups together | Copy the folders into one. If both have a folder of the same name, rename one, do not merge them |
 | Load one project | Pack its folder, or only what is in it |
 | Rename a folder | Just rename it |
-| Change a note, a star or a name | Edit `project.json` |
+| Change a note, a star, a tag or a name | Edit `project.json` |
 | Leave a picture out | Delete its file and its entry in `pictures`. Without the second, loading counts it as missing |
 
 A picture itself cannot be exchanged: it is recognised by its SHA-256, and another file under the same `id` is left out as damaged.
 
 ### Loading
 
-Nothing that is here is replaced. A picture that is there already stays, gets a note only if it has none, and goes back to its place if it had lost it. Of the points the newer ones count, and the others become a choice in the corner picker; corrections of card info that are here stay. *Undo* takes all of it back.
+Nothing that is here is replaced. A picture that is there already stays, gets a note or tags only if it has none, and goes back to its place if it had lost it. Of the points the newer ones count, and the others become a choice in the corner picker; corrections of card info that are here stay. A tag that is here keeps its colour and description, and gets the description of the backup only if it has none. *Undo* takes all of it back.
 
 ## `project.json`
 
@@ -71,12 +72,14 @@ Nothing that is here is replaced. A picture that is there already stays, gets a 
   "id": "8f43…",
   "name": "foto01.jpg",
   "star": true,
+  "tags": ["full art", "gift"],
   "pictures": [
     { "file": "foto01.jpg", "id": "8f43…", "name": "foto01.jpg", "type": "image/jpeg", "size": 2481022, "width": 4000, "height": 3000,
       "added": "2026-12-28T10:00:00.000Z", "parent": null, "note": "three cards",
       "annotations": [{ "app": "picker", "card": 1, "file": "foto01_corners.json" }] },
     { "file": "foto01_card.png", "id": "c1d2…", "name": "foto01_card.png", "type": "image/png", "size": 5120331, "width": 1490, "height": 2081,
       "added": "2026-12-28T10:05:00.000Z", "parent": "8f43…",
+      "tags": ["fire"],
       "made": { "app": "picker", "time": "2026-12-28T10:05:00.000Z", "key": "…", "card": 1, "version": 1, "record": { "quad": [] } } }
   ]
 }
@@ -90,6 +93,7 @@ Nothing that is here is replaced. A picture that is there already stays, gets a 
 | `id` | the project: the SHA-256 of its first picture, also if that was removed |
 | `name` | name of the first picture, for reading only |
 | `star`, `group` | the star, and the group if it was chosen by hand: `new`, `progress` or `finished` |
+| `tags` | names of the tags of the project; missing for none |
 | `pictures` | the pictures |
 
 ### Pictures
@@ -103,6 +107,7 @@ Nothing that is here is replaced. A picture that is there already stays, gets a 
 | `parent` | `id` of the picture it was made from, or `null`. If that one was removed: the next one above it |
 | `origin` | only then: `id` of the picture it was really made from |
 | `note`, `previousNote` | the note, and the one before |
+| `tags` | names of the tags of this picture alone; missing for none. In the browser they are called `ownTags`, and `tags` are those of the project, which each of its pictures has |
 | `made` | how it was made; missing if it came from outside |
 | `attached` | JSON of an app that was added for this picture: `app`, `record`, the name of the `file`, how it was matched (`match`), and whether the app has loaded it (`used`) |
 | `annotations` | what the apps had saved in the browser: `app`, `file`, and for the picker the `card`. Only in the backup; the library reads it from the apps |
@@ -177,6 +182,22 @@ A preset is a set of settings with a name, for any picture. The window behind th
 - A preset of line art has its palette inside, so that the file works alone.
 
 The code: [lib/presets.js](../src/web/lib/presets.js) (list, format, merging) and [ui/presets.js](../src/web/ui/presets.js) (the window). Which settings an app has is in `presets.js` of its folder, for the corner picker in [settings.js](../src/web/picker/settings.js).
+
+## Tags
+
+A tag is a name on a project or on a single picture. Two names are the same tag if they differ only in upper and lower case, accents, or a space and a hyphen: *Full Art* and `full-art`. The search uses this short form, `#full-art`. A name has at most 40 characters and no `#` or comma; a project or a picture has at most 30 tags.
+
+The pictures have only the names. Colour and description are in one list for the whole library, in `cs.tags` and in `tags.json`:
+
+```json
+{ "format": 1, "tags": [{ "name": "gift", "color": "#e5484d", "description": "To give away", "created": "2027-01-01T10:00:00.000Z" }] }
+```
+
+A tag that is not in this list still works: it has a colour that follows from its name, and no description. So `tags.json` can be left out of a backup, and a name can be added to a `project.json` by hand.
+
+In the search, a picture counts as having its own tags, those of the pictures that it was made from, and those of the project. `#fire #holo` needs a picture with both. `-#gift` leaves out a project that has the tag anywhere. A new version of a result takes over the tags of the version before it.
+
+The code: [lib/tags.js](../src/web/lib/tags.js) (names, search, suggestions, colours, storage), [lib/tag-words.js](../src/web/lib/tag-words.js) (the word list with colours and descriptions), [library/tags.js](../src/web/library/tags.js) (on the page) and [library/tag-window.js](../src/web/library/tag-window.js) (the window).
 
 ## `library.json`
 

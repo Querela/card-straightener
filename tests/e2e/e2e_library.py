@@ -4,7 +4,7 @@ Not part of the pytest suite (needs a browser). Uses pictures made here. Checks:
 picture, a full storage), groups, star, search and order, notes with their previous text, details, the menu of a project,
 removing and undo, results of a project, a second tab, a reload, the phone layout, and the home screen and the app
 switcher, which say what is waiting. Then the way through the apps: a photo with two cards is opened from the library in
-the corner picker, and goes on with Continue in. Shared files and JSON: the dialogs, and which app loads what. The backup: saved, read by Python, loaded in another browser; line art and card info need a backend and are checked in their scripts. The rules behind it are tested in tests/web/library.test.js.
+the corner picker, and goes on with Continue in. Shared files and JSON: the dialogs, and which app loads what. The backup: saved, read by Python, loaded in another browser. Tags: given to projects and pictures, in the search and order, their window; line art and card info need a backend and are checked in their scripts. The rules behind it are tested in tests/web/library.test.js.
 
 Setup once:   uv run --group e2e playwright install --only-shell chromium
 Run:          uv run --group e2e tests/e2e/e2e_library.py [--shots DIR] [--sections page handover sharing ...]
@@ -34,7 +34,7 @@ READY = "() => !!(window.CS && CS.libraryApp && CS.libraryApp.ready)"
 # one picture is marked, and it is the chosen one, which Del removes
 CHOSEN = "() => { const m = [...document.querySelectorAll('.picture--chosen')]; return m.length === 1 && m[0].dataset.value === CS.libraryApp.chosen; }"
 
-SECTIONS = ("page", "structure", "handover", "settings", "sharing", "backup", "none", "full")
+SECTIONS = ("page", "structure", "handover", "settings", "sharing", "backup", "tags", "none", "full")
 results: dict[str, bool] = {}
 errors: list[str] = []
 
@@ -1041,6 +1041,169 @@ def settings(browser, url: str, args) -> None:
     context.close()
 
 
+TAGS = """(x) => { const p = CS.libraryApp.projects.find((p) => p.head.name === x[0]); return !!p && JSON.stringify([p.tags, p.items.flatMap((i) => i.ownTags || [])]) === JSON.stringify(x[1]); }"""
+TWO_CARDS = """async () => {
+  const { library, projects } = CS.libraryApp, { head } = projects.find((p) => p.head.name === 'IMG_10.png'), source = await library.file(head.id);
+  for (const [i, colour] of ['#28c', '#c43'].entries()) {
+    const c = new OffscreenCanvas(630, 880), x = c.getContext('2d'); x.fillStyle = colour; x.fillRect(0, 0, 630, 880);
+    await library.keep({ source, file: new File([await c.convertToBlob()], `card${i + 1}.png`, { type: 'image/png' }), made: { app: 'picker', key: String(i), record: { quad: [[i * 100, 0], [i * 100 + 63, 0], [i * 100 + 63, 88], [i * 100, 88]] } } });
+  }
+}"""
+PICKER = '.combo-button__menu[data-combo="tags"]'
+
+
+def has_tags(page, name: str, of_project: list[str], of_pictures: list[str] | None = None) -> bool:
+    """What is stored, as the chips may leave some out."""
+    return until(page, TAGS, [name, [of_project, of_pictures or []]])
+
+
+def tags(browser, url: str, args) -> None:
+    """Tags: the list to add them, details, search and order, the window, a reload, and the phone."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    page = open_page(context, url)
+    page.set_default_timeout(8000)
+    add(page, PHOTO, SCAN, OTHER)
+    page.evaluate(TWO_CARDS)
+    page.wait_for_function("() => CS.libraryApp.projects.some((p) => p.items.length === 3)")
+    check("toolbar: fits at 1280 px", page.evaluate("() => { const t = document.querySelector('.toolbar'); return t.scrollWidth <= t.clientWidth; }"))
+    field, search = page.locator(f"{PICKER} input"), page.locator('[data-role="search"]')
+    photo, other = project(page, "IMG_10.png"), project(page, "IMG_9.png")
+
+    # 1. The list on a project: suggestions, a new tag, and it stays open
+    photo.locator('.project__head [data-action="tag-add"]').click()
+    check("list: the field has the focus, and there are suggestions without any tag", until(page, f"() => document.activeElement === document.querySelector('{PICKER} input')") and page.locator(f'{PICKER} [data-value="full art"]').count() == 1)
+    field.fill("hol")
+    shot(page, args, "tags-list-typed")
+    page.locator(f'{PICKER} [data-value="holo"]').click()
+    check("list: a tag of the word list, with its description", has_tags(page, "IMG_10.png", ["holo"]) and until(page, "() => !!JSON.parse(localStorage.getItem('cs.tags')).tags[0].description"))
+    field.fill("To Sell")
+    field.press("Enter")
+    check("list: Enter makes a new one, the list stays open and the field is empty", has_tags(page, "IMG_10.png", ["holo", "To Sell"]) and page.locator(PICKER).is_visible() and field.input_value() == "")
+    shot(page, args, "tags-list")
+    page.keyboard.press("Escape")
+    check("list: Esc gives the focus back to the button, which was drawn again", until(page, "() => document.activeElement.dataset.action === 'tag-add'") and not page.locator(PICKER).is_visible())
+    other.locator('[data-action="tag-add"]').click()
+    field.fill("holo")
+    field.press("Enter")
+    check("list: what is often there together", has_tags(page, "IMG_9.png", ["holo"]))
+    page.keyboard.press("Escape")
+    other.locator('[data-action="tag-add"]').click()
+    check("list: its own first, then what is often there together", page.locator(f"{PICKER} .combo-button__heading").all_text_contents()[:2] == ["On this project", "Often together with them"], page.locator(f"{PICKER} .combo-button__heading").all_text_contents())
+    page.keyboard.press("Escape")
+
+    # 2. In the details: a picture of its own, while a note is half written
+    photo.locator(".picture").nth(1).click()
+    note = page.locator('.details [data-role="note"]')
+    note.fill("half a no")
+    page.locator('.details [data-action="tag-add"][data-value^="picture"]').click()
+    check("details: what the project has cannot be given to a picture again", page.locator(f'{PICKER} [data-value="holo"]').is_disabled())
+    field.fill("fire")
+    field.press("Enter")
+    check("details: a tag for one picture", has_tags(page, "IMG_10.png", ["holo", "To Sell"], ["fire"]))
+    page.keyboard.press("Escape")
+    check("details: the note is still there", note.input_value() == "half a no")
+    check("rows: the tag stands below its picture", until(page, "() => document.querySelectorAll('.picture .tag').length === 1"))
+    shot(page, args, "tags-details")
+    page.locator('.details .tag__off[data-value^="project"][data-value$="/to-sell"]').click()
+    check("details: × takes one off", has_tags(page, "IMG_10.png", ["holo"], ["fire"]))
+    page.locator(".toast", has_text="Took To Sell off").get_by_role("button", name="Undo").click()
+    check("details: Undo brings it back", has_tags(page, "IMG_10.png", ["holo", "To Sell"], ["fire"]))
+
+    # 3. Searching
+    other.locator(".tag", has_text="holo").click()
+    check("search: a click on a tag filters", search.input_value() == "#holo" and shown(page, ["# New · 1", "IMG_9.png", "# Finished · 1", "IMG_10.png"]), names(page))
+    other.locator(".tag", has_text="holo").click()
+    check("search: a second click takes it out", search.input_value() == "" and until(page, "() => document.querySelectorAll('.project').length === 3"))
+    page.locator(".details__name").click()
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("#")
+    page.keyboard.type("fi")
+    check("search: # begins a tag and lists what fits", until(page, "() => document.querySelectorAll('.tag-search [data-key]').length === 1") and search.input_value() == "#fi", search.input_value())
+    shot(page, args, "tags-search")
+    page.keyboard.press("Enter")
+    check("search: Enter completes it", search.input_value() == "#fire " and until(page, "() => document.querySelectorAll('.project').length === 1"), search.input_value())
+    photo.locator(".picture").nth(1).click()  # closes the details
+    check("search: the other card fades, the photo does not", until(page, "() => [...document.querySelectorAll('.picture')].map((p) => p.matches('.picture--aside')).join() === 'false,false,true'"))
+    search.fill("-#holo")
+    check("search: -# leaves out", until(page, "() => document.querySelectorAll('.project').length === 1") and project(page, "scan").count() == 1)
+    search.fill("")
+    choose(page, "groups", "untagged")
+    check("show: without tags", until(page, "() => document.querySelectorAll('.project').length === 1") and project(page, "scan").count() == 1)
+    choose(page, "groups", "all")
+    choose(page, "order", "tags")
+    check("order: without tags last", shown(page, ["# New · 2", "IMG_9.png", "scan <1>.png", "# Finished · 1", "IMG_10.png"]), names(page))
+
+    # 4. The window
+    page.evaluate("() => document.activeElement.blur()")
+    page.keyboard.press("t")
+    window, line = page.locator(".tag-window"), lambda key: page.locator(f'.tag-window [data-panel-action="tag-fold"][data-value="{key}"]')
+    check("window: T opens it, the most used first", until(page, "() => document.querySelector('.tag-window .tag')?.textContent === 'holo'"))
+    check("window: tagged projects and pictures are counted each for itself", page.locator(".tag-window .presets__count").all_text_contents() == ["2 projects", "1 picture", "1 project"], page.locator(".tag-window .presets__count").all_text_contents())
+    line("to-sell").click()
+    text, name = window.locator('[data-field="description"]'), window.locator('[data-field="name"]')
+    check("window: a new tag that the word list knows has its description", text.input_value() == "For sale.", text.input_value())
+    text.fill("")
+    text.press_sequentially("For the market")
+    page.evaluate("() => dispatchEvent(new Event('storage'))")  # as if another tab had changed something
+    page.wait_for_timeout(1000)
+    text.press_sequentially(" in May")
+    shot(page, args, "tags-window")
+    check("window: what is typed stays when the page reads again", text.input_value() == "For the market in May")
+    window.locator('[data-panel-action="tag-color"]').nth(4).click()
+    check("window: colour and description are saved", until(page, "() => JSON.parse(localStorage.getItem('cs.tags')).tags.some((t) => t.name === 'To Sell' && t.color === '#3da35a' && t.description === 'For the market in May')"), page.evaluate("localStorage.getItem('cs.tags')"))
+    name.fill("Sell")
+    name.press("Enter")
+    check("window: another name, on the projects too, and the window stays open", has_tags(page, "IMG_10.png", ["holo", "Sell"], ["fire"]) and line("sell").count() == 1 and window.is_visible())
+    name.fill("HOLO")
+    name.press("Enter")
+    merge = window.locator('[data-panel-action="tag-note"]')
+    merge.click()
+    check("window: the name of another tag offers to merge", has_tags(page, "IMG_10.png", ["holo"], ["fire"]) and until(page, "() => !document.querySelector('.tag-window [data-value=\"sell\"]')"))
+    window.locator('[data-panel-action="tag-note"]', has_text="Undo").click()
+    check("window: Undo of the merge, with its definition", has_tags(page, "IMG_10.png", ["holo", "Sell"], ["fire"]) and until(page, "() => JSON.parse(localStorage.getItem('cs.tags')).tags.some((t) => t.name === 'Sell' && t.color === '#3da35a')"))
+    if line("fire").get_attribute("aria-expanded") == "false":
+        line("fire").click()
+    window.locator('[data-panel-action="tag-remove"]').click()
+    check("window: removing takes it off the pictures", has_tags(page, "IMG_10.png", ["holo", "Sell"]))
+    window.locator('[data-panel-action="tag-note"]', has_text="Undo").click()
+    check("window: and Undo brings it back", has_tags(page, "IMG_10.png", ["holo", "Sell"], ["fire"]))
+    window.locator('[data-field="find"]').fill("My <b>new</b> tag")
+    window.locator('[data-field="find"]').press("Enter")
+    check("window: Enter makes a tag, whose name is only text", until(page, "() => [...document.querySelectorAll('.tag-window .tag')].some((t) => t.textContent === 'My <b>new</b> tag')"))
+    page.keyboard.press("Escape")
+
+    # 5. The backup into an empty browser, where Undo takes the tags back too
+    with page.expect_download() as dl:
+        choose(page, "backup", "all")
+    there = open_page(browser.new_context(viewport={"width": 1280, "height": 800}), url)
+    there.locator('[data-role="file"]').set_input_files([{"name": "all.zip", "mimeType": "application/zip", "buffer": Path(dl.value.path()).read_bytes()}])
+    check("backup: the tags come along, with colour and description", said(there, "Loaded 5 pictures, 4 tags") and has_tags(there, "IMG_10.png", ["holo", "Sell"], ["fire"])
+          and until(there, "() => JSON.parse(localStorage.getItem('cs.tags')).tags.some((t) => t.name === 'Sell' && t.color === '#3da35a' && t.description === 'For the market in May')"), there.evaluate("said"))
+    there.locator(".toast", has_text="Loaded 5 pictures").get_by_role("button", name="Undo").click()
+    check("backup: Undo takes them back", until(there, "() => document.querySelectorAll('.project').length === 0 && JSON.parse(localStorage.getItem('cs.tags')).tags.length === 0"), there.evaluate("localStorage.getItem('cs.tags')"))
+    there.close()
+
+    # 6. After a reload, and on a phone
+    page.reload()
+    page.wait_for_function(READY)
+    check("reload: the tags are still there", has_tags(page, "IMG_10.png", ["holo", "Sell"], ["fire"]))
+    page.evaluate("""async () => { const { library, projects } = CS.libraryApp; for (const p of projects) if (p.head.name !== 'scan <1>.png') await library.tag({ project: p.id }, { add: ['full art', 'to print', 'gift', 'favourite', 'a tag with quite a long name', 'another one of them', 'swap', 'played', 'reverse holo', 'promo'] }); }""")
+    check("rows: what does not fit is a number", until(page, "() => { const m = document.querySelector('.project__head .tags__more'), h = m?.closest('.project__head'); return !!m && !m.hidden && /^\\+\\d+$/.test(m.textContent) && h.scrollWidth <= h.clientWidth; }"))
+    check("rows: a small project has six and a number", project(page, "IMG_9.png").locator(".project__none .tag").count() == 6 and project(page, "IMG_9.png").locator(".tags__more").inner_text() == "+5")
+    shot(page, args, "tags-rows")
+    page.locator(".project__head .tags__more").click()
+    check("rows: the number opens the details with all of them", until(page, "() => document.querySelectorAll('.details .tag').length === 12"))
+    page.keyboard.press("p")
+    page.set_viewport_size({"width": 390, "height": 844})
+    check("phone: all tags are on lines of their own, and nothing is wider than the screen", until(page, "() => [...document.querySelectorAll('.project__head .tag')].every((t) => !t.hidden) && document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.project')].every((p) => p.getBoundingClientRect().right <= innerWidth)"))
+    shot(page, args, "tags-phone")
+    page.locator('.toolbar [data-action="tags"]').click()
+    line("holo").click()
+    check("phone: the window fits", until(page, "() => { const d = document.querySelector('dialog[open]'); return d.getBoundingClientRect().width <= innerWidth && document.querySelector('.tag-window').scrollWidth <= document.querySelector('.tag-window').clientWidth; }"))
+    shot(page, args, "tags-phone-window")
+    context.close()
+
+
 def no_library(browser, url: str) -> None:
     """The apps work where the browser allows no storage, and say why nothing is kept."""
     context = browser.new_context()
@@ -1102,6 +1265,8 @@ def main() -> int:
         if "backup" in args.sections:
             backup(browser, url, args)
             backup_extras(browser, url, args)
+        if "tags" in args.sections:
+            tags(browser, url, args)
         if "none" in args.sections:
             no_library(browser, url)
         if "full" in args.sections:

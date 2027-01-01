@@ -69,7 +69,7 @@ test('structure: the toolbars have the order of the style guide', () => {
 
 test('structure: the toolbar of the library, which is no app, has the common parts at the common places', () => {
   const bar = /<header class="toolbar">(.+?)<\/header>/s.exec(readFileSync(join(WEB, 'library.html'), 'utf8'))?.[1] || '';
-  assert.deepEqual([...bar.matchAll(/data-(?:action|combo)="([^"]+)"/g)].map((m) => m[1]), ['apps', 'add', 'groups', 'layout', 'order', 'backup', 'help', 'about']);
+  assert.deepEqual([...bar.matchAll(/data-(?:action|combo)="([^"]+)"/g)].map((m) => m[1]), ['apps', 'add', 'groups', 'layout', 'order', 'tags', 'backup', 'help', 'about']);
 });
 
 test('structure: every app has the ruler button and the measuring panel', () => {

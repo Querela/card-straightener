@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createLibrary, isCardShaped, LibraryFull, matches, pointsChanged, projectsOf, resultState, sorted, swappedNote, versionsOf, versionOf, waitingText, withNote } from '../../src/web/lib/library.js';
+import { createLibrary, isCardShaped, LibraryFull, matches, picturesWith, pointsChanged, projectsOf, resultState, sorted, swappedNote, versionsOf, versionOf, waitingText, withNote } from '../../src/web/lib/library.js';
 
 /** A library with a clock that moves one second per look. @param {{storage?: any}} [options] */
 function setup({ storage } = {}) {
@@ -402,4 +402,75 @@ test('structure: a backup never makes a circle', async () => {
   const items = await library.items(), by = (/** @type {string} */ n) => /** @type {any} */ (items.find((i) => i.name === `${n}.png`));
   assert.equal((await library.restore({ ...by(one), parent: by(lines).id }, file(one))).moved, 0);
   assert.equal(drawn((await projects())[0].tree), `${photo}(${one}(${lines}))`);
+});
+
+test('tags: of the project on all its pictures, also later ones; of one picture only there, but on its next version', async () => {
+  const { library, projects } = setup();
+  const source = file('photo'), { id } = await library.keep({ source, file: file('one'), made: card(0, 'a') });
+  const photo = (await projects())[0].id;
+  await library.tag({ project: photo }, { add: ['gift', 'Gift'] });
+  await library.tag({ picture: id }, { add: ['Fire'] });
+  await library.keep({ source, file: file('one b'), made: card(0, 'b') }); // in the place of the first
+  await library.keep({ source, file: file('one c'), made: card(0, 'c'), version: true });
+  await library.keep({ source, file: file('two'), made: card(200, 'a') });
+  const [p] = await projects();
+  assert.deepEqual([p.tags, p.items.map((i) => i.tags)], [['gift'], p.items.map(() => ['gift'])]);
+  assert.deepEqual(p.items.map((i) => [i.name, i.ownTags]), [['photo.png', undefined], ['one b.png', ['Fire']], ['one c.png', ['Fire']], ['two.png', undefined]]);
+  await library.tag({ project: photo }, { remove: ['GIFT'] });
+  assert.deepEqual((await projects())[0].tags, []);
+});
+
+test('tags: rename, merge and remove, also on removed pictures; undo', async () => {
+  const { library, projects } = setup();
+  const a = await library.add(file('a')), b = await library.add(file('b'));
+  await library.tag({ project: a.id }, { add: ['gift', 'holo'] });
+  await library.tag({ project: b.id }, { add: ['gift'] });
+  const removed = await library.remove([b.id]);
+  const back = await library.retag('gift', 'present');
+  assert.deepEqual((await library.items()).map((i) => i.tags), [['holo', 'present'], ['present']]);
+  await library.retag('present', 'holo');
+  assert.deepEqual((await library.items()).map((i) => i.tags), [['holo'], ['holo']]);
+  await library.undo(back);
+  assert.deepEqual((await library.items()).map((i) => i.tags), [['gift', 'holo'], ['gift']]);
+  await library.retag('gift', null);
+  await library.undo(removed.map((w) => ({ ...w, value: { ...w.value, tags: ['x'] } })));
+  assert.equal((await projects()).length, 2);
+});
+
+test('tags: the search needs all on one picture, which also has those of what it was made from; order by tags', async () => {
+  const { library, projects } = setup();
+  const source = file('photo'), one = file('one');
+  const { id } = await library.keep({ source, file: one, made: card(0, 'a') }), two = await library.keep({ source, file: file('two'), made: card(200, 'a') });
+  const printed = await library.keep({ source: one, file: file('bleed'), made: bleed() });
+  await library.add(file('card #5'));
+  let [p, other] = await projects();
+  await library.tag({ project: p.id }, { add: ['gift'] });
+  await library.tag({ picture: id }, { add: ['Fire'] });
+  await library.tag({ picture: two.id }, { add: ['Full Art'] });
+  [p, other] = await projects();
+  const keys = new Set(['gift', 'fire', 'full-art']), found = (/** @type {string} */ t) => [p, other].filter((x) => matches(x, t, keys)).map((x) => x.head.name);
+  for (const text of ['#fire', '#fu', '#fire #gift', 'full art', '#full-art photo']) assert.deepEqual(found(text), ['photo.png'], text);
+  assert.deepEqual(found('#fire #full-art'), []);
+  for (const text of ['-#fire', '-#gift', '#5']) assert.deepEqual(found(text), ['card #5.png'], text);
+  assert.equal(found('#').length, 2);
+  assert.deepEqual([...picturesWith(p, [{ key: 'fire', exact: true }])], [id, printed.id]);
+  assert.deepEqual(sorted([other, p], 'tags').map((x) => x.head.name), ['photo.png', 'card #5.png']);
+});
+
+test('tags: a backup fills in what is missing, for the whole project, and replaces nothing', async () => {
+  const from = setup(), to = setup(), source = file('photo');
+  const { id } = await from.library.keep({ source, file: file('one'), made: card(0, 'a') });
+  const photo = (await from.projects())[0].id;
+  await from.library.tag({ project: photo }, { add: ['gift'] });
+  await from.library.tag({ picture: id }, { add: ['Fire'] });
+  await to.library.keep({ source, file: file('one'), made: card(0, 'a') });
+  await to.library.keep({ source, file: file('two'), made: card(200, 'a') });
+  const load = async () => { let undo = /** @type {any[]} */ ([]); for (const i of await from.library.items()) undo = [...(await to.library.restore(i, /** @type {File} */ (await from.library.file(i.id)))).undo, ...undo]; return undo; };
+  const undo = await load(), now = async () => (await to.projects())[0].items.map((i) => [i.tags, i.ownTags]);
+  assert.deepEqual(await now(), [[['gift'], undefined], [['gift'], ['Fire']], [['gift'], undefined]]);
+  await to.library.undo(undo);
+  assert.deepEqual((await to.projects())[0].tags, []);
+  await to.library.tag({ project: photo }, { add: ['mine'] });
+  await load();
+  assert.deepEqual((await to.projects())[0].tags, ['mine']);
 });

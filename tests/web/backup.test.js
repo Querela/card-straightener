@@ -197,3 +197,33 @@ test('models of a backup: what is downloaded and switched on, by app; without a 
     downloaded: { edges: { state: 'complete', sha256: ['edges-hash'] }, ocr: { state: 'missing', sha256: ['ocr-hash'] } }, enabled: { picker: { edges: false }, lineart: { edges: true, ocr: true }, info: {} } });
   assert.deepEqual(describeModels(null, {}, { info: { print: false } }, { now }), { format: 1, saved: now.toISOString(), enabled: { picker: {}, lineart: {}, info: { print: false } } });
 });
+
+test('backup: tags of the project and of a picture at their level, and the definitions', async () => {
+  const gift = { name: 'gift', color: '#e5484d', description: 'To give away', created: '2027-01-01T10:00:00.000Z' };
+  const items = [item('a', { tags: ['gift', 'Full Art'] }), item('b', { project: id('a'), parent: id('a'), tags: ['gift', 'Full Art'], ownTags: ['fire'] }), item('c')];
+  const zip = await makeBackup(items, { file, annotations: () => [], extras: { presets: null, palettes: [], missing: {}, tags: [gift] } }), files = await readZip(zip);
+  const project = JSON.parse(await (await /** @type {any} */ (files.get('a/project.json')).read()).text());
+  assert.deepEqual([project.tags, project.pictures.map((/** @type {any} */ p) => p.tags)], [['gift', 'Full Art'], [undefined, ['fire']]]);
+  assert.ok(!('ownTags' in project.pictures[1]));
+  const { pictures, extras } = await openBackup(zip);
+  assert.deepEqual(Object.fromEntries(pictures.map(({ item: i }) => [i.id[0], [i.tags, i.ownTags]])), { a: [['Full Art', 'gift'], undefined], b: [['Full Art', 'gift'], ['fire']], c: [undefined, undefined] });
+  assert.deepEqual(extras.tags, [gift]);
+  assert.deepEqual((await openBackup(await makeBackup([], { file, annotations: () => [], extras: { presets: null, palettes: [], missing: {}, tags: [gift] } }))).extras.tags, [gift], 'also alone');
+});
+
+test('backup: bad tags in a file are cleaned, a damaged list is left out', async () => {
+  const zip = createZip(), json = (/** @type {any} */ v) => new Blob([typeof v === 'string' ? v : JSON.stringify(v)]);
+  await zip.add('p/a.png', new Blob(['x']));
+  await zip.add('p/project.json', json({ format: 2, id: id('a'), tags: ['#gift', 7, 'GIFT', '', { a: 1 }, 'x'.repeat(90)], pictures: [{ ...item('a'), file: 'a.png', tags: 'fire' }] }));
+  await zip.add('tags.json', json({ format: 1, tags: [{ name: 'gift', color: 'red"><img>', description: 3 }, null, { name: '##' }] }));
+  const { pictures: [{ item: a }], extras } = await openBackup(zip.finish());
+  assert.deepEqual([a.tags, a.ownTags], [['gift', 'x'.repeat(40)], undefined]);
+  assert.equal(extras.tags?.length, 1);
+  assert.match(extras.tags?.[0].color || '', /^#[0-9a-f]{6}$/);
+  const broken = createZip();
+  await broken.add('p/a.png', new Blob(['x']));
+  await broken.add('p/project.json', json({ format: 2, id: id('a'), pictures: [{ ...item('a'), file: 'a.png' }] }));
+  await broken.add('tags.json', json('{'));
+  const opened = await openBackup(broken.finish());
+  assert.deepEqual([opened.pictures.length, opened.unread], [1, ['tags.json']]);
+});

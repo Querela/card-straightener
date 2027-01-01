@@ -9,9 +9,11 @@ import { idOf, showKept } from '../ui/handover.js';
 import { menuIcon } from '../ui/icons.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { buttonForKey, createKeyHints, keysTaken } from '../lib/keyhints.js';
-import { annotationsOf, LibraryFull, lineOf, matches, openLibrary, projectsOf, sorted, versionsOf, waitingText } from '../lib/library.js';
+import { annotationsOf, LibraryFull, lineOf, matches, openLibrary, picturesWith, projectsOf, sorted, versionsOf, waitingText } from '../lib/library.js';
 import { attachToLibrary, readRecords } from '../lib/records.js';
 import { isImageFile, isZipFile } from '../lib/share.js';
+import { allTags, createTagStore, listTags, MOST, parseSearch, suggestedColor, tagKey, toggledSearch } from '../lib/tags.js';
+import { wordOf } from '../lib/tag-words.js';
 import { offerUpdates } from '../lib/update.js';
 import { downloadBlob } from '../lib/warp.js';
 import { receiveShared } from './arrival.js';
@@ -19,6 +21,8 @@ import { createBackup } from './backup.js';
 import { createDetails } from './details.js';
 import './icons.js'; // registers them
 import { GROUPS, rowsHTML } from './rows.js';
+import { createTagWindow } from './tag-window.js';
+import { createTagPicker, createTagSearch, fitTags, targetOf, unknownTag } from './tags.js';
 import { count, size } from './texts.js';
 
 /** @typedef {import('../lib/library.js').Project} Project */
@@ -27,12 +31,14 @@ import { count, size } from './texts.js';
 const KEY = 'cs.library'; // localStorage: {order, layout, told}
 const UNDO_MS = 10000; // how long a message offers Undo
 const LOW = 200e6; // bytes of free space that are little
-const SHOWN = [{ value: 'all', label: 'All', title: 'Every project' }, ...GROUPS, { value: 'starred', label: 'Starred', title: 'Marked with ☆, in every group' }];
+const SHOWN = [{ value: 'all', label: 'All', title: 'Every project' }, ...GROUPS, { value: 'starred', label: 'Starred', title: 'Marked with ☆, in every group' },
+  { value: 'untagged', label: 'Without tags', title: 'Neither the project nor one of its pictures has a tag' }];
 const ORDERS = [
   { value: 'newest', label: 'Newest', title: 'What was added or changed last is first' },
   { value: 'oldest', label: 'Oldest', title: 'What has waited longest is first' },
   { value: 'name', label: 'Name A–Z', title: 'By the name of the original' },
   { value: 'name-reversed', label: 'Name Z–A', title: 'The same, backwards' },
+  { value: 'tags', label: 'Tags A–Z', title: 'By the tags of the project; those without tags are last' },
 ];
 const LAYOUTS = [
   { value: 'steps', label: 'Steps', title: 'Each original with everything that was made from it' },
@@ -51,6 +57,7 @@ const KEYS = [
   { button: '[data-combo="layout"]', key: 'V', press: 'v' },
   { button: '[data-combo="order"]', key: 'O', press: 'o' },
   { button: '[data-role="search"]', key: '/' },
+  { button: '[data-action="tags"]', key: 'T', press: 't' },
   { button: '[data-combo="backup"]', key: 'B', press: 'b' },
   { button: '[data-action="remove"]', key: 'Del' },
   { button: '[data-action="help"]', key: '?' },
@@ -110,13 +117,46 @@ async function refresh() {
   projects = projectsOf(items, (id) => annotations.get(id) || {});
   free = room;
   read = true;
-  render();
+  tagsChanged();
 }
 
 /** @param {string | null} id @returns {{item: Item, project: Project} | null} */
 function find(id) {
   for (const project of projects) for (const item of project.items) if (item.id === id) return { item, project };
   return null;
+}
+
+// ==========================================================================
+// Section: tags
+// ==========================================================================
+
+const tagStore = createTagStore();
+/** @type {import('../lib/tags.js').Listed[] | null} null: has to be put together again */ let listed = null;
+/** All tags, the most used first. */
+const allListed = () => (listed ||= listTags(tagStore.tags, projects));
+const tagKeys = () => new Set(allListed().map((t) => t.key));
+/** What is known of these tags. @param {string[]} names */
+const knownTags = (names) => { const all = new Map(allListed().map((t) => [t.key, t])); return names.map((n) => all.get(tagKey(n)) || unknownTag(n)); };
+/** The keys of the tags that the search asks for. */
+const filteredKeys = () => new Set(parseSearch(search, tagKeys()).include.filter((t) => t.exact).map((t) => t.key));
+
+function tagsChanged() { listed = null; render(); tagPicker.refresh(); tagWindow.refresh(); }
+
+/** Make a tag, if there is none: with the colour and description of the word list, or a colour that is not used much. @param {string} name */
+function defineTag(name) {
+  const key = tagKey(name);
+  if (!key || tagKeys().has(key)) return;
+  tagStore.replace([], [{ name, color: suggestedColor(name, allListed().map((t) => t.color)), description: wordOf(key)?.text || '', created: new Date().toISOString() }]);
+  listed = null;
+}
+
+/** @param {string} text */
+function searchFor(text) { search = $('[data-role="search"]').value = text; render(); }
+
+/** The names of the cards that card info found: of a picture and what belongs to it, or of the whole project. @param {Project} project @param {string} [picture] */
+function cardNames({ items }, picture) {
+  const line = picture && lineOf(items, picture);
+  return [...new Set(items.filter((i) => !line || line.has(i.id)).flatMap((i) => annotations.get(i.id)?.info?.card?.replace(/\s*\([^)]*\)$/, '') || []))].slice(0, 4);
 }
 
 // ==========================================================================
@@ -145,19 +185,43 @@ let rowsNow = ''; // the HTML of the projects; after a mouse click in them it is
 const rows = $('[data-role="rows"]'), setRows = htmlUpdater(rows, () => {
   for (const el of $$(rows, '[data-project]')) if (places.get(el.dataset.project)) el.querySelector('.project__tree').scrollLeft = places.get(el.dataset.project);
   markChosen();
+  fitTags(rows);
 });
+let rowsWidth = 0;
+new ResizeObserver(([{ contentRect: { width } }]) => { if (width !== rowsWidth) { rowsWidth = width; fitTags(rows); } }).observe(rows);
 const details = createDetails($('[data-role="details"]'), {
   note: (id, text, start) => /** @type {NonNullable<typeof library>} */ (library).note(id, text, start).catch((err) => { failed(err); throw err; }),
   previousNote: (id) => { library?.previousNote(id).catch(failed); },
 });
 
+const tagPicker = createTagPicker({
+  tags: allListed,
+  projects: () => projects,
+  has(target) {
+    const { picture, project: id } = targetOf(target), project = picture ? find(picture)?.project : projects.find((p) => p.id === id);
+    return project ? { own: picture ? find(picture)?.item.ownTags || [] : project.tags, project: picture ? project.tags : [], words: cardNames(project, picture) } : { own: [], project: [], words: [] };
+  },
+  async set(target, name, on) {
+    const { picture, project } = targetOf(target);
+    try {
+      if (on) defineTag(name);
+      await library?.tag({ picture, project }, on ? { add: [name] } : { remove: [name] });
+      await refresh();
+    } catch (err) { failed(err); }
+  },
+  full: () => { toasts.show(`There are ${MOST} tags already, more are not possible`, 'info'); },
+});
+const tagWindow = createTagWindow({ dialog, store: tagStore, tags: allListed, library: () => library, define: defineTag, changed: tagsChanged, reread: () => { listed = null; return refresh(); }, show: (key) => { show = 'all'; searchFor(`#${key}`); } });
+const tagSearch = createTagSearch($('[data-role="search"]'), allListed);
+
 function render() {
   const all = projects.length, used = projects.flatMap((p) => p.items).reduce((n, i) => n + i.size, 0), pictures = projects.reduce((n, p) => n + p.items.length, 0);
-  const shown = sorted(projects.filter((p) => (show === 'all' || (show === 'starred' ? p.star : p.group === show)) && matches(p, search)), order());
+  const keys = tagKeys(), inShow = (/** @type {Project} */ p) => show === 'all' || (show === 'starred' ? p.star : show === 'untagged' ? !allTags(p).length : p.group === show);
+  const shown = sorted(projects.filter((p) => inShow(p) && matches(p, search, keys)), order());
 
   // 1. The projects. Those that scroll sideways keep their place.
   places = new Map($$(rows, '[data-project]').map((el) => [el.dataset.project, el.querySelector('.project__tree').scrollLeft]));
-  rowsNow = rowsHTML(shown, { thumb: (id) => thumbs.get(id) || '', annotations: (id) => annotations.get(id) || {}, open: unfolded, folded: isFolded });
+  rowsNow = rowsHTML(shown, { thumb: (id) => thumbs.get(id) || '', annotations: (id) => annotations.get(id) || {}, open: unfolded, folded: isFolded, tags: knownTags, filtered: filteredKeys() });
   setRows(rowsNow);
   if (chosen && read && !find(chosen)) chosen = null;
   markChosen();
@@ -180,7 +244,8 @@ function render() {
   backupCombo.setDisabled(!library);
   if (read && !offered) { offered = true; if (!all) backupCombo.set('load'); } // an empty library: Load comes first
   const found = find(chosen);
-  details.update(found?.item || null, { thumb: thumbs.get(chosen || '') || '', parent: found?.item.origin ? undefined : find(found?.item.parent || null)?.item, versions: found ? versionsOf(found.project.items, found.item) : [], annotations: annotations.get(chosen || '') || {} });
+  details.update(found?.item || null, { thumb: thumbs.get(chosen || '') || '', parent: found?.item.origin ? undefined : find(found?.item.parent || null)?.item, versions: found ? versionsOf(found.project.items, found.item) : [], annotations: annotations.get(chosen || '') || {},
+    tags: { own: knownTags(found?.item.ownTags || []), project: knownTags(found?.project.tags || []), alone: found?.project.items.length === 1, filtered: filteredKeys() } });
   const waiting = waitingText(projects);
   statusBar.update(adding ? [[{ text: adding }]] : !read ? [[{ text: problem ? '' : 'Opening the library…' }]] : [
     ...(shown.length < all ? [[{ text: `${shown.length} of ${count(all, 'project')}` }]] : []),
@@ -191,12 +256,16 @@ function render() {
   hints.update();
 }
 
-/** Mark the chosen picture. In its project only what it was made from and what was made from it keeps its full strength. */
+/** Mark the chosen picture. In its project only what it was made from and what was made from it keeps its full strength; in the others
+ * the same for the pictures that have the tags of the search. */
 function markChosen() {
-  const project = find(chosen)?.project, line = project && lineOf(project.items, chosen || ''), own = '.picture:not(.picture--aside)';
+  const own = '.picture:not(.picture--aside)', { include } = parseSearch(search, tagKeys()), found = find(chosen)?.project;
+  /** @type {Map<string, Set<string>>} what stays, by project */ const lines = new Map();
+  if (include.length) for (const p of projects) lines.set(p.id, new Set([...picturesWith(p, include)].flatMap((id) => [...lineOf(p.items, id)])));
+  if (found) lines.set(found.id, lineOf(found.items, chosen || ''));
   for (const el of $$(rows, '.picture')) {
     el.classList.toggle('picture--chosen', el.dataset.value === chosen);
-    el.classList.toggle('picture--aside', !!line && !line.has(el.dataset.value) && el.closest('[data-project]').dataset.project === project.id);
+    el.classList.toggle('picture--aside', lines.get(el.closest('[data-project]').dataset.project)?.has(el.dataset.value) === false);
     el.setAttribute('aria-pressed', String(el.dataset.value === chosen));
   }
   for (const el of $$(rows, '.project__arrow')) el.classList.toggle('project__arrow--aside', !(el.nextElementSibling.matches(own) || el.nextElementSibling.querySelector(own)));
@@ -335,20 +404,22 @@ function helpHTML() {
     <li><i>Open in</i> in the details opens the picture in an app. There, <i>Continue in ▾</i> keeps the result here and goes on with it in another app, or comes back for the next picture. Opening a file directly in an app keeps nothing.</li>
     <li>A straightened card opens in the corner picker as its photo, with its points. Results of print bleed and line art open in their app as their card, with the settings that they were made with. <i>Points changed since</i> marks a card whose points you changed without keeping it again.</li>
     <li>Notes are saved by themselves. <i>↺ Previous note</i> brings back the text from before your last change, and a second click swaps back.</li>
+    <li>Tags sort projects by your own words. The tag button on a project, or <i>Add tag</i> in the details, finds one or makes a new one; in the details a single picture can have its own, for example one card of a photo. <i>Tags…</i> lists all of them, to rename, colour, describe, merge or remove them.</li>
     <li>Removing can be undone as long as the message is there. What was made from a removed picture stays, and goes back below it if you add that picture again.</li>
     <li>If a result was kept in several versions, the newest is in front and the earlier ones lie behind it: <i>+ 2 earlier versions</i> unfolds them. An earlier one that something was made from is always shown.</li>
     <li>An update only replaces the newest version, and only if nothing was made from it. If you change an earlier one, or one with further results, it stays, and the change becomes a new version with the next number.</li>
     <li>The icons on the border of a picture are the apps that have saved points or corrections for it, or that attached JSON is for.</li>
-    <li>The library belongs to this browser and this address. Clearing the data of the browser removes it, so save a <i>Backup</i> of what you cannot lose. It is a ZIP file with the pictures and the JSON of the apps in folders.</li>
+    <li>The library belongs to this browser and this address. Clearing the data of the browser removes it, so save a <i>Backup</i> of what you cannot lose. It is a ZIP file with the pictures, their tags and the JSON of the apps in folders.</li>
     <li><i>Backup: Load…</i> adds its pictures, also in another browser or on another device. Nothing here is replaced; the newer points count, the others are a choice in the corner picker. You can also unpack a backup and delete or add folders of projects before you load it.</li>
     <li>A full backup also has your presets of all apps and your own palettes of pens; <i>Backup: Save presets and palettes</i> saves only those. <i>Load…</i> takes either, and a single preset file.</li></ul></div>
     <div class="help__column"><h3 class="help__heading">Groups</h3><ul class="help__list help__list--plain">${entries('groups', SHOWN)}</ul>
     <p>The group follows from what was done. The ⋮ of a project puts it into another one.</p>
     <h3 class="help__heading">View</h3><ul class="help__list help__list--plain">${entries('layout', LAYOUTS)}<li>▸ and ▾ on a project do the same for this one alone</li></ul>
     <h3 class="help__heading">Order</h3><ul class="help__list help__list--plain">${entries('order', ORDERS)}</ul>
-    <h3 class="help__heading">Search</h3><ul class="help__list help__list--plain"><li>Every word has to occur in the names or notes of a project. Upper and lower case and accents do not matter.</li></ul>
+    <h3 class="help__heading">Search</h3><ul class="help__list help__list--plain"><li>Every word has to occur in the names, notes or tags of a project. Upper and lower case and accents do not matter.</li>
+    <li><b>#gift</b> shows only what has this tag, as a click on the tag does. Of several tags one picture needs all, and the others in its project fade.</li><li><b>-#gift</b> leaves out what has it</li></ul>
     <h3 class="help__heading">Keys</h3><ul class="help__list help__list--plain">
-    <li><kbd>Ctrl</kbd>+<kbd>O</kbd> add · <kbd>/</kbd> search · <kbd>B</kbd> backup · <kbd>S</kbd> show · <kbd>V</kbd> view · <kbd>O</kbd> order · <kbd>P</kbd> side panel · <kbd>Del</kbd> remove the chosen picture</li>
+    <li><kbd>Ctrl</kbd>+<kbd>O</kbd> add · <kbd>/</kbd> search · <kbd>#</kbd> search for a tag · <kbd>T</kbd> tags · <kbd>B</kbd> backup · <kbd>S</kbd> show · <kbd>V</kbd> view · <kbd>O</kbd> order · <kbd>P</kbd> side panel · <kbd>Del</kbd> remove the chosen picture</li>
     <li>A tap on <kbd>Alt</kbd> shows the keys on the buttons</li></ul></div></div>`;
 }
 
@@ -375,6 +446,16 @@ const ACTIONS = {
     $$(rows, '.project__fold').find((b) => b.dataset.value === id)?.focus(); // it was drawn again
   },
   menu: (el) => menu.toggle(el, el.dataset.value || ''),
+  details: (el) => { if (chosen !== el.dataset.value || !side.open) choose(el.dataset.value || ''); },
+  tags: () => tagWindow.open(),
+  'tag-filter': (el) => searchFor(toggledSearch(search, el.dataset.value || '')),
+  'tag-add': (el) => tagPicker.toggle(el, el.dataset.value || ''),
+  'tag-off': (el) => {
+    const { picture, project, key } = targetOf(el.dataset.value || ''), [{ name }] = knownTags([key]);
+    library?.tag({ picture, project }, { remove: [key] }).then((undo) => {
+      toasts.show(`Took ${name} off the ${picture ? 'picture' : 'project'}`, 'info', UNDO_MS, { label: 'Undo', run: () => { library?.undo(undo).catch(failed); } });
+    }).catch(failed);
+  },
   async download() {
     const file = chosen && await library?.file(chosen);
     if (file) { downloadBlob(file, file.name); toasts.show(`Saved ${file.name}`, 'ok'); } else toasts.show('The picture is no longer in the library', 'error');
@@ -403,6 +484,15 @@ addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || anyPopupOpen() || (keysTaken(e.target) && !mod)) return;
   if (!mod && e.key === '?') { ACTIONS.help(document.body); return; }
   if (!mod && !e.altKey && e.key === '/') { e.preventDefault(); $('[data-role="search"]').focus(); return; }
+  if (!mod && e.key === '#') { // go on with a tag in the search
+    e.preventDefault();
+    const field = $('[data-role="search"]');
+    searchFor(`${search.trim()} #`.trimStart());
+    field.focus();
+    field.setSelectionRange(field.value.length, field.value.length);
+    tagSearch.update();
+    return;
+  }
   if (!mod && !e.altKey && !e.shiftKey && (e.key === 'Delete' || e.key === 'Backspace')) { // only what is marked; a held key removes one
     if (chosen && !e.repeat) { e.preventDefault(); ACTIONS.remove(document.body); }
     return;
@@ -415,7 +505,7 @@ addEventListener('keydown', (e) => {
 const hints = createKeyHints(KEYS);
 
 // the apps change points and corrections, also in another tab or before Back leads here again
-addEventListener('storage', () => { void refresh(); });
+addEventListener('storage', () => { listed = null; void refresh(); });
 addEventListener('pageshow', (e) => { if (e.persisted) void refresh(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void refresh(); });
 

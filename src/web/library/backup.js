@@ -9,6 +9,7 @@ import { mergedPalettes, readKept, writeKept } from '../lib/palettes.js';
 import { createPresetStore } from '../lib/presets.js';
 import { recordPicks } from '../lib/records.js';
 import { loadInfoAnswer, loadInfoEdits, loadLocal, localKey, removeLocal, saveInfoAnswer, saveInfoEdits, saveLocal } from '../lib/storage.js';
+import { allTags, createTagStore, mergedTags, tagKey } from '../lib/tags.js';
 import { downloadBlob, stem } from '../lib/warp.js';
 import { ZipTooLarge } from '../lib/zip.js';
 import { addedText, addPresets, findPresets } from '../ui/presets.js';
@@ -64,7 +65,7 @@ function takeAnnotation({ app, id, card, record, file }) {
  * @param {{library: () => NonNullable<any> | null, toasts: ReturnType<typeof import('../ui/components.js').createToasts>, busy: (text: string) => void, version: () => string | null | undefined, refresh: () => Promise<void>, undoMs: number}} deps
  */
 function createBackup({ library, toasts, busy, version, refresh, undoMs }) {
-  const presets = createPresetStore();
+  const presets = createPresetStore(), tagStore = createTagStore();
   const today = () => new Date().toLocaleDateString('sv-SE'); // 2026-12-28
 
   /** What belongs to no project: presets, own palettes, pens that are not there, and how the models are set up; and that in words, '' for nothing to save. */
@@ -101,7 +102,8 @@ function createBackup({ library, toasts, busy, version, refresh, undoMs }) {
     if (!items.length) { toasts.show((await collect()).words ? 'There are no pictures to save yet. Save presets and palettes, in the same list, saves the rest.' : 'There are no pictures to save yet', 'info', 6000); return; }
     try {
       const { words = '', extras } = name ? {} : await collect(); // of one project: only what belongs to it
-      const file = await makeBackup(items, { file: library().file, annotations: annotationsFor, extras, version: version(), progress: (i) => busy(`Saving ${i + 1} of ${items.length}`) });
+      const used = new Set(items.flatMap((i) => allTags({ tags: i.tags || [], items: [i] })).map(tagKey)), tags = tagStore.tags.filter((t) => !name || used.has(tagKey(t.name)));
+      const file = await makeBackup(items, { file: library().file, annotations: annotationsFor, extras: { presets: null, palettes: [], missing: {}, ...extras, tags }, version: version(), progress: (i) => busy(`Saving ${i + 1} of ${items.length}`) });
       const to = `${name ? `${stem(name)}-library` : 'card-library'}-${today()}.zip`;
       downloadBlob(file, to);
       toasts.show(`Saved ${[count(items.length, 'picture'), words].filter(Boolean).join(', ')} as ${to}`, 'ok');
@@ -132,6 +134,16 @@ function createBackup({ library, toasts, busy, version, refresh, undoMs }) {
         known += done.known;
       });
     }
+    if (extras.tags?.length) {
+      attempt('tags', () => {
+        const before = tagStore.tags, { tags, added, filled } = mergedTags(before, extras.tags || []);
+        if (!added && !filled) return;
+        tagStore.set(tags);
+        const changed = tags.filter((t) => !before.includes(t)).map((t) => tagKey(t.name));
+        back.push(() => tagStore.replace(changed, before.filter((t) => changed.includes(tagKey(t.name)))));
+        words.push(added ? count(added, 'tag') : `the description of ${count(filled, 'tag')}`);
+      });
+    }
     return { words, known };
   }
 
@@ -139,7 +151,7 @@ function createBackup({ library, toasts, busy, version, refresh, undoMs }) {
    * Flow:
    * 1. The pictures, one after the other, so that one that is damaged does not stop the others; a full storage does.
    * 2. What the apps had saved for the pictures that are here now.
-   * 3. Presets and palettes, which can also be there alone. Those that are here stay as they are.
+   * 3. Presets, palettes and the colours and descriptions of tags, which can also be there alone. Those that are here stay as they are.
    * 4. Say what happened. Undo takes all of it back.
    * @param {File} file
    */
@@ -179,7 +191,7 @@ function createBackup({ library, toasts, busy, version, refresh, undoMs }) {
         if (attach) then(await library().attach(new Map([[a.id, [attach]]])));
       }
 
-      // 3. presets and palettes
+      // 3. presets, palettes and tags
       ({ words: more, known: knownMore } = takeExtras(opened.extras, back));
     } catch (err) {
       toasts.show(`${file.name} cannot be loaded: ${/** @type {Error} */ (err)?.message || err}`, 'error', 9000);

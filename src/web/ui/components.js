@@ -20,6 +20,11 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 // Section: html — replacing the content of an area without disturbing the user
 // ==========================================================================
 
+/** The control that does the same as one that was there before its area was drawn again. @param {ParentNode} root @param {HTMLElement} el @returns {HTMLElement | undefined} */
+function sameControl(root, { dataset: { action, panelAction, value } }) {
+  return action || panelAction ? $$(root, '[data-action], [data-panel-action]').find((x) => x.dataset.action === action && x.dataset.panelAction === panelAction && x.dataset.value === value) : undefined;
+}
+
 /**
  * Sets the HTML of a panel with controls in it that is rebuilt on every state change (a backend ping, a
  * finished detection). A click needs the same element at press and release, so nothing is replaced when
@@ -45,10 +50,7 @@ function htmlUpdater(root, drawn = () => {}) {
     const active = /** @type {HTMLElement | null} */ (root.contains(document.activeElement) ? document.activeElement : null);
     root.innerHTML = html;
     $$(root, 'details').forEach((d, i) => { /** @type {any} */ (d).open = !!open[i]; });
-    if (active && active.dataset.action) {
-      const same = $$(root, '[data-action]').find((el) => el.dataset.action === active.dataset.action && el.dataset.value === active.dataset.value);
-      if (same) same.focus({ preventScroll: true });
-    }
+    if (active) sameControl(root, active)?.focus({ preventScroll: true });
     drawn();
   }
 
@@ -84,7 +86,8 @@ function anyPopupOpen() {
  * @param {HTMLElement} root the .combo-button (anchor) @param {HTMLElement} toggle the ▾ button
  * @param {string} label @param {(value: string) => void} onPick
  * @param {() => {value: string, label: string, text?: string, mod?: string, icon?: string, href?: string}[]} [itemsOnOpen] rebuild the items when opening
- * @param {HTMLElement} [head] fixed content above the items (e.g. filters); it stays when the list scrolls
+ * @param {HTMLElement} [head] fixed content above the items (e.g. filters); it stays when the list scrolls. A field in it with
+ *   data-first gets the focus, but not on a touch screen, where the keyboard would cover the list
  * @param {boolean} [keepOpen] a checklist: picking flips an entry, the menu stays open with the items rebuilt
  * @param {() => HTMLElement} [at] what the list stands at, if not at `root`
  */
@@ -130,6 +133,8 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     menu.scrollTop = scrolled;
   }
 
+  const first = () => (matchMedia('(pointer: coarse)').matches ? null : /** @type {HTMLElement | null | undefined} */ (head?.querySelector('[data-first]')));
+
   /** @param {boolean} on */
   function open(on) {
     if (on) { // while a window is open, nothing outside of it can be clicked
@@ -145,6 +150,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     if (!on) return;
     menu.scrollTop = 0;
     place();
+    if (first()) { first()?.focus(); return; }
     const sel = /** @type {HTMLElement | null} */ (menu.querySelector('.combo-button__option--selected') || menu.querySelector('[data-value]'));
     if (sel) sel.focus();
   }
@@ -157,7 +163,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     if (keepOpen && itemsOnOpen) { // flip it, show the new state, stay on the same entry
       onPick(v);
       setItems(itemsOnOpen());
-      const again = /** @type {HTMLElement | null} */ ([...list.querySelectorAll('[data-value]')].find((x) => /** @type {HTMLElement} */ (x).dataset.value === v) || null);
+      const again = first() || /** @type {HTMLElement | null} */ ([...list.querySelectorAll('[data-value]')].find((x) => /** @type {HTMLElement} */ (x).dataset.value === v) || null);
       if (again) again.focus();
       return;
     }
@@ -194,7 +200,7 @@ function createPopupMenu(root, toggle, label, onPick, itemsOnOpen, head, keepOpe
     if (r.bottom <= a.top || r.top >= a.bottom || r.right <= a.left || r.left >= a.right) open(false); // out of sight
     else place();
   }, true);
-  return { menu, open, setItems };
+  return { menu, open, setItems, place };
 }
 
 /** Words on a button give way to an icon, but only if the toolbar does not fit with them. After each change of a label. @param {HTMLElement} toolbar */
@@ -208,8 +214,9 @@ function fitToolbar(toolbar) {
  * @param {string} name its data-combo @param {string} label
  * @param {(id: string) => Parameters<ReturnType<typeof createPopupMenu>['setItems']>[0]} items of an object
  * @param {(id: string, value: string) => void} onPick
+ * @param {{head?: HTMLElement, keepOpen?: boolean}} [more] see `createPopupMenu`
  */
-function createObjectMenu(name, label, items, onPick) {
+function createObjectMenu(name, label, items, onPick, { head, keepOpen = false } = {}) {
   const at = document.createElement('button'); // stands for the clicked button, without being seen
   let id = '', /** @type {HTMLElement | null} */ button = null, wasOpen = false;
   at.type = 'button';
@@ -219,8 +226,13 @@ function createObjectMenu(name, label, items, onPick) {
   at.setAttribute('aria-hidden', 'true');
   at.ariaLabel = label;
   document.body.append(at);
-  const popup = createPopupMenu(at, at, label, (value) => onPick(id, value), () => items(id), undefined, false, () => button || at);
-  at.addEventListener('focus', () => button?.focus()); // the menu gives the focus back
+  /** The button, or the one that took its place when its area was drawn again. */
+  const now = () => {
+    if (button && !button.isConnected) button = sameControl(document, button) || null;
+    return button || at;
+  };
+  const popup = createPopupMenu(at, at, label, (value) => onPick(id, value), () => items(id), head, keepOpen, now);
+  at.addEventListener('focus', () => now().focus()); // the menu gives the focus back
   addEventListener('pointerdown', () => { wasOpen = !popup.menu.hidden; }, true); // this click closes it
   popup.menu.addEventListener('keydown', () => { wasOpen = false; });
   return {
@@ -231,6 +243,8 @@ function createObjectMenu(name, label, items, onPick) {
       (from.closest('dialog[open]') || document.body).append(at); // it has to take the focus there
       popup.open(true);
     },
+    /** Draw the open list again. */
+    refresh() { if (!popup.menu.hidden) { popup.setItems(items(id)); popup.place(); } },
   };
 }
 

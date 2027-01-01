@@ -2,10 +2,11 @@
 /* The details of the chosen picture, in the side panel (block: details). The elements stay, only their content changes, so
  * that a note is not disturbed while it is written.
  */
-import { $, APPS, esc } from '../ui/components.js';
+import { $, APPS, esc, htmlUpdater } from '../ui/components.js';
 import { itemURL, opensSource } from '../ui/handover.js';
 import { isCardShaped, pointsChanged, versionOf, when } from '../lib/library.js';
 import { cleanMaker } from '../lib/maker.js';
+import { ownTags } from './tags.js';
 import { annotated, size } from './texts.js';
 
 /** @typedef {import('../lib/library.js').Item} Item */
@@ -19,13 +20,14 @@ function createDetails(root, notes) {
     <div class="details" data-role="one" hidden><img class="details__image" data-role="image" alt="">
     <h3 class="details__name" data-role="name"></h3><dl class="details__facts" data-role="facts"></dl>
     <h4 class="details__heading">Open in</h4><div class="open-in" data-role="open-in"></div>
+    <h4 class="details__heading">Tags</h4><div data-role="tags"></div>
     <h4 class="details__heading"><label for="details-note">Note</label></h4>
     <textarea class="details__note" id="details-note" data-role="note" rows="2"></textarea>
     <p class="details__saved"><span data-role="saved">Saved automatically</span><button type="button" class="toolbar__button" data-role="previous" hidden>↺ Previous note</button></p>
     <h4 class="details__heading">File</h4><div class="details__actions">
       <button type="button" class="toolbar__button" data-action="download">Download picture</button>
       <button type="button" class="toolbar__button" data-action="remove" title="Remove this picture from the library. What was made from it stays. Can be undone. (Del)">Remove</button></div></div>`;
-  const field = /** @type {HTMLTextAreaElement} */ ($(root, '[data-role="note"]')), saved = $(root, '[data-role="saved"]'), previous = $(root, '[data-role="previous"]');
+  const field = /** @type {HTMLTextAreaElement} */ ($(root, '[data-role="note"]')), saved = $(root, '[data-role="saved"]'), previous = $(root, '[data-role="previous"]'), setTags = htmlUpdater($(root, '[data-role="tags"]'));
   /** @type {Item | null} */ let item = null;
   /** @type {{id: string, note?: string, previousNote?: string} | null} the visit to the field, with what was there at its start */
   let visit = null;
@@ -54,9 +56,11 @@ function createDetails(root, notes) {
   return {
     flush,
     /**
-     * @param {Item | null} next @param {{thumb: string, parent?: Item, versions: Item[], annotations: import('../lib/library.js').Annotations}} more
+     * @param {Item | null} next @param {{thumb: string, parent?: Item, versions: Item[], annotations: import('../lib/library.js').Annotations,
+     *   tags: {own: import('../lib/tags.js').Listed[], project: import('../lib/tags.js').Listed[], alone: boolean, filtered: Set<string>}}} more
+     *   tags: of the picture and of its project; alone: it is the only picture there
      */
-    update(next, { thumb, parent, versions, annotations }) {
+    update(next, { thumb, parent, versions, annotations, tags }) {
       if (next?.id !== item?.id) { flush(); visit = null; }
       item = next;
       $(root, '[data-role="none"]').hidden = !!item;
@@ -83,6 +87,9 @@ function createDetails(root, notes) {
       $(root, '[data-role="open-in"]').innerHTML = [...APPS.filter((a) => a.id !== last), ...APPS.filter((a) => a.id === last)].map((a) =>
         `<a class="open-in__app${fits.has(a.id) ? ' open-in__app--fits' : ''}" href="${itemURL(a.page, item?.id || '')}" title="${esc(a.text)}"><img src="${a.icon}" width="26" height="26" alt="">`
         + `<span>${esc(a.name)}${item && opensSource(item, a.id) ? `<small>${a.id === 'picker' ? 'change its outline' : 'with its settings'}</small>` : fits.has(a.id) ? '<small>fits the attached JSON</small>' : ''}</span></a>`).join('');
+
+      const project = ownTags(`project:${item.project}`, tags.project, tags.filtered);
+      setTags(tags.alone && !tags.own.length ? project : `<div class="details__scopes"><span>This picture</span>${ownTags(`picture:${item.id}`, tags.own, tags.filtered)}<span>Project</span>${project}</div>`);
 
       if (!unsaved && document.activeElement !== field && field.value !== (item.note || '')) field.value = item.note || '';
       const before = item.previousNote;
