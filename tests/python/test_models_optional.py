@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 import pytest
 
-from card_straightener import depth, layout, models
+from card_straightener import depth, identity, layout, models
 from card_straightener.hints import detect_json
 from card_straightener.imageio import from_pixels, load_image
 from card_straightener.layers import available_layers
@@ -92,7 +92,8 @@ def test_pipeline_without_any_model(scene):
     assert "edge_model" in r.analysis.codes and "model_failed" not in r.analysis.codes
 
 
-def test_failing_model_is_noted_and_skipped(scene):
+def test_failing_model_is_noted_and_skipped(scene, monkeypatch):
+    monkeypatch.setattr(identity, "available", lambda: False)  # needs the list of known cards as well, which is not everywhere
     base = process(scene, Options(classify=False))
 
     def broken(name, index, x):
@@ -102,7 +103,7 @@ def test_failing_model_is_noted_and_skipped(scene):
     r = process(scene, Options(depth=True, occlusion=True, edge_model=True))
     np.testing.assert_allclose(r.quad, base.quad, atol=1e-6)
     notes = [w["message"] for w in r.analysis.warnings if w["code"] == "model_failed"]
-    assert sorted(m.split()[0] for m in notes) == ["depth", "edges", "ocr"]
+    assert sorted(m.split()[0] for m in notes) == ["depth", "edges", "finder", "ocr"]  # finder: for the check
     assert "edge_model" not in r.analysis.codes  # the failure note says it already
     assert r.layout.label == "unknown" and not r.occlusion.edge_model_used
     assert not models.available("depth")  # not retried in this process

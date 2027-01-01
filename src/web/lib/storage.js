@@ -3,7 +3,7 @@
  * The top level touches no browser API (node tests load this file); localStorage,
  * fetch, crypto and timers are only used inside functions called at runtime.
  */
-/** Which card of a photo the detection gives (plan 20): rank (1 = primary), single card mode, official cards only (plan 43). @typedef {{card?: number, single?: boolean, official?: boolean}} Choice */
+/** Which card of a photo the detection gives (plan 20): rank (1 = primary), single card mode, outlines compared with the known designs (plan 59), official cards only (plan 43). @typedef {{card?: number, single?: boolean, check?: boolean, official?: boolean}} Choice */
 
 // ==========================================================================
 // Section: hashing — SHA-256 of the image file bytes
@@ -323,8 +323,8 @@ function createBridge(opts) {
   }
 
   const q = encodeURIComponent;
-  /** The card asked for (plan 20): &card=N beyond the first, &single=1 in single card mode, &official=1 for the known designs. @param {Choice} [c] */
-  const cq = (c) => `${c && c.single ? '&single=1' : ''}${c && c.official ? '&official=1' : ''}${c && c.card && c.card > 1 ? `&card=${c.card}` : ''}`;
+  /** The card asked for (plan 20): &card=N beyond the first, &single=1 in single card mode, &official=1 for the known designs, &check=1 or 0 to compare outlines with them or not. @param {Choice} [c] */
+  const cq = (c) => `${c && c.single ? '&single=1' : ''}${c && c.official ? '&official=1' : ''}${c && typeof c.check === 'boolean' ? `&check=${c.check ? 1 : 0}` : ''}${c && c.card && c.card > 1 ? `&card=${c.card}` : ''}`;
   return {
     start,
     check,

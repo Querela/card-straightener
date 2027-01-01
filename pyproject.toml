@@ -1,6 +1,6 @@
 [project]
 name = "card-straightener"
-version = "0.32.0"
+version = "0.33.0"
 description = "Turn photos of Pokémon cards into flat, scan-like images, and these into print bleed, line art and card info; command line and web apps, on-device"
 readme = "README.md"
 requires-python = ">=3.10"

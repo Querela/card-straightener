@@ -15,6 +15,7 @@ import {
   adoptedState, canHelp, cardOf, cornerFilled, matchCards, CORNERS, derive, deriveBend, EDGES, mainCount, measureReference, MIN_POINTS,
   PLACE_KINDS, placesCorner, SHOW_GROUPS,
 } from './picker.js';
+import { FILL_MOST, rectifyFilled } from '../lib/fill.js';
 import { CORNER_RADIUS_RATIO, dpiWidth, nativeWidth, outputSize, putImage, rectify, widthDpi } from '../lib/warp.js';
 
 /** @param {number} v @param {number} [n] */
@@ -547,7 +548,7 @@ function createInfoPanel(root, getEntry = () => null) {
       <table class="info-panel__table"><tbody>${cornerRows}</tbody></table>
       <p class="info-panel__status">Quad: ${quadState}</p>
       ${savedInfo(s)}
-      ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true }, s.savedCards || [], !!(s.detect && s.detect.official))}
+      ${hintInfo(s.hint, s.cards || { show: false, main: true, look: true }, s.savedCards || [], s.detect || {})}
       ${shortcuts()}`);
   }
 
@@ -621,21 +622,26 @@ function createInfoPanel(root, getEntry = () => null) {
       ${look(true)}`;
   }
 
-  /** @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view the Cards row's settings @param {any[]} saved the saved cards @param {boolean} official the setting of that name */
-  function hintInfo(hint, view, saved, official) {
+  /** @param {any} hint @param {{show: boolean, main: boolean, look: boolean}} view the Cards row's settings @param {any[]} saved the saved cards @param {{check?: boolean, official?: boolean}} detect the settings of these names */
+  function hintInfo(hint, view, saved, detect) {
     if (!hint) return '';
-    const officialOnly = `<label class="info-panel__check" title="Compares the outline with the known designs of official cards and corrects it where that is clear (1-2 s more). Leave it off for custom or painted cards."><input type="checkbox" data-action="detect-official"${official ? ' checked' : ''}> Official cards only</label>`;
-    if (hint.error) return `<h4 class="info-panel__heading">Detection</h4><p class="info-panel__warn">${esc(hint.error)}</p>${officialOnly}`;
+    const box = (/** @type {'check' | 'official'} */ name, /** @type {string} */ label, /** @type {string} */ title) =>
+      `<label class="info-panel__check" title="${title}"><input type="checkbox" data-action="detect-${name}"${detect[name] ? ' checked' : ''}> ${label}</label>`;
+    const designs = box('check', 'Check with known designs', 'Compares several outlines with the known designs of official cards and takes another one only where it clearly fits better; also completes a card that is cut off at the edge of the photo. Custom cards usually keep their outline. Takes 1-8 s more on the backend, 3-5 s in the browser.')
+      + box('official', 'Official cards only', 'For photos with official cards only: always corrects the outline by the known designs (1-2 s more). Leave it off for custom or painted cards.');
+    if (hint.error) return `<h4 class="info-panel__heading">Detection</h4><p class="info-panel__warn">${esc(hint.error)}</p>${designs}`;
     const m = hint.metrics || {};
-    const warn = (hint.warnings || []).map((/** @type {any} */ w) => `<li class="info-panel__item"><code>${esc(w.code)}</code> ${esc(w.message || '')}</li>`).join('');
+    const warn = (hint.warnings || []).map((/** @type {any} */ w) => `<li class="info-panel__item"><code class="info-panel__code${w.severity === 'info' ? '' : ' info-panel__code--warn'}" title="${w.severity === 'info' ? 'Note' : 'Warning'}">${esc(w.code)}</code> ${w.code === 'check_limited' && hint.source === 'browser'
+      ? 'compared without the card finder, which helps with frames, sleeves and overlapping cards: <button type="button" class="info-panel__card" data-action="open-models">Optional models…</button>'
+      : esc(w.message || '')}</li>`).join('');
     const cand = (hint.candidates || []).map((/** @type {any} */ c) =>
       `<li class="info-panel__item" title="${esc(candidateTitle(c))}"><span class="info-panel__dot" style="background:${esc(c.color)}"></span>#${c.rank} ${fmt(c.score, 3)} ${esc(c.source)}</li>`).join('');
     const used = hint.models ? Object.keys(hint.models).filter((k) => hint.models[k]).map((k) => MODEL_LABEL[k] || k) : [];
     const where = hint.source === 'browser' ? `in this browser${used.length ? `, with ${used.join(', ')}` : ', no optional models'}` : 'on the backend';
     return `<h4 class="info-panel__heading">Detection (pipeline, ${esc(where)})</h4>
       <p class="info-panel__meta">ratio ${fmt(m.ratio, 3)} · confidence ${fmt(m.confidence, 2)} · ${hint.timings ? `${fmt(hint.timings.browser_total || hint.timings.total, 1)} s` : ''}</p>
-      ${warn ? `<ul class="info-panel__list">${warn}</ul>` : '<p class="info-panel__meta">no warnings</p>'}
-      ${officialOnly}
+      ${warn ? `<ul class="info-panel__list info-panel__list--notes">${warn}</ul>` : '<p class="info-panel__meta">no warnings</p>'}
+      ${designs}
       ${cardsInfo(hint, view, saved)}
       ${cand ? `<h4 class="info-panel__heading" title="rank · score (higher = better) · generator; hover a row for details">Candidate outlines</h4>
         <ul class="info-panel__list">${cand}</ul>` : ''}`;
@@ -672,7 +678,8 @@ function createInfoPanel(root, getEntry = () => null) {
 function createPreviewPanel(root, store, getSource) {
   const canvas = $(root, '[data-role="output"]');
   const empty = $(root, '[data-role="empty"]');
-  const inputs = { width: $(root, '[name="width"]'), margin: $(root, '[name="margin"]'), transparent: $(root, '[name="transparent"]'), radius: $(root, '[name="radius"]'), debend: $(root, '[name="debend"]') };
+  const inputs = { width: $(root, '[name="width"]'), margin: $(root, '[name="margin"]'), transparent: $(root, '[name="transparent"]'), radius: $(root, '[name="radius"]'), debend: $(root, '[name="debend"]'), fill: $(root, '[name="fill"]') };
+  const fillInfo = $(root, '[data-role="fill-info"]');
   const radiusInfo = $(root, '[data-role="radius-info"]');
   const debendField = $(root, '[data-role="debend-field"]');
   const debendInfo = $(root, '[data-role="debend-info"]');
@@ -687,6 +694,7 @@ function createPreviewPanel(root, store, getSource) {
   let native = null;
   /** @type {ImageData | null} */
   let last = null;
+  let madeUp = false; // `last` has made-up pixels
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
   let visible = true;
@@ -772,7 +780,10 @@ function createPreviewPanel(root, store, getSource) {
     const arcs = fromArcs && inputs.radius.value === inputs.radius.defaultValue ? ', from arc guides' : '';
     radiusInfo.textContent = o.transparent ? `= ${rpx.toFixed(rpx < 10 ? 1 : 0)} px · ${(o.radiusRatio * 63).toFixed(1)} mm${arcs}` : '';
     if (f) warning.textContent = `Upscaled ×${f.toFixed(2)}: the card is only ${native} px wide in the photo, so the extra pixels add no detail.`;
-    last = src && d.quad ? rectify(src, d.quad, o) : null;
+    const filled = src && d.quad && inputs.fill.checked ? rectifyFilled(src, d.quad, o) : null;
+    last = filled ? filled.image : src && d.quad ? rectify(src, d.quad, o) : null;
+    madeUp = !!filled && filled.share > 0;
+    fillInfo.textContent = !filled ? '' : filled.tooMuch ? `not filled: more than ${100 * FILL_MOST} % of the width is missing` : madeUp ? `${filled.share < 0.001 ? 'less than 0.1' : (100 * filled.share).toFixed(1)} % of the card is made up` : 'nothing is missing';
     canvas.hidden = !last;
     empty.hidden = !!last;
     empty.textContent = !s.image ? 'Open an image to start.' : !d.quad ? 'Place 2 points on every edge to see the straightened card.' : 'The quad is not convex.';
@@ -836,13 +847,15 @@ function createPreviewPanel(root, store, getSource) {
     /** Current output, rendered now if needed. */
     output() { if (timer || !last) render(); return last; },
     options,
+    /** Whether the current output has made-up pixels. */
+    filled() { if (inputs.fill.checked) this.output(); return inputs.fill.checked && madeUp; },
     /** The options for the current points, without rendering (for the Edges tab). */
     settings() { sync(); return options(); },
-    /** The fields as they are saved with a card. radius: % of a standard card's; bend: straighten bends */
+    /** The fields as they are saved with a card. radius: % of a standard card's; bend: straighten bends; fill: fill missing strip */
     fields() {
       sync();
       const o = options();
-      return { resolution: resolution.value, width: o.width, margin: o.margin, transparent: o.transparent, radius: Math.round(100 * o.radiusRatio / CORNER_RADIUS_RATIO), bend: inputs.debend.checked };
+      return { resolution: resolution.value, width: o.width, margin: o.margin, transparent: o.transparent, radius: Math.round(100 * o.radiusRatio / CORNER_RADIUS_RATIO), bend: inputs.debend.checked, fill: inputs.fill.checked };
     },
     /** The same for a preset, which is used for other cards: `width` only if it was typed, `radius` only if it does not follow the card. */
     choices() {
@@ -860,6 +873,7 @@ function createPreviewPanel(root, store, getSource) {
       else if (inRange('radius', saved.radius)) inputs.radius.value = String(saved.radius);
       if (typeof saved.transparent === 'boolean') inputs.transparent.checked = saved.transparent;
       if (typeof saved.bend === 'boolean') inputs.debend.checked = saved.bend;
+      if (typeof saved.fill === 'boolean') inputs.fill.checked = saved.fill;
       updateResets();
       syncWidth();
       schedule();

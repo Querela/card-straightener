@@ -45,14 +45,14 @@ uv run card-straightener extract my-photos -o out/cards
 # one photo, 20 px margin, transparent background and rounded corners, with pictures of the steps
 uv run card-straightener extract photo.jpg --margin 20 --transparent --debug
 
-# only official cards: the known card designs help to find the outline
-uv run card-straightener extract my-photos --official
+# faster, without comparing outlines with the known card designs
+uv run card-straightener extract my-photos --no-check
 
 # the web apps on http://127.0.0.1:8765, with the pictures of a folder
 uv run card-straightener webapp my-photos
 ```
 
-The example photos (`examples/`) are not in git. Some options need a [model](docs/cli.md#optional-models), which is downloaded once: for `--card-model` (overlapping cards, binder pages), run `uv run card-straightener models finder`.
+The example photos (`examples/`) are not in git. Some options need a [model](docs/cli.md#optional-models), which is downloaded once: the most useful one, for overlapping cards and binder pages, with `uv run card-straightener models finder`.
 
 ## Commands and scripts
 
@@ -111,8 +111,8 @@ What they exchange:
 
 ## Data, models and workflows
 
-- **The package works without models and without a connection.** What it knows about cards (layouts, borders, eras, icons, stamps) is in small data files of averages and weights, never card pictures.
-- **Optional models** add more: a card finder, depth, reading text, which card it is, the subject for line art. They come from a [release](docs/publishing-models.md) of this project or from their authors.
+- **The package works without models and without a connection.** What it knows about cards (layouts, borders, eras, icons, stamps) is in small data files of averages and weights, never card pictures. `extract` and the picker also check outlines with it, so nothing has to be downloaded for that.
+- **Optional models** add more: a card finder (also gives the check more outlines to compare), depth, reading text, which card it is, the subject for line art. They come from a [release](docs/publishing-models.md) of this project or from their authors.
 - **`lab/` makes the data files and trains the own models** from the pictures and metadata of [card-data](https://github.com/Querela/card-data). The package needs neither of them to run.
 - **Usual workflows** (a new stamp, a new set, a new era, better extraction) and the order in which things are made again: [docs/modules.md](docs/modules.md#workflows).
 

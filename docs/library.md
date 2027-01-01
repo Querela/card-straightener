@@ -156,7 +156,7 @@ What made a picture is in `maker`, in `made.record` and in the JSON files that t
 
 Line art also has `view` beside `settings` since 0.25: the `mode` (`lineart` or `analysis`) and the shown picture of *Analysis* (`study`), and the picked colours (`picks`: place and `d`, the sampled area in px of the card, with the `hex` found there; `of` if it is from another picture than the card). They bring the page back as it was, but only for the same picture. If [guides](lineart.md#guides) were shown, it also has the `guides` (a list, in the order in which they were switched on) and how they are mirrored (`mirrors`: `x`, `y` or `both` by guide, only those that are); these also come back for another picture. Records without it are drawings.
 
-What else is only on the screen (the view of a drawing, layers) is not in it. The corner picker saves the fields of its output in `output`: `resolution`, `width`, `margin`, `transparent`, `radius` (% of a standard card's) and `bend`.
+What else is only on the screen (the view of a drawing, layers) is not in it. The corner picker saves the fields of its output in `output`: `resolution`, `width`, `margin`, `transparent`, `radius` (% of a standard card's), `bend` and `fill`.
 
 ## Presets
 

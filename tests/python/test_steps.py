@@ -115,7 +115,7 @@ def test_results_carry_the_records(scene):
     assert [c.name for c in s.anchor.corners] == ["TL", "TR", "BR", "BL"]
     assert all(c.reason or c.moved for c in s.anchor.corners)
     rec = json.loads(json.dumps(r.to_json()["steps"]))
-    assert set(rec) == {"snap", "level", "align", "anchor", "decisions"}
+    assert set(rec) == {"check", "snap", "level", "align", "anchor", "decisions"}
     off = process(path, Options(classify=False, skip=frozenset({"border_snap", "corner_anchor"}), align="edges")).steps
     assert off.snap is off.level is off.align is off.anchor is None
 

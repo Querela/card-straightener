@@ -408,6 +408,13 @@ def available() -> bool:
     return models.available("identity")
 
 
+def by_picture(card: np.ndarray) -> Match | None:
+    """The most alike known card of a flat card (BGR), by the picture alone and whichever way up it is, about 0.05 s. For the
+    hint of `extract` (pipeline.note_known); which printing it is stays open. Needs the model `identity`."""
+    both = [decide(known_cards(), models.run("identity", 0, art_input(c))).best for c in (card, np.ascontiguousarray(card[::-1, ::-1]))]
+    return max((m for m in both if m is not None and m.likeness is not None), key=lambda m: m.likeness or 0.0, default=None)
+
+
 def identify(card: np.ndarray) -> Identity:
     """Which card a flat card (BGR) is, about 0.1 s. Needs the model `identity`; `print` makes it exact."""
     vector, letters, languages = models.run("identity", 0, art_input(card)), None, None

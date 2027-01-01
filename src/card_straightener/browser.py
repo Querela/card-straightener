@@ -164,7 +164,7 @@ def select(key: str, options: str = "{}", on_step: Any = None) -> str:
 
 def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = None, cells: Any = None, cells_shape: Any = None,
         on_step: Any = None) -> str:
-    """The detection; `options` JSON: occlusion, edge_model, single, official (bool), card (rank) or at ([x, y]).
+    """The detection; `options` JSON: occlusion, edge_model, single, official, check (bool), card (rank) or at ([x, y]).
     `depth`: the depth model's output for `depth_input`, `cells`: the card finder's for `finder_input`. `on_step`: called with the name
     of each step that starts (see `pipeline.detect` and `finish`). Returns the hint JSON (or {"error": ...})."""
     e = _entry(key)
@@ -174,7 +174,8 @@ def run(key: str, options: str = "{}", depth: Any = None, depth_shape: Any = Non
         h, w = e.image.work.shape[:2]
         depth_map = depth_mod.depth_from_output(_array(depth, depth_shape)[0], (w, h))
     found = None if _none(cells) else finder_mod.found_from_output(_array(cells, cells_shape), e.image.work.shape[1::-1])
-    opts = Options(depth=depth_map is not None, finder=found is not None, classify=False, occlusion=bool(o.get("occlusion")),
+    check = bool(o.get("check", Options.check))  # decides card by card whether the card finder's outline is taken, `finder` always takes it
+    opts = Options(depth=depth_map is not None, finder=found is not None and not check, check=check, classify=False, occlusion=bool(o.get("occlusion")),
                    edge_model=bool(o.get("occlusion") and o.get("edge_model")), single=bool(o.get("single")),
                    official=bool(o.get("official")))
     try:

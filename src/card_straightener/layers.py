@@ -18,9 +18,10 @@ from .analysis import analysis_size, glare_mask
 from .cards import FOUND_NEAR, corners_apart, masked_quad
 from .debug import (CYAN, FONT, GRAY, GREEN, MAGENTA, ORANGE, RANK_COLORS, RED, WHITE, YELLOW, card_outline, extend_line,
                     put_text)
+from .info import inspect
 from .outline import CORNERS, SIDES
 from .pipeline import Result
-from .prints import LEAST, print_edges
+from .prints import LEAST, PrintMatch, print_match, problem
 from .steps import AnchorRecord, Frame, SnapRecord
 from .warp import rectify
 
@@ -33,7 +34,8 @@ LAYER_INFO = {  # name -> short description for the layer panel
     "contours": "contours and hulls: edges cyan, grabcut yellow, fg magenta",
     "candidates": "top candidate quads (rank colours)",
     "decisions": "outlines the chosen one (green) came from or replaced (yellow), and why; dashed: side placed by the card ratio",
-    "known print": "official cards: edges of the most similar known design (cyan) over the card; where the outline is right they lie on the print",
+    "outlines compared": "the outlines that the check compared with the known designs, each with its similarity (0.2: not alike, 0.6: clearly alike); the thick one was taken, a dashed side lies beyond the photo",
+    "known print": "lines of the most similar known design: green where the card has them, else red; art window as expected yellow and as found cyan, recognised parts magenta. Where the outline is right, most lines are green",
     "learned cards": "what the learned card finder saw (cyan, with its certainty); green: outline used as the start, else the edge search had about the same one",
     "cards": "the cards in the photo and the masked pass: each card in its colour, the area masked for it filled; "
              "labels say where it was found and in which rounds it was masked",
@@ -54,6 +56,7 @@ LAYER_GROUPS = {  # name -> group heading in the layer panel (signals, then outl
     "depth": "signals",
     "candidates": "outline",
     "decisions": "outline",
+    "outlines compared": "outline",
     "known print": "outline",
     "learned cards": "outline",
     "cards": "outline",
@@ -442,6 +445,7 @@ DECISIONS = {  # rule -> text for the status lines, with the candidate before
     "complete": "{side} side placed by the card ratio (hidden or without an edge)",
     "known_print": "outline taken instead under which the card looks like a known design (official cards)",
     "moved_to_print": "outline moved until the card looks like a known design (official cards)",
+    "checked": "another outline taken that looks more like a known design (check)",
     "promote_outer": "larger outline with parallel sides taken instead (an inner frame of the card)",
     "single_card": "one card taken out of a pair side by side",
     "finder": "outline of the learned card finder taken instead",
@@ -484,35 +488,100 @@ def layer_decisions(r: Result) -> np.ndarray:
     return c.img
 
 
-def print_text(r: Result, similarity: float) -> list[str]:
-    terms = r.candidates[0].terms
-    if "print_before" in terms:
+def print_text(r: Result, m: PrintMatch) -> list[str]:
+    """What the known designs say about the final outline, and what was done because of it."""
+    terms, c = r.candidates[0].terms, r.steps.check
+    if c is not None:
+        did = (f"outline '{c.tried[c.chosen].name}' taken instead of the normal one" if c.chosen else f"outline not changed: {c.reason}")
+    elif "print_before" in terms:
         did = f"outline chosen or moved by the print: similarity {terms['print_before']:.2f} before, {terms['print']:.2f} after"
-    elif similarity < LEAST:
+    elif m.similarity < LEAST:
         did = "outline not changed: no known design is clearly similar"
     else:
         did = "outline not changed: no other one fits the print clearly better"
-    return [f"similarity of the final outline {similarity:.2f} (0.2: not alike, 0.6: clearly alike)", did]
+    return [f"similarity of the final outline {m.similarity:.2f} (0.2: not alike, 0.6: clearly alike)",
+            f"lines of the design: {m.share:.0%} are on the card (green), the others red; overlap of the lines (IoU) {m.iou:.2f}", did]
+
+
+def box_iou(a: tuple[float, ...], b: tuple[float, ...]) -> float:
+    """IoU of two boxes x0, y0, x1, y1."""
+    both = max(0.0, min(a[2], b[2]) - max(a[0], b[0])) * max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    return both / max((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - both, 1e-9)
+
+
+def draw_elements(v: View, final: Frame, card: np.ndarray) -> list[str]:
+    """The parts of the card that `info` recognises: the art window where the layout has it (yellow) and where it is on this
+    card (cyan), bars and icons (magenta). Returns the text for it."""
+    w, h = final.size
+    found, text = inspect(card), []
+
+    def box(b: tuple[float, ...], color, thickness: int = 1) -> None:
+        v.c.poly(v.card(final, [[b[0] * w, b[1] * h], [b[2] * w, b[1] * h], [b[2] * w, b[3] * h], [b[0] * w, b[3] * h]]), color, thickness)
+
+    if found.layout and found.layout.window and found.layout.expected:
+        box(found.layout.expected, YELLOW)
+        box(found.layout.window, CYAN, 2)
+        text.append(f"art window: expected yellow, found cyan, IoU {box_iou(found.layout.expected, found.layout.window):.2f}")
+    for icon in found.icons.values():
+        box((icon.x, icon.y, icon.x + icon.w, icon.y + icon.h), MAGENTA, 2)
+    names = [f"{kind} {icon.name}" for kind, icon in found.icons.items()]
+    return [*text, f"recognised parts (magenta): {', '.join(names) or 'none'}"]
 
 
 def draw_print(v: View, r: Result) -> list[str]:
-    """The edges of the most similar design, laid on the final outline; returns the text for it."""
+    """The edges of the most similar design on the final outline, green where the card has them, and the parts that `info`
+    recognises; returns the text for it. The match is measured on the straightened card, bends included: it says how good the
+    result is. On the photo the lines follow the perspective, but not the bends."""
     final = Frame(r.quad, r.card_size, r.bend)
-    edges, similarity = print_edges(r.image.bgr, r.quad)
+    card = final.picture(r.image.bgr, 0)
+    m = print_match(card, r.quad, r.image.size)
     w, h = r.card_size
     corners = v.photo(r.quad) * v.c.s
-    m = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), corners.astype(np.float32))
-    large = cv2.resize(edges, (w, h), interpolation=cv2.INTER_CUBIC)
-    alpha = cv2.warpPerspective(np.clip(large * 230, 0, 230).astype(np.uint8), m, (v.c.img.shape[1], v.c.img.shape[0]))
-    v.c.img[alpha > 0] = (*CYAN, 0)
+    to = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), corners.astype(np.float32))
+    shape = (v.c.img.shape[1], v.c.img.shape[0])
+    lines = cv2.resize(m.edges * m.seen, (w, h), interpolation=cv2.INTER_CUBIC)
+    alpha = cv2.warpPerspective(np.clip(lines * 230, 0, 230).astype(np.uint8), to, shape)
+    hit = cv2.warpPerspective(cv2.resize(m.hit.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST), to, shape, flags=cv2.INTER_NEAREST) > 0
+    v.c.img[(alpha > 0) & hit] = (*GREEN, 0)
+    v.c.img[(alpha > 0) & ~hit] = (*RED, 0)
     v.c.img[..., 3] = np.maximum(v.c.img[..., 3], alpha)
-    v.outline(final, GREEN, 2)
-    return print_text(r, similarity)
+    v.outline(final, WHITE, 2)
+    return print_text(r, m) + draw_elements(v, final, card)
 
 
 def layer_print(r: Result) -> np.ndarray:
     c = Canvas(r.image.size)
     c.status(draw_print(View(c), r))
+    return c.img
+
+
+def compared_text(r: Result) -> list[str]:
+    c = r.steps.check
+    out = [f"{t.name}: similarity {t.similarity:.2f}{' <- taken' if i == c.chosen else ''}" for i, t in enumerate(c.tried)]
+    if r.cut is not None:
+        out.append(f"{SIDES[r.cut]} side placed beyond the photo (dashed), {r.analysis.metrics.get('missing_fraction', 0):.1%} of the card is missing")
+    return out + ([c.reason] if c.reason else [])
+
+
+def draw_compared(v: View, r: Result) -> None:
+    """The outlines that the check compared, each in its colour with its similarity; the one taken is thick. A side beyond the
+    photo is dashed."""
+    tried = r.steps.check.tried
+    for i in sorted(range(len(tried)), key=lambda i: i == r.steps.check.chosen):
+        t, color, thick = tried[i], RANK_COLORS[i % len(RANK_COLORS)], 3 if i == r.steps.check.chosen else 1
+        q = v.photo(t.outline.quad)
+        for k in range(4):
+            if k == t.outline.cut:
+                v.c.dashed(q[k], q[(k + 1) % 4], color, max(2, thick), 12)
+            else:
+                v.c.line(q[k], q[(k + 1) % 4], color, thick)
+        v.c.text([f"{t.name} {t.similarity:.2f}"], q[3] + (q[0] - q[3]) * (0.15 + 0.1 * i) + (q[2] - q[3]) * 0.04, color, 1.4)
+
+
+def layer_compared(r: Result) -> np.ndarray:
+    c = Canvas(r.image.size)
+    draw_compared(View(c), r)
+    c.status(compared_text(r))
     return c.img
 
 
@@ -584,9 +653,14 @@ def layer_depth(r: Result) -> np.ndarray:
 LAYERS: dict[str, Callable[[Result], np.ndarray]] = {
     "edges": layer_edges, "lines": layer_lines, "refined": layer_refined, "foreground": layer_foreground,
     "contours": layer_contours, "candidates": layer_candidates, "cards": layer_cards, "fit": layer_fit, "depth": layer_depth,
-    "decisions": layer_decisions, "known print": layer_print, "learned cards": layer_found, "border snap": layer_snap, "align": layer_align, "corner anchor": layer_anchor,
+    "decisions": layer_decisions, "outlines compared": layer_compared, "known print": layer_print, "learned cards": layer_found, "border snap": layer_snap, "align": layer_align, "corner anchor": layer_anchor,
     "glare": layer_glare, "occlusion": layer_occlusion,
 }
+
+
+def shows_print(r: Result) -> bool:
+    """The known designs were used for this outline, and can be read."""
+    return bool((r.options.official or r.steps.check is not None) and r.candidates and not problem())
 
 
 def available_layers(r: Result) -> list[str]:
@@ -606,7 +680,9 @@ def available_layers(r: Result) -> list[str]:
             names.append("candidates")
         if r.decisions:
             names.append("decisions")
-        if r.options.official and r.candidates:
+        if r.steps.check is not None:
+            names.append("outlines compared")
+        if shows_print(r):
             names.append("known print")
         if r.found is not None:
             names.append("learned cards")

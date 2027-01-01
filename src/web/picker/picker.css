@@ -658,6 +658,28 @@
   margin: 2px 0;
 }
 
+.info-panel__list--notes {
+  padding-left: 0;
+  list-style: none;
+}
+
+.info-panel__list--notes .info-panel__item {
+  margin: 5px 0;
+}
+
+/* the code of a note or warning: a tag to find it at a glance; no border, as it is no button */
+.info-panel__code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--color-surface-2);
+  font-weight: 600;
+}
+
+.info-panel__code--warn {
+  background: color-mix(in srgb, var(--color-warn) 18%, transparent);
+  color: var(--color-warn);
+}
+
 .info-panel__dot {
   display: inline-block;
   width: 9px;

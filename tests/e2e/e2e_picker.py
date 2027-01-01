@@ -1206,7 +1206,7 @@ def presets(browser, base: str, image: str, truth, shots: Path | None) -> None:
     window = page.locator("dialog[open] .presets")
     row = lambda name: window.locator(".presets__row", has=page.locator(".presets__name", has_text=name))  # noqa: E731
     now = """() => { const s = CS.app.store.getState(), v = (n) => document.querySelector(`.preview-panel [name="${n}"]`);
-        return [CS.app.det.lookForCards, CS.app.det.official, s.cards.look, s.detect.official, v('resolution').value, v('width').value, v('margin').value, v('radius').value, v('transparent').checked, s.lineMode, s.show.curves].join(); }"""
+        return [CS.app.det.lookForCards, CS.app.det.official, s.cards.look, s.detect.official, v('resolution').value, v('width').value, v('margin').value, v('radius').value, v('transparent').checked, v('fill').checked, s.lineMode, s.show.curves].join(); }"""
 
     def becomes(name: str, wanted: str) -> None:
         try:
@@ -1240,6 +1240,7 @@ def presets(browser, base: str, image: str, truth, shots: Path | None) -> None:
     page.fill('[name="margin"]', "12")
     page.check('[name="transparent"]')
     page.fill('[name="radius"]', "50")
+    page.check('[name="fill"]')
     page.click('[data-action="presets"]')
     window.locator('[data-panel-action="save"]').click()
     page.fill('dialog[open] [name="name"]', "Stand")
@@ -1247,7 +1248,7 @@ def presets(browser, base: str, image: str, truth, shots: Path | None) -> None:
     page.click('dialog[open] [value="ok"]')
     row("Stand").wait_for()
     text = row("Stand").inner_text()
-    check("presets: the row says what is changed", all(t in text for t in ("7 changed", "in use", "900 px", "12 px", "50 %", "Official cards only", "Custom")), text)
+    check("presets: the row says what is changed", all(t in text for t in ("8 changed", "in use", "900 px", "12 px", "50 %", "Official cards only", "Custom", "Fill missing strip")), text)
     if shots:
         page.screenshot(path=str(shots / "picker-presets.png"))
     points = page.evaluate("() => JSON.stringify(CS.app.store.getState().points)")
@@ -1258,7 +1259,7 @@ def presets(browser, base: str, image: str, truth, shots: Path | None) -> None:
     page.keyboard.press("l")  # the view
     page.click('[data-action="presets"]')
     row("Stand").locator('[data-panel-action="apply"]').click()
-    becomes("presets: Apply sets them, and the view", "false,true,false,true,custom,900,12,50,true,fitted,true")
+    becomes("presets: Apply sets them, and the view", "false,true,false,true,custom,900,12,50,true,true,fitted,true")
     detected("presets: it detects once here, too", 1)
     page.locator(".toast", has_text="Applied Stand").locator(".toast__button").click()
     becomes("presets: Undo in the message brings back all", start.replace("fitted", "segments"))
@@ -1363,6 +1364,16 @@ def several_cards(browser, base: str, image: str) -> None:
 
     # official cards only (plan 43): detects again, with a layer of its own
     names = "() => { const h = CS.app.store.getState().hint; return h && (h.layers || []).map((l) => l.name); }"
+    # compare outlines with the known designs (plan 59): the same, switched off and on again
+    compared = f"(on) => {{ const n = ({names})(); return n && n.includes('outlines compared') === on; }}"
+    check("check: as in the defaults", page.locator('.info-panel [data-action="detect-check"]').is_checked()
+          == page.evaluate("() => CS.app.store.getState().hint.choice.check"))
+    for on in (False, True, False):
+        if page.locator('.info-panel [data-action="detect-check"]').is_checked() != on:
+            page.click('.info-panel [data-action="detect-check"]')
+        page.wait_for_function(compared, arg=on, timeout=60000)
+    check("check: detects again each time, with a layer of its own; kept in localStorage",
+          page.evaluate("() => JSON.parse(localStorage.getItem('cs.detect')).check") is False)
     check("official: off by default, no layer", "known print" not in page.evaluate(names)
           and not page.locator('.info-panel [data-action="detect-official"]').is_checked())
     page.click('.info-panel [data-action="detect-official"]')
@@ -2029,6 +2040,36 @@ def laptop_mode(browser, image: Path, truth, shots: Path | None) -> None:
           page.text_content('[data-role="radius-info"]') or "")
     page.click('[data-reset="radius"]')
     page.uncheck('[name="transparent"]')
+
+    # Fill missing strip: the same outline moved beyond the left border of the photo, by a little and by a lot
+    def beyond(share: float) -> None:
+        page.evaluate("""(share) => { const q = CS.picker.derive(CS.app.store.getState()).quad, by = Math.max(q[0].x, q[3].x) + share * (q[1].x - q[0].x);
+            CS.app.store.dispatch({ type: 'adoptQuad', quad: q.map((p) => ({ x: p.x - by, y: p.y })), detected: false }); }""", share)
+
+    def fill_says(name: str, text: str, alpha: int) -> None:
+        """Wait for the hint and the alpha value of the middle of the left side."""
+        now = """() => { const c = document.querySelector('.preview-panel__canvas');
+            return [document.querySelector('[data-role="fill-info"]').textContent, c.getContext('2d').getImageData(1, c.height >> 1, 1, 1).data[3]]; }"""
+        try:
+            page.wait_for_function(f"([text, alpha]) => {{ const [t, a] = ({now})(); return (text ? t.includes(text) : !t) && a === alpha; }}", arg=[text, alpha], timeout=5000)
+            check(name, True)
+        except PlaywrightTimeout:
+            check(name, False, str(page.evaluate(now)))
+
+    whole = page.evaluate("() => CS.picker.derive(CS.app.store.getState()).quad")
+    check("Fill missing strip is off by default", not page.is_checked('[name="fill"]'))
+    page.check('[name="fill"]')
+    fill_says("fill: nothing is missing of a whole card", "nothing is missing", 255)
+    beyond(0.03)
+    fill_says("fill: a narrow strip outside the photo is made up", "% of the card is made up", 255)
+    check("fill: Continue in says so", "missing strip filled" in page.evaluate("() => CS.app.shown().made.about"))
+    page.uncheck('[name="fill"]')
+    fill_says("fill off: the strip is transparent", "", 0)
+    page.check('[name="fill"]')
+    beyond(0.12)
+    fill_says("fill: a wide strip is left alone, which is said", "more than 6 %", 0)
+    page.uncheck('[name="fill"]')
+    page.evaluate("(quad) => CS.app.store.dispatch({ type: 'adoptQuad', quad, detected: false })", whole)
         # like the browser restoring form fields on reload: the values change without an input event
     page.evaluate("() => { document.querySelector('[name=resolution]').value = 'custom'; document.querySelector('[name=width]').value = '300'; }")
     page.evaluate("() => CS.app.store.dispatch({ type: 'addPoint', edge: 'top', x: 300, y: 300 })")  # re-renders the output

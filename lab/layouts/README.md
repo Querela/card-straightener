@@ -11,6 +11,7 @@ The collection is a separate local project (images from TCGdex, 245 px wide, wit
 - Anniversary reprints have the old layout, slightly smaller, inside a new border. So the card is also compared without its outer 1, 2 and 3 %; at 2 % all of them match their original series (Lugia: similarity 0.39 to 0.53, Misty: 0.49 to 0.73).
 - Test with 600 cards that were not used: 1 unknown, a V-UNION quarter, which has no normal layout. By eye: 45 windows at double size and 47 full-art cards, no wrong one. A first check at 245 px had missed the 2 % offset, so check at double size.
 - About 40 ms per card (native).
+- **Also used by `extract`:** the average edges in `layouts.npz` and `eras.npz` (made by `eras.py --averages`) are the known designs with which outlines are checked ([approach.md](../../docs/approach.md)). After new averages, run `uv run scripts/regression.py check`.
 - Large lettering in the artwork (Mega Attack Rares) is told from printed text by its size and by where the layout prints text.
 
 ## Scripts

@@ -25,6 +25,7 @@ are appended to the candidate list, so the primary card and the existing candida
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import cv2
@@ -57,6 +58,8 @@ MASK_LINE_INSIDE = 0.8  # a line counts as the card's when this share of its ext
 MASK_ROUNDS = 3
 # The learned card finder (plan 44; lab/training/finder_rules.py).
 FOUND_NEAR = 0.02  # corners this close (share of the diagonal) are the same outline: the pipeline's own one is more exact
+PART_INSIDE = 0.6  # share of a found card inside a listed one, from which it can be a part of it …
+PART_GAIN = 0.05  # … and how much more like a known design one of several has to be to replace it
 FOUND_APART = 0.1  # a card of the pipeline that shares less than this with every found card stays in the list
 MASK_MODES = ("auto", "always", "off")  # auto: when the strict pass found at least two cards
 
@@ -73,6 +76,7 @@ class CardHypothesis:
     candidate: int  # index into the candidate list: the seed for extracting this card
     found_in: int = 0  # 0: the strict pass (or chosen by a point), else the masked round that found it
     decisions: list[Decision] = field(default_factory=list, repr=False)  # made for this card, before its candidate's own
+    other: int | None = None  # index of the learned finder's outline of this card, if it is another one (for check.py)
 
     def to_json(self, to_original=None) -> dict:
         q = to_original(self.quad) if to_original is not None else self.quad
@@ -341,6 +345,61 @@ def with_found(cards: list[CardHypothesis], cands: list[Candidate], sig: Signals
     head = out.pop(first) if first is not None else out.pop(max(range(len(out)), key=lambda i: out[i].score))
     out = [head, *sorted(out, key=lambda k: -k.score)]
     return [dataclasses.replace(k, rank=i, rel_score=k.score / max(head.score, 1e-9)) for i, k in enumerate(out, 1)]
+
+
+def with_finder_outlines(cards: list[CardHypothesis], cands: list[Candidate], sig: Signals, found: list[Found],
+                         similarity: Callable[[np.ndarray], float]) -> list[CardHypothesis]:
+    """For the check (check.py): the card list with what the learned finder saw as a second opinion, not as the answer as in
+    `with_found`. `similarity` of an outline with the known designs. New outlines are appended to `cands`.
+
+    Flow:
+      1. Each found card belongs to the listed card it overlaps most; about the same outline says nothing new.
+      2. One other outline of a listed card: noted there (`other`), and compared once both are finished.
+      3. Several cards inside a listed one: it may be a rectangle around them. They take its place if one of them is
+         clearly more like a known design.
+      4. Cards at places where none is listed are added at the end.
+    """
+    # 1.
+    inside: dict[int, list[Found]] = {}
+    new: list[Found] = []
+    for f in found:
+        near = [(max(overlap(k.quad, f.quad), overlap(f.quad, k.quad)), i) for i, k in enumerate(cards)]
+        share, i = max(near, default=(0.0, -1))
+        if share < FOUND_APART:
+            new.append(f)
+        elif all(corners_apart(k.quad, f.quad) > FOUND_NEAR for k in cards):
+            inside.setdefault(i, []).append(f)
+
+    def added(f: Found) -> int:
+        c = score_quad(f.quad, sig, "finder")
+        c.terms["finder"] = f.score
+        cands.append(c)
+        return len(cands) - 1
+
+    def card(f: Found, before: CardHypothesis | None = None) -> CardHypothesis:
+        i = added(f)
+        if before is not None:
+            cands[i].decisions = [Decision("finder", cands[before.candidate], f.quad)]
+        return CardHypothesis(0, f.quad, cands[i].score, 0.0, "finder", i)
+
+    out: list[CardHypothesis] = []
+    for i, k in enumerate(cards):
+        mine = inside.get(i, [])
+        parts = [f for f in mine if overlap(f.quad, k.quad) >= PART_INSIDE]
+        if len(parts) >= 2 and max(similarity(f.quad) for f in parts) >= similarity(k.quad) + PART_GAIN:
+            # 3.
+            out += sorted((card(f, k) for f in parts), key=lambda c: -c.score)
+            continue
+        # 2.
+        if mine:
+            best = max(mine, key=lambda f: overlap(f.quad, k.quad) + overlap(k.quad, f.quad))
+            k = dataclasses.replace(k, other=added(best))
+            cands[-1].decisions = [Decision("finder", cands[k.candidate], best.quad)]
+        out.append(k)
+
+    # 4.
+    out += sorted((card(f) for f in new), key=lambda c: -c.score)
+    return [dataclasses.replace(k, rank=i, rel_score=k.score / max(out[0].score, 1e-9)) for i, k in enumerate(out, 1)]
 
 
 def contains_point(quad: np.ndarray, point) -> bool:

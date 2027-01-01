@@ -7,6 +7,7 @@ import { deflateSync, inflateSync } from 'node:zlib';
 
 import { isActive } from '../../src/web/lib/bend.js';
 import { addBleed } from '../../src/web/lib/bleed.js';
+import { rectifyFilled } from '../../src/web/lib/fill.js';
 import { cleanMaker, differences, maker, OUTPUT, setBuild, usedModels } from '../../src/web/lib/maker.js';
 import { rectify } from '../../src/web/lib/warp.js';
 
@@ -29,6 +30,7 @@ function drawn(w, h, edge, shade = 1) {
 }
 const photo = drawn(60, 78, 8), scan = drawn(44, 61, 0);
 const QUAD = [[9, 8], [52, 11], [50, 70], [7, 67]].map(([x, y]) => ({ x, y }));
+const CUT = QUAD.map(({ x, y }) => ({ x: x + (x > 30 ? 9 : 8), y })); // the right side is up to 2 px outside the photo
 const bend = /** @type {any} */ ({ size: [44, 61], profiles: [[-12, 12, 0], [0], [0], [0]] }); // the top bulges 3 px out
 const plain = drawn(44, 61, 0, 0), bleed = (/** @type {any} */ o, card = scan) => () => addBleed(card, { ...KEPT, ...o }).image;
 /** @type {Record<string, Record<string, () => any>>} */
@@ -37,6 +39,7 @@ const CASES = {
     plain: () => rectify(photo, QUAD, { width: 44 }),
     'margin and corners': () => rectify(photo, QUAD, { width: 44, margin: 3, transparent: true, radiusRatio: 0.08 }),
     bend: () => rectify(photo, QUAD, { width: 44, bend }),
+    filled: () => rectifyFilled(photo, CUT, { width: 44, margin: 2, transparent: true }).image,
   },
   bleed: {
     ...Object.fromEntries(['auto', 'replicate', 'mirror', 'smear', 'inpaint'].map((method) => [method, bleed({ method })])),

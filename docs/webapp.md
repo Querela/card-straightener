@@ -26,9 +26,9 @@ Without a backend, the pages run in **static mode**: any web server will do, but
 
 ### In the browser
 
-The same Python code runs in a worker with [Pyodide](https://pyodide.org), NumPy and our own build of OpenCV, and gives the same result. It is about 19 MB, loaded once and only after a question; then it takes a few seconds to start and about 5 to 10 s per photo. Later visits start it in idle time. Everything comes from the site itself, nothing from other hosts. The one exception is card info, if you allow it: data and pictures of official cards from TCGdex, and with a second switch pictures from malie.io.
+The same Python code runs in a worker with [Pyodide](https://pyodide.org), NumPy and our own build of OpenCV, and gives the same result. It is about 19 MB, loaded once and only after a question; then it takes a few seconds to start and about 8 to 14 s per photo, 3 to 5 s less without *Check with known designs*. Later visits start it in idle time. Everything comes from the site itself, nothing from other hosts. The one exception is card info, if you allow it: data and pictures of official cards from TCGdex, and with a second switch pictures from malie.io.
 
-*Optional models…* in the `▾` adds models one by one, each with its size and license. They run with onnxruntime-web (15 MB, with the first model). A model that fails is reported and skipped. The edge detector needs Chromium (JavaScript Promise Integration). The backend uses its own models instead (`card-straightener models`).
+*Optional models…* in the `▾` adds models one by one, each with its size and license. The check with the known designs needs none of them, as its data comes with the page's Python code; with the card finder it has more outlines to compare. The hint whether it is a known card comes only from the backend. They run with onnxruntime-web (15 MB, with the first model). A model that fails is reported and skipped. The edge detector needs Chromium (JavaScript Promise Integration). The backend uses its own models instead (`card-straightener models`).
 
 ### Installing and sharing
 
@@ -95,9 +95,12 @@ Two clicks on each side of the card make a line; the corners are where the lines
 | --- | --- | --- |
 | Width | 750 px | *Original*: as large as the card is in the photo, so nothing is enlarged. Set *Card width* to compare |
 | Resampling | bicubic, blurred first if a large card shrinks by more than 1.5× | bilinear without blur: slightly softer when enlarging, can alias when shrinking |
+| Missing strip | black, or `--fill-missing` | transparent, or *Fill missing strip* (off by default): the same rule and limit, also for outlines placed by hand |
 | Transparency | keeps the alpha of flat scans | samples it with the colours |
 
 *Save: PNG* records the dpi at which the card is 63 mm wide. To render marked points with the quality of `extract`, save the JSON and use [`--picks`](cli.md#given-outlines-instead-of-detection---picks).
+
+*Fill missing strip* (*Output* tab) continues the card into a strip that lies outside the photo, if that is at most 6 % of the card's width. The line says how much of the card is made up. *Save: PNG* and *Continue in* pass on the filled card; the *Edges* tab and the small preview show the photo as it is.
 
 ### What the JSON holds
 
@@ -123,7 +126,7 @@ To annotate all cards of a photo: choose one in *Cards*, *Adopt*, *Annotate*, an
 
 - Points are saved by themselves in the browser, by the content of the photo, so the same photo under another name has them too.
 - Pictures are marked as *official scans* in the image list by `"official": true` in the `links.jsonl` of their folder, which also gives the source (`url`, `page`).
-- The switches *Official cards only* and *Look for other cards* correspond to `--official` and (when off) `--single`.
+- The switches *Check with known designs*, *Official cards only* and *Look for other cards* correspond to `--check`, `--official` and (when off) `--single`. With the check, a card finder in use proposes outlines instead of always winning. *Official cards only* takes precedence over the check.
 
 ## Library
 

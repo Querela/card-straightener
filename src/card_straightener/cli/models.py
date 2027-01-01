@@ -7,7 +7,7 @@
 Models:
   ocr    PP-OCRv4 text detection/recognition (~16 MB): title OCR + layout classification
   depth  Depth Anything V2 Small, int8 (~27 MB): depth map in the debug grid (--depth)
-  finder QuadDet card finder (~5.5 MB): the cards in a photo and their corners (--card-model)
+  finder QuadDet card finder (~5.5 MB): the cards in a photo and their corners (more outlines for the check of extract; --card-model)
   identity Which card it is (~5 MB): our own network and the list of known cards, for info --identity
   print    Number reader and language classifier (~12 MB): the exact printing, for info --identity
   edges  TEED edge detector (~0.25 MB): filters the occlusion's edge crossings (--edge-model), lines of the line art

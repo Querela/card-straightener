@@ -610,11 +610,20 @@
   right: var(--space-2);
   z-index: var(--z-panel);
   margin: 0;
-  padding: 2px 10px;
+  padding: 2px 10px 4px; /* for Firefox, where Segoe UI (Windows) stands low in its line */
   border-radius: 12px;
   background: rgb(0 0 0 / 0.7);
   font-size: var(--text-s);
+  line-height: 16px; /* whole pixels, so that rounding does not move the text */
   pointer-events: none;
+}
+
+/* by the capitals of whatever font is used, give or take a pixel (not in Firefox yet) */
+@supports (text-box: trim-both cap alphabetic) {
+  .viewer__busy {
+    padding-block: 7px;
+    text-box: trim-both cap alphabetic;
+  }
 }
 
 /* another place where the corner is taken: by a small preview at the top right ... */

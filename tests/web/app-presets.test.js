@@ -85,10 +85,10 @@ test('picker: settings and view survive, a wrong width means the original resolu
   assert.deepEqual(picker.SETTING_FIELDS.map((f) => f.name).sort(), Object.keys(settings).sort());
   assert.deepEqual(picker.VIEW_FIELDS.map((f) => f.name).sort(), Object.keys(view).sort());
   assert.deepEqual(picker.cleanParts({ settings: {}, view: {} }), { settings, view });
-  const mine = { ...settings, official: true, resolution: 'custom', width: 900, radius: 50, margin: -4 };
+  const mine = { ...settings, check: !settings.check, official: true, resolution: 'custom', width: 900, radius: 50, margin: -4, fill: true };
   assert.deepEqual(picker.cleanParts({ settings: again(mine) }), { settings: mine });
   assert.deepEqual(picker.cleanParts({ settings: { ...mine, width: 9 } }).settings, { ...mine, resolution: 'original', width: null });
-  assert.deepEqual(changedFields(picker.SETTING_FIELDS, mine, settings).map((f) => f.text(mine[f.name], mine)), ['on', 'Custom', '900 px', '-4 px', '50 %']);
+  assert.deepEqual(changedFields(picker.SETTING_FIELDS, mine, settings).map((f) => f.text(mine[f.name], mine)), [settings.check ? 'off' : 'on', 'on', 'Custom', '900 px', '-4 px', 'on', '50 %']);
 });
 
 test('picker: a view goes to the store and back', () => {

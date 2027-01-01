@@ -71,7 +71,7 @@ def test_two_locks_on_one_file(tmp_path):
 
 @pytest.mark.parametrize("path, yes, no", [
     ("src/card_straightener/pipeline.py", {"python/test_cards", "python/test_picks", "lint", "e2e_picker"}, {"python/test_unused", "web", "e2e_gallery"}),
-    ("src/card_straightener/bleed.py", {"python/test_bleed", "python/test_picks"}, {"python/test_icons", "python/test_lineart"}),
+    ("src/card_straightener/bleed.py", {"python/test_bleed", "python/test_picks"}, {"python/test_icons", "python/test_bars"}),
     ("src/card_straightener/cli/extract.py", {"python/test_cards", "python/test_picks"}, {"python/test_icons"}),  # started as a command
     ("src/card_straightener/icons.npz", {"python/test_icons", "python/test_cards"}, set()),
     ("scripts/ablation.py", {"python/test_ablation", "unused"}, {"python/test_cards", "web"}),  # loaded by its path

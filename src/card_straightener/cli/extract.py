@@ -60,6 +60,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--official", action="store_true",
                    help="the photos show official cards only: compare the outline with the known card designs and correct it where "
                         "that is clear (~1-2 s). Not for custom or painted cards. (--skip-official is about scans, not photos)")
+    p.add_argument("--check", action=argparse.BooleanOptionalAction, default=Options.check,
+                   help="compare several outlines with the known card designs and take another one only if it fits clearly better, also for custom "
+                        "cards; completes a side that lies outside the photo (a few s; better with: card-straightener models finder identity)")
+    p.add_argument("--fill-missing", action="store_true",
+                   help="continue the card into a narrow strip that lies outside the photo (up to 6 %% of the width; these pixels are made up)")
     p.add_argument("--card-model", action="store_true",
                    help="use a learned card finder: finds cards that the edge search misses or outlines wrongly, such as overlapping cards "
                         "and cards in frames (needs: card-straightener models finder; ~0.3 s)")
@@ -239,11 +244,15 @@ def compare_records(args) -> int:
     return 1 if failures else 0
 
 
+ONCE = ("check_limited", "check_unavailable")  # warnings that are printed for the first card only; the manifest has them all
+
+
 def main() -> int:
     """Run the command: options, then per image extract its card(s) and write them, then the overview."""
     # Options shared by all images, and the outputs that collect them.
     args = parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
+    args.told = set()  # codes of the warnings printed so far
     if args.results:
         return compare_records(args)
     official = official_names(args.links) if args.links else set()
@@ -252,7 +261,8 @@ def main() -> int:
                    rotate=args.rotate // 90,
                    flat=args.flat, depth=args.depth, occlusion=args.occlusion,
                    edge_model=args.edge_model, single=args.single, card=args.card, at=args.at,
-                   masked_pass=args.masked_pass, official=args.official, finder=args.card_model)
+                   masked_pass=args.masked_pass, official=args.official, finder=args.card_model,
+                   check=args.check, fill_missing=args.fill_missing)
     rows = []
     failures = 0
     manifest = (args.output / "manifest.jsonl").open("a", encoding="utf-8")
@@ -326,6 +336,9 @@ def write_result(args, path: Path, refs, result, manifest, comparer, names: Outp
     manifest.write(json.dumps(record, default=to_jsonable) + "\n")
 
     for w in result.analysis.warnings:
+        if w["code"] in ONCE and w["code"] in args.told:
+            continue  # about the installation, so the same for every photo
+        args.told.add(w["code"])
         print(f"{w['severity']:7s} {label}: [{w['code']}] {w['message']}", file=sys.stderr)
     if args.debug:
         from card_straightener.debug import build_row, cards_image, edge_grid_image, outline_points_image, steps_image

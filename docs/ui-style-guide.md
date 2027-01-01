@@ -1,6 +1,6 @@
 # UI style guide
 
-> **Defaults, not limits.** This guide describes the project as of 2027-01-01 (version 0.31.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
+> **Defaults, not limits.** This guide describes the project as of 2027-01-01 (version 0.33.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 
 How the web apps in [src/web/](../src/web/) look and behave, which feedback shaped that, and what to reuse in other web apps. The code side is in [code-style-guide.md](code-style-guide.md).
 
@@ -260,6 +260,7 @@ All values are custom properties in [ui/base.css](../src/web/ui/base.css). The v
 | "Do we want to have scoped tags, so that I can also tag single images in a project?" and "the details side panel could also list the tags" | One list of tags for projects and pictures; the details show both with their scope, above the note | If something can belong to the whole or to a part, say which of the two at the place where it is changed. |
 | "I would like processing hints […] also for 'picker'", and to put them into the gallery "with same rules (placement and behaviour, mobile)" | One shared label with one rule for its place, and in the picker the running step of the detection | What one app says while it works, all say, at the same place. |
 | The tiles of the home screen say too little; of three mockups (dialog with tabs, panel below the row, tooltip) the panel won: "more integrated and less overall interactions with popups". Tabs get too long with more apps, a tooltip is too small and sits badly on a desktop | A panel below the row that pushes the rest down, without covering anything | Unfold in place what belongs to one thing on a page. Do not repeat for each app what all can do, and name nothing that only users of the app know ("boxes"). |
+| Codes such as `low_confidence` in the notes of the detection: "style … differently to make them easier to see at a glance? Maybe code or bold or underlined?" (picker) | A bold tag with a tinted background, amber for warnings and neutral for notes, without bullets; no underline and no border | Let the start of each entry in a list of messages stand out, and show how serious it is. What cannot be clicked must not look like a link or a button. |
 
 **Tried and dropped** (worth another look if the conditions change): *Zoom* and *Grid* fields in the *Edges* tab (from ×4 a corner no longer fits its tile, so *Window* came back with more steps), disabling *Hint* and *Adopt* during a detection (queueing saves a wait), a separate magnifier setting for measuring (the shared one turned out to be useful for editing), and showing hidden edge lines as faint dots (hidden means hidden).
 

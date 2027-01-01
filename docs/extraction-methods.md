@@ -189,12 +189,13 @@ What covers the card? Something in front of it changes **both** sides of the out
 
 ## Optional helpers
 
-Everything works without them. Each adds one kind of knowledge that the edges do not have, and each may only do certain things:
+The designs for the check are part of the package; the card finder, depth map, edges and text detector are [optional models](cli.md#optional-models). Everything works without them. Each adds one kind of knowledge that the edges do not have, and each may only do certain things:
 
 | Helper | Knows | Changes | Cannot |
 | --- | --- | --- | --- |
 | Depth map, `--depth` | what is nearer | adds candidates; supports sides with a step in depth; marks down outlines without one | place a side exactly, as it is blurred |
 | Known designs, `--official` | what official cards look like | which candidate is taken, moves it, and which edge a side takes | help with custom cards; may mislead with imitations |
+| Check, on by default | how the card would look under each outline | which of the finished outlines is taken; places a side beyond the photo | find an outline that none of the others proposes |
 | Card finder, `--card-model` | what a card looks like in a photo | which cards there are, and where to start | place corners as exactly as edges do, so its outlines are refined too |
 | Occlusion mask, `--occlusion` | what covers the card | nothing, it only reports | move the outline |
 | Learned edges, `--edge-model` | edges of objects, not of texture | which crossing edges count for the occlusion mask | act without `--occlusion` |

@@ -81,7 +81,7 @@ def cmd_check(args) -> int:
         if not path.exists():
             print(f"missing   {e['source']}")
             continue
-        r = process(path, Options(depth=e["depth"]))
+        r = process(path, Options(depth=e["depth"], check=args.check))
         old, new = np.array(e["outline"]), outline(r)
         quad = np.array(e["quad"])
         diag = math.hypot(*(quad[2] - quad[0]))
@@ -113,6 +113,7 @@ def main() -> int:
     r.add_argument("--note", default="")
     r.set_defaults(func=cmd_record)
     c = sub.add_parser("check", help="re-run all entries and compare their outlines")
+    c.add_argument("--check", action=argparse.BooleanOptionalAction, default=Options.check, help="compare outlines with the known card designs (default: as in extract)")
     c.add_argument("--only", nargs="+", help="substrings of the sources to check")
     c.add_argument("--tolerance", type=float, default=2.0, help="allowed deviation in photo px (default 2)")
     c.add_argument("--relative", type=float, default=0.0015,

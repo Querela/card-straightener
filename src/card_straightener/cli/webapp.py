@@ -68,6 +68,9 @@ CORNERS = ("TL", "TR", "BR", "BL")
 MALFORMED = (TypeError, ValueError, KeyError, IndexError, AttributeError)  # what reading a wrongly shaped request raises
 
 
+Choice = tuple[bool, int, tuple[float, float] | None, bool, bool]  # single, card (rank), at (photo px), official, check
+
+
 class BridgeError(Exception):
     def __init__(self, status: HTTPStatus, message: str):
         super().__init__(message)
@@ -155,8 +158,8 @@ class Bridge:
         self.info_boxes = info_boxes
         self.options = Options(depth=depth, occlusion=occlusion or edge_model, edge_model=edge_model, masked_pass=masked_pass, finder=finder)
         self.cache_size = cache_size
-        self._detections: OrderedDict[tuple, Detection] = OrderedDict()  # per (path, single, official): steps 1-3, shared by its cards
-        self._results: OrderedDict[tuple, Result] = OrderedDict()  # per (path, single, card, at, official)
+        self._detections: OrderedDict[tuple, Detection] = OrderedDict()  # per (path, single, official, check): steps 1-3, shared by its cards
+        self._results: OrderedDict[tuple, Result] = OrderedDict()  # per (path, single, card, at, official, check)
         self._outlines: dict[tuple, dict[str, Any]] = {}  # per result key, for the results still cached
         self._sha: dict[str, tuple[float, str]] = {}
         self._lock = threading.Lock()
@@ -210,9 +213,10 @@ class Bridge:
         return rows
 
     @staticmethod
-    def choice(q: dict[str, str]) -> tuple[bool, int, tuple[float, float] | None, bool]:
+    def choice(q: dict[str, str]) -> Choice:
         """Which card a request asks for (plan 20): single=1 (forced single card mode), card=N
-        (rank), at=X,Y (photo px), official=1 (known designs of official cards). BridgeError for malformed values."""
+        (rank), at=X,Y (photo px), official=1 (known designs of official cards), check=1 or 0 (compare outlines with the
+        known designs; without it the pipeline's default). BridgeError for malformed values."""
         try:
             at = tuple(float(v) for v in q["at"].split(",")) if q.get("at") else None
             card = int(q.get("card") or 1)
@@ -220,20 +224,23 @@ class Bridge:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "card=N or at=X,Y expected") from None
         if at is not None and len(at) != 2 or card < 1:
             raise BridgeError(HTTPStatus.BAD_REQUEST, "card=N (from 1) or at=X,Y expected")
-        return q.get("single") in ("1", "true"), card, at, q.get("official") in ("1", "true")
+        check = q["check"] in ("1", "true") if q.get("check") else Options.check
+        return q.get("single") in ("1", "true"), card, at, q.get("official") in ("1", "true"), check
 
-    def result(self, p: Path, choice: tuple[bool, int, tuple[float, float] | None, bool] = (False, 1, None, False)) -> Result:
+    def result(self, p: Path, choice: Choice = (False, 1, None, False, Options.check)) -> Result:
         """The pipeline's result for the chosen card; detections and results are cached, so choosing
         another card of the same picture does not detect again."""
-        single, card, at, official = choice
-        dkey, key = (str(p), single, official), (str(p), single, card, at, official)
+        single, card, at, official, check = choice
+        dkey, key = (str(p), single, official, check), (str(p), single, card, at, official, check)
         with self._lock:  # one detection at a time
             if key in self._results:
                 self._results.move_to_end(key)
                 return self._results[key]
             det = self._detections.get(dkey)
             if det is None:
-                opts = Options(**{**self.options.__dict__, "single": single, "official": official})
+                # The check decides card by card whether the card finder's outline is taken, `finder` would always take it.
+                opts = Options(**{**self.options.__dict__, "single": single, "official": official, "check": check,
+                                  "finder": self.options.finder and not check})
                 t0 = time.perf_counter()
                 image = load_image(p, opts.work_size)
                 with self._told(p) as on_step:
@@ -395,7 +402,7 @@ class Bridge:
     def image_png(self, path: str | None) -> bytes:
         return encode_png(load_image(self.resolve(path)).bgr)
 
-    def detect(self, path: str | None, choice=(False, 1, None, False)) -> dict[str, Any]:
+    def detect(self, path: str | None, choice: Choice = (False, 1, None, False, Options.check)) -> dict[str, Any]:
         p = self.resolve(path)
         try:
             r = self.result(p, choice)
@@ -419,7 +426,7 @@ class Bridge:
         that is nothing. Answers at once, also during the work."""
         return {"step": self._steps.get(str(self.resolve(path)), "")}
 
-    def outline(self, path: str | None, choice=(False, 1, None, False)) -> dict[str, Any]:
+    def outline(self, path: str | None, choice: Choice = (False, 1, None, False, Options.check)) -> dict[str, Any]:
         """The detected outline as guides to adopt ("Adopt: outline"): see `outline_guides`."""
         p = self.resolve(path)
         try:
@@ -433,7 +440,7 @@ class Bridge:
                 self._outlines[key] = outline_json(r, rel_path(p))
             return self._outlines[key]
 
-    def layer_png(self, path: str | None, name: str | None, choice=(False, 1, None, False)) -> bytes:
+    def layer_png(self, path: str | None, name: str | None, choice: Choice = (False, 1, None, False, Options.check)) -> bytes:
         r = self.result(self.resolve(path), choice)
         try:
             return encode_png(render_layer(r, name or ""))
@@ -566,7 +573,7 @@ def make_handler(bridge: Bridge, allowed_hosts: set[str] | None):
     * GET /api/step?path=: what runs for this picture now, "" if nothing: the step of /api/detect or the model of /api/lineart (the pages ask meanwhile, plan 51).
     * GET /api/outline?path=: the detected outline as guides ("Adopt: outline").
     * GET /api/layer?path=&name=: one debug layer as PNG.
-      All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, &single=1 and &official=1.
+      All three take the card (plan 20): &card=N (rank in the card list) or &at=X,Y, &single=1, &official=1 and &check=1 (or 0).
     * POST /api/upload: raw image bytes (file name in X-Filename), stored so the routes above can use it.
     * POST /api/info: {path}: what a flat card shows and where (plan 34).
     * POST /api/info-boxes: {path, name, boxes}: keep the checked boxes of a flat card as test data (plan 35).

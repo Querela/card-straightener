@@ -7,10 +7,10 @@ import { createStore, LINE_SCALE, SHOW_GROUPS } from './picker.js';
 
 /** @typedef {import('../lib/presets.js').Field} Field @typedef {import('../lib/presets.js').Parts} Parts @typedef {import('../lib/presets.js').Values} Values */
 
-/** cards: look for other cards in the photo; official: all are official ones, whose designs are known; occlusion: only in the browser */
-export const DETECTION = Object.freeze({ cards: true, official: false, occlusion: false });
-/** width: only of the resolution "custom"; radius: % of a standard card's, null: that one, or what the arc guides say; bend: straighten bends */
-export const OUTPUT = Object.freeze(/** @type {Values} */ ({ resolution: 'original', width: null, margin: 0, transparent: false, radius: null, bend: true }));
+/** cards: look for other cards in the photo; check: compare outlines with the known designs (plan 59); official: all are official ones, whose designs are known; occlusion: only in the browser */
+export const DETECTION = Object.freeze({ cards: true, check: true, official: false, occlusion: false });
+/** width: only of the resolution "custom"; radius: % of a standard card's, null: that one, or what the arc guides say; bend: straighten bends; fill: continue the card into a narrow strip outside the photo */
+export const OUTPUT = Object.freeze(/** @type {Values} */ ({ resolution: 'original', width: null, margin: 0, transparent: false, radius: null, bend: true, fill: false }));
 const RESOLUTIONS = ['original', '96', '150', '300', '600', 'custom']; // the options in picker.html
 const RANGES = /** @type {Record<string, [number, number]>} */ ({ width: [50, 6000], margin: [-500, 500], radius: [0, 200] });
 
@@ -26,12 +26,14 @@ const onOff = (/** @type {any} */ v) => (v ? 'on' : 'off');
 /** @type {Field[]} */
 export const SETTING_FIELDS = [
   { name: 'cards', label: 'Look for other cards', group: 'Detection', text: onOff },
+  { name: 'check', label: 'Check with known designs', group: 'Detection', text: onOff },
   { name: 'official', label: 'Official cards only', group: 'Detection', text: onOff },
   { name: 'occlusion', label: 'Occlusion layer (in the browser)', group: 'Detection', text: onOff },
   { name: 'resolution', label: 'Resolution', group: 'Output', text: (v) => (v === 'original' ? 'Original' : v === 'custom' ? 'Custom' : `${v} dpi`) },
   { name: 'width', label: 'Card width', group: 'Output', text: (v) => (v === null ? 'from the resolution' : `${v} px`) },
   { name: 'margin', label: 'Margin', group: 'Output', text: (v) => `${v} px` },
   { name: 'bend', label: 'Straighten bends', group: 'Output', text: onOff },
+  { name: 'fill', label: 'Fill missing strip', group: 'Output', text: onOff },
   { name: 'transparent', label: 'Transparent, rounded corners', group: 'Output', text: onOff },
   { name: 'radius', label: 'Corner radius', group: 'Output', text: (v) => (v === null ? 'automatic' : `${v} %`) },
 ];
@@ -67,9 +69,9 @@ export function cleanParts({ settings: s, view: v }) {
   if (s) {
     const resolution = RESOLUTIONS.includes(s.resolution) && (s.resolution !== 'custom' || inRange('width', s.width)) ? s.resolution : OUTPUT.resolution;
     out.settings = {
-      cards: flag(s.cards, DETECTION.cards), official: flag(s.official, DETECTION.official), occlusion: flag(s.occlusion, DETECTION.occlusion),
+      cards: flag(s.cards, DETECTION.cards), check: flag(s.check, DETECTION.check), official: flag(s.official, DETECTION.official), occlusion: flag(s.occlusion, DETECTION.occlusion),
       resolution, width: resolution === 'custom' ? s.width : null, margin: inRange('margin', s.margin) ? s.margin : OUTPUT.margin,
-      transparent: flag(s.transparent, OUTPUT.transparent), radius: inRange('radius', s.radius) ? s.radius : null, bend: flag(s.bend, OUTPUT.bend),
+      transparent: flag(s.transparent, OUTPUT.transparent), radius: inRange('radius', s.radius) ? s.radius : null, bend: flag(s.bend, OUTPUT.bend), fill: flag(s.fill, OUTPUT.fill),
     };
   }
   if (v) {

@@ -63,9 +63,10 @@ Modules further up use those further down. All paths are in [src/card_straighten
 | --- | --- |
 | Commands | `cli/`: one module per subcommand; `cli/webapp.py` is also the backend of the pages |
 | Calls for the pages | `hints` (the same answer from backend and browser), `layers` (debug layers), `browser` and `lineart/browser` (only in the browser), `bundle` (the package as zip for it) |
-| **Photo → flat card** | `pipeline` runs: `signals` → `candidates` → `cards` → `refine` → `corners` → `warp` → `analysis`, `occlusion`. Helpers: `geometry`, `outline`, `steps` (records), `prints` (only with `--official`), `picks` (outlines from a file) |
+| **Photo → flat card** | `pipeline` runs: `signals` → `candidates` → `cards` → `refine` → `corners` → `warp` → `analysis`, `occlusion`. Helpers: `geometry`, `outline`, `steps` (records), `prints` (known designs, for `--official` and `--check`), `check` and `cutoff` (compare outlines, complete cut-off cards), `picks` (outlines from a file) |
 | **Flat card → what it shows** | `info` runs: `art`, `borders`, `fields`, `icons`, `bars`, `rarity`, `stamps`. `identity` tells which card it is. `skeleton` draws the result as areas |
 | **Flat card → drawing** | `lineart/steps` runs: `text`, `subject`, `click`, `upscale` → `flatten`, `lines` → `planes`, `numbers`, `shading`, `composition` → `render`, `vector`; with `options`, `pens` and `color_names`. The art window comes from `art`, the stamps from `stamps`, and where icons or the card layout are needed, `info` runs too |
+| Missing strip of a card → made-up pixels | `pipeline.fill_missing`. The picker has the same rule in JavaScript ([fill.js](../src/web/lib/fill.js)); a shared fixture (`test_fill.py`) keeps both in step |
 | Flat card → print with bleed | `bleed`. The page has the same calculation in JavaScript ([bleed.js](../src/web/lib/bleed.js)); shared test cases keep both in step |
 | Models | `models` (list, download, run), one module per model: `finder`, `depth`, `edge_model`, `layout` (text detector), `ocr` |
 | Records and test data | `feedback`, `boxes`, `synth` (made-up photos), `sources` (pictures from listings) |
@@ -73,7 +74,7 @@ Modules further up use those further down. All paths are in [src/card_straighten
 
 Three links between the tasks are easy to miss:
 
-- `extract --official` uses the **data of card info**: `prints` compares the photo with the average designs in `eras.npz` and `layouts.npz`.
+- `extract` uses the **data of card info** for its check (on by default) and for `--official`: `prints` compares the card with the average designs in `eras.npz` and `layouts.npz`. New data there can thus change outlines as well: run `scripts/regression.py check`. The check also draws what `info` recognises, and asks `identity` whether it is a known card.
 - `icons` and `bars` take their edge map from `stamps`; `fields` and `prints` take theirs from `art`.
 - Line art uses `art`, `stamps` and `info` itself, so an art window or icon that is wrong in card info is also wrong in the drawing.
 
@@ -82,8 +83,8 @@ Three links between the tasks are easy to miss:
 | File | Read by | Made by | From |
 | --- | --- | --- | --- |
 | `borders.npz` | `borders` | [lab/borders/build.py](../lab/borders/README.md) | small pictures |
-| `layouts.npz` | `art`, `prints` | [lab/layouts](../lab/layouts/README.md): `cluster.py` → `zones.py text` → `zones.py` → `build.py` | small pictures, text detector (model `ocr`) |
-| `eras.npz` | `fields`, `prints` | [lab/layouts/eras.py](../lab/layouts/README.md) (`--averages` also for the average designs) | small pictures with metadata |
+| `layouts.npz` | `art`, `prints` (check of `extract`) | [lab/layouts](../lab/layouts/README.md): `cluster.py` → `zones.py text` → `zones.py` → `build.py` | small pictures, text detector (model `ocr`) |
+| `eras.npz` | `fields`, `prints` (check of `extract`) | [lab/layouts/eras.py](../lab/layouts/README.md) (`--averages` also for the average designs) | small pictures with metadata |
 | `icons.npz` | `icons` | [lab/icons](../lab/icons/README.md): `build.py`, then `marks.py` adds badges, 1st edition and Delta Species | small pictures with metadata |
 | `bars.npz` | `bars` | [lab/icons/bars.py](../lab/icons/README.md) | small pictures with metadata, outlines in `bars.DESIGNS` |
 | `stamps.npz` | `stamps` | [lab/stamps](../lab/stamps/README.md): `saved.py` → `stamps.py` | small pictures, set logos, pictures saved by hand |
@@ -105,7 +106,7 @@ flowchart LR
   icons[icons.npz]
   bars[bars.npz]
   stamps[stamps.npz]
-  official["extract --official"]
+  official["extract --official, --check"]
   frames["Empty frames, cut-outs, catalogue in out/"]
 
   pictures --> borders
@@ -132,11 +133,11 @@ All are optional and listed in [models.py](../src/card_straightener/models.py) w
 
 | Name | Used in | For | Origin |
 | --- | --- | --- | --- |
-| `finder` | extract | finds cards (`finder`) | CardCorpus; the ONNX file is put together on your computer with the recipe |
+| `finder` | extract | finds cards (`finder`), outlines for the check | CardCorpus; the ONNX file is put together on your computer with the recipe |
 | `depth` | extract, line art | depth map (`depth`) | others, unchanged |
 | `edges` | extract, line art | edges of what covers the card (`occlusion`), lines (`lineart/lines`) | others, unchanged |
 | `ocr` | extract, line art, `title` | where text is (`layout`), reading it (`ocr`) | others, unchanged |
-| `identity` | info | which art; list of known cards (`identity`) | **own:** trained in [lab/training](../lab/training/README.md) |
+| `identity` | info, extract | which art; list of known cards (`identity`); for extract only a hint, known or perhaps custom | **own:** trained in [lab/training](../lab/training/README.md) |
 | `print` | info | number and language (`identity`) | CardCorpus; the number reader converted in `lab/training` |
 | `subject`, `figure`, `click` | line art | what the subject is (`lineart/subject`, `lineart/click`) | others; `figure` gets a smaller copy for the browser from `scripts/quantize.py` |
 | `drawing`, `upscale` | line art | lines, enlarging (`lineart/lines`, `lineart/upscale`) | others, unchanged |
@@ -186,7 +187,7 @@ Within the lab, `icons` also uses `layouts` (names of the eras, frames), and nea
 
 | I want to … | Way |
 | --- | --- |
-| straighten a photo | `extract`, or the picker with `hints` and `layers` → `pipeline` → models `finder`, `depth`, `edges`, `ocr` |
+| straighten a photo | `extract`, or the picker with `hints` and `layers` → `pipeline`, with the designs in `layouts.npz` and `eras.npz` → models `finder`, `identity`, `depth`, `edges`, `ocr` |
 | know what a card shows | `info` → the six `.npz` files → with the models `identity` and `print` also which card it is |
 | make line art | `lineart` → `art`, `stamps`, `info` → models `edges`, `ocr`, `subject` … |
 | recognise a new stamp | picture into card-data → `lab/stamps`: `saved.py`, entry in `stamps.py` and run it → `stamps.npz`, then `check.py` |

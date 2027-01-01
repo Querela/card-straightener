@@ -24,6 +24,7 @@ uv run scripts/benchmark.py --annotations examples_miror/annotations.jsonl --no-
 `examples_miror/straight/` holds the results of `extract --official` for all 622 cards with known data (`<photo>-official.png`, 636 MB, private). With `scripts/official.py --official --all --keep examples_miror/straight` a change in `info` is measured in 2 minutes instead of 40. What to know before using them:
 
 - **They show `extract` of version 0.19.1** (2026-12-29, `--official`, one card per photo; 0.20.0 gives the same). **The script does not notice when they are outdated:** after a change of the detection, the refinement, `prints.py` or the averages `mean-*` in `eras.npz`, use another folder or delete them first. They say nothing about `extract` itself.
+- **Outdated for plain `extract` since 0.33.0,** which compares outlines with the known designs by default (plan 59). The results of `--official` itself have not changed by that.
 - **Only with `--official`.** There are none for plain `extract` or other options such as a learned card finder; those need a folder of their own, as the file name only tells `--official` apart.
 - **They are not ground truth.** Some outlines are wrong or a little off: the era is recognised on 89 % of them, on a plain crop of the same photos on 95 %. For exact outlines use the 50 annotated cards in `annotations.jsonl`.
 - **The test half is no longer untouched.** `--half test` was measured several times for plans 43 and 45, so it is good for comparing versions, but not as an independent proof for new limits.

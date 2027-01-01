@@ -58,7 +58,7 @@ EFFECT = {
     "depth": {"summary": "Better outline when the card's border blends into the background (e.g. a dark border on a dark table): "
                          "the card stands out as a near plateau. Adds about 5 s per photo.",
               "changes_outline": True, "layers": ["depth"]},
-    "finder": {"summary": "Finds cards that the edge search misses or outlines wrongly: overlapping cards, cards in frames, binder pages. "
+    "finder": {"summary": "Finds cards that the edge search misses or outlines wrongly: overlapping cards, cards in frames, binder pages. With Check with known designs it only proposes. "
                           "Adds a few seconds per photo.", "changes_outline": True, "layers": ["learned cards"]},
     "ocr": {"summary": "Finds printed text lines, to note non-standard or art-only cards. Does not change the outline.",
             "changes_outline": False, "layers": []},

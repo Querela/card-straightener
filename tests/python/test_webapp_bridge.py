@@ -138,10 +138,23 @@ def test_bridge_official_is_a_detection_of_its_own(scene_dir, tmp_path):
     d, _ = scene_dir
     bridge = mod.Bridge([d], tmp_path / "ann.jsonl")
     path = str(d / "scene.jpg")
-    layers = [[x["name"] for x in bridge.detect(path, bridge.choice(q))["layers"]] for q in ({}, {"official": "1"}, {})]
+    layers = [[x["name"] for x in bridge.detect(path, bridge.choice(q))["layers"]] for q in ({"check": "0"}, {"check": "0", "official": "1"}, {"check": "0"})]
     assert ["known print" in names for names in layers] == [False, True, False]
     assert len(bridge._detections) == 2
     assert bridge.layer_png(path, "known print", bridge.choice({"official": "1"})).startswith(b"\x89PNG")
+
+
+def test_bridge_check_is_a_detection_of_its_own(scene_dir, tmp_path, monkeypatch):
+    """check=1 and check=0 win over the default, and the card finder's outline is then not taken without the check."""
+    mod = load_server_module()
+    d, _ = scene_dir
+    bridge = mod.Bridge([d], tmp_path / "ann.jsonl", finder=True)
+    used, real = [], mod.detect
+    monkeypatch.setattr(mod, "detect", lambda image, opts, **kw: used.append((opts.check, opts.finder)) or real(image, opts, **kw))
+    layers = [[x["name"] for x in bridge.detect(str(d / "scene.jpg"), bridge.choice(q))["layers"]] for q in ({"check": "1"}, {"check": "0"}, {"check": "1"})]
+    assert ["outlines compared" in names for names in layers] == [True, False, True]
+    assert used == [(True, False), (False, True)]
+    assert bridge.choice({})[-1] is mod.Options.check
 
 
 def test_bridge_paths_detect_and_save(scene_dir, tmp_path):

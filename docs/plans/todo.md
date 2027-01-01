@@ -71,29 +71,19 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   </details>
 - **`--width auto`:** use the photo's own resolution, as the picker does. `wish` `small` [01](01-pipeline.md)
 - **Flat scans with a white border and white corners** are not recognised as flat (`--flat yes` or *Image edges* help). `bug` [26](26-full-image-scans.md)
-- **Check an outline with the known layouts and icons** of `info`: compare a few candidate outlines of the same photo. `wish`
+
+- **Measure bends and distortion with the known designs,** and show in which part the card differs from them. `wish` [59](59-check-outline.md)
   <details><summary>Details</summary>
 
-  - Measured on 2026-12-29 (75 synthetic scenes with known truth, 51 annotated cards). With the true corners, `info` gives era, category and layout of the scan in 73, 73 and 75 of 75 scenes. A layout is found on all 53 scenes detected within 1 %, but on 8 of 16 that are 2 % off or more (true corners: 16 of 16). Real photos: 18 of 27 good outlines, 2 of 18 bad ones; for 8 of the 18 bad ones the layout matches the annotated outline better, for none worse.
-  - So a found layout speaks for an outline, and a missing one says little (custom art, glare). Comparing candidates is more promising than a fixed threshold. `era` nearly always answers, also on bad outlines, so it is no sign of a good one.
+  - Idea of the user (2027-01-01): bends are harder than the perspective, and the lines inside the card are known too, not only its sides. So a bend would also be measured where a side is hidden or has no clear edge.
+  - Trial (26 official scans, each bent twice by up to 1.5 % of the width, top and bottom alike, blurred, darkened, corners 0.3 % off): mean error of the bend 0.77 % if none is assumed, 0.22 % with the average designs, 0.18 % with the picture of the same card. Not tried on photos, and only with this simple bend.
+  - Already in use: if the measured bend makes the card clearly less like the design, the check leaves it out (me3-108: 10 to 14 px measured where there was no bend, similarity 0.27 instead of 0.44). Only for outlines other than the normal one.
+  - Proposal: (1) the same safeguard for the normal outline; (2) fit the bend of each side to the design, starting from the measured one, and keep it only if the similarity rises clearly; (3) per block of the card, how far its lines are from the design, as arrows in the debug picture: even shifts mean the outline is off, curved ones a bend. First annotate some bent cards, as the corners alone do not show an error in a bend.
 
   </details>
 
 ## Several, framed and covered cards
 
-- **`--card-model` makes a few good outlines worse,** although it helps on average. `bug` [44](44-own-models.md)
-  <details><summary>Details</summary>
-
-  - With `--official` as well: `image01.webp` 0.4 → 7.3 % and one card in `1798511942848_2.jpg` 0.2 → 4.5 % (both in `examples_official/`); foto05 2.4 → 2.7 %. Probably our outline was further from the found one than the limit of 2 % and was replaced; not checked yet.
-  - Idea: keep the own outline if its edges or its likeness to a known design are clearly better than those of the found one.
-
-  </details>
-- **Switch `--card-model` on by default,** once the item above is solved. The mean error with `--official` falls from 5.7 to 1.4 % on the normal photos (missed cards, not counted in it: 2 → 0); on the examples it is 1.2 % with both, 3.1 % with neither. [44](44-own-models.md)
-  <details><summary>Details</summary>
-
-  - To weigh: 5.7 MB more to download and about 0.3 s per photo, more in the browser.
-
-  </details>
 - **Cards partly hidden by another card or cut off by the photo** are found with `--card-model`, but their outline can be far off. `bug` [20](20-multi-card.md) [44](44-own-models.md)
   <details><summary>Details</summary>
 
@@ -101,6 +91,7 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - Idea: compare only the visible part with the known designs, and take the size of the hidden part from the card ratio.
 
   </details>
+- **Cut-off custom cards and cards cut off at the top or bottom** are often not completed, or only roughly (image10, foto03, foto09 with 5 % cut off). `bug` [59](59-check-outline.md)
 - **foto01 card 4 (5.8 %) and foto08 cards 2 and 3 (8.4 and 8.9 %)** stay rough, also with `--card-model --official`. `bug` [23](23-framed-cards.md) [44](44-own-models.md)
 - **Grid completion:** propose cards at the grid positions next to found ones, with relaxed gates. `photos` [20](20-multi-card.md)
   <details><summary>Details</summary>

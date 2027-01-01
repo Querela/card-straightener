@@ -100,10 +100,10 @@ function roundedCoverage(x, y, m, w, h, r) {
  * Pixels outside the photo are transparent; with `transparent`, so are the margin
  * and the rounded corners. With `bend` (any card size, see bend.js) the bent sides are
  * straightened: each output pixel is first moved by the bend, then mapped into the photo
- * (as warp.output_maps in the pipeline).
+ * (as warp.output_maps in the pipeline). `inside` (one value per output pixel) is set to 1 where the photo is.
  * @param {Pixels} src
  * @param {Point[]} quad
- * @param {{width?: number, margin?: number, transparent?: boolean, radiusRatio?: number, bend?: any}} [opts]
+ * @param {{width?: number, margin?: number, transparent?: boolean, radiusRatio?: number, bend?: any, inside?: Uint8Array}} [opts]
  * @returns {ImageData | null}
  */
 function rectify(src, quad, opts = {}) {
@@ -121,6 +121,7 @@ function rectify(src, quad, opts = {}) {
       const k = (y * W + x) * 4;
       const q = map(x, y);
       if (!samplePixel(s, sw, sh, q.x, q.y, o, k)) continue; // outside: transparent
+      if (opts.inside) opts.inside[y * W + x] = 1;
       if (opts.transparent) o[k + 3] = o[k + 3] * roundedCoverage(x, y, m, w, h, r);
     }
   }

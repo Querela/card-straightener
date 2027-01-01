@@ -89,12 +89,18 @@ def test_card_finder_runs_before_the_pipeline(scene):
     browser.prepare(rgba.tobytes(), rgba.shape[1], rgba.shape[0], "k5")
     data, shape = browser.finder_input("k5")
     cells = one_card(np.frombuffer(data, np.float32).reshape(shape))
-    browser.run("k5", "{}", None, None, cells.tobytes(), list(cells.shape))
+    browser.run("k5", '{"check": false}', None, None, cells.tobytes(), list(cells.shape))
     hint = json.loads(browser.apply_layout("k5", None))
     assert hint["models"]["finder"] and "learned cards" in [layer["name"] for layer in hint["layers"]]
     models.set_runner(lambda name, index, x: one_card(x), lambda name: name == "finder")
-    ref = detect_json(process(path, Options(finder=True)), None)
+    ref = detect_json(process(path, Options(finder=True, check=False)), None)
     assert strip(hint) == strip(ref)
+    # with the check (the default), the finder only proposes, and nothing else differs either
+    browser.run("k5", "{}", None, None, cells.tobytes(), list(cells.shape))
+    hint = json.loads(browser.apply_layout("k5", None))
+    assert "outlines compared" in [layer["name"] for layer in hint["layers"]]
+    models.set_runner(lambda name, index, x: one_card(x), lambda name: name == "finder")
+    assert strip(hint) == strip(detect_json(process(path, Options()), None))
 
 
 def test_failed_model_is_noted(scene):

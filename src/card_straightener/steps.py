@@ -162,16 +162,39 @@ class AnchorRecord:
 
 
 @dataclass
+class Tried:
+    """One outline that the check compared."""
+
+    name: str  # normal | finder | print | finder+print
+    outline: Any  # pipeline.Traced
+    similarity: float  # with the most similar known design
+
+
+@dataclass
+class CheckRecord:
+    """`check.best_outline`: the outlines compared with the known designs."""
+
+    tried: list[Tried] = field(default_factory=list)  # the normal one first
+    chosen: int = 0  # index in `tried`
+    reason: str = ""  # why the normal one stayed
+
+    def to_json(self) -> dict[str, Any]:
+        return {"similarity": {t.name: round(t.similarity, 3) for t in self.tried},
+                "chosen": self.tried[self.chosen].name if self.tried else None, "reason": self.reason}
+
+
+@dataclass
 class Steps:
     """The records of one result; None: the step did not run (flat or given outline, switched off)."""
 
+    check: CheckRecord | None = None
     snap: SnapRecord | None = None
     level: LevelRecord | None = None
     align: AlignRecord | None = None
     anchor: AnchorRecord | None = None
 
     def to_json(self) -> dict[str, Any]:
-        return {k: r.to_json() for k in ("snap", "level", "align", "anchor") if (r := getattr(self, k)) is not None}
+        return {k: r.to_json() for k in ("check", "snap", "level", "align", "anchor") if (r := getattr(self, k)) is not None}
 
 
-__all__ = ["Frame", "InnerLines", "SnapRecord", "LevelRecord", "AlignRecord", "CornerFit", "AnchorRecord", "Steps"]
+__all__ = ["Frame", "InnerLines", "SnapRecord", "LevelRecord", "AlignRecord", "CornerFit", "AnchorRecord", "Tried", "CheckRecord", "Steps"]

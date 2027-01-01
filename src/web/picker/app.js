@@ -165,7 +165,7 @@ const layerPanel = createLayerPanel($('.layer-panel'), store, {
 });
 det = createDetection({ store, bridge, dialog, toasts, onChange: () => scheduleUI(), onSettingsChanged: () => settingsChanged() });
 store.dispatch({ type: 'setCards', look: need(det).lookForCards });
-store.dispatch({ type: 'setDetect', detect: { official: need(det).official } });
+store.dispatch({ type: 'setDetect', detect: { check: need(det).check, official: need(det).official } });
 // the info panel's Cards row (plan 20): choose a card, show the other cards, single card mode
 $('.info-panel').addEventListener('click', (/** @type {Event} */ e) => {
   const el = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('[data-action]'));
@@ -174,7 +174,7 @@ $('.info-panel').addEventListener('click', (/** @type {Event} */ e) => {
 
 const presets = createPresets($('[data-action="presets"]'), {
   app: 'picker', name: 'Corner picker', dialog, toasts, fields: SETTING_FIELDS, viewFields: VIEW_FIELDS, together: TOGETHER, defaults: PRESET_DEFAULTS,
-  current: () => ({ settings: { cards: need(det).lookForCards, official: need(det).official, occlusion: need(det).occlusion, ...preview.choices() }, view: viewOf(store.getState()) }),
+  current: () => ({ settings: { cards: need(det).lookForCards, check: need(det).check, official: need(det).official, occlusion: need(det).occlusion, ...preview.choices() }, view: viewOf(store.getState()) }),
   clean: cleanParts, apply: applyPreset, maker: () => maker('picker'),
   shown: 'Lines, aid, live preview, hidden points and lines, which cards', left: 'Points and guides belong to this picture and are not saved. Optional models are not either, as they need a download.',
 });
@@ -186,14 +186,15 @@ const presets = createPresets($('[data-action="presets"]'), {
 function applyPreset({ settings, view }) {
   if (settings) {
     const d = need(det), { hint, image } = store.getState();
-    const look = d.lookForCards !== settings.cards, official = d.official !== settings.official, occlusion = d.occlusion !== settings.occlusion;
+    const look = d.lookForCards !== settings.cards, designs = d.official !== settings.official || d.check !== settings.check, occlusion = d.occlusion !== settings.occlusion;
     d.lookForCards = settings.cards;
+    d.check = settings.check;
     d.official = settings.official;
     d.occlusion = settings.occlusion;
     store.dispatch({ type: 'setCards', look: settings.cards });
-    store.dispatch({ type: 'setDetect', detect: { official: settings.official } });
+    store.dispatch({ type: 'setDetect', detect: { check: settings.check, official: settings.official } });
     if (occlusion) settingsChanged();
-    if (image && hint && (official || (look && !hint.error))) void detectAgain(); // as with the switches in the Info tab
+    if (image && hint && (designs || (look && !hint.error))) void detectAgain(); // as with the switches in the Info tab
     preview.setFields(settings);
     edgeGrid.update();
   }
@@ -348,14 +349,14 @@ function keyFor(src) {
  * The hint keeps its key and source, so a hint of another image or source is never shown.
  * `card`: which card of the photo (plan 20, rank; 1 = primary). Another card of the shown detection
  * does not detect again: the bridge caches the detection, the browser only re-runs the steps after it.
- * The hint keeps the choice (card, single card mode, official cards) for its outline and layers.
+ * The hint keeps the choice (card, single card mode, check, official cards) for its outline and layers.
  * @param {string} key @param {'bridge' | 'browser'} src @param {number} [card]
  */
 function detect(key, src, card = 1) {
   if (detecting && detecting.key === key && detecting.card === card) return detecting.promise;
   const prev = store.getState().hint;
   const reuse = src === 'browser' && prev && !prev.error && prev.key === key && prev.source === 'browser' && prev.card !== card;
-  const choice = { card, single: !need(det).lookForCards, official: need(det).official };
+  const choice = { card, single: !need(det).lookForCards, check: need(det).check, official: need(det).official };
   store.dispatch({ type: 'setHint', hint: null });
   /** @type {Promise<void> | undefined} */
   let promise; // declared first: the finally below compares against it
@@ -1025,11 +1026,11 @@ function shown() {
   const s = store.getState();
   if (!original || !canStraighten(s)) return null;
   flushAutosave(); // the points are also there when Back leads here
-  const { width, margin, transparent, radiusRatio, bend: bent } = preview.settings();
-  const about = [`${width} px wide (${Math.round(preview.dpi())} dpi)`, margin ? `margin ${margin} px` : '', transparent && radiusRatio ? 'rounded corners' : 'square corners', bent ? 'bends straightened' : ''];
+  const { width, margin, transparent, radiusRatio, bend: bent } = preview.settings(), filled = preview.filled();
+  const about = [`${width} px wide (${Math.round(preview.dpi())} dpi)`, margin ? `margin ${margin} px` : '', transparent && radiusRatio ? 'rounded corners' : 'square corners', bent ? 'bends straightened' : '', filled ? 'missing strip filled' : ''];
   return {
     what: 'The straightened card', noun: 'card', source: original, from: startedFrom, file: cardFile,
-    made: { key: JSON.stringify([picksOf(s), width, margin, transparent, transparent && radiusRatio, !!bent]), about: about.filter(Boolean).join(', '), record: savedRecord(s) },
+    made: { key: JSON.stringify([picksOf(s), width, margin, transparent, transparent && radiusRatio, !!bent, ...(filled ? ['filled'] : [])]), about: about.filter(Boolean).join(', '), record: savedRecord(s) },
   };
 }
 
@@ -1109,6 +1110,7 @@ async function onAction(action, el, value) {
       break;
     }
     case 'cards-show': store.dispatch({ type: 'setCards', show: /** @type {HTMLInputElement} */ (el).checked }); break;
+    case 'open-models': need(det).openModels(); break; // from the note check_limited
     case 'cards-main': store.dispatch({ type: 'setCards', main: /** @type {HTMLInputElement} */ (el).checked }); break;
     case 'cards-look': { // look for other cards (off: single card mode); the shown detection is run again with it
       const on = /** @type {HTMLInputElement} */ (el).checked;
@@ -1117,10 +1119,12 @@ async function onAction(action, el, value) {
       if (s.image && s.hint && !s.hint.error) await detectAgain();
       break;
     }
-    case 'detect-official': { // compare with the known designs (plan 43); also after a detection that found nothing
+    case 'detect-check': // compare outlines with the known designs (plan 59), or
+    case 'detect-official': { // all cards are of a known design (plan 43); also after a detection that found nothing
       const on = /** @type {HTMLInputElement} */ (el).checked;
-      need(det).official = on;
-      store.dispatch({ type: 'setDetect', detect: { official: on } });
+      const name = action === 'detect-check' ? 'check' : 'official';
+      need(det)[name] = on;
+      store.dispatch({ type: 'setDetect', detect: { [name]: on } });
       if (s.image && s.hint) await detectAgain();
       break;
     }
@@ -1303,4 +1307,4 @@ offerUpdates($('[data-role="toasts"]'));
 /** @type {any} */ let aboutInfo = null;
 mountAbout(document.querySelector('[data-role="about"]')).then((a) => { aboutInfo = a; });
 
-/** @type {any} */ (globalThis).CS = { geometry, bend, picker, storage, warp, app: { store, viewer, bridge, det, edgeGrid, side, openFile, openFiles, importPicks, openBridgeImage } };
+/** @type {any} */ (globalThis).CS = { geometry, bend, picker, storage, warp, app: { store, viewer, bridge, det, edgeGrid, side, openFile, openFiles, importPicks, openBridgeImage, shown } };

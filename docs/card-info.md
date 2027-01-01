@@ -6,7 +6,7 @@ Two rules apply to every part: *unknown* is a valid answer, and the package hold
 
 | Part | Question | Method | Data |
 | --- | --- | --- | --- |
-| [art.py](../src/card_straightener/art.py) | Which layout, where is the art? | nearest of 83 average edge maps | `layouts.npz` |
+| [art.py](../src/card_straightener/art.py) | Which layout, where is the art? | nearest of 83 average edge maps | `layouts.npz`, also for the check of `extract` |
 | [borders.py](../src/card_straightener/borders.py) | Which printed border? | nearest colour profile around the card | `borders.npz` |
 | [fields.py](../src/card_straightener/fields.py) | Which era, and Pokémon, Trainer or Energy? | linear model over edges | `eras.npz` |
 | [fields.py](../src/card_straightener/fields.py) | Where are name, HP, attacks …? | table of places per era, laid on the card, narrowed to the letters | `eras.npz`, table in the code |

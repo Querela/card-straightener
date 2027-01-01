@@ -43,7 +43,7 @@ export const FEATURES = {
       ['Transparent corners', 'rounded like the real card', svg('-5 -5 73 98', `<defs><pattern id="features-checks" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#fff"/><path d="M0 0H4V4H0zM4 4H8V8H4z" fill="#c9ccd3"/></pattern></defs><rect x="-5" y="-5" width="73" height="98" fill="url(#features-checks)"/>${use('card')}`)],
     ],
     goodFor: ['A scan without a scanner', 'Cards with a finger, a sleeve or a stand over an edge', 'Photos in which the card is not found by itself'],
-    also: ['Finds the card by itself, and you correct it where needed', 'Aids for corners and sides that are hidden', 'Shows the edges enlarged, to check them', 'Resolution, margin and rotation as you need them'],
+    also: ['Finds the card by itself, and you correct it where needed', 'Aids for corners and sides that are hidden', 'Completes a card that is cut off a little at the edge of the photo', 'Shows the edges enlarged, to check them', 'Resolution, margin and rotation as you need them'],
   },
   bleed: {
     results: [

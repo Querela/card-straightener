@@ -65,7 +65,7 @@ import { pulled, snapLine } from './helpers.js';
  *   crossGuides: boolean, // measure mode: dashed lines through the pointer, horizontal and vertical, across the view; kept for the next image
  *   measure: {on: boolean, mode: MeasureMode, points: Point[]}, // measure mode, its kind and points (view only, not saved; the kind is kept for the next image)
  *   bridge: {status: 'connected' | 'reconnecting' | 'offline' | 'static', lastCheck: number, failures: number},
- *   detect: {source: 'bridge' | 'browser' | null, browser: 'unknown' | 'none' | 'idle' | 'loading' | 'ready' | 'failed', progress: number, running: boolean, step: string, stale: boolean, official: boolean}, // step: the running one ('' = not known), see STEP_TEXT in picker/ui.js; stale: the settings changed since the browser's last result; official: compare with the known designs of official cards // where the detection runs (picker/detection.js); kept for the next image
+ *   detect: {source: 'bridge' | 'browser' | null, browser: 'unknown' | 'none' | 'idle' | 'loading' | 'ready' | 'failed', progress: number, running: boolean, step: string, stale: boolean, check: boolean, official: boolean}, // step: the running one ('' = not known), see STEP_TEXT in picker/ui.js; stale: the settings changed since the browser's last result; check: compare outlines with the known designs; official: all cards are official ones, of known design // where the detection runs (picker/detection.js); kept for the next image
  *   dirty: boolean,
  *   editing: number | null, // the saved card being edited (plan 22: Annotate replaces it), null: a new card; reset on a new image
  *   savedCards: any[], // the saved annotations of the photo (backend), by card id; reset on a new image
@@ -150,7 +150,7 @@ function initialState() {
     crossGuides: false,
     measure: { on: false, mode: 'distance', points: [] },
     bridge: { status: 'offline', lastCheck: 0, failures: 0 },
-    detect: { source: null, browser: 'unknown', progress: 0, running: false, step: '', stale: false, official: false },
+    detect: { source: null, browser: 'unknown', progress: 0, running: false, step: '', stale: false, check: false, official: false },
     dirty: false,
     editing: null,
     savedCards: [],

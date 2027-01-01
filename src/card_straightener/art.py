@@ -44,6 +44,7 @@ class CardLayout:
     window: tuple[float, float, float, float] | None  # x0, y0, x1, y1 as shares of the card; None = full art
     text: np.ndarray  # share of the cards with text, per cell (rows x columns)
     similarity: float
+    expected: tuple[float, float, float, float] | None = None  # the window as the layout has it, before it was moved to this card's lines
     inset: float = 0.0  # share of the width by which the layout is smaller than the card (reprints in a border)
 
     @property
@@ -180,13 +181,16 @@ def recognise(card: np.ndarray) -> CardLayout | None:
         score[k] = similarity[k] + CLOSE * (window_support(maps, windows[k]) if framed else CREDIBLE)
     k = int(score.argmax())
     if np.isnan(windows[k, 0]):
-        return CardLayout(None, text[k], float(similarity[k]), d / w)
+        return CardLayout(None, text[k], float(similarity[k]), inset=d / w)
 
     # 3. The window.
     a = windows[k].tolist()
     x0, y0, x1, y1 = refine(part, (a[0], a[1], a[2], a[3])) if a[2] - a[0] < FRAMED else a
     pw, ph = w - 2 * d, h - 2 * d
-    return CardLayout(((x0 * pw + d) / w, (y0 * ph + d) / h, (x1 * pw + d) / w, (y1 * ph + d) / h), text[k], float(similarity[k]), d / w)
+    def whole(x0: float, y0: float, x1: float, y1: float) -> tuple[float, float, float, float]:
+        return (x0 * pw + d) / w, (y0 * ph + d) / h, (x1 * pw + d) / w, (y1 * ph + d) / h
+
+    return CardLayout(whole(x0, y0, x1, y1), text[k], float(similarity[k]), whole(a[0], a[1], a[2], a[3]), d / w)
 
 
 def art_window(card: np.ndarray) -> tuple[float, float, float, float]:

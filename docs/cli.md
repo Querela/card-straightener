@@ -20,8 +20,10 @@ It writes one flat card per photo, a row per card in `manifest.jsonl`, and [warn
 
 | Photo | Options | Cost |
 | --- | --- | --- |
-| Official cards with glare, in sleeves, on top of others, or cut close to the card | `--official`: compares the outline with the known card designs, and moves it only where the print fits clearly better. Not for custom or painted cards | 1 to 2 s per card |
-| Overlapping cards, frames, binder pages | `--card-model`: a small network finds the cards; the edges are still searched in the photo. Also for custom cards, also together with `--official` | 0.3 s |
+| Official cards with glare, in sleeves, on top of others, or cut close to the card | `--official`: if the check is not enough: always lets the known card designs choose the edges. Not for custom or painted cards | 1 to 2 s per card |
+| Any photo, custom cards too | nothing: `--check` is on. It compares several outlines and takes another one only if the card then looks clearly more like a known design; also completes a card that is cut off on one side. Overlapping cards need the model `finder` as well (`uv run card-straightener models finder`). `--no-check` is faster | 1 to 8 s per photo |
+| A card that is cut off a little | `--fill-missing`: continues the border into the missing strip instead of leaving it black. In the picker: *Fill missing strip* in the *Output* tab | |
+| Overlapping cards, frames, binder pages | `--card-model`, if the check is not enough: always takes the outlines of a small network that finds cards, with the edges searched in the photo. Also for custom cards, also together with `--official` | 0.3 s |
 | Dark border on a dark background | `--depth`: a depth map as extra evidence | 0.7 s |
 | Print that is not square to the cut (metal, proxy cards) | `--align content`; `auto` levels the print only if it is clearly skewed | |
 | A scan that is cropped already | found by itself, except a white border on white corners: `--flat yes` | |
@@ -112,6 +114,10 @@ Every result has its warnings, printed and in `manifest.jsonl` (with `--debug` a
 | `card_in_frame` | The card lay in a larger card-shaped frame, such as the image box of a page. The card was taken, not the frame |
 | `border_snap` | A side lay on the inner border line and was moved onto the edge of the card |
 | `corner_anchor` | The end of a side was moved onto a clearly visible rounded corner |
+| `checked` | Another outline than the normal one was taken, with the similarity of both |
+| `check_limited`, `check_unavailable` | The check ran without the card finder, or not at all, as the design data is missing or damaged. The message says what to do |
+| `known_card`, `maybe_custom` | With the check and the model `identity`: the known card that it looks like, or that none does. A hint only: new sets are not in the list either |
+| `filled`, `not_filled` | With `--fill-missing`: what was made up, or why nothing was |
 | `known_print` | With `--official`: the outline was chosen or moved to fit a known design |
 | `corner_hidden`, `corner_off`, `occluded_edge`, `occluded` | Something covers the card, or the outline does not fit there |
 | `curved_edge`, `heavy_tilt`, `content_skew` | The card is bent, seen at a steep angle, or printed askew |
@@ -152,10 +158,20 @@ uv run card-straightener lineart card.png --composition
 
 | For | Models |
 | --- | --- |
-| `extract` | `finder` (`--card-model`), `depth` (`--depth`), `edges` (`--edge-model`), `ocr` (layout warnings, `title`) |
+| `extract` | `finder` (more outlines for the [check](#what-the-check-needs); `--card-model`), `identity` (hint: known or perhaps custom card), `depth` (`--depth`), `edges` (`--edge-model`), `ocr` (layout warnings, `title`) |
 | `info --identity` | `identity`, `print` |
 | `lineart` | `subject` (main subject), `click` (objects at marked points), `figure` (drawn figures, 176 MB, briefly needs more than 1 GB of memory), `edges`, `drawing` (sources of lines), `upscale` (small scans), `depth` (planes), `ocr` |
 
 They run on the CPU. With an NVIDIA GPU and `onnxruntime-gpu`, `CS_DEVICE=cuda` runs most of them there, which helps mainly `lineart`: [online-demo.md](online-demo.md#models-on-an-nvidia-gpu).
 
 Where they come from: [modules.md](modules.md#models).
+
+### What the check needs
+
+| Part | Where from | Without it |
+| --- | --- | --- |
+| Designs of the known cards: 105 averages in `layouts.npz` and `eras.npz`, no card pictures | part of the package, nothing to download | the normal outline is used, warning `check_unavailable`: install the package again. The same with `--official` |
+| Model `finder` (5.7 MB) | `uv run card-straightener models finder` | the check still runs, with fewer outlines to compare; overlapping cards and frames profit most from it. Note `check_limited` |
+| Model `identity` (5.6 MB) | `uv run card-straightener models identity` | no hint `known_card` or `maybe_custom`; outlines are the same |
+
+`extract` never stops because one of them is missing.

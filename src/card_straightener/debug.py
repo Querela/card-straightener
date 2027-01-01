@@ -452,10 +452,13 @@ def steps_image(r: Result, max_width: int = 4700) -> np.ndarray | None:
         photo = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
         panels.append(framed(photo, "candidate decisions: before yellow (numbered), chosen green", L.decisions_text(r)))
 
-    # Official cards: the most similar known design on the final outline.
-    if r.options.official and r.candidates:
+    # The check: the outlines compared, on the card as the final one shows it, and the most similar known design there.
+    if st.check is not None:
+        panels.append(panel(Frame(r.quad, r.card_size, r.bend), "outlines compared with the known designs: the thick one taken", L.compared_text(r),
+                            lambda v: L.draw_compared(v, r)))
+    if L.shows_print(r):
         text: list[str] = []
-        shown = panel(Frame(r.quad, r.card_size, r.bend), "known print: edges of the most similar design cyan", [],
+        shown = panel(Frame(r.quad, r.card_size, r.bend), "known print on the straightened card: lines of the most similar design green where the card has them", [],
                       lambda v: text.extend(L.draw_print(v, r)))
         panels.append(framed(shown, "", text))
 

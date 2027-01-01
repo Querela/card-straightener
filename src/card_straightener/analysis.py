@@ -12,6 +12,12 @@ cutoff              card touches or leaves the image border (lists missing corne
 multiple_cards      several cards side by side; the best outlined one was extracted
 card_in_frame       the card sits in a larger card-shaped frame (image box, window), which was left out
 known_print         with --official: the outline was chosen or moved so that the print fits a known design
+checked             another outline looked clearly more like a known design and was taken (check.py)
+check_limited       the card finder's model is not installed, so fewer outlines were compared
+check_unavailable   the data of the known designs is missing or damaged
+known_card          with the check and the model identity: the known card that it looks like (a hint)
+maybe_custom        with the check and the model identity: no known card looks like it (a hint)
+filled, not_filled  with --fill-missing: a strip outside the photo was made up, or why not
 border_snap         a side sat on the inner border line and was moved onto the card edge
 corner_anchor       a side's end was moved onto a clearly visible rounded corner (curled corner)
 corner_hidden       corner evaluator (corners.py): no rounded corner outline visible (finger, stand)
