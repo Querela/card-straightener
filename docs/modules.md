@@ -188,7 +188,7 @@ Within the lab, `icons` also uses `layouts` (names of the eras, frames), and nea
 | straighten a photo | `extract`, or the picker with `hints` and `layers` → `pipeline` → models `finder`, `depth`, `edges`, `ocr` |
 | know what a card shows | `info` → the six `.npz` files → with the models `identity` and `print` also which card it is |
 | make line art | `lineart` → `art`, `stamps`, `info` → models `edges`, `ocr`, `subject` … |
-| recognise a new stamp | picture into card-data → `lab/stamps`: `saved.py`, entry in `stamps.py`, `check.py` → `stamps.npz` |
+| recognise a new stamp | picture into card-data → `lab/stamps`: `saved.py`, entry in `stamps.py` and run it → `stamps.npz`, then `check.py` |
 | recognise a new set | card-data loads it → `lab/training`: `gallery.py`, `update.py`, `link.py`, `export_known.py` → release → `models.py` |
 | recognise a new era or frame | `fields.PLACES`, `bars.DESIGNS` → all data files again, in the order below |
 | know whether extraction got better | photo with confirmed corners (`data/annotations.jsonl`) → `scripts/benchmark.py`, `scripts/ablation.py`; fixed results (`data/regression.jsonl`) → `scripts/regression.py` |

@@ -130,7 +130,7 @@ Two tabs of *Analysis*. Everything here is computed in the page from the opened 
 
 ## Join colours within the lines
 
-A slider in step 7 (`--join-colors PERCENT`, default 0) for the two pictures that use the flat colours: *Colours and lines* and colour by numbers. It makes larger, flatter areas that fit the drawing. The lines stay as they are, and so does the picture of step 4. How it works ([planes.py](../src/card_straightener/lineart/planes.py), [plan 48](plans/48-follow-lines.md)):
+A slider in step 7 (`--join-colors PERCENT`, default 0) for the two pictures that use the flat colours: *Colours and lines* and colour by numbers. It makes larger, flatter areas that fit the drawing. The lines stay as they are, and so does the picture of step 4. How it works ([planes.py](../src/card_straightener/lineart/planes.py)):
 
 1. The lines, and the subject's edge where no line runs, divide the picture into enclosed areas. Gaps up to about 14 px are bridged.
 2. Within one, neighbouring colours join, the most similar first, up to a difference that grows with the setting. Lightness counts half, so shading goes first. An area takes the colour of its largest part.

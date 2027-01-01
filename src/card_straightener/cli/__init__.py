@@ -15,7 +15,7 @@ import sys
 # subcommand: (module, one-line help)
 COMMANDS = {
     "extract": ("extract", "detect cards in photos and write flat, rectified scans"),
-    "webapp": ("webapp", "serve the web apps (corner picker, print bleed, line art) with the bridge to the pipeline"),
+    "webapp": ("webapp", "serve the web apps, with the Python code as their backend"),
     "bleed": ("bleed", "add a print bleed to flat card images"),
     "art": ("art", "cut the art out of flat card images"),
     "info": ("info", "tell what flat card images show: art window, border, icons, stamps"),

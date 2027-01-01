@@ -1,6 +1,6 @@
 # Occlusion mask: what covers the card
 
-Fingers, card stands and similar objects often cover part of the card in listing photos. With `--occlusion`, the pipeline marks them: a mask of everything in front of the card, shown like the fit check (tile 1b). The mask is diagnostic only. It changes neither the outline nor the output. The figures are schematic; they are drawn by [scripts/doc_figures.py](../scripts/doc_figures.py). The code is in [src/card_straightener/occlusion.py](../src/card_straightener/occlusion.py); the plan and its outcome in [plans/07-occlusion.md](plans/07-occlusion.md). For the detection steps before this, see [approach.md](approach.md).
+Fingers, card stands and similar objects often cover part of the card in listing photos. With `--occlusion`, the pipeline marks them: a mask of everything in front of the card, shown like the fit check (tile 1b). The mask is diagnostic only. It changes neither the outline nor the output. The figures are schematic; they are drawn by [scripts/doc_figures.py](../scripts/doc_figures.py). The code is in [src/card_straightener/occlusion.py](../src/card_straightener/occlusion.py); the models that were compared for the edges are in [plan 07](plans/07-occlusion.md). For the detection steps before this, see [approach.md](approach.md).
 
 ```bash
 uv run card-straightener extract examples/image15.jpg --occlusion --depth --debug

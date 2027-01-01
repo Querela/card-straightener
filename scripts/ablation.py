@@ -44,7 +44,7 @@ OUT_DIR = ROOT / "data" / "ablations"
 REPORT = ROOT / "docs" / "ablation.md"
 BASE = Options(classify=False)
 # variants beyond STEPS (an option, not a skip entry)
-EXTRA = {"masked_pass": "look for further cards with the found ones masked out (plan 21)"}
+EXTRA = {"masked_pass": "look for further cards with the found ones masked out"}
 PAIR_IOU = 0.3  # a found card and an annotated card are the same card (as benchmark.py)
 
 

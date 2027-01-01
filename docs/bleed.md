@@ -2,7 +2,7 @@
 
 Print shops cut cards from larger sheets, and the cut is never exact. *Bleed* is extra image beyond the cut line, so a cut that drifts shows a little more card instead of a sliver of white stock. A flat card image (an official scan, or a card straightened by `card-straightener extract` or the corner picker) ends exactly at the card edge and usually has transparent rounded corners, so it needs both: the corners squared and image added on every side.
 
-Tools: `card-straightener bleed` (CLI, batch, comparison grid) and `src/web/bleed.html` (interactive, without the backend: GitHub Pages or any static server, offline once installed as an app). Plan and decisions: [plans/03-bleed.md](plans/03-bleed.md). Both use the same algorithms (`src/card_straightener/bleed.py`, `src/web/lib/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
+Tools: `card-straightener bleed` (CLI, batch, comparison grid) and `src/web/bleed.html` (interactive, without the backend: GitHub Pages or any static server, offline once installed as an app). Both use the same algorithms (`src/card_straightener/bleed.py`, `src/web/lib/bleed.js`) and produce identical pixels for every method except inpaint (see [Parity](#parity)).
 
 ## Conventions
 
@@ -23,7 +23,7 @@ Common approaches in proxy tools (for example mpc-scryfall-upscayl, bleedy) and 
 | `inpaint` | OpenCV's Telea fast-marching inpainting of the bleed area. | Art with structure that should continue. | Slow on large cards (about 1 s at 300 dpi in the browser), smudgy at large bleed. |
 | `auto` (default) | `color` (along the edge) when every side's border band is plain, else `mirror`. | Mixed batches. | A heuristic; check the grid or the compare view. |
 
-`auto` calls a border plain when at least 90 % of the pixels in the sampled band of every side lie within 24 levels (per channel) of the along-the-edge colour profile at their position. If a band of 2 % of the width is not plain, one of 1 % is tried: the borders from EX to Platinum are hardly wider than 2 %, and mirrored bleed repeated a piece of the card there (plan 34: 91 of 612 cards tested changed; the metal pattern of HeartGold & SoulSilver still counts as not plain). A band set by hand is the only one tried. This accepts the slowly changing yellow of EX-era cards and rejects textured or ornamented borders. mpc-scryfall-upscayl uses the same split: colour bleed for uniform edges, mirror otherwise.
+`auto` calls a border plain when at least 90 % of the pixels in the sampled band of every side lie within 24 levels (per channel) of the along-the-edge colour profile at their position. If a band of 2 % of the width is not plain, one of 1 % is tried: the borders from EX to Platinum are hardly wider than 2 %, and mirrored bleed repeated a piece of the card there (91 of 612 cards tested changed; the metal pattern of HeartGold & SoulSilver still counts as not plain). A band set by hand is the only one tried. This accepts the slowly changing yellow of EX-era cards and rejects textured or ornamented borders. mpc-scryfall-upscayl uses the same split: colour bleed for uniform edges, mirror otherwise.
 
 Learning-based outpainting would continue the art best, but needs a model and is out of scope.
 
@@ -52,7 +52,7 @@ uv run card-straightener bleed card.png --bleed "2mm 3mm" --inset 2 --guides  # 
 uv run card-straightener bleed examples --grid                             # out/bleed/grid.jpg: one row per card, one column per method
 ```
 
-The page: open `bleed.html` on GitHub Pages, from `npm run preview`, or at `http://127.0.0.1:8765/bleed.html` when `card-straightener webapp` runs, then open, drop or paste a card. It works like the other two apps: the wheel or two fingers zoom, a drag moves, the minimap shows where you are, and `Alt` shows the keys on the buttons. *View: Compare methods* (`V`) shows every method with the current settings; click one to use it. *Guides* (`L`) shows the cut line and the safe area, never in the file. The ruler button measures on the result, in px and mm and with the distance to the cut line ([README](../README.md#measuring-in-all-apps)). Every setting can be undone, and `↺` takes a single one back to its default. Settings are remembered in the browser, and the sliders in the toolbar (`R`) keep them under a name ([presets](library.md#presets)). *Save: PNG* writes `<name>-bleed.png` with its dpi.
+The page: open `bleed.html` on GitHub Pages, from `npm run preview`, or at `http://127.0.0.1:8765/bleed.html` when `card-straightener webapp` runs, then open, drop or paste a card. It works like the other two apps: the wheel or two fingers zoom, a drag moves, the minimap shows where you are, and `Alt` shows the keys on the buttons. *View: Compare methods* (`V`) shows every method with the current settings; click one to use it. *Guides* (`L`) shows the cut line and the safe area, never in the file. The ruler button measures on the result, in px and mm and with the distance to the cut line ([more](webapp.md#measuring)). Every setting can be undone, and `↺` takes a single one back to its default. Settings are remembered in the browser, and the sliders in the toolbar (`R`) keep them under a name ([presets](library.md#presets)). *Save: PNG* writes `<name>-bleed.png` with its dpi.
 
 ## Parity
 

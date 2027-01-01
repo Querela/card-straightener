@@ -119,7 +119,7 @@ const pwa = VitePWA({
     id: './',
     name: 'Card Straightener',
     short_name: 'Card Straightener',
-    description: 'Straighten photos of trading cards by their corners and edges, add print bleed to flat card images, turn them into line art to colour in, and see what a card shows.',
+    description: 'Straighten photos of trading cards by their corners and edges, add print bleed to flat card images, turn them into line art to colour in, see what a card shows, and keep everything in a library.',
     start_url: './', // the home screen
     scope: './',
     display: 'standalone',

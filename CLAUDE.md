@@ -1,10 +1,10 @@
 # Card Straightener
 
-Python pipeline (`src/card_straightener/`) and web apps (`src/web/`) that turn photos of trading cards into flat scans. Overview, commands and layout: [README.md](README.md). How the detection works: [docs/approach.md](docs/approach.md).
+Python pipeline (`src/card_straightener/`) and web apps (`src/web/`) that turn photos of trading cards into flat scans. Overview, commands, layout and a table of all docs: [README.md](README.md). Details: [docs/cli.md](docs/cli.md) (options, warnings), [docs/webapp.md](docs/webapp.md) (apps, backend, file formats), [docs/development.md](docs/development.md) (build, CI, evaluation files), [docs/modules.md](docs/modules.md) (what depends on what). How the detection works: [docs/approach.md](docs/approach.md).
 
 ## Conventions
 
-Follow the [code conventions in the README](README.md#code-conventions): documented steps in long or complicated functions, and no unused code without a note. These are agreed rules, not suggestions.
+Follow the [agreed rules](docs/code-style-guide.md#agreed-rules): documented steps in long or complicated functions, and no unused code without a note. These are agreed rules, not suggestions.
 
 ## Style guides
 

@@ -1,6 +1,6 @@
 # Library: what is stored, and the backup file
 
-How the library page is used is in the [README](../README.md#library-srcweblibraryhtml), why it is built this way in [plan 37](plans/37-library.md) and [plan 39](plans/39-library-structure.md). This page describes the data: what the browser stores, what is in a backup, and what you can change in it by hand.
+How the library page behaves is in its help and in [webapp.md](webapp.md#library), why it is built this way in [plan 37](plans/37-library.md) and [plan 39](plans/39-library-structure.md). This page describes the data: what the browser stores, what is in a backup, and what you can change in it by hand.
 
 ## In the browser
 

@@ -1,7 +1,7 @@
 {
   "name": "card-straightener-web",
   "private": true,
-  "description": "The web apps in src/web/ (picker, print bleed, line art); tests in tests/web/. npm run build -> dist/web/ (GitHub Pages).",
+  "description": "The web apps of Card Straightener (src/web/): types, tests (tests/web/) and the build for GitHub Pages (dist/web/). See docs/development.md.",
   "type": "module",
   "scripts": {
     "dev": "vite",

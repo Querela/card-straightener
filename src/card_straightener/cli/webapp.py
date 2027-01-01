@@ -1,9 +1,9 @@
-"""Serve the web apps (src/web/: corner picker, print bleed, line art, card info) with the bridge to the Python pipeline.
+"""Serve the web apps (src/web/: corner picker, print bleed, line art, card info, library) with the bridge to the Python pipeline.
 
-The start page forwards to the corner picker. The apps also work without this server, in static mode (any static server, or the Pages
+The start page shows all apps. They also work without this server, in static mode (any static server, or the Pages
 build). For the picker the bridge adds: an image list, the detected quad as a hint, debug layers as map-style
 overlays, and saving corners (plus the picked edge points) to data/annotations.jsonl. For the line art page it draws with
-the Python code and offers the pen palettes of --pens.
+the Python code and offers the pen palettes of --pens. For the card info page it recognises the cards.
 
 Pictures opened in the browser (file, drop, paste) are uploaded to the bridge for detection.
 They go to a temporary folder that is removed when the server stops, unless --uploads names

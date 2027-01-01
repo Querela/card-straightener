@@ -1,6 +1,6 @@
 # Card outline: points, curves and meshes
 
-How the card's outline can be described by points, and which description the picker uses. The figures are schematic (bends and radii exaggerated); they are drawn by [scripts/doc_figures.py](../scripts/doc_figures.py). The code is in [src/card_straightener/outline.py](../src/card_straightener/outline.py); the plan and its outcome in [plans/04-outline.md](plans/04-outline.md). For the detection steps before this, see [approach.md](approach.md).
+How the card's outline can be described by points, and which description the picker uses. The figures are schematic (bends and radii exaggerated); they are drawn by [scripts/doc_figures.py](../scripts/doc_figures.py). The code is in [src/card_straightener/outline.py](../src/card_straightener/outline.py). For the detection steps before this, see [approach.md](approach.md).
 
 ## Edge lines: what the picker clicks
 
@@ -87,17 +87,17 @@ Over all 27 examples, key points need 12–26 points and rebuild the outline wit
 - a bend guide (hollow dot) for each bend point;
 - an arc guide (hollow square) for each corner point.
 
-The edge points are not added again: *Adopt: corners* already places them. A straight card therefore gets 4 arc guides and no bend guides. Since [plans/12-corner-kinds.md](plans/12-corner-kinds.md), arc guides can also be placed and moved by hand (*Add: Arc guide* in the edges panel, one per corner; the click goes to the nearest corner), so the corner radius can be set without the backend. The info panel shows "bend +x px" per side (the largest distance of its guides from the edge line) and "arc r ≈ n px" per corner.
+The edge points are not added again: *Adopt: corners* already places them. A straight card therefore gets 4 arc guides and no bend guides. Arc guides can also be placed and moved by hand (*Add: Arc guide* in the edges panel, one per corner; the click goes to the nearest corner), so the corner radius can be set without the backend. The info panel shows "bend +x px" per side (the largest distance of its guides from the edge line) and "arc r ≈ n px" per corner.
 
 Guides are saved with the picks, as `guides: {bend: {edge: [[x, y]]}, arc: {corner: [x, y]}}` (older saves with `samples` load as bend guides). The quad and the annotation quad still come from the edge points and pins alone: the straight edge lines give the corners. A bend guide can be turned into an edge point (its menu: ●), and an edge point into a bend guide (its menu: ○), so curved edges also work without the backend. Arc guides cannot become points, because a point on the rounded corner does not lie on an edge line.
 
-### Curved edges in the picker (plan 09)
+### Curved edges in the picker
 
-Since [plans/09-curved-edges.md](plans/09-curved-edges.md) the guides shape the output, the same way `rebuild()` uses key points:
+The guides shape the output, the same way `rebuild()` uses key points:
 - **Bend**: each side's bend guides are mapped into card space through the quad and fitted with the restricted profile shapes above (`src/web/lib/bend.js`, a port of `outline.fit_bend`). A side with more than 4 guides, placed by hand, gets a least-squares cubic. A side whose fit would move the edge by more than 15 % of its length is ignored, and the info panel says so; this usually means a stray guide. In *Fitted* line mode each bent edge's curve is drawn in the edge colour, and the info panel gives its largest bend.
 - **Output**: the Output tab's *Straighten bends* (shown when an edge is bent, on by default) warps with the bend: each output pixel is moved by the Coons blend, then mapped through the inverse homography, as `warp.output_maps` does. On image05 and image10 (bends up to 23 px) the picker's map from the adopted guides lies within 0.4 px of the pipeline's own. The mini preview follows the box.
 - **Corner radius**: the arc guides' radius becomes the default *Corner radius* of the transparent output (as a % of the standard; a value typed by hand is kept).
-- **Display**: the eye's ▾ in the toolbar (plan 11) hides the edge points and the straight edge lines on their own, so the bend guides and the fitted curves can be edited without them on top.
+- **Display**: the eye's ▾ in the toolbar hides the edge points and the straight edge lines on their own, so the bend guides and the fitted curves can be edited without them on top.
 - **Export**: *Save: JSON* and *Annotate* add `bend: {size: [w, h], profiles: [[…] × 4]}` (the form of `warp.Bend.to_json`: coefficients highest power first, in card px of `size`, sides clockwise from the top; `Bend.from_json(d, size)` rescales it to any card size) and `radius_ratio` (corner radius / card width). Both describe the card, so they are saved even with *Straighten bends* off.
 
 `tests/fixtures/bend-fixtures.json`, written by `tests/python/test_outline.py` (`UPDATE_BEND_FIXTURES=1`), keeps the JS port and the Python fit in step.

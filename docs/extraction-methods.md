@@ -231,7 +231,7 @@ flowchart LR
 - **The output** is made in the page itself, with a copy of the mapping in JavaScript ([bend.js](../src/web/lib/bend.js), [warp.js](../src/web/lib/warp.js)). Tests keep the bend in step with the Python version.
 - **The steps of part 2 do not run on your points.** What you place is what you get. The *Edges* tab shows how well it fits.
 
-What the picker can do in detail is in the [README](../README.md#manual-corner-picker-srcweb), how it uses the outline in [outline.md](outline.md#what-the-picker-uses).
+How its result compares with `extract`, and what its JSON holds, is in [webapp.md](webapp.md#corner-picker), how it uses the outline in [outline.md](outline.md#what-the-picker-uses).
 
 ## What happens with the flat card
 

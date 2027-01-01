@@ -2,16 +2,34 @@
 
 > **Defaults, not limits.** This guide describes the project as of 2026-12-29 (version 0.20.0). A feature may deviate if there is a reason; then update the guide in the same change. New feedback from the user takes precedence, and where guide and code disagree, check which one is outdated. Many general rules come from a single remark, so read the reason before applying one.
 >
-> The exception is the README's [code conventions](../README.md#code-conventions) (documented steps in long functions, unused code). They are agreed rules for this project: follow them unless the user says otherwise. They are kept only there, not repeated here.
+> The exception are the [agreed rules](#agreed-rules): follow them unless the user says otherwise.
 
 How the code of this project is written, which feedback shaped that, and what to reuse in other web apps. The focus is on the web side ([src/web/](../src/web/)) and its Python backend; how the detection works is in [approach.md](approach.md). The interface has [its own guide](ui-style-guide.md).
+
+## Agreed rules
+
+Long or complicated functions stay in one piece when their steps belong together, but say what the steps are. This applies from about 50 lines, and to shorter functions with several stages or non-obvious maths:
+
+- The docstring lists the steps under `Flow:` (numbered, one line each), unless the module docstring already does; then it refers to that list.
+- In the body, a `# N. ...` comment with the same number starts each step. If the code runs in another order than the list, the docstring says why.
+- Flat code without a real sequence (option parsing, request handlers, a series of panels) gets section comments without numbers.
+- An empty line goes above step, section and block comments, except directly after a docstring or the line that opens a block. A short remark on the next line needs none.
+- Comments give the reason or the meaning of a step, not a repetition of the code.
+
+Unused code does not stay without a reason. `uv run scripts/unused.py` lists it (also at the end of `scripts/run_tests.py`, and as warnings in CI); this is a recommendation and never fails. Remove a finding, or keep it with a comment on its line or directly above it that says why, with the date and the context (plan, issue, experiment); it is then no longer listed (`--all` shows it):
+
+```python
+# unused (2026-12-25, plan 27): the limit is recorded for a debug image that is not drawn yet
+```
+
+Examples of documented steps: `snap_to_border` in `pipeline.py`, `edge_chains` in `occlusion.py`.
 
 ## Principles
 
 1. **Few tools, and only when needed.** Plain JavaScript and CSS, no framework, no runtime dependencies in the page code. The build came when there was a reason for it (modules, offline app).
 2. **Logic is separate from the browser.** Everything that can be a pure function is one, and is tested without a DOM.
 3. **State lives in one place** and changes in one way.
-4. **Comments say why**: the reason, the unit, the case that broke before. How to document the steps of a long function: see the [conventions](../README.md#code-conventions).
+4. **Comments say why**: the reason, the unit, the case that broke before. How to document the steps of a long function: see the [agreed rules](#agreed-rules).
 5. **Readable before fast.** Performance work needs a measurement and must be worth the more complicated code.
 6. **Every behaviour the user confirmed is protected by a test.**
 
@@ -90,7 +108,7 @@ store.subscribe((s, prev) => { if (s.points !== prev.points) scheduleUI(); });
 ## Python
 
 - `from __future__ import annotations`, type hints, `pathlib`, dataclasses for options and results, constants with units.
-- Docstrings say what goes in and out, in which coordinates or units, and why. For long functions the [conventions](../README.md#code-conventions) apply.
+- Docstrings say what goes in and out, in which coordinates or units, and why. For long functions the [agreed rules](#agreed-rules) apply.
 - The library does the work, and a CLI module only parses arguments and calls it. The backend uses the standard library's HTTP server and the same functions.
 - The backend checks the shape, size and type of each request and answers a bad one with a 4xx status and a sentence, not with a crash.
 - Files that hold the user's data are changed under a lock and replaced in one step (temporary file, then rename), so parallel requests or an interruption cannot damage them.
@@ -129,7 +147,7 @@ uv run --group e2e tests/e2e/e2e_picker.py --skip-reconnect
 
 - **Plans** are stored in [docs/plans/](plans/README.md) with their prompt before the work starts, and get an outcome section on what turned out differently. Later items go to [todo.md](plans/todo.md), under their topic, as one short line with keywords and the number of the plan, the rest in a `<details>` block; finished ones are deleted there.
 - **Branches:** plan work happens on its own branch in small steps with passing tests. The user decides how it is merged.
-- **Docs change with the code:** help dialog, README and reference docs belong to the same change.
+- **Docs change with the code:** they belong to the same change. New options go to `--help` and [cli.md](cli.md), behaviour of an app to its help, and only what the help does not say to [webapp.md](webapp.md). The README stays an overview. README and reference docs do not mention which plan brought something; link a plan only for reasons or measurements that are nowhere else.
 - **Versions:** a fix raises the patch number, a feature the minor number; documentation and refactoring raise nothing. A test checks that the number is the same everywhere.
 - **New processing steps** should be visible, as a debug image and as a layer in the picker, where that is practical.
 - **Third-party parts** are listed with source and license in the *About* dialog, and a test keeps the model list complete.
