@@ -24,6 +24,7 @@ from .icons import Icon, Matcher
 PLACES: dict[str, tuple[tuple[int, int], tuple[float, float, float]]] = {
     "base": ((567, 793), (5.8, 5.6, 5.0)), "neo": ((565, 793), (5.6, 5.2, 4.6)), "ecard": ((508, 763), (5.8, 5.0, 4.4)), "ex-e": ((541, 768), (4.4, 4.4, 4.4)),
     "ex": ((540, 800), (4.4, 4.4, 4.4)), "dp": ((546, 800), (4.6, 4.8, 4.4)), "hgss": ((544, 803), (4.8, 4.8, 4.4)), "bw": ((522, 787), (5.0, 5.2, 4.8)),
+    "evolutions": ((543, 791), (4.4, 4.4, 4.4)),  # its Trainer cards, see fields.PLACES
     "sm": ((134, 779), (5.6, 5.8, 4.4)), "swsh": ((161, 790), (5.4, 5.8, 5.8)), "sv": ((174, 789), (6.0, 6.2, 7.0)),
 }
 TRAINER = {"ex-e": (495, 795)}  # where it is on trainer cards, if somewhere else

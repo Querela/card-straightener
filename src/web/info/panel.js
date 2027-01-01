@@ -186,14 +186,13 @@ export function createPanel(root, on) {
         built = keys;
         builtOf = s.image;
         filled = null;
-        const missing = notFound(s.record);
         root.innerHTML = s.record.warnings.map((/** @type {string} */ w) => `<p class="hint hint--warn">⚠ ${esc(w)}</p>`).join('')
           + GROUPS.map((g) => {
-            const list = s.entries.flatMap((e, i) => (e.group === g.value ? [row(e, i)] : []));
+            const missing = notFound(s.record, g.value), list = s.entries.flatMap((e, i) => (e.group === g.value ? [row(e, i)] : []));
             return `<section class="info-group" style="--group:var(${g.color})"><h3 class="info-group__title"><span class="info-group__key"></span>${g.label}
               ${eye(`data-eyes="${g.value}"`, g.label)}</h3>
-              ${list.length ? `<ul class="info-group__list">${list.join('')}</ul>` : '<p class="hint">Not known for this card.</p>'}
-              ${g.value === 'icons' && missing.length ? `<p class="hint">Not found: ${missing.join(', ')}.</p>` : ''}</section>`;
+              ${list.length ? `<ul class="info-group__list">${list.join('')}</ul>` : missing.length ? '' : '<p class="hint">Not known for this card.</p>'}
+              ${missing.length ? `<p class="hint">Not found: ${missing.join(', ')}.</p>` : ''}</section>`;
           }).join('')
           + `<p class="hint info-legend"><span class="info-dot info-dot--clear"></span> clear <span class="info-dot info-dot--weak"></span> less clear, better check it
             <span class="info-dot info-dot--none"></span> unknown</p>`;

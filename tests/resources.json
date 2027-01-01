@@ -244,6 +244,15 @@
    "passed": true,
    "date": "2026-12-29"
   },
+  "python/test_bars": {
+   "seconds": 3.7,
+   "cpu_seconds": 3.7,
+   "cores": 1.0,
+   "memory_mb": 92,
+   "threads": 2,
+   "passed": true,
+   "date": "2026-12-31"
+  },
   "python/test_bleed": {
    "seconds": 1.5,
    "cpu_seconds": 1.4,
@@ -371,31 +380,31 @@
    "date": "2026-12-30"
   },
   "python/test_lineart": {
-   "seconds": 46.3,
-   "cpu_seconds": 57.2,
+   "seconds": 73.5,
+   "cpu_seconds": 88.8,
    "cores": 1.2,
-   "memory_mb": 268,
+   "memory_mb": 345,
    "threads": 2,
    "passed": true,
-   "date": "2026-12-30"
+   "date": "2027-01-01"
   },
   "python/test_lineart_browser": {
-   "seconds": 9.0,
-   "cpu_seconds": 10.5,
+   "seconds": 15.3,
+   "cpu_seconds": 17.9,
    "cores": 1.2,
-   "memory_mb": 251,
+   "memory_mb": 301,
    "threads": 2,
    "passed": true,
-   "date": "2026-12-30"
+   "date": "2027-01-01"
   },
   "python/test_lineart_page": {
-   "seconds": 0.5,
-   "cpu_seconds": 0.5,
-   "cores": 1.0,
-   "memory_mb": 61,
-   "threads": 2,
+   "seconds": 0.7,
+   "cpu_seconds": 0.7,
+   "cores": 0.9,
+   "memory_mb": 93,
+   "threads": 9,
    "passed": true,
-   "date": "2026-12-30"
+   "date": "2027-01-01"
   },
   "python/test_models_optional": {
    "seconds": 27.9,

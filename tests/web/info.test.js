@@ -11,7 +11,7 @@ import { atBoxes, beside, spread } from '../../src/web/info/labels.js';
 import { entries, GROUPS, LABELS, labelText, notFound, shownOf, toggleGroup, toggleOne, withBox } from '../../src/web/info/values.js';
 import { menuIcon } from '../../src/web/ui/icons.js';
 
-const NONE = { type: null, stage: null, rule: null, trainer: null, leader: null, team: null, badge: null, edition: null, delta: null, rarity: null };
+const NONE = { bar: null, kind: null, type: null, stage: null, rule: null, trainer: null, leader: null, team: null, badge: null, edition: null, delta: null, rarity: null };
 const icon = (name, box, similarity = 0.8) => ({ name, similarity, box });
 const RECORD = {
   layout: { kind: 'art window', similarity: 0.6, window: [0.1, 0.1, 0.9, 0.5] },
@@ -25,7 +25,7 @@ const EMPTY = { layout: null, border: null, icons: NONE, stamps: [], warnings: [
 
 test('card info: every part of the record becomes an entry, texts from top to bottom', () => {
   const list = entries(RECORD, 0.72);
-  assert.deepEqual(list.map((e) => e.id), ['era', 'category', 'layout', 'border', 'type', 'stage', 'rule', 'stamp', 'stamp', 'text:name', 'text:copyright', 'text:something new']);
+  assert.deepEqual(list.map((e) => e.id), ['era', 'category', 'layout', 'border', 'rule', 'type', 'stage', 'stamp', 'stamp', 'text:name', 'text:copyright', 'text:something new']);
   const by = Object.fromEntries(list.map((e) => [e.id, e]));
   assert.equal(by.era.value, 'Scarlet & Violet, Mega Evolution');
   assert.equal(by.category.value, 'Pokémon');
@@ -34,14 +34,26 @@ test('card info: every part of the record becomes an entry, texts from top to bo
   assert.deepEqual([by.stage.value, by.stage.box], [null, RECORD.fields.stage]); // the place is known, the stage is not
   assert.deepEqual(labelText(by.stage), { name: 'Stage', value: 'unknown' });
   assert.equal(entries({ ...RECORD, fields: { set: [0, 0, 0.1, 0.1], regulation: [0.1, 0, 0.2, 0.1] } }, 0.72).filter((e) => e.group === 'texts').map((e) => e.label).join(), 'Regulation mark,Set');
-  assert.deepEqual(notFound(RECORD), ['team', 'badge', 'trainer', 'gym leader', 'edition', 'species mark', 'rarity']);
+  assert.deepEqual(notFound(RECORD, 'structure'), []);
+  assert.deepEqual(notFound(RECORD, 'texts'), []);
+  assert.deepEqual(notFound(RECORD, 'icons'), ['team', 'badge', 'trainer', 'gym leader', 'edition', 'species mark', 'rarity']);
 });
 
 test('card info: an unknown card has unknown values and no boxes', () => {
   const list = entries(EMPTY, 0.7);
   assert.deepEqual(list.map((e) => [e.id, e.value, e.box]), ['era', 'category', 'layout', 'border', 'type', 'stage'].map((id) => [id, null, null]));
-  assert.ok(notFound(EMPTY).includes('stamp'));
+  assert.ok(notFound(EMPTY, 'icons').includes('stamp'));
   assert.deepEqual(entries({ ...EMPTY, category: 'Trainer' }, 0.7).map((e) => e.id), ['era', 'category', 'layout', 'border']); // no type, no stage
+});
+
+test('card info: the bar and the rule box are the structure', () => {
+  const trainer = { ...EMPTY, category: 'Trainer', icons: { ...NONE, bar: icon('Trainer', [0.03, 0.02, 0.97, 0.07]), kind: icon('Item', [0.8, 0.17, 0.92, 0.2]) }, fields: { rule: [0.3, 0.86, 0.95, 0.96], name: [0.1, 0.08, 0.5, 0.12] } };
+  const list = entries(trainer, 0.72);
+  assert.deepEqual(list.filter((e) => e.group === 'structure').map((e) => [e.id, e.label, e.value]), [['bar', 'Title bar', 'Trainer'], ['kind', 'Kind', 'Item'], ['text:rule', 'Rule', '']]);
+  assert.deepEqual(notFound(trainer, 'structure'), []);
+  assert.deepEqual(notFound({ ...EMPTY, category: 'Energy' }, 'structure'), ['title bar', 'rule mark']);
+  assert.deepEqual(notFound({ ...EMPTY, category: 'Pokemon' }, 'structure'), ['rule mark']); // Pokémon have no bar
+  assert.deepEqual(missing(entries(EMPTY, 0.72)).filter((m) => m.group === 'structure').map((m) => m.key), ['bar', 'kind', 'rule', 'text:rule']);
 });
 
 test('card info: full art has a layout but no window', () => {
@@ -51,7 +63,7 @@ test('card info: full art has a layout but no window', () => {
 
 test('card info: eyes of single entries and of groups', () => {
   const list = entries(RECORD, 0.7);
-  assert.deepEqual(withBox(list, 'icons'), ['type', 'stage', 'rule', 'stamp']); // both stamps share an eye
+  assert.deepEqual(withBox(list, 'icons'), ['type', 'stage', 'stamp']); // both stamps share an eye
   let hidden = toggleOne(new Set(), 'type');
   assert.equal(shownOf(list, 'icons', hidden), 'some');
   hidden = toggleGroup(list, 'icons', hidden); // some are hidden: show all

@@ -21,8 +21,9 @@ from .debug import FONT, put_text
 from .info import CardInfo
 
 # RGB by kind, in the order in which they lie on each other. The page has the same list (`LAYOUT_KINDS` in src/web/lineart/analysis/studies.js).
-KINDS = {"card": "#e4dfd3", "border": "#8d929b", "art": "#2a8049", "text": "#3b74d4", "small print": "#b3cbf2", "icon": "#eda22e", "stamp": "#e0609a"}
+KINDS = {"card": "#e4dfd3", "border": "#8d929b", "art": "#2a8049", "text": "#3b74d4", "small print": "#b3cbf2", "structure": "#4fb3bf", "icon": "#eda22e", "stamp": "#e0609a"}
 SMALL = {"species", "lore", "illustrator", "copyright", "number", "set", "regulation", "evolves"}  # small print among the texts
+STRUCTURE = {"bar", "kind", "rule", "text:rule"}  # parts of the frame
 PICTURED = {"previous stage"}  # a place of `fields` that holds a picture, not text
 WRITTEN = {"hp": "HP"}  # names that are written in another way than the key
 HEIGHT = 1400  # px of the picture
@@ -56,8 +57,10 @@ def _kind(key: str) -> tuple[str, str]:
         return "art", "art"
     if key.startswith("stamp"):
         return "stamp", "stamp"
+    if key in STRUCTURE:
+        return "structure", key.removeprefix("text:")
     if not key.startswith("text:"):
-        return "text" if key == "rule" else "icon", key  # the rule box is recognised by its look, but holds text
+        return "icon", key
     name = key.removeprefix("text:")
     kind = "icon" if name in PICTURED else "small print" if name in SMALL else "text"
     return kind, WRITTEN.get(name, name)

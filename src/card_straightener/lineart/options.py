@@ -46,7 +46,7 @@ class LineartOptions:
     artwork_text: bool = False  # also fill lettering that belongs to the artwork
 
     find_subject: bool = True  # tell the subject from the background (needs a model)
-    remove_stamps: bool = False  # the stamps that `stamps.py` knows: set logos on promos, the anniversary Pikachu
+    remove_stamps: bool = False  # the stamps that `stamps.py` knows: set logos on promos, the anniversary Pikachu, Pokémon League, Prerelease …
     remove_icons: bool = False  # icons and labels that `info.py` finds: stage, energy types, costs, weakness, rule box, set
     marks: tuple[Mark, ...] = ()  # corrections by hand, applied in order
 

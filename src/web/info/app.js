@@ -676,7 +676,7 @@ const HELP = `<div class="help"><div class="help__column">
   <h3 class="help__heading">In short</h3><ul class="help__list help__list--plain">
   <li>Each value stands beside the piece of the card it comes from. On a phone the list has only the values.</li>
   <li>A click on a value or on its box shows it alone and fades out the rest. Click it again, or press <kbd>Esc</kbd>, to see all.</li>
-  <li>The eyes hide boxes: at a value its own box, at a heading those of the group. The eye in the toolbar hides all, its ▾ chooses ${entry('places', 'card', 'Card')}, ${entry('places', 'icons', 'Icons')} or ${entry('places', 'texts', 'Texts')}. What is hidden stays hidden for the next card.</li>
+  <li>The eyes hide boxes: at a value its own box, at a heading those of the group. The eye in the toolbar hides all, its ▾ chooses ${entry('places', 'card', 'Card')}, ${entry('places', 'structure', 'Structure')}, ${entry('places', 'icons', 'Icons')} or ${entry('places', 'texts', 'Texts')}. What is hidden stays hidden for the next card.</li>
   <li>Labels: the names and values beside the card. ${entry('labels', 'auto', 'Auto')} shows them while the side panel is closed, ${entry('labels', 'on', 'On')} always, ${entry('labels', 'off', 'Off')} never.</li>
   <li>Below the values, <i>Line width</i> makes the boxes thinner or thicker.</li>
   <li>The dots: <span class="info-dot info-dot--clear"></span> a clear match, <span class="info-dot info-dot--weak"></span> a weaker one that is better checked, <span class="info-dot info-dot--none"></span> unknown. Values without a dot have no measure.</li>

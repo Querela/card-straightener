@@ -100,28 +100,31 @@ PLACES["ex-e", "Pokemon"] = PLACES["ex", "Pokemon"] | {
     "copyright": (222, 757, 385, 777), "number": (486, 757, 552, 777), "set": (540, 732, 580, 764),
 }
 PLACES["neo", "Pokemon"] = PLACES["base", "Pokemon"] | {"name": (120, 49, 408, 92), "species": (90, 446, 502, 472), "hp": (360, 42, 508, 81)}
+EVOLUTIONS_ART = (57, 191, 546, 462)  # the art window of PLACES["evolutions", "Trainer"]
 _MARK_FIRST = {"regulation": (33, 771, 55, 799), "set": (54, 771, 98, 799)}  # Scarlet & Violet: the regulation mark, then the code of the set
 PLACES["sv", "Pokemon"] = PLACES["swsh", "Pokemon"] | _MARK_FIRST | {"evolves": (110, 77, 360, 95)}
 PLACES |= {
     ("base", "Trainer"): {"name": (50, 138, 558, 184), "text": (56, 508, 546, 742), "illustrator": (18, 784, 156, 808), "copyright": (158, 786, 498, 808),
                           "number": (500, 784, 584, 808)},
-    ("ecard", "Trainer"): {"name": (80, 82, 548, 130), "text": (92, 455, 556, 728), "copyright": (92, 756, 242, 776), "illustrator": (278, 754, 436, 776),
+    ("ecard", "Trainer"): {"name": (80, 82, 548, 130), "text": (92, 449, 556, 735), "copyright": (92, 756, 242, 776), "illustrator": (278, 754, 436, 776),
                            "number": (438, 754, 520, 776), "set": (500, 692, 572, 738)},
-    ("ex", "Trainer"): {"name": (60, 72, 562, 118), "illustrator": (430, 417, 562, 438), "text": (72, 470, 512, 740), "copyright": (222, 792, 380, 813),
+    ("ex", "Trainer"): {"name": (60, 72, 562, 118), "illustrator": (430, 417, 562, 438), "text": (58, 446, 540, 744), "copyright": (222, 792, 380, 813),
                         "number": (466, 790, 547, 813), "set": (548, 780, 590, 813)},
-    ("dp", "Trainer"): {"name": (60, 72, 566, 117), "text": (64, 470, 542, 748), "illustrator": (420, 752, 562, 775), "copyright": (38, 788, 200, 806),
+    ("dp", "Trainer"): {"name": (60, 72, 566, 117), "text": (50, 450, 552, 748), "illustrator": (420, 752, 562, 775), "copyright": (38, 788, 200, 806),
                         "number": (470, 786, 551, 808), "set": (552, 778, 586, 808)},
     ("hgss", "Trainer"): {"name": (40, 70, 562, 114), "text": (56, 480, 544, 744), "illustrator": (400, 755, 562, 778), "copyright": (218, 790, 380, 812),
                           "number": (490, 790, 552, 812), "set": (554, 782, 584, 813)},
-    ("bw", "Trainer"): {"name": (56, 84, 500, 125), "text": (70, 450, 520, 700), "rule": (56, 716, 520, 762), "illustrator": (300, 779, 452, 799),
+    ("bw", "Trainer"): {"name": (56, 84, 500, 125), "text": (70, 457, 532, 700), "rule": (56, 716, 520, 762), "illustrator": (300, 779, 452, 799),
                         "number": (454, 779, 530, 799), "set": (531, 768, 568, 801), "copyright": (28, 786, 122, 801)},
     ("sm", "Trainer"): {"name": (28, 60, 540, 107), "text": (48, 470, 550, 712), "rule": (186, 716, 580, 798), "illustrator": (30, 746, 182, 764),
                         "set": (30, 766, 60, 792), "number": (61, 768, 150, 792), "copyright": (30, 791, 122, 803)},
-    ("swsh", "Trainer"): _BOTTOM | {"name": (28, 60, 540, 107), "text": (34, 460, 566, 724), "rule": (192, 724, 590, 800), "copyright": (166, 804, 434, 821)},
+    ("swsh", "Trainer"): _BOTTOM | {"name": (28, 60, 540, 107), "text": (34, 470, 566, 724), "rule": (192, 724, 590, 800), "copyright": (166, 804, 434, 821)},
 }
 PLACES["ex-e", "Trainer"] = PLACES["ex", "Trainer"]
 PLACES["neo", "Trainer"] = PLACES["base", "Trainer"] | {"set": (470, 735, 512, 770)}
-PLACES["sv", "Trainer"] = PLACES["swsh", "Trainer"] | _MARK_FIRST
+PLACES["sv", "Trainer"] = PLACES["swsh", "Trainer"] | _MARK_FIRST | {"text": (34, 449, 566, 724)}
+# XY Evolutions and the Gym Badge promos imitate the first set, with another lower right corner and a thick line below the text. Not an era of `recognise`: found by the bar.
+PLACES["evolutions", "Trainer"] = PLACES["base", "Trainer"] | {"text": (56, 508, 546, 728), "number": (484, 780, 544, 802), "set": (545, 774, 579, 803)}
 # Sword & Shield has the mark after the set: beside the symbol of other languages, or a little further right beside the longer
 # code of Japanese cards. Where they cannot be told apart, as on a small image, one place holds both.
 MARK = {"symbol": {"set": (33, 773, 66, 801), "regulation": (71, 771, 92, 799)}, "code": {"set": (33, 773, 78, 801), "regulation": (77, 771, 98, 799)},
@@ -174,6 +177,7 @@ SMALL = ("dp", "hgss", "bw", "sm", "swsh", "sv")  # small letters HP to the left
 OLD = ("base", "gym", "neo")  # a cost of three symbols has a second row, below the name of the attack
 SCATTERED = {"attacks"}  # pieces of text far from each other; elsewhere what is further away than GAP does not belong to it
 GAP = 45  # px of SIZE
+CUT = ("bw", "swsh", "ex", "ex-e")  # what runs out of the place of the text at the top or bottom does not count: the last line of the header of Pokémon Tools, the symbol of a team
 GAPS = {"hp": 16, "name": 24, "text": 130, "species": 130}  # near the HP are the curve of the frame and long names; trainer cards with an attack print the damage far right
 LABEL = 0.15  # share of dark pixels in the place of a stage label; Basic cards have at most 0.08 there, evolved ones at least 0.24
 NAME = 30  # px of SIZE, least height of a name with the room around it; on a bar that gets lighter the upper parts of white letters are missed
@@ -306,8 +310,9 @@ def fit_to(card: np.ndarray, era: Era, pairs: list[tuple[tuple[float, float], tu
     return Fit(*move, score)
 
 
-def _narrowed(part: np.ndarray, gap: int | None = GAP, inside: bool = False, dark: bool = False) -> tuple[int, int, int, int] | None:
+def _narrowed(part: np.ndarray, gap: int | None = GAP, inside: bool = False, dark: bool = False, short: bool = False) -> tuple[int, int, int, int] | None:
     """The box of all letters in a place (grey, of SIZE). `inside`: what runs out of the place at the top or bottom does not count. `dark`: only dark letters.
+    `short`: a short line counts beside a long text; not in front of artwork, whose lines look like letters.
 
     Flow:
       1. What is darker than its surroundings, and what is lighter: the letters are one of both, the gaps between them the other.
@@ -339,11 +344,13 @@ def _narrowed(part: np.ndarray, gap: int | None = GAP, inside: bool = False, dar
     blocks = cv2.morphologyEx(np.pad(found, STROKE).astype(np.uint8), cv2.MORPH_CLOSE, lines)[STROKE:-STROKE, STROKE:-STROKE]
     n, labels, stats, _ = cv2.connectedComponentsWithStats(blocks)
     ink_of = np.bincount(labels.ravel(), found.ravel().astype(np.float64), n)
-    text = [i for i in range(1, n) if ink_of[i] >= max(20.0, 0.04 * ink_of[1:].max())]
+    first = [np.unique(labels[letters == i]) for i in in_place]
+    many = np.bincount(np.concatenate(first), minlength=n) if first else np.zeros(n)
+    # A block with little ink is a speck, unless it has the letters of a word: the short last line of a long text.
+    word = short & (many >= ROW) & (stats[:, 2] >= 40) & (stats[:, 3] <= TALL[1])
+    text = [i for i in range(1, n) if ink_of[i] >= 20 and (ink_of[i] >= 0.04 * ink_of[1:].max() or word[i])]
     if gap is None:
         # Rows of letters only; the energy symbols and the damage are always beside one.
-        first = [np.unique(labels[letters == i]) for i in in_place]
-        many = np.bincount(np.concatenate(first), minlength=n) if first else np.zeros(n)
         text = [i for i in text if many[i] >= ROW and stats[i, 2] >= 40]
     b = np.array([(x, y, x + a, y + c) for x, y, a, c, _ in stats[text]])
     if not len(b):
@@ -491,6 +498,9 @@ def find(card: np.ndarray, era: str, category: str, basic: bool | None = None, f
     if full and category == "Pokemon" and "attacks" in places:
         x0, y0, x1, y1 = places["attacks"]
         places = places | {"attacks": (x0, y0 - HIGHER, x1, y1)}
+    if full and era == "evolutions":
+        x0, y0, x1, y1 = places["text"]
+        places, full = places | {"text": (x0, y0 - 18, x1, y1)}, False  # the small print far below the text is no row next to it
     # The card as if it were cropped like the others.
     h, w = card.shape[:2]
     small = cv2.resize(card, SIZE, interpolation=cv2.INTER_AREA if w > SIZE[0] else cv2.INTER_CUBIC)
@@ -522,7 +532,7 @@ def find(card: np.ndarray, era: str, category: str, basic: bool | None = None, f
             if full and name in ("attacks", "text") and (rows := _rows(part)):
                 y0, y1 = max(y0, y0 + rows[0] - 2 * ROOM), min(y1, y0 + rows[1] + 3 * ROOM)  # with the parts of letters below the line
                 part = part[y0 - places[name][1]:y1 - places[name][1]]
-            box = _narrowed(part, None if name in SCATTERED else GAPS["text"] if name == "evolves" and era in OLD else GAPS.get(name, GAP), dark=(era, name) in DARK)  # in the OLD eras two sentences side by side
+            box = _narrowed(part, None if name in SCATTERED else GAPS["text"] if name == "evolves" and era in OLD else GAPS.get(name, GAP), inside=name == "text" and era in CUT and not full, dark=(era, name) in DARK, short=name == "text" and not full)  # in the OLD eras two sentences side by side
             if name == "hp":
                 # The first sets print it in red, which differs from the card more in colour (Lab a, b) than in brightness. There
                 # each channel may miss a letter, so all boxes count; later the clearest one.

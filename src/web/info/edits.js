@@ -2,7 +2,7 @@
 /* The boxes that the user corrected on the card info page (plan 35). No DOM. Only the corrections are kept, by
  * the key of an entry; what the page shows and saves is the record with them laid over it. Places are shares of the card.
  */
-import { borderBox, entries, GROUPS, ICONS, PLACES } from './values.js';
+import { borderBox, entries, groupOf, GROUPS, ICONS, PLACES } from './values.js';
 
 /** @typedef {import('./values.js').Box} Box */
 /** @typedef {import('./values.js').Entry} Entry */
@@ -99,9 +99,9 @@ export function missing(list) {
   const stamps = list.filter((e) => e.id === 'stamp').map((e) => Number(e.key.split(':')[1] || 1));
   const all = [
     { key: 'layout', group: 'card', label: 'Art window' }, { key: 'border', group: 'card', label: 'Border' },
-    ...Object.entries(ICONS).map(([key, label]) => ({ key, group: 'icons', label })),
+    ...Object.entries(ICONS).map(([key, label]) => ({ key, group: groupOf(key, 'icons'), label })),
     { key: stampKey(Math.max(0, ...stamps)), group: 'icons', label: stamps.length ? 'Another stamp' : 'Stamp' },
-    ...Object.entries(PLACES).map(([name, label]) => ({ key: `text:${name}`, group: 'texts', label })),
+    ...Object.entries(PLACES).map(([name, label]) => ({ key: `text:${name}`, group: groupOf(name, 'texts'), label })),
   ];
   return GROUPS.flatMap((g) => all.filter((a) => a.group === g.value && !there.has(a.key)));
 }
@@ -109,7 +109,9 @@ export function missing(list) {
 /** Where a new box starts: in the middle of what is seen. @param {string} key @param {Box} seen part of the card @param {number} ratio @returns {Box} */
 export function startBox(key, seen, ratio) {
   if (key === 'border') return borderBox(0.04, ratio);
-  const wide = ['layout', 'text:attacks', 'text:text', 'text:lore'].includes(key);
+  if (key === 'bar') return [0.03, 0.025, 0.97, 0.075]; // always at the top
+  if (key === 'kind') return [0.7, 0.17, 0.93, 0.205]; // right of the name
+  const wide = ['layout', 'rule', 'text:rule', 'text:attacks', 'text:text', 'text:lore'].includes(key);
   const small = key === 'rarity', w = wide ? 0.8 : key.startsWith('text:') ? 0.3 : small ? 0.05 : 0.12, h = key === 'layout' ? 0.4 : wide ? 0.15 : small ? 0.035 : 0.05;
   const x = clamp((seen[0] + seen[2] - w) / 2, 0, 1 - w), y = clamp((seen[1] + seen[3] - h) / 2, 0, 1 - h);
   return rounded([x, y, x + w, y + h]);

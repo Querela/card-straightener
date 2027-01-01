@@ -8,7 +8,7 @@
  * @typedef {object} Entry
  * @property {string} id also of the same thing on the next card, so that it stays hidden
  * @property {string} key of this entry alone: the id, but `stamp:2` for the second stamp
- * @property {'card' | 'icons' | 'texts'} group
+ * @property {'card' | 'structure' | 'icons' | 'texts'} group
  * @property {string} label
  * @property {string | null} value null: unknown; '' for texts, which are located but not read
  * @property {number | null} similarity 0 to 1, null: not measured
@@ -22,7 +22,8 @@
 
 export const GROUPS = /** @type {const} */ ([
   { value: 'card', label: 'Card', title: 'The art window and the border', color: '--info-card' },
-  { value: 'icons', label: 'Icons', title: 'Energy type, stage, rule mark, stamps', color: '--info-icons' },
+  { value: 'structure', label: 'Structure', title: 'Parts of the frame: the title bar of Trainer and Energy cards, the kind beside the name, the rule box', color: '--info-structure' },
+  { value: 'icons', label: 'Icons', title: 'Energy type, stage, rarity, stamps', color: '--info-icons' },
   { value: 'texts', label: 'Texts', title: 'Where name, HP, attacks and the small print are', color: '--info-texts' },
 ]);
 export const LABELS = [
@@ -39,8 +40,12 @@ const ERAS = /** @type {Record<string, string>} */ ({
 });
 const CATEGORIES = /** @type {Record<string, string>} */ ({ Pokemon: 'Pokémon', Sideways: 'Printed sideways' });
 export const ICONS = /** @type {Record<string, string>} */ ({
-  type: 'Energy type', stage: 'Stage', rule: 'Rule mark', trainer: 'Trainer', leader: 'Gym leader', team: 'Team', badge: 'Badge', edition: 'Edition', delta: 'Species mark', rarity: 'Rarity',
+  bar: 'Title bar', kind: 'Kind', rule: 'Rule mark', type: 'Energy type', stage: 'Stage', trainer: 'Trainer', leader: 'Gym leader', team: 'Team', badge: 'Badge', edition: 'Edition', delta: 'Species mark', rarity: 'Rarity',
 });
+/** Of the icons and texts: what is a part of the frame. */
+const STRUCTURE = new Set(['bar', 'kind', 'rule']);
+/** @param {string} name of an icon or a text @param {'icons' | 'texts'} other @returns {'structure' | 'icons' | 'texts'} */
+export const groupOf = (name, other) => (STRUCTURE.has(name) ? 'structure' : other);
 /** The texts from top to bottom. */
 export const PLACES = /** @type {Record<string, string>} */ ({
   name: 'Name', hp: 'HP', evolves: 'Evolves from', 'previous stage': 'Previous stage', species: 'Species', attacks: 'Attacks', text: 'Text', rule: 'Rule', weakness: 'Weakness',
@@ -67,7 +72,7 @@ export function entries(record, ratio) {
   ];
   for (const [kind, label] of Object.entries(ICONS)) {
     const icon = icons[kind];
-    if (icon) out.push({ id: kind, group: 'icons', label, value: icon.name, similarity: icon.similarity, box: icon.box });
+    if (icon) out.push({ id: kind, group: groupOf(kind, 'icons'), label, value: icon.name, similarity: icon.similarity, box: icon.box });
     // Every Pokémon has these two; where the place is known but the icon is not, the place is among the texts.
     else if ((pokemon && (kind === 'type' || kind === 'stage')) || (kind === 'rarity' && fields.rarity)) out.push({ id: kind, group: 'icons', label, value: null, similarity: null, box: fields[kind] || null });
   }
@@ -75,7 +80,7 @@ export function entries(record, ratio) {
   const at = (/** @type {string} */ n) => { const i = Object.keys(PLACES).indexOf(n); return i < 0 ? 99 : i; };
   for (const name of Object.keys(fields).sort((a, b) => at(a) - at(b))) {
     if (name in ICONS && name !== 'rule') continue; // listed above
-    out.push({ id: `text:${name}`, group: 'texts', label: PLACES[name] || capital(name), value: '', similarity: null, box: fields[name] });
+    out.push({ id: `text:${name}`, group: groupOf(name, 'texts'), label: PLACES[name] || capital(name), value: '', similarity: null, box: fields[name] });
   }
   return out.map((e) => ({ ...e, key: e.key || e.id }));
 }
@@ -86,9 +91,14 @@ export const borderBox = (width, ratio) => [width, width * ratio, 1 - width, 1 -
 /** The size of a window. @param {Box} b */
 const percent = (b) => `${Math.round(100 * (b[2] - b[0]))} × ${Math.round(100 * (b[3] - b[1]))} % of the card`;
 
-/** What is looked for but is not on this card, for one line of text. @param {any} record */
-export function notFound(record) {
-  const names = ['rule', 'team', 'badge', 'trainer', 'leader', 'edition', 'delta', 'rarity'].filter((k) => !record.icons[k] && !(k === 'rarity' && record.fields.rarity)).map((k) => ICONS[k].toLowerCase());
+/** What is looked for but is not on this card, for one line of text. @param {any} record @param {string} group @returns {string[]} */
+export function notFound(record, group) {
+  if (group === 'structure') {
+    const kinds = ['Trainer', 'Energy'].includes(record.category) ? ['bar', 'rule'] : ['rule']; // only those have a bar
+    return kinds.filter((k) => !record.icons[k] && !record.fields[k]).map((k) => ICONS[k].toLowerCase());
+  }
+  if (group !== 'icons') return [];
+  const names = ['team', 'badge', 'trainer', 'leader', 'edition', 'delta', 'rarity'].filter((k) => !record.icons[k] && !(k === 'rarity' && record.fields.rarity)).map((k) => ICONS[k].toLowerCase());
   return [...names, ...(record.stamps.length ? [] : ['stamp'])];
 }
 

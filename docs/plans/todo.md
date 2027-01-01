@@ -327,7 +327,10 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
 ## Card info
 
-- **Kind of trainer or energy card** (Item, Supporter, basic, special …) for cards that are not recognised, as a step after the era is known. For recognised ones the card data says it. [45](45-era-model.md)
+- **The title bar is missed on more than a quarter of real photos of Trainer and Energy cards,** mostly by strong reflections or a wrong era. Idea: compare the two ends of the bar separately, so that a reflection on one of them does no harm. [54](54-structure-stamps.md)
+- **The text box of pink ACE SPEC cards is too large,** as the vertical text at the sides counts as text. `bug` [54](54-structure-stamps.md)
+- **A strong colour of the light can give a wrong kind** (3 of 152 photos), as the kind comes from its colour. [54](54-structure-stamps.md)
+- **Kind of energy card** (basic, special) where the title bar does not say it. The kind of Trainer cards is told where it is printed, except on a few (no kind on 59 of 941 Trainer and Energy scans that print one; for example the full art `xy12/107`, whose word is hardly visible). [45](45-era-model.md) [54](54-structure-stamps.md)
 - **Choose a card that was not suggested:** browse and search the known cards, or enter data of one's own if it is not in the list. `wish` `big` [44](44-own-models.md)
 - **Links to other sites** (Cardmarket, TCGplayer, Serebii …) for a recognised card. `wish` [44](44-own-models.md)
   <details><summary>Details</summary>
@@ -379,7 +382,7 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 
   </details>
 - **`sma/SV58`: the row with the name is about 4 px too low,** as the energy type is found too low. `bug` [34](34-frames-icons.md)
-- **XY *Evolutions* (`xy12`) is taken for XY,** so the places of its texts are wrong. `bug` [34](34-frames-icons.md)
+- **Pokémon of XY *Evolutions* (`xy12`) are taken for XY,** so the places of their texts are wrong; its Trainer cards are told by their bar. `bug` [34](34-frames-icons.md) [54](54-structure-stamps.md)
   <details><summary>Details</summary>
 
   - Examples: `xy12/52`, `xy12/104`; `xy12/2` has no HP box. The set imitates the first ones and needs an era of its own: average print, places, icon templates.
@@ -429,6 +432,7 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
   - `lab/icons/codes.py` can set any letters, but measures width and place on English cut-outs only. The Simplified Chinese codes are in `data/collection/extra-data/cardlists/` as pictures of 126 × 72 px.
 
   </details>
+- **More stamps** (Regional Championships, Professor Program …), and more cards for Prerelease, Pokémon Center, GameStop and EB Games, which are known from two or three cards, so that new ones may be missed. Saved by hand; list in [lab/stamps/wanted.md](../../lab/stamps/wanted.md). `photos` [54](54-structure-stamps.md)
 - **Stamps of *Play! Pokémon Prize Packs*:** no source with pictures; a scan or photo of a few cards would do. `photos` [34](34-frames-icons.md)
 - **Empty frames have small leftovers.** [34](34-frames-icons.md)
   <details><summary>Details</summary>

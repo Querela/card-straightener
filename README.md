@@ -5,6 +5,7 @@ Extract a Pokémon card from a photo and turn it into a flat, scan-like image: p
 It is a [uv](https://docs.astral.sh/uv/) project: `uv run card-straightener …` installs the dependencies (pinned in `uv.lock`) into `.venv/` on the first run. Title OCR needs the `ocr` extra once: `uv sync --extra ocr`.
 
 Documentation:
+- How `src/`, `lab/`, the data files and the models belong together, and what to make again after a change: [docs/modules.md](docs/modules.md)
 - How the extraction works: [docs/extraction-methods.md](docs/extraction-methods.md) (overview, how the steps and the picker fit together), [docs/approach.md](docs/approach.md) (every step in detail)
 - how the card outline is described by points, curves and a mesh: [docs/outline.md](docs/outline.md)
 - what covers the card (occlusion mask): [docs/occlusion.md](docs/occlusion.md)
@@ -252,7 +253,7 @@ uv run card-straightener bleed examples --grid
 
 ## Card info (`card-straightener info`)
 
-Tells what a flat card shows: art window, printed border, energy type, stage, rule mark (V, ex, GX …), portrait of the trainer, badges (TAG TEAM, Ancient, Future …), 1st edition and known stamps, rarity symbol, the era of the design, and where name, HP, attacks, weakness, illustrator, number and the other texts are printed (their places; they are not read). What is not recognised is left out; the set is never told, as its symbol is too small. The page *Card info* (`src/web/info.html`) shows the same: each value beside the piece of the card it comes from, or as labels around the card; a click shows one value alone, the eyes hide single boxes or groups. It saves the art window as PNG and the values as JSON. With *Edit*, wrong boxes can be moved, resized or removed and missing ones added, with undo and a preview of the selected box; both files then use the corrected boxes, and with the backend they can be kept as test data for the recognition. How it works: [docs/card-info.md](docs/card-info.md). How often the answers are right: [borders](lab/borders/README.md), [icons](lab/icons/README.md).
+Tells what a flat card shows: art window, printed border, the title bar of Trainer and Energy cards with the kind that is printed in it or beside the name (Item, Supporter, Stadium …), energy type, stage, rule mark (V, ex, GX …), portrait of the trainer, badges (TAG TEAM, Ancient, Future …), 1st edition and known stamps (set logos of prerelease cards, the anniversary Pikachu, Pokémon League, Pokémon Card Gym, Play! Pokémon, World Championships, Battle Road, Winner, Prerelease, snowflakes, Pokémon Center, GameStop, EB Games, McDonald's), rarity symbol, the era of the design, and where name, HP, attacks, weakness, illustrator, number and the other texts are printed (their places; they are not read). What is not recognised is left out; the set is never told, as its symbol is too small. The page *Card info* (`src/web/info.html`) shows the same: each value beside the piece of the card it comes from, or as labels around the card; a click shows one value alone, the eyes hide single boxes or groups. It saves the art window as PNG and the values as JSON. With *Edit*, wrong boxes can be moved, resized or removed and missing ones added, with undo and a preview of the selected box; both files then use the corrected boxes, and with the backend they can be kept as test data for the recognition. How it works: [docs/card-info.md](docs/card-info.md). How often the answers are right: [borders](lab/borders/README.md), [icons](lab/icons/README.md).
 
 ```bash
 # one line per image
@@ -415,7 +416,8 @@ tests/e2e/               browser end-to-end checks (Playwright): e2e_picker.py, 
 tests/fixtures/          shared fixtures: written by the Python tests, read by the web tests
 scripts/                 developer tools (benchmark, regression, ablation, doc figures, tests), build_offline.py
   pyodide/               our OpenCV wheel for Pyodide (recipe, build_opencv.sh) and the browser parity check (smoke)
-lab/                     experiments (port-eval: detection in the browser, plan 13; its tests run only on request: uv run pytest lab/port-eval/tests)
+lab/                     makes the data files and models of the package, and experiments; overview: docs/modules.md
+                         (the tests of port-eval run only on request: uv run pytest lab/port-eval/tests)
 package.json             web side: npm run check / test / dev / build / preview / icons
 vite.config.mjs          the build (src/web/ -> dist/web/) with the PWA (manifest, service worker)
 jsconfig.json            the type check of src/web/; pwa-assets.config.mjs: the app icons

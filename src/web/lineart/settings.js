@@ -95,7 +95,7 @@ export const FIELDS = [
 
   { name: 'text_fill', step: 'text', kind: 'range', label: 'Remove printed text', min: 0, max: 100, by: 10, unit: '%', title: '100: the text gives way to the colours around it, 0: it is drawn like the rest', model: 'ocr' },
   { name: 'artwork_text', step: 'text', kind: 'check', label: 'Also lettering in the art', title: 'Large lettering that belongs to the art, e.g. attack names of Mega Attack Rares', model: 'ocr' },
-  { name: 'remove_stamps', step: 'text', kind: 'check', label: 'Remove known stamps', title: 'Set logos on promo cards and the anniversary Pikachu. Others: choose Click: Remove and click on them.' },
+  { name: 'remove_stamps', step: 'text', kind: 'check', label: 'Remove known stamps', title: 'Set logos on promo cards, the anniversary Pikachu, Pokémon League, Prerelease, Winner, snowflakes, shops and a few more. Others: choose Click: Remove and click on them.' },
   { name: 'remove_icons', step: 'text', kind: 'check', label: 'Remove icons and labels', title: 'For full art cards: stage, energy types and costs, the row with weakness, the rule box and the set' },
 
   { name: 'find_subject', step: 'subject', kind: 'check', label: 'Find the subject', title: 'The subject gets the outline and its own detail. Off: the whole picture is drawn alike.', model: 'subject' },

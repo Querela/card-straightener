@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 from test_borders import drawn
 
-from card_straightener import borders, browser, icons, stamps
+from card_straightener import art, bars, borders, browser, fields, icons, stamps
 from card_straightener.cli import info as cli
 from card_straightener.cli import webapp
 from card_straightener.info import CardInfo, draw, inspect
@@ -41,6 +41,36 @@ def test_places_are_corners_as_shares():
     assert record["icons"]["type"] == {"name": "Fire", "similarity": 0.9, "box": [0.85, 0.02, 0.93, 0.07]}
     assert record["border"]["color"] == "#aab4be"
     assert found().summary() == "unknown layout, silver border, type Fire, stamp Logo"
+
+
+def test_a_trainer_card_that_imitates_the_first_sets_has_their_places(monkeypatch):
+    """XY Evolutions and the Gym Badge promos: recognised as Black & White, which stays, but the bar tells where the texts are."""
+    seen, windows = [], []
+    bar = icons.Icon("Trainer", 0.07, 0.05, 0.86, 0.11, 0.9)
+    monkeypatch.setattr(fields, "recognise", lambda card: fields.Era("bw", "Trainer", 1.0))
+    monkeypatch.setattr(art, "recognise", lambda card: art.CardLayout((0.1, 0.16, 0.9, 0.56), np.zeros((2, 2)), 0.8))
+    monkeypatch.setattr(fields, "find", lambda card, era, *rest: seen.append(era) or {})
+    for design in ("Trainer bw", "Trainer evolutions"):
+        monkeypatch.setattr(bars, "find", lambda card, era, category, design=design: (bar, design))
+        info = inspect(drawn("yellow"))
+        assert info.era.name == "bw" and info.icons["bar"] == bar
+        windows.append(info.layout and info.layout.window)
+    assert seen == ["bw", "evolutions"]
+    assert windows[0] and windows[1] is None  # nothing of the frame is there: full art
+
+
+def test_a_kind_beside_the_name_is_in_the_record(monkeypatch):
+    """The box of the name ends where the kind starts, and a Trainer card has no energy type."""
+    bar, kind = icons.Icon("Trainer", 0.07, 0.05, 0.86, 0.11, 0.9), icons.Icon("Stadium", 0.7, 0.17, 0.2, 0.03, 0.9)
+    monkeypatch.setattr(fields, "recognise", lambda card: fields.Era("neo", "Trainer", 1.0))
+    monkeypatch.setattr(fields, "find", lambda *a: {"name": fields.Field("name", 0.1, 0.17, 0.75, 0.04)})
+    monkeypatch.setattr(icons, "find", lambda *a: {"type": icons.Icon("Darkness", 0.85, 0.02, 0.08, 0.05, 0.9)})
+    monkeypatch.setattr(bars, "find", lambda *a: (bar, "Trainer base"))
+    monkeypatch.setattr(bars, "beside", lambda *a: kind)
+    info = inspect(drawn("yellow"))
+    assert info.icons["bar"] == bar and info.icons["kind"] == kind and "type" not in info.icons
+    assert info.fields["name"].x + info.fields["name"].w == pytest.approx(kind.x)
+    assert "kind Stadium" in info.summary()
 
 
 @pytest.mark.parametrize("width", [200, 900])

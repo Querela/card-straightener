@@ -101,7 +101,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--preset", choices=list(PRESETS), default="balanced", help="starting point of all settings (default balanced)")
     p.add_argument("--subject-only", action="store_true", default=None, help="leave the background out")
     p.add_argument("--no-subject", dest="find_subject", action="store_false", default=None, help="do not tell the subject from the background")
-    p.add_argument("--remove-stamps", action="store_true", default=None, help="fill printed stamps: the set logo on promo cards, the anniversary Pikachu")
+    p.add_argument("--remove-stamps", action="store_true", default=None, help="fill the known printed stamps: set logos on promo cards, the anniversary Pikachu, Pokémon League, Prerelease, Winner, shops …")
     p.add_argument("--remove-icons", action="store_true", default=None,
                    help="fill icons and labels on the art, for full art cards: stage, energy types and costs, weakness row, rule box, set")
     p.add_argument("--overflow", action="store_true", default=None, help="draw the subject also where it leaves the art window")

@@ -58,7 +58,7 @@ def icon(name: str, *box: float, similarity: float = 0.9) -> dict:
 RECORD = {  # invented
     "layout": {"kind": "art window", "similarity": 0.6, "window": [0.1, 0.12, 0.9, 0.52]},
     "border": {"kind": "yellow", "similarity": 0.95, "width": 0.04, "closed": True, "color": "#ffdd44"},
-    "icons": {k: None for k in ("trainer", "leader", "team", "badge", "edition", "delta", "stage", "rarity")}
+    "icons": {k: None for k in ("bar", "trainer", "leader", "team", "badge", "edition", "delta", "stage", "rarity")}
     | {"type": icon("Fire", 0.88, 0.04, 0.94, 0.08), "rule": icon("ex", 0.35, 0.9, 0.95, 0.95, similarity=0.65)},
     "stamps": [icon("Pikachu", 0.6, 0.4, 0.8, 0.5)], "warnings": ["a test"], "era": "sv", "category": "Pokemon",
     "fields": {"name": [0.2, 0.04, 0.5, 0.09], "hp": [0.7, 0.04, 0.86, 0.08], "attacks": [0.08, 0.58, 0.92, 0.8], "stage": [0.04, 0.04, 0.17, 0.07],
@@ -295,7 +295,7 @@ def eyes(page: Page) -> None:
     page.click('.toolbar [data-combo="places"] [data-role="toggle"]')
     page.click('.combo-button__menu:not([hidden]) [data-value="texts"]')
     page.click('.combo-button__menu:not([hidden]) [data-value="icons"]')
-    check("eyes: the toolbar's list does the same and stays open", sorted(state(page, "hidden")) == ["rule", "stage", "stamp", "type"] and page.locator(".combo-button__menu:not([hidden])").count() == 1)
+    check("eyes: the toolbar's list does the same and stays open", sorted(state(page, "hidden")) == ["stage", "stamp", "type"] and page.locator(".combo-button__menu:not([hidden])").count() == 1)
     page.click('.combo-button__menu:not([hidden]) [data-value="icons"]')
     page.keyboard.press("Escape")
     page.keyboard.press("h")

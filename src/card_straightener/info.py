@@ -16,13 +16,14 @@ from typing import Any
 import cv2
 import numpy as np
 
-from . import art, borders, fields, icons, rarity, stamps
+from . import art, bars, borders, fields, icons, rarity, stamps
 from .debug import put_text
 
-COLORS = {"art": (0, 200, 0), "icon": (0, 0, 255), "stamp": (255, 0, 200), "border": (255, 140, 0), "field": (0, 130, 255)}  # BGR, of the drawn places
+COLORS = {"art": (0, 200, 0), "structure": (200, 200, 0), "icon": (0, 0, 255), "stamp": (255, 0, 200), "border": (255, 140, 0), "field": (0, 130, 255)}  # BGR, of the drawn places
 SIDEWAYS = "printed sideways or at an angle (BREAK, LEGEND): the texts are not located, and the art window may be wrong"
 MOVED = 6.0  # px of fields.SIZE; a larger move of the print is checked
 FAR = {"stageBasicneo", "stageBasicecard"}  # recognised by the upper left of the card, but the label is at the right
+STRUCTURE = ("bar", "kind", "rule")  # icons that are parts of the frame
 DRAWN = 600  # px, smallest width of the drawing
 
 
@@ -30,7 +31,7 @@ DRAWN = 600  # px, smallest width of the drawing
 class CardInfo:
     layout: art.CardLayout | None  # None: like no known card
     border: borders.Border | None  # None: no known border, e.g. the art runs to the edge
-    icons: dict[str, icons.Icon]  # type, stage, rule, trainer, leader, team, badge, edition, delta, rarity
+    icons: dict[str, icons.Icon]  # type, stage, rule, trainer, leader, team, badge, edition, delta, rarity, bar, kind (of a Trainer card, where it is printed beside the name)
     stamps: list[stamps.Stamp]
     era: fields.Era | None = None  # of the design; None: not sure, then there are no fields
     fields: dict[str, fields.Field] = field(default_factory=dict)  # where name, HP, attacks … are printed
@@ -68,7 +69,8 @@ def inspect(card: np.ndarray) -> CardInfo:
 
     Flow:
       1. Each part by itself; the era says where the energy type is printed.
-      2. The era also says where exactly the found icons are printed, and where the texts are.
+      2. The bar of Trainer and Energy cards, which also tells the imitations of the first sets.
+      3. The era also says where exactly the found icons are printed, and where the texts are.
     """
     # 1. The parts.
     layout, border, era = art.recognise(card), borders.recognise(card), fields.recognise(card)
@@ -104,8 +106,23 @@ def inspect(card: np.ndarray) -> CardInfo:
         # The stage is compared at a place where these cards have something else.
         return CardInfo(layout, border, {k: i for k, i in found.items() if k != "stage" or i.name == "BREAK"}, stamps.find(card), era, warnings=[SIDEWAYS])
 
-    # 2. The places.
+    # 2. The bar, and the kind beside the name.
     prints = "gym" if era.name == "base" and "leader" in found else era.name
+    if era.category in ("Trainer", "Energy") and (bar := bars.find(card, era.name, era.category)):
+        found["bar"], design = bar
+        if kind_ := bars.beside(card, *bar):
+            found["kind"] = kind_
+        if era.category == "Trainer":
+            found.pop("type", None)  # has none; the letters of a kind in the bar can look like one
+        if design == "Trainer evolutions":  # XY Evolutions and the Gym Badge promos: nearly the frame of Base Set on a card of this era
+            prints = "evolutions"
+            lies = fields.fit(card, replace(era, name="base"))
+            # No known layout has this window: the nearest one begins at the bar, above the name.
+            x, y, w, h = lies.box(fields.EVOLUTIONS_ART)
+            if layout:
+                layout = replace(layout, window=None if lies.similarity < fields.ALIKE else art.refine(card, (x, y, x + w, y + h)))
+
+    # 3. The places.
     for kind, icon in found.items():
         if place := fields.icon_place(prints, kind, icon.name):
             x, y, w, h = (top if top and kind in ("type", "stage") else lies).box(place)
@@ -116,6 +133,8 @@ def inspect(card: np.ndarray) -> CardInfo:
     full = lies.similarity < fields.ALIKE if layout is None else layout.window is None or layout.window[3] > 0.7
     basic = found["stage"].name == "Basic" if "stage" in found else None
     texts = fields.find(card, prints, era.category, basic, full, lies, top)
+    if "kind" in found and "name" in texts and (n := texts["name"]).x < (left := found["kind"].x) < n.x + n.w:
+        texts["name"] = replace(n, w=left - n.x)
     # Full art has no line about the species, and where a rule box is there is no lore.
     without = ({"species"} if full or "rule" in found else set()) | ({"lore"} if "rule" in found else set())
     if "stage" in texts and "stage" in found:  # this label is plain text
@@ -127,7 +146,7 @@ def inspect(card: np.ndarray) -> CardInfo:
         if era.category == "Pokemon" and kind not in found and basic_ and basic_ == evolved:
             texts[kind] = fields.Field(kind, *(top or lies).box(basic_))
     # Printed right after the number, whose place holds both.
-    if symbol := rarity.find(card, era, lies):
+    if symbol := rarity.find(card, replace(era, name=prints) if era.category == "Trainer" else era, lies):
         if symbol.name:
             found["rarity"] = symbol
         else:
@@ -160,8 +179,8 @@ def draw(card: np.ndarray, info: CardInfo) -> np.ndarray:
         box(d, d * w / h, 1 - d, 1 - d * w / h, COLORS["border"], f"{info.border.kind} border")
     for f_ in info.fields.values():
         box(f_.x, f_.y, f_.x + f_.w, f_.y + f_.h, COLORS["field"], f_.name)
-    for icon in info.icons.values():
-        box(icon.x, icon.y, icon.x + icon.w, icon.y + icon.h, COLORS["icon"], icon.name)
+    for kind, icon in info.icons.items():
+        box(icon.x, icon.y, icon.x + icon.w, icon.y + icon.h, COLORS["structure" if kind in STRUCTURE else "icon"], icon.name)
     for i, text in enumerate(info.warnings):
         put_text(out, "warning: " + text.split(":")[0], (4, (i + 1) * round(1.6 * size)), scale=scale, thickness=line)
     for s in info.stamps:

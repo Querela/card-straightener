@@ -42,8 +42,8 @@ LEAST = 20  # cards of a kind, for a clean frame
 ERAS = {"base": "Base", "gym": "Gym", "neo": "Neo", "lc": "Legendary Collection", "ecard": "e-Card", "ex": "EX", "dp": "Diamond & Pearl", "pl": "Platinum",
         "hgss": "HeartGold & SoulSilver", "col": "Call of Legends", "bw": "Black & White", "xy": "XY", "sm": "Sun & Moon", "swsh": "Sword & Shield",
         "sv": "Scarlet & Violet", "me": "Mega Evolution", "pop": "POP and promos", "tk": "Trainer kits", "S": "Sword & Shield (Japanese)", "SV": "Scarlet & Violet (Japanese)"}
-GROUPS = {"stage": "Stages", "type": "Energy types", "rule": "Rule marks", "ability": "Ability labels", "badge": "Badges", "trainer": "Trainer portraits",
-          "trainer-bar": "Trainer bars", "row": "Weakness rows", "regulation": "Regulation marks", "rarity": "Rarity symbols, cut out", "set": "Set codes, cut out", "set-svg": "Set codes, SVG",
+GROUPS = {"stage": "Stages", "type": "Energy types", "rule": "Rule marks", "ability": "Ability labels", "badge": "Badges", "stamp": "Stamps", "trainer": "Trainer portraits",
+          "bar": "Trainer and Energy bars", "row": "Weakness rows", "regulation": "Regulation marks", "rarity": "Rarity symbols, cut out", "set": "Set codes, cut out", "set-svg": "Set codes, SVG",
           "symbol-mixed-svg": "Set symbols, SVG", "symbol-print": "Set symbols, cut out", "vector": "Drawings from the card lists"}
 
 

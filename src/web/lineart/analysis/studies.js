@@ -21,7 +21,7 @@ export const STUDIES = [
 ];
 
 /** The colours of Card layout by kind, as in `KINDS` of skeleton.py. */
-export const LAYOUT_KINDS = [['border', '#8d929b'], ['art', '#2a8049'], ['text', '#3b74d4'], ['small print', '#b3cbf2'], ['icon', '#eda22e'], ['stamp', '#e0609a']];
+export const LAYOUT_KINDS = [['border', '#8d929b'], ['art', '#2a8049'], ['text', '#3b74d4'], ['small print', '#b3cbf2'], ['structure', '#4fb3bf'], ['icon', '#eda22e'], ['stamp', '#e0609a']];
 
 /** @typedef {{mode: string, study: string}} View what the page shows, beside the settings */
 

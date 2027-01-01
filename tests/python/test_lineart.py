@@ -406,19 +406,30 @@ def test_bad_marks():
 
 def test_known_stamps_are_complete():
     names = {n for n, _, _ in stamps.known()}
-    assert len(names) == 22 and "Pikachu" in names
+    assert len(names) == 35 and {"Pikachu", "Pokémon League", "Play! Pokémon", "Winner", "Battle Road", "Prerelease", "Pokémon Center", "EB Games"} <= names
+    assert set(stamps.limits()) == names and all(0.3 < v <= stamps.SURE for v in stamps.limits().values())
     for _, edges, mask in stamps.known():
         assert set(np.unique(mask)) == {0, 1}
         assert mask.shape[0] == pytest.approx(3 * edges.shape[0], abs=1) and mask.shape[1] == pytest.approx(3 * edges.shape[1], abs=1)
 
 
-def test_agreement_is_best_at_the_stamp():
-    edges = next(e for n, e, _ in stamps.known() if n == "Lost Origin")
+@pytest.mark.parametrize("name", ["Lost Origin", "Pokémon League", "World Championships", "Snowflake", "Prerelease"])
+def test_agreement_is_best_at_the_stamp(name):
+    edges = next(e for n, e, _ in stamps.known() if n == name)
     noise = np.random.default_rng(1).uniform(0, 30, (337, 245)).astype(np.float32)
     h, w = edges.shape
     noise[140:140 + h, 150:150 + w][edges > 0] = 0.8 * edges[edges > 0] + 5
     r = stamps.agreement(noise, edges)
     assert np.unravel_index(r.argmax(), r.shape) == (140, 150) and r.max() > 0.95
+
+
+def test_a_stamp_close_to_its_limit_is_also_compared_at_the_other_height():
+    edges = next(e for n, e, _ in stamps.known() if n == "GameStop")
+    seen = [np.zeros((342, 245), np.float32), np.zeros((337, 245), np.float32)]
+    h, w = edges.shape
+    seen[1][150:150 + h, 60:60 + w] = edges
+    assert stamps.best(seen, edges, 0.1)[0] > 0.95  # an empty card agrees 0
+    assert stamps.best(seen, edges, 0.7)[0] == 0
 
 
 def test_plain_cards_have_no_stamp(card):

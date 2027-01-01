@@ -10,6 +10,7 @@ From a photo to a flat card: what each step does, what it needs, and what it han
 | [card-info.md](card-info.md) | what the flat card shows: design, icons, texts, which card it is |
 | [porting.md](porting.md) | how the same code runs in the browser |
 | [lineart-methods.md](lineart-methods.md) | the same kind of map for line art |
+| [modules.md](modules.md) | the map of the code: modules, data files, models and the `lab/` scripts that make them |
 
 The command `card-straightener extract`, the backend of the picker and the picker in the browser all run the same Python code ([pipeline.py](../src/card_straightener/pipeline.py)).
 

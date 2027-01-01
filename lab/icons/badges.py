@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -18,21 +19,24 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from bars import design, printed
 from build import FULL, mark
 from cutouts import FEWEST, MALIE, MOST, SIZE, Group, common, filled, save, trimmed
 
 from card_straightener import icons
+from card_straightener.bars import DESIGNS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "collection"))
 from common import Card, cards, loosened
 from more import ACE_SPEC
 
+SMALL = (245, 337)  # px of the small images
 SAME = 12.0  # typical difference (0..255) between the cards up to which a pixel is the same on all of them
 LIKE = 0.6  # correlation from which a place looks like the sample of a floating mark
 ROOM = 8  # px of SIZE around a floating mark
 STRIKES = ("Single Strike", "Rapid Strike", "Fusion Strike")
 STRIKE_SETS = ("swsh5", "swsh6", "swsh8", "swsh9", "swsh10")
-KINDS = {"badge": (420, 150, 4), "ability": (330, 90, 5), "set": (200, 110, 8), "regulation": (110, 110, 12), "row": (900, 70, 1), "trainer-bar": (600, 60, 2), "rarity": (110, 110, 4)}  # kind: tile width, height, columns
+KINDS = {"badge": (420, 150, 4), "ability": (330, 90, 5), "set": (200, 110, 8), "regulation": (110, 110, 12), "row": (900, 70, 1), "bar": (600, 116, 3), "rarity": (110, 110, 4)}  # kind: tile width, height, columns
 
 Box = tuple[int, int, int, int]
 
@@ -74,12 +78,7 @@ OUTLINES = {
                   (17, 718), (25, 712)],
                  [(372, 707.6), (582.5, 707.6), (574, 711.5), (569, 717), (567.5, 723.5), (569.5, 729), (575, 734.3), (352, 734.3), (347, 730), (345, 724),
                   (348, 718), (356, 712)]],
-    "trainer sm": [[(21, 18.2), (575, 18.2), (582, 24.5), (582, 48), (574.5, 54.8), (21, 54.8), (13.5, 48), (13.5, 24.5)]],
-    "trainer swsh": [[(27, 18.5), (579, 18.5), (584, 20), (586.2, 24), (585.5, 34), (581, 45), (574, 52), (565.5, 55.7), (20, 55.7), (15.5, 52), (14.4, 46),
-                      (15, 37), (18, 28), (22, 21.5)]],
-    "trainer sv": [[(33, 17.9), (580.5, 17.9), (587, 20), (590.2, 26), (589.8, 34), (584, 45.5), (577, 52.5), (567, 56.9), (22.5, 56.9), (15, 52), (12.6, 45.5),
-                    (13, 38), (17.5, 29), (24, 21.5)]],
-}
+} | {name: [d.outline] for name, d in DESIGNS.items()}  # the bars of Trainer and Energy cards, as `info` finds them
 # In a row: where the symbols and numbers of weakness and retreat are, from left to right; cards without a resistance are used.
 CONTENT = {"row sm": [(98, 160), (443, 565)], "row swsh": [(92, 150), (425, 545)], "row sv": [(92, 150), (425, 560)]}
 NAME = (367, 96.5, 520, 109.3)  # px of SIZE, where the Mega banner has the name of the Pokémon
@@ -158,13 +157,38 @@ def sharp_marks() -> list[Mark]:
                 if icon == "BLACK_STAR_PROMO":
                     add("set", "promo star", (124, 766, 162, 803), energy, path)
             if m["card_type"] == "TRAINER" and icon in ("SOLID_CIRCLE", "SOLID_DIAMOND", "SOLID_STAR") and not tags & {"ANCIENT", "FUTURE", "ACE_SPEC"}:
-                name = f"{m.get('subtype', 'ITEM').capitalize()} sv"
-                out.setdefault(("trainer-bar", name), Mark("trainer-bar", name, (0, 8, 600, 66), Group((733, 1024)), "trainer sv")).group.files[file.name].append((path, None))
+                kind = m.get("subtype", "ITEM").capitalize()
+                name = f"Trainer {'Pokémon Tool' if kind == 'Tool' else kind} sv"
+                out.setdefault(("bar", name), Mark("bar", name, around("Trainer sv"), Group((733, 1024)), "Trainer sv")).group.files[file.name].append((path, None))
     return list(out.values())
 
 
+def around(name: str) -> Box:
+    """The place of a bar with room around it."""
+    x0, y0, x1, y1 = (*np.min(DESIGNS[name].outline, axis=0), *np.max(DESIGNS[name].outline, axis=0))
+    return max(0, int(x0) - ROOM), max(0, int(y0) - ROOM), min(SIZE[0], int(x1) + ROOM), int(y1) + ROOM
+
+
+def bar_marks(found: list[Card]) -> list[Mark]:
+    """The bars of Trainer and Energy cards, one per design and printed kind; from the small images where there are too few large ones."""
+    by: dict[tuple[str, str], list[Card]] = defaultdict(list)
+    for c in found:
+        if (name := design(c)) and (c.meta.get("rarity") or "") not in FULL:
+            by[name, printed(c, name)].append(c)
+    out = []
+    for (name, kind), all_ in by.items():
+        large = [c for c in all_ if c.high and c.high.exists()]
+        few = len(large) < 2 * FEWEST
+        category, style = name.split()
+        group = Group(SMALL) if few else Group()
+        for c in all_ if few else large:
+            group.files[c.set["id"]].append((c.low if few else c.high, c))
+        out.append(Mark("bar", " ".join(filter(None, (category, kind, style))), around(name), group, name))
+    return out
+
+
 def old_marks(large: list[Card]) -> list[Mark]:
-    """TAG TEAM, the strikes, which are looked for in the pictures as the metadata does not name them, and rows and bars."""
+    """TAG TEAM, the strikes, which are looked for in the pictures as the metadata does not name them, and rows."""
     tag = Mark("badge", "TAG TEAM", (0, 65, 270, 125), outline="TAG TEAM")
     more = {f"row {s}": Mark("row", s, (0, 695, 600, 750), outline=f"row {s}") for s in ("sm", "swsh", "sv")}
     strikes = {n: Mark("badge", n, (385, 66, 576 if n == "Single Strike" else 583, 135)) for n in STRIKES}
@@ -179,9 +203,6 @@ def old_marks(large: list[Card]) -> list[Mark]:
             continue
         if c.meta["category"] == "Pokemon" and f"row {c.series}" in more and not mark(c) and not c.meta.get("resistances"):
             more[f"row {c.series}"].group.files[c.type].append((c.high, c))
-        if c.meta["category"] == "Trainer" and c.series in ("sm", "swsh") and (kind := c.meta.get("trainerType")):
-            more.setdefault(f"{kind} {c.series}", Mark("trainer-bar", f"{kind} {c.series}", (0, 8, 600, 66), outline=f"trainer {c.series}")).group.files[
-                c.set["id"]].append((c.high, c))
     league = Mark("badge", "Pokémon League", (455, 630, 566, 750), outline="Pokémon League")  # some energy cards of Black & White are shown with the stamp
     for c in large:
         if c.set["id"] == "bw1" and c.meta["category"] == "Energy" and c.number in ("107", "108", "109", "110", "111"):
@@ -291,8 +312,12 @@ def outlined(m: Mark | Floating, img: np.ndarray, differs: np.ndarray) -> np.nda
 def main() -> None:
     cv2.setNumThreads(1)
     kinds = sys.argv[1:] or list(KINDS)
-    large = [c for c in cards() if c.lang == "en" and c.high and c.high.exists()]
-    marks: list[Mark | Floating] = [m for m in (*sharp_marks(), *(old_marks(large) if {"badge", "row", "trainer-bar", "rarity"} & set(kinds) else ()), *FLOATING) if m.kind in kinds]
+    english = [c for c in cards() if c.lang == "en"]
+    large = [c for c in english if c.high and c.high.exists()]
+    marks: list[Mark | Floating] = [m for m in (*sharp_marks(), *(old_marks(large) if {"badge", "row", "rarity"} & set(kinds) else ()), *FLOATING) if m.kind in kinds]
+    if "bar" in kinds:
+        there = {m.name for m in marks if m.kind == "bar"}  # from the sharper images
+        marks += [m for m in bar_marks(english) if m.name not in there]
 
     def one(m: Mark | Floating) -> np.ndarray | None:
         got = gathered(m, large) if isinstance(m, Floating) else common(m.group, m.box, typical=m.kind != "badge" or m.name in STRIKES or m.name.startswith("ACE SPEC"))

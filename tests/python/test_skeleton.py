@@ -22,7 +22,7 @@ def info(window=(0.1, 0.1, 0.9, 0.5), **changes) -> CardInfo:
     parts = {"layout": CardLayout(window, np.zeros((2, 2)), 0.7), "border": Border("silver", 0.04, 1.0, (190, 180, 170)),
              "icons": {"type": Icon("Fire", 0.86, 0.04, 0.08, 0.05, 0.9)}, "stamps": [Stamp("Logo", 0.6, 0.35, 0.3, 0.1, np.ones((4, 4), np.uint8), 0.8)],
              "era": Era("sv", "Pokemon", 0.1), "fields": {"name": Field("name", 0.1, 0.05, 0.4, 0.04), "hp": Field("hp", 0.6, 0.05, 0.2, 0.04),
-                                                         "attacks": Field("attacks", 0.1, 0.6, 0.8, 0.2), "set": Field("set", 0.1, 0.95, 0.01, 0.01)}}
+                                                         "attacks": Field("attacks", 0.1, 0.6, 0.8, 0.2), "rule": Field("rule", 0.3, 0.85, 0.6, 0.06), "set": Field("set", 0.1, 0.95, 0.01, 0.01)}}
     return CardInfo(**{**parts, **changes})
 
 
@@ -37,16 +37,21 @@ def at(picture: np.ndarray, x: float, y: float) -> list[int]:
 
 def test_every_box_becomes_an_area_of_its_kind():
     s = sk.skeleton(info(), RATIO)
-    assert {a.name: a.kind for a in s.areas} == {"border": "border", "card": "card", "art": "art", "name": "text", "HP": "text", "attacks": "text", "set": "small print", "type": "icon", "stamp": "stamp"}
+    assert {a.name: a.kind for a in s.areas} == {"border": "border", "card": "card", "art": "art", "name": "text", "HP": "text", "attacks": "text", "rule": "structure", "set": "small print", "type": "icon", "stamp": "stamp"}
     found = boxes(info().record(), RATIO)
     assert next(a for a in s.areas if a.name == "attacks").box == found["text:attacks"]
     assert next(a for a in s.areas if a.name == "card").box == found["border"]
     plain = sk.picture(s, names=False)
     assert plain.shape == (sk.HEIGHT, round(sk.HEIGHT * RATIO), 3)
     # The stamp lies on the art.
-    for kind, x, y in (("border", 0.01, 0.5), ("card", 0.5, 0.55), ("art", 0.3, 0.3), ("text", 0.5, 0.7), ("icon", 0.9, 0.06), ("stamp", 0.7, 0.4)):
+    for kind, x, y in (("border", 0.01, 0.5), ("card", 0.5, 0.55), ("art", 0.3, 0.3), ("text", 0.5, 0.7), ("structure", 0.4, 0.88), ("icon", 0.9, 0.06), ("stamp", 0.7, 0.4)):
         assert at(plain, x, y) == rgb(kind), kind
     assert len(np.unique(plain.reshape(-1, 3), axis=0)) == len(sk.KINDS)
+
+
+def test_the_bar_and_the_rule_box_are_structure():
+    trainer = info(icons={"bar": Icon("Trainer, Item", 0.03, 0.02, 0.94, 0.05, 0.9), "rule": Icon("ex", 0.3, 0.85, 0.6, 0.06, 0.9)}, fields={}, stamps=[])
+    assert [a.kind for a in sk.skeleton(trainer, RATIO).areas if a.name in ("bar", "rule")] == ["structure"] * 2
 
 
 def test_names_lie_on_their_own_area():
@@ -83,7 +88,7 @@ def test_full_art_an_art_set_by_hand_and_an_unknown_card():
 
 def test_hidden_kinds_are_left_out():
     s = sk.skeleton(info(), RATIO, hidden=("stamp", "border"))
-    assert {a.kind for a in s.areas} == {"card", "art", "text", "small print", "icon"}
+    assert {a.kind for a in s.areas} == {"card", "art", "text", "small print", "structure", "icon"}
     plain = sk.picture(s, names=False)
     assert at(plain, 0.01, 0.5) == rgb("card") and at(plain, 0.7, 0.4) == rgb("art")
     x, y, _ = next(a for a in s.areas if a.name == "art").label
@@ -96,6 +101,6 @@ def test_svg():
     for names in (True, False):
         root = ET.fromstring(sk.svg(s, names))
         rects = root.findall("{*}rect")
-        assert [r.get("id") for r in rects] == [a.name for a in s.areas] and len(rects) == 9
+        assert [r.get("id") for r in rects] == [a.name for a in s.areas] and len(rects) == 10
         assert {t.text for t in root.findall("{*}text")} == ({a.name for a in s.areas if a.label} if names else set())
     assert root.get("viewBox") == f"0 0 {s.size[0]} {s.size[1]}"

@@ -72,6 +72,30 @@ def test_rows_of_text_are_told_from_a_pattern():
     assert 195 < top < 215 and 240 < bottom < 252
 
 
+def test_a_short_last_line_belongs_to_a_long_text():
+    """Its few letters have little ink beside the lines above it, but it is no speck."""
+    part = np.full((220, 490, 3), 200, np.uint8)
+    for y in range(20, 161, 20):
+        put_text(part, "Once during each player's turn, that player may draw a card into", (6, y), scale=0.45, thickness=1)
+    for i, letter in enumerate("hand"):  # apart, as in print
+        put_text(part, letter, (6 + 13 * i, 185), scale=0.45, thickness=1)
+    cv2.circle(part, (300, 200), 3, (60, 60, 60), -1)  # a speck
+    gray = cv2.cvtColor(part, cv2.COLOR_BGR2GRAY)
+    bottom = [fields._narrowed(gray, fields.GAPS["text"], short=short)[3] for short in (False, True)]
+    assert bottom[0] < 175 and 184 <= bottom[1] < 197
+
+
+@pytest.mark.parametrize("era", ["bw", "swsh"])
+def test_the_header_above_the_text_is_not_part_of_it(era):
+    """The last line of the header of a Pokémon Tool runs into the place from above."""
+    card = np.full((825, 600, 3), 200, np.uint8)
+    x0, y0, _, _ = fields.PLACES[era, "Trainer"]["text"]
+    put_text(card, "Attach a Pokemon Tool to one of your Pokemon", (x0 + 10, y0 + 5), scale=0.45, thickness=1)
+    for y in (70, 92):
+        put_text(card, "The Pokemon this card is attached to has no", (x0 + 10, y0 + y), scale=0.45, thickness=1)
+    assert y0 + 45 < fields.find(card, era, "Trainer")["text"].y * 825 < y0 + 65
+
+
 def test_a_curve_at_the_edge_of_the_place_is_not_part_of_the_hp():
     card = np.full((825, 600, 3), 200, np.uint8)
     x0, y0, x1, y1 = fields.PLACES["ex", "Pokemon"]["hp"]

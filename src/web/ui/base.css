@@ -23,6 +23,7 @@
 
   /* what was found on a card: also read by the canvas (info/stage.js) */
   --info-card: #4caf50;
+  --info-structure: #26d0ce;
   --info-icons: #ff5a5a;
   --info-texts: #ffb300;
 
