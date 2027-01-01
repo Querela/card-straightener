@@ -1,8 +1,9 @@
-// The home screen: a card for each app. The cards are plain links in index.html; only About, the QR code, the update message and what waits in the library need a script.
+// The home screen: a card for each app. The cards are plain links in index.html; only what an app can do, About, the QR code, the update message and what waits in the library need a script.
 import { $, createDialog } from '../ui/components.js';
 import { mountAbout, openAbout } from '../lib/about.js';
 import { libraryWaiting } from '../lib/library.js';
 import { offerUpdates } from '../lib/update.js';
+import { mountFeatures } from './features-panel.js';
 import { openShareAddress } from './share-address.js';
 
 /** @type {any} */ let about = null;
@@ -18,6 +19,7 @@ async function showWaiting() {
 showWaiting();
 addEventListener('pageshow', (e) => { if (e.persisted) showWaiting(); }); // back from an app
 
+mountFeatures($(document, '.home__apps'));
 offerUpdates($(document, '[data-role="toasts"]'));
 const loaded = mountAbout($(document, '[data-role="about"]')).then((a) => { about = a; settled = true; });
 

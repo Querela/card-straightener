@@ -404,7 +404,7 @@ src/web/                 web apps: home screen (index.html), corner picker (pick
   ui/                    the look and the controls of all apps: base.css, components.css, components.js, icons.js, stage.js (movable picture), measure.js (measuring tools), presets.js (window with the named settings), handover.js (between apps and library)
   gallery/               components.html, for developers: the layout of an app and every shared component to try out (in the build, but not linked and not offline)
   lib/                   shared and pure: geometry, bend, warp, bleed, measure, keyhints, minimap, wheel, storage (bridge client), records (saved JSON), presets (named settings), palettes (own pens), library (kept pictures), tags and tag-words (their tags), maker (what made a picture), backup and zip (its backup file), share (shared files), update, about, qr (QR code encoder)
-  home/                  the home screen: a card for each app, and the QR code of the address
+  home/                  the home screen: a card for each app, what each can do (features: texts and drawings, features-panel), and the QR code of the address
   picker/                the picker: app (composition), ui, viewer, layers, picker (model), detection (source, models)
   detect/                detection in the browser: worker, client, engine (Pyodide + onnxruntime-web), offline (cache), models (dialog), setup (which models are set up, for the backup)
   bleed/                 the print bleed page: app (composition), settings (model), panel, icons

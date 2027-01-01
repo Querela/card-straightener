@@ -1,5 +1,5 @@
-"""Browser check of the QR code on the home screen (src/web/index.html, plan 38): the code in a screenshot is read
-like a phone would, and must hold the address that the page is opened at.
+"""Browser check of the home screen (src/web/index.html): what the apps can do (plan 56), and the QR code (plan 38). The
+code in a screenshot is read like a phone would, and must hold the address that the page is opened at.
 
 With the backend (card-straightener webapp on a free port) and with a static server; another domain is simulated by a
 browser that resolves every example.org name to this computer.
@@ -137,6 +137,69 @@ def layout(page: Page, shots: Path | None) -> None:
         page.keyboard.press("Escape")
 
 
+TILES = "() => [...document.querySelectorAll('.app-tile')].map((t) => { const r = t.getBoundingClientRect(); return [r.left, r.width, r.height].map(Math.round); })"
+PANEL = """() => { const b = document.querySelector('[data-features][aria-expanded="true"]').getBoundingClientRect(), e = document.querySelector('.features'), p = e.getBoundingClientRect();
+  const tip = p.left + e.clientLeft + parseFloat(getComputedStyle(e, '::before').left), tile = e.previousElementSibling.getBoundingClientRect();
+  return { below: p.top >= b.bottom, gap: p.top - tile.bottom, off: tip - (b.left + b.width / 2), middle: tip - (p.left + p.width / 2), button: b.top >= 0 && b.bottom <= innerHeight,
+    bottom: innerHeight - p.bottom, wide: p.width, sideways: document.documentElement.scrollWidth > innerWidth }; }"""
+SETTLED = "() => new Promise((done) => { let last = -1, same = 0; const step = () => { same = scrollY === last ? same + 1 : 0; last = scrollY; if (same > 8) done(true); else requestAnimationFrame(step); }; step(); })"
+
+
+def features(page: Page, url: str, shots: Path | None) -> None:
+    """The panel with what an app can do: its place, one at a time, keyboard, and the tiles around it."""
+    page.goto(url)
+    button, panel = (lambda app: page.locator(f'[data-features="{app}"]')), page.locator(".features")
+    apps = [b.get_attribute("data-features") for b in page.locator("[data-features]").all()]
+    for name, width, height in (("wide", 1280, 800), ("between", 1000, 800), ("narrow", 860, 800), ("phone", 390, 800)):
+        page.set_viewport_size({"width": width, "height": height})
+        covered = page.evaluate("""() => [...document.querySelectorAll('.app-tile')].filter((t) => { const r = document.createRange(); r.selectNodeContents(t.querySelector('.app-card__needs'));
+          const a = r.getBoundingClientRect(), b = t.querySelector('button').getBoundingClientRect(); return a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom; }).length""")
+        check(f"{name}: no button covers the text", covered == 0, str(covered))
+        before = page.evaluate(TILES)
+        for app in apps:
+            button(app).click()
+            page.evaluate(SETTLED)
+            p = page.evaluate(PANEL)
+            good = panel.count() == 1 and p["below"] and abs(p["gap"] - (12 if name == "phone" else 18)) < 1 and p["button"] and not p["sideways"]
+            check(f"{name}, {app}: the panel is below its row, and the button stays in sight", good, str(p))
+            check(f"{name}, {app}: the arrow is {'in the middle' if name == 'phone' else 'below the button'}", abs(p["middle" if name == "phone" else "off"]) < 1.5, str(p))
+            check(f"{name}, {app}: the tiles keep their places and sizes", page.evaluate(TILES) == before)
+            if shots:
+                page.screenshot(path=shots / f"features-{app}-{name}.png", full_page=True)
+        check(f"{name}: the panel fits into the window" if name == "wide" else f"{name}: the last panel is open", name != "wide" or p["bottom"] >= 0, str(p))
+        button(apps[-1]).click()
+        check(f"{name}: a second click closes it", panel.count() == 0)
+
+    page.set_viewport_size({"width": 1280, "height": 800})
+    button("lineart").focus()
+    page.keyboard.press("Enter")
+    check("features: the keyboard opens it, and the page stays", panel.count() == 1 and page.url == url)
+    page.keyboard.press("Tab")
+    check("features: Tab goes on into the panel", page.evaluate("() => document.activeElement.matches('.features__close')"))
+    page.keyboard.press("Escape")
+    check("features: Esc closes, and the focus is back on the button", panel.count() == 0 and page.evaluate("() => document.activeElement.dataset.features") == "lineart")
+    button("info").click()
+    page.locator(".features__close").click()
+    check("features: ✕ closes", panel.count() == 0 and button("info").get_attribute("aria-expanded") == "false")
+    button("lineart").click()
+    page.keyboard.press("Tab")
+    page.click(BUTTON)
+    page.keyboard.press("Escape")
+    check("features: Esc in a dialog closes only the dialog", page.locator(DIALOG).count() == 0 and panel.count() == 1)
+
+    # on a page of its own: without a backend the apps log that they found none
+    other = page.context.browser.new_page()
+    other.goto(url)
+    other.click('[data-features="lineart"]')
+    other.click(".features__open")
+    other.wait_for_url("**/lineart.html")
+    other.goto(url)
+    other.click('.app-card[href="bleed.html"]')
+    other.wait_for_url("**/bleed.html")
+    other.close()
+    check("features: the panel and the tile open the app", True)
+
+
 def wake_lock(page: Page) -> None:
     """The screen stays on while the dialog is open (the browser's part is replaced by a counter)."""
     page.evaluate("""() => { window.locks = []; Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request: async (kind) => {
@@ -184,6 +247,8 @@ def main() -> int:
             built = page.request.get(static + "about.json").ok  # only with E2E_WEB_ROOT=dist/web
             shows(page, "static server", "https://querela.github.io/card-straightener/" if built else static, "public site" if built else "only works on this computer")
             page.keyboard.press("Escape")
+            features(page, static, args.shots)
+            page.goto(static)
             if not built:  # the build has no modules of its own to import
                 lengths(page)
         finally:

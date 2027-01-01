@@ -73,86 +73,104 @@
     <p class="home__question">What do you want to do with your card?</p>
   </header>
 
-  <!-- One card per app: the names and icons are those of APPS in ui/components.js (checked by a test). -->
+  <!-- One card per app: the names and icons are those of APPS in ui/components.js (checked by a test).
+       What the button below opens is in home/features.js. -->
   <main class="home__apps">
-    <a class="app-card" href="picker.html">
-      <span class="app-card__picture" aria-hidden="true">
-        <span class="app-card__photo"><svg class="app-card__tilted" viewBox="0 0 63 88"><use href="#home-card"/></svg></span>
-        <span class="app-card__arrow">→</span>
-        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
-      </span>
-      <span class="app-card__text">
-        <strong class="app-card__name"><img class="app-card__icon" src="favicon.svg" alt="" width="28" height="28">Corner picker</strong>
-        <span>Mark the edges of a card in a photo, or let them be detected, and save it straight and flat.</span>
-        <small class="app-card__needs">Starts with a photo</small>
-      </span>
-    </a>
-    <a class="app-card" href="bleed.html">
-      <span class="app-card__picture" aria-hidden="true">
-        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
-        <span class="app-card__arrow">→</span>
-        <svg class="app-card__card app-card__card--bleed" viewBox="-3.2 -3.2 69.4 94.4"><use href="#home-bleed"/></svg>
-      </span>
-      <span class="app-card__text">
-        <strong class="app-card__name"><img class="app-card__icon" src="favicon-bleed.svg" alt="" width="28" height="28">Print bleed</strong>
-        <span>Square the rounded corners of a flat card and add a margin around it, ready for a print shop.</span>
-        <small class="app-card__needs">Starts with a flat card</small>
-      </span>
-    </a>
-    <a class="app-card" href="lineart.html">
-      <span class="app-card__picture" aria-hidden="true">
-        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
-        <span class="app-card__arrow">→</span>
-        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-lines"/></svg>
-      </span>
-      <span class="app-card__text">
-        <strong class="app-card__name"><img class="app-card__icon" src="favicon-lineart.svg" alt="" width="28" height="28">Line art</strong>
-        <span>Turn a flat card into a black-and-white drawing to print and colour in, also by numbers.</span>
-        <small class="app-card__needs">Starts with a flat card</small>
-      </span>
-    </a>
-    <a class="app-card" href="info.html">
-      <span class="app-card__picture" aria-hidden="true">
-        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
-        <span class="app-card__arrow">→</span>
-        <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-info"/></svg>
-      </span>
-      <span class="app-card__text">
-        <strong class="app-card__name"><img class="app-card__icon" src="favicon-info.svg" alt="" width="28" height="28">Card info</strong>
-        <span>See what a card shows and where: era, type, stage, border, stamps, the art window and the texts.</span>
-        <small class="app-card__needs">Starts with a flat card</small>
-      </span>
-    </a>
+    <div class="app-tile">
+      <a class="app-card" href="picker.html">
+        <span class="app-card__picture" aria-hidden="true">
+          <span class="app-card__photo"><svg class="app-card__tilted" viewBox="0 0 63 88"><use href="#home-card"/></svg></span>
+          <span class="app-card__arrow">→</span>
+          <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+        </span>
+        <span class="app-card__text">
+          <strong class="app-card__name"><img class="app-card__icon" src="favicon.svg" alt="" width="28" height="28">Corner picker</strong>
+          <span>Mark the edges of a card in a photo, or let them be detected, and save it straight and flat.</span>
+          <small class="app-card__needs">Starts with a photo</small>
+        </span>
+      </a>
+      <button type="button" class="app-tile__more" data-features="picker" aria-expanded="false" aria-label="What it can do: Corner picker">What it can do</button>
+    </div>
+    <div class="app-tile">
+      <a class="app-card" href="bleed.html">
+        <span class="app-card__picture" aria-hidden="true">
+          <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+          <span class="app-card__arrow">→</span>
+          <svg class="app-card__card app-card__card--bleed" viewBox="-3.2 -3.2 69.4 94.4"><use href="#home-bleed"/></svg>
+        </span>
+        <span class="app-card__text">
+          <strong class="app-card__name"><img class="app-card__icon" src="favicon-bleed.svg" alt="" width="28" height="28">Print bleed</strong>
+          <span>Square the rounded corners of a flat card and add a margin around it, ready for a print shop.</span>
+          <small class="app-card__needs">Starts with a flat card</small>
+        </span>
+      </a>
+      <button type="button" class="app-tile__more" data-features="bleed" aria-expanded="false" aria-label="What it can do: Print bleed">What it can do</button>
+    </div>
+    <div class="app-tile">
+      <a class="app-card" href="lineart.html">
+        <span class="app-card__picture" aria-hidden="true">
+          <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+          <span class="app-card__arrow">→</span>
+          <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-lines"/></svg>
+        </span>
+        <span class="app-card__text">
+          <strong class="app-card__name"><img class="app-card__icon" src="favicon-lineart.svg" alt="" width="28" height="28">Line art</strong>
+          <span>Turn a flat card into a drawing to colour in, or study its colours, light and composition.</span>
+          <small class="app-card__needs">Starts with a flat card</small>
+        </span>
+      </a>
+      <button type="button" class="app-tile__more" data-features="lineart" aria-expanded="false" aria-label="What it can do: Line art">What it can do</button>
+    </div>
+    <div class="app-tile">
+      <a class="app-card" href="info.html">
+        <span class="app-card__picture" aria-hidden="true">
+          <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-card"/></svg>
+          <span class="app-card__arrow">→</span>
+          <svg class="app-card__card" viewBox="0 0 63 88"><use href="#home-info"/></svg>
+        </span>
+        <span class="app-card__text">
+          <strong class="app-card__name"><img class="app-card__icon" src="favicon-info.svg" alt="" width="28" height="28">Card info</strong>
+          <span>Find out which card it is and what it shows: era, type, border, stamps, art and texts.</span>
+          <small class="app-card__needs">Starts with a flat card</small>
+        </span>
+      </a>
+      <button type="button" class="app-tile__more" data-features="info" aria-expanded="false" aria-label="What it can do: Card info">What it can do</button>
+    </div>
 
     <!-- Not an app, but the place between them. Always the last one: it fills its row. -->
-    <a class="app-card home-library" href="library.html">
-      <span class="app-card__picture" aria-hidden="true">
-        <svg class="home-library__tree" viewBox="8 0 362 170">
-          <path class="home-library__lines" d="M116 85H132M132 85V43H148M144 39l4 4-4 4M132 85V127H148M144 123l4 4-4 4M214 43H238M234 39l4 4-4 4M214 127H238M234 123l4 4-4 4"/>
-          <g transform="translate(62 85) scale(1.05)"><rect x="-48" y="-38" width="96" height="76" rx="4" fill="#6b5a48"/><g transform="translate(-22 -1) rotate(-9) scale(0.636) translate(-31.5 -44)"><use href="#home-card"/></g><g transform="translate(23 2) rotate(7) scale(0.636) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g></g>
-          <g transform="translate(181 43) scale(0.818) translate(-31.5 -44)"><use href="#home-card"/></g>
-          <g transform="translate(181 127) scale(0.818) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g>
-          <g transform="translate(273 43) scale(0.773) translate(-31.5 -44)"><use href="#home-bleed"/></g>
-          <g transform="translate(341 43) scale(0.818) translate(-31.5 -44)"><use href="#home-lines"/></g>
-          <g transform="translate(273 127) scale(0.818) translate(-31.5 -44)" class="home-library__second"><use href="#home-info"/></g>
-        </svg>
-        <svg class="home-library__tree home-library__tree--phone" viewBox="0 0 126 160">
-          <path class="home-library__lines" d="M63 56V64M34 72V64H92V72M31 69l3 3 3-3M89 69l3 3 3-3M34 114V120M31 117l3 3 3-3M92 114V120M89 117l3 3 3-3"/>
-          <g transform="translate(63 28) scale(0.72)"><rect x="-48" y="-38" width="96" height="76" rx="4" fill="#6b5a48"/><g transform="translate(-22 -1) rotate(-9) scale(0.636) translate(-31.5 -44)"><use href="#home-card"/></g><g transform="translate(23 2) rotate(7) scale(0.636) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g></g>
-          <g transform="translate(34 93) scale(0.432) translate(-31.5 -44)"><use href="#home-card"/></g>
-          <g transform="translate(92 93) scale(0.432) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g>
-          <g transform="translate(19 140) scale(0.398) translate(-31.5 -44)"><use href="#home-bleed"/></g>
-          <g transform="translate(49 140) scale(0.420) translate(-31.5 -44)"><use href="#home-lines"/></g>
-          <g transform="translate(92 140) scale(0.420) translate(-31.5 -44)" class="home-library__second"><use href="#home-info"/></g>
-        </svg>
-      </span>
-      <span class="app-card__text">
-        <strong class="app-card__name"><img class="app-card__icon" src="favicon-library.svg" alt="" width="28" height="28">Library</strong>
-        <span>Keep photos in this browser with everything you make from them, and open them in the apps.</span>
-        <small class="app-card__needs" data-role="library">Starts with photos or flat cards</small>
-      </span>
-    </a>
+    <div class="app-tile home-library">
+      <a class="app-card" href="library.html">
+        <span class="app-card__picture" aria-hidden="true">
+          <svg class="home-library__tree" viewBox="8 0 362 170">
+            <path class="home-library__lines" d="M116 85H132M132 85V43H148M144 39l4 4-4 4M132 85V127H148M144 123l4 4-4 4M214 43H238M234 39l4 4-4 4M214 127H238M234 123l4 4-4 4"/>
+            <g transform="translate(62 85) scale(1.05)"><rect x="-48" y="-38" width="96" height="76" rx="4" fill="#6b5a48"/><g transform="translate(-22 -1) rotate(-9) scale(0.636) translate(-31.5 -44)"><use href="#home-card"/></g><g transform="translate(23 2) rotate(7) scale(0.636) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g></g>
+            <g transform="translate(181 43) scale(0.818) translate(-31.5 -44)"><use href="#home-card"/></g>
+            <g transform="translate(181 127) scale(0.818) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g>
+            <g transform="translate(273 43) scale(0.773) translate(-31.5 -44)"><use href="#home-bleed"/></g>
+            <g transform="translate(341 43) scale(0.818) translate(-31.5 -44)"><use href="#home-lines"/></g>
+            <g transform="translate(273 127) scale(0.818) translate(-31.5 -44)" class="home-library__second"><use href="#home-info"/></g>
+          </svg>
+          <svg class="home-library__tree home-library__tree--phone" viewBox="0 0 126 160">
+            <path class="home-library__lines" d="M63 56V64M34 72V64H92V72M31 69l3 3 3-3M89 69l3 3 3-3M34 114V120M31 117l3 3 3-3M92 114V120M89 117l3 3 3-3"/>
+            <g transform="translate(63 28) scale(0.72)"><rect x="-48" y="-38" width="96" height="76" rx="4" fill="#6b5a48"/><g transform="translate(-22 -1) rotate(-9) scale(0.636) translate(-31.5 -44)"><use href="#home-card"/></g><g transform="translate(23 2) rotate(7) scale(0.636) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g></g>
+            <g transform="translate(34 93) scale(0.432) translate(-31.5 -44)"><use href="#home-card"/></g>
+            <g transform="translate(92 93) scale(0.432) translate(-31.5 -44)" class="home-library__second"><use href="#home-card"/></g>
+            <g transform="translate(19 140) scale(0.398) translate(-31.5 -44)"><use href="#home-bleed"/></g>
+            <g transform="translate(49 140) scale(0.420) translate(-31.5 -44)"><use href="#home-lines"/></g>
+            <g transform="translate(92 140) scale(0.420) translate(-31.5 -44)" class="home-library__second"><use href="#home-info"/></g>
+          </svg>
+        </span>
+        <span class="app-card__text">
+          <strong class="app-card__name"><img class="app-card__icon" src="favicon-library.svg" alt="" width="28" height="28">Library</strong>
+          <span>Keep photos in this browser with everything you make from them, and open them in the apps.</span>
+          <small class="app-card__needs" data-role="library">Starts with photos or flat cards</small>
+        </span>
+      </a>
+      <button type="button" class="app-tile__more" data-features="library" aria-expanded="false" aria-label="What it can do: Library">What it can do</button>
+    </div>
   </main>
+
+  <p class="home__all"><strong>In every app:</strong> measuring, undo, your settings as presets, and saved work to continue later. Installed on your device, the apps also work offline.</p>
 
   <footer class="home__footer">
     <div class="home__build">

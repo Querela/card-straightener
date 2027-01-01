@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPS as LISTED, LIBRARY } from '../../src/web/ui/components.js';
+import { FEATURES } from '../../src/web/home/features.js';
 import { MEASURE_KEYS } from '../../src/web/ui/measure.js';
 
 const WEB = fileURLToPath(new URL('../../src/web', import.meta.url));
@@ -105,9 +106,22 @@ test('structure: the home screen forwards old links of the picker, and shared pi
 test('structure: the home screen has a card for every app of the switcher', () => {
   const html = readFileSync(join(WEB, 'index.html'), 'utf8');
   const cards = [...html.matchAll(/<a class="app-card" href="([^"]+)">.*?src="([^"]+)"[^>]*>([^<]+)</gs)].map((m) => m.slice(1));
-  assert.deepEqual(cards, LISTED.map((a) => [a.page, a.icon, a.name]));
-  const library = /<a class="app-card home-library" href="([^"]+)">.*?src="([^"]+)"[^>]*>([^<]+)<.*?<\/a>\s*<\/main>/s.exec(html); // the last one: it fills the row
-  assert.deepEqual(library?.slice(1), [LIBRARY.page, LIBRARY.icon, LIBRARY.name]);
+  assert.deepEqual(cards, [...LISTED, LIBRARY].map((a) => [a.page, a.icon, a.name]));
+  assert.match(html, /<div class="app-tile home-library">(?:(?!<div).)*<\/div>\s*<\/main>/s); // the last one: it fills the row
+});
+
+test('structure: the home screen tells what every app can do', () => {
+  const html = readFileSync(join(WEB, 'index.html'), 'utf8'), apps = [...LISTED, LIBRARY];
+  const buttons = [...html.matchAll(/data-features="(\w+)"[^>]*aria-label="What it can do: ([^"]+)"/g)].map((m) => m.slice(1));
+  assert.deepEqual(buttons, apps.map((a) => [a.id, a.name]));
+  assert.deepEqual(Object.keys(FEATURES), apps.map((a) => a.id));
+  for (const [id, { results, goodFor, also }] of Object.entries(FEATURES)) {
+    assert.ok(results.length >= 3 && goodFor.length >= 2 && also.length >= 2, id);
+    for (const [name, note, drawing] of results) {
+      assert.ok(name && note && name.length <= 30 && note.length <= 45, `${id}: ${name}`); // about two lines below the picture
+      for (const [, used] of drawing.matchAll(/(?:href="|url\()#([\w-]+)/g)) assert.ok(`${html}${drawing}`.includes(`id="${used}"`), `${id}: ${name} uses #${used}`);
+    }
+  }
 });
 
 test('structure: every custom property that the styles use is defined', () => {
