@@ -43,6 +43,8 @@ import json
 import sys
 from pathlib import Path
 
+import few_threads  # before NumPy
+
 import cv2
 import numpy as np
 
@@ -266,6 +268,7 @@ def main() -> int:
                    help="links JSONL; official scans are left out of the occlusion score")
     p.add_argument("--recall", action="store_true", help="print the candidate recall per annotated card")
     p.add_argument("--recall-images", type=Path, help="write <photo>_recall.jpg (found, reference, best candidate) here")
+    few_threads.add_option(p)
     args = p.parse_args()
 
     # 1. What to run: the scenes and photos with ground truth, for the occlusion score also other photos.

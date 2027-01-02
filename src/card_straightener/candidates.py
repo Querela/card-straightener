@@ -39,7 +39,7 @@ import numpy as np
 
 from . import CARD_RATIO
 from .geometry import (_cross3, angle_diff, corner_angles, default_focal, estimate_focal_and_ratio, intersect, is_convex,
-                       line_through, order_corners, quad_area, quad_from_lines, ratio_deviation, sides)
+                       line_through, order_corners, overlap, quad_area, quad_from_lines, ratio_deviation, sides)
 from .signals import EDGE_UNIT, MajorLine, Signals
 
 DEPTH_STEP = 0.12  # relative depth step across a side that counts as full support
@@ -504,12 +504,6 @@ def contains(outer: np.ndarray, inner: np.ndarray, tol: float) -> bool:
 def side_angles(quad: np.ndarray) -> np.ndarray:
     d = np.roll(quad, -1, axis=0) - quad
     return np.degrees(np.arctan2(d[:, 1], d[:, 0])) % 180.0
-
-
-def overlap(inner: np.ndarray, outer: np.ndarray) -> float:
-    """Fraction of `inner`'s area that lies inside `outer` (both convex)."""
-    area, _ = cv2.intersectConvexConvex(inner.astype(np.float32), outer.astype(np.float32))
-    return float(area) / max(quad_area(inner), 1e-9)
 
 
 def landscape(quad: np.ndarray) -> bool:

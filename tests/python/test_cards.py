@@ -12,7 +12,8 @@ import pytest
 
 from card_straightener.candidates import Candidate
 from card_straightener.candidates import generate_candidates
-from card_straightener.cards import find_cards, masked_candidates, overlap, primary_card
+from card_straightener.cards import find_cards, masked_candidates, primary_card
+from card_straightener.geometry import overlap
 from card_straightener.signals import compute_signals
 from card_straightener.imageio import from_pixels
 from card_straightener.pipeline import Options, process_image

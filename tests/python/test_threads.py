@@ -11,6 +11,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 
 from card_straightener.lineart import Lineart, LineartOptions
 from card_straightener.pipeline import Options, process
@@ -49,3 +50,17 @@ def test_one_and_several_threads_give_the_same_result(tmp_path):
 
 if __name__ == "__main__":  # as `results` starts it
     work(sys.argv[1])
+
+
+@pytest.mark.parametrize("given, options, threads", [
+    (None, [], "1"),
+    (None, ["--threads", "default"], "None"),
+    (None, ["--threads=3"], "3"),
+    ("4", [], "4"),  # set by the user or by the test runner
+])
+def test_scripts_use_one_thread_unless_told_otherwise(given, options, threads):
+    env = {k: v for k, v in os.environ.items() if k != "OPENBLAS_NUM_THREADS"} | ({"OPENBLAS_NUM_THREADS": given} if given else {})
+    code = "import os, few_threads; print(os.environ.get(few_threads.NAME))"
+    scripts = Path(__file__).resolve().parents[2] / "scripts"
+    done = subprocess.run([sys.executable, "-c", code, *options], env=env, cwd=scripts, capture_output=True, text=True, check=True)
+    assert done.stdout.strip() == threads

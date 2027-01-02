@@ -77,6 +77,8 @@ uv run card-straightener feedback add examples/image09.jpg bad --corners 238,76 
 uv run card-straightener synth --links examples/links.jsonl -n 4 -o out/synthetic
 ```
 
+`regression.py`, `outline_ways.py`, `benchmark.py`, `cards.py` and `ablation.py` use one thread for OpenBLAS (`scripts/few_threads.py`): the same results with a fifth of the processor time. For a complete check, run them once with `--threads default`, as users have it.
+
 The benchmark scores the detected card against the annotated card that it overlaps most, and also every annotated card of a photo by itself. `--occlusion` scores the occlusion mask, `--recall` tells whether the right outline was among the candidates at all.
 
 ## Folders of `src/web/`

@@ -29,6 +29,8 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 
+import few_threads  # before NumPy
+
 import numpy as np
 
 from card_straightener.feedback import git_commit
@@ -205,6 +207,7 @@ def main() -> int:
     p.add_argument("--only", help="comma-separated variant names (default: all)")
     p.add_argument("--jobs", type=int, default=3, help="parallel processes (each needs ~0.5 GB)")
     p.add_argument("--no-save", action="store_true")
+    few_threads.add_option(p)
     args = p.parse_args()
 
     vs = variants()

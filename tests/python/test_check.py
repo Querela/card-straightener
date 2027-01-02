@@ -14,7 +14,7 @@ from card_straightener import art, check, cutoff, fields, finder, models, pipeli
 from card_straightener.cards import primary_card, with_finder_outlines
 from card_straightener.candidates import score_quad
 from card_straightener.finder import Found
-from card_straightener.imageio import LoadedImage, load_image
+from card_straightener.imageio import LoadedImage, from_pixels, load_image
 from card_straightener.pipeline import Options, corner_error, detect, process_image
 from card_straightener.signals import compute_signals
 from card_straightener.steps import CheckRecord
@@ -65,6 +65,14 @@ def test_the_next_one_is_finished_if_that_spoils_the_best():
     assert out == 0.44 and record.tried[record.chosen].name == "finder"
 
 
+@pytest.mark.parametrize("finder, lines, chosen", [(0.44, 0.47, "finder"), (0.44, 0.50, check.LINES), (None, 0.24, "normal")])
+def test_an_outline_from_three_lines_has_to_beat_all_others(finder, lines, chosen):
+    record = CheckRecord()
+    others = ([("finder", finder)] if finder else []) + [(check.LINES, lines)]
+    check.best_outline(0.2, others, lambda o: o, lambda o: o, record)
+    assert record.tried[record.chosen].name == chosen and len(record.tried) == len(others) + 1
+
+
 @pytest.mark.parametrize("before, others, reason", [
     (0.40, [0.42], "clearly more"),  # about as good
     (0.10, [0.20], "no known design"),  # a custom card: all are unlike every design
@@ -89,6 +97,36 @@ def test_a_side_inside_the_photo_is_no_cut(scene, monkeypatch):
     monkeypatch.setattr(prints, "side_by_print", lambda bgr, q, side: (q, 0.5))
     monkeypatch.setattr(prints, "moved_to_print", lambda bgr, q, partly: (c.quad, 0.5))
     assert cutoff.best_completed([c.quad], image.work, sig) is None
+
+
+@pytest.mark.parametrize("side", range(4))
+def test_a_cut_card_is_found_from_three_lines(scene, side):
+    """Without any outline to start from but a rough one; each side of the photo in turn. It is only a
+    start: the ratio alone places the missing side, and the print corrects it afterwards."""
+    photo, truth = scene
+    x0, y0 = truth.min(0)
+    x1, y1 = truth.max(0)
+    d = 0.08 * (x1 - x0)
+    w, h = photo.size
+    left, top, right, bottom = [(0, int(y0 + d), w, h), (0, 0, int(x1 - d), h), (0, 0, w, int(y1 - d)), (int(x0 + d), 0, w, h)][side]
+    image = from_pixels(photo.bgr[top:bottom, left:right, ::-1], name="cut.png")
+    card = image.to_work(truth - (left, top))
+    found = cutoff.from_lines(compute_signals(image.work), grown(card, 0.8))
+    best = min(found, key=lambda f: corner_error(f[0].quad, card))
+    assert corner_error(best[0].quad, card) < 0.05 and best[0].source == "cut:lines"
+    assert pipeline.cut_by_print(dataclasses.replace(best[0], terms=best[0].terms | {"print": 0.5}))
+
+
+def test_three_lines_of_another_card_are_left_alone(scene):
+    image, _ = scene
+    corner = np.array([[0, 0], [20, 0], [20, 28], [0, 28]], float)
+    assert cutoff.from_lines(compute_signals(image.work), corner) == []
+
+
+def test_missing_share_is_the_area_outside_the_photo():
+    card = np.array([[0.1, 0.0], [600.2, 0.1], [600.0, 880.0], [0.0, 880.1]])
+    assert cutoff.missing_share(card, (600, 800)) == pytest.approx(80 / 880, abs=0.001)
+    assert cutoff.missing_share(card, (601, 881)) == pytest.approx(0.0, abs=1e-6)
 
 
 def test_a_bend_that_spoils_the_print_is_left_out(monkeypatch):

@@ -87,22 +87,36 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 - **Cards partly hidden by another card or cut off by the photo** are found with `--card-model`, but their outline can be far off. `bug` [20](20-multi-card.md) [44](44-own-models.md)
   <details><summary>Details</summary>
 
-  - The three cards of the upper row in foto01: the outline is too low and takes in the holder and the title of the card below. The fourth of foto08 is good. None of them is annotated, so the benchmark counts them as extra cards; annotate them first.
+  - The three cards of the upper row in foto01: the outline is too low and takes in the holder and the title of the card below. The fourth of foto08 is good. None of them is annotated, so the benchmark counts them as extra cards; annotate them first, for which the picker should allow [sides that are not visible](#picker-points-and-outline).
   - Idea: compare only the visible part with the known designs, and take the size of the hidden part from the card ratio.
 
   </details>
-- **Cut-off custom cards and cards cut off at the top or bottom** are often not completed, or only roughly (image10, foto03, foto09 with 5 % cut off). `bug` [59](59-check-outline.md)
-- **foto01 card 4 (5.8 %) and foto08 cards 2 and 3 (8.4 and 8.9 %)** stay rough, also with `--card-model --official`. `bug` [23](23-framed-cards.md) [44](44-own-models.md)
+- **Cut-off custom cards** are often not completed, or only roughly (foto03 and image10 with 5 % cut off); foto09 stays 3.3 % off. `bug` [59](59-check-outline.md) [60](60-overlap.md)
+  <details><summary>Details</summary>
+
+  - The right outline is found since plan 60 (`cutoff.from_lines`: foto03 1.4 % off, image10 3.5 %), but not used: it looks too little like a known design (0.33 and 0.36). With a limit that low, three whole cards were taken for cut off (foto06, image12, image30: 0.32 to 0.35, 18 to 57 % off).
+  - foto09 (official): an outline that is 3.3 % off already looks clearly like a design (0.65), which ends the search before the better one (0.9 %) is tried.
+  - So another sign is needed that tells a cut card from a whole one, for example background beyond the supposed side, or a whole card with four good sides inside the photo. Or the match with the picture of the real card (below).
+
+  </details>
+- **foto01 card 4 and foto08 cards 2 and 3** stay rough (5 to 9 %), also with `--card-model --official`. `bug` [23](23-framed-cards.md) [44](44-own-models.md)
+  <details><summary>Details</summary>
+
+  - Looked at in [60](60-overlap.md): foto01 card 4 and foto08 card 3 have no candidate better than 10 %. For foto08 card 2 a candidate 1.7 % off is compared, but it is not similar enough to a design (0.31, needed 0.35). Even the true outline of foto01 card 4 only reaches 0.27, so the designs cannot help there.
+
+  </details>
 - **Grid completion:** propose cards at the grid positions next to found ones, with relaxed gates. `photos` [20](20-multi-card.md)
   <details><summary>Details</summary>
 
   - Measured on foto11: score 0.43, weakest side 0.51. A local re-detection per region (about 3 s) did not help.
 
   </details>
-- **`candidates.overlap` can miss an overlap:** `cv2.intersectConvexConvex` returns 0 for quads whose sides nearly coincide. `bug` `small` [20](20-multi-card.md)
+- **Match the photo with the picture of the real card,** instead of only with the lines of its design. `wish` `photos` `big` [60](60-overlap.md)
   <details><summary>Details</summary>
 
-  - `prefer_single_card` relies on it (`overlap ≥ 0.85`). Switching to `cards.overlap` may change primary results, so run `regression.py check` first.
+  - Idea of the user (2027-01-01): rough outline → `info` names the most likely card → its picture from a local cache or a download, low resolution may do → match it with the photo, which gives the outline.
+  - Also for cards that are half hidden or cut off (top/bottom, left/right): any visible part can be matched, and the missing sides follow from it. For custom cards the most similar real cards, or official ones with the same part of the artwork.
+  - Find out first: is a card still recognised from a rough or partial outline, and does the matching work on the photos at hand with pictures that are already stored? Sources and downloads belong to `../card-data`, with the usage policy checked first; the apps must work without them.
 
   </details>
 - **Live video** with several cards. `big` [20](20-multi-card.md)
@@ -189,6 +203,13 @@ Everything that is open, grouped by topic. Finished items are deleted, not struc
 ## Picker: points and outline
 
 - **Switching to a new image should reset *Add* to *Edge point*** (now it is kept on purpose, e.g. *Bend guide*). Others, like *Aid*, can stay. `wish` `small` [02](02-picker.md)
+- **Annotate cards of which a part is not visible.** `wish` [60](60-overlap.md)
+  <details><summary>Details</summary>
+
+  - All four corners are needed today, and the user finds it difficult to place points for the missing sides from about 30 % missing.
+  - Proposal: mark sides as not visible and place points only on the visible ones; the app suggests the rest from the card ratio, and the evaluation measures only the visible sides. Needed before the hidden cards of foto01 can be measured.
+
+  </details>
 - **Snap to the edge:** drag a corridor, and the points snap to the strongest gradient. `big` [02](02-picker.md)
   <details><summary>Details</summary>
 

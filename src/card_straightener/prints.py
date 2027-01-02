@@ -20,8 +20,8 @@ import numpy as np
 
 from . import CARD_RATIO, art, fields
 from .candidates import Candidate, Decision, dedupe, score_quad, _valid_quad
-from .cards import CardHypothesis, contains_point, overlap
-from .geometry import is_convex, line_through, order_corners, quad_from_lines
+from .cards import CardHypothesis, contains_point
+from .geometry import is_convex, line_through, order_corners, overlap, quad_from_lines
 from .refine import SIDE_NAMES, GradientField, Refinement, SideFit, fit_side, refine_quad
 from .signals import Signals
 
@@ -36,7 +36,7 @@ MOVE_LEAST, MOVE_GAIN = 0.42, 0.15  # … and for a less clear one, which can fi
 MOVE_EDGE = 0.5  # … so it also needs this edge support in the photo (wrong moves had up to 0.25, right ones from 0.67)
 POOL = 400  # candidates compared per photo
 POOL_SCORE = 0.1  # share of the winner's score a candidate needs
-POOL_RATIO = 0.08  # largest deviation from 63:88
+POOL_RATIO = 0.12  # largest deviation from 63:88: seen at an angle, a right outline can be measured 11.6 % off (foto08 card 1)
 CLOSE = 0.012  # reach of the close search, share of the longer side
 SIDE_GAIN = 0.01  # similarity that another edge has to gain for a side …
 OWN_GAIN = 0.03  # … and the candidate's own line, on which no edge was found

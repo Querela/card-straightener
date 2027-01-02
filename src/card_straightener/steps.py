@@ -165,7 +165,7 @@ class AnchorRecord:
 class Tried:
     """One outline that the check compared."""
 
-    name: str  # normal | finder | print | finder+print
+    name: str  # normal | cut | finder | finder+print | print | cut (lines)
     outline: Any  # pipeline.Traced
     similarity: float  # with the most similar known design
 

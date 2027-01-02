@@ -24,6 +24,8 @@ import sys
 import time
 from pathlib import Path
 
+import few_threads  # before NumPy
+
 from card_straightener.candidates import Candidate, generate_candidates
 from card_straightener.cards import find_cards
 from card_straightener.feedback import git_commit
@@ -76,6 +78,7 @@ def main() -> int:
                    help="the masked pass of the card list (as extract --masked-pass; default auto)")
     p.add_argument("--no-save", action="store_true")
     p.add_argument("--compare", type=Path, help="run file to compare with (default: latest)")
+    few_threads.add_option(p)
     args = p.parse_args()
 
     todo = photos(args.links, args.examples, args.names)

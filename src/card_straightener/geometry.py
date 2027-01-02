@@ -54,6 +54,46 @@ def quad_area(quad: np.ndarray) -> float:
     return 0.5 * abs(float(np.dot(x, y[_NEXT]) - np.dot(y, x[_NEXT])))
 
 
+def clip_convex(subject: np.ndarray, clip: np.ndarray) -> np.ndarray:
+    """The intersection of two convex polygons (Sutherland-Hodgman), as a polygon (may be empty).
+
+    Used instead of `cv2.intersectConvexConvex`, which is wrong for quads whose sides nearly coincide
+    (OpenCV 5.1): 0 for two nested quads sharing the left side (image03), and also too much (foto08:
+    0.89 of the area instead of 0.73).
+    """
+    clip = np.asarray(clip, np.float64)
+    out = [p for p in np.asarray(subject, np.float64)]
+    # orientation of the clip polygon: inside is to the left (ccw) or the right (cw) of each edge
+    sign = 1.0 if quad_signed_area(clip) > 0 else -1.0
+    for a, b in zip(clip, np.roll(clip, -1, axis=0)):
+        if not out:
+            break
+        e = b - a
+        def side(p, a=a, e=e):
+            return sign * (e[0] * (p[1] - a[1]) - e[1] * (p[0] - a[0]))
+        pts, out = out, []
+        for p, q in zip(pts, pts[1:] + pts[:1]):
+            sp, sq = side(p), side(q)
+            if sp >= 0:
+                out.append(p)
+            if (sp >= 0) != (sq >= 0):
+                out.append(p + (q - p) * (sp / (sp - sq)))
+    return np.array(out).reshape(-1, 2)
+
+
+def quad_signed_area(poly: np.ndarray) -> float:
+    x, y = poly[:, 0], poly[:, 1]
+    return 0.5 * float(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1)))
+
+
+def overlap(inner: np.ndarray, outer: np.ndarray) -> float:
+    """Fraction of `inner`'s area that lies inside `outer` (both convex)."""
+    part = clip_convex(inner, outer)
+    if len(part) < 3:
+        return 0.0
+    return abs(quad_signed_area(part)) / max(abs(quad_signed_area(np.asarray(inner, np.float64))), 1e-9)
+
+
 def is_convex(quad: np.ndarray) -> bool:
     q = np.asarray(quad, dtype=np.float64)
     d1 = q[_NEXT] - q

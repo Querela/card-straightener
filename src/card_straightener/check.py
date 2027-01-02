@@ -19,6 +19,7 @@ from .steps import CheckRecord, Tried
 CLEAR = 0.55  # similarity from which the normal outline is right without a look at others
 LEAST = 0.30  # similarity that another outline needs …
 GAIN = 0.05  # … and how much more similar than the normal one it has to be
+LINES = "cut (lines)"  # an outline from any three lines (cutoff.py): it has to be that much more similar than all others
 
 T = TypeVar("T")
 
@@ -34,7 +35,8 @@ def best_outline(first: T, others: Iterable[tuple[str, T]], finished: Callable[[
     Flow:
       1. A normal outline that is clearly like a known design needs no check.
       2. The others, as they come, until one is clearly like a design.
-      3. The best of them is finished and compared with the normal one.
+      3. The best of them is finished and compared with the normal one. One from any three lines (`LINES`) only counts if
+         it is clearly more similar than all others.
     """
     # 1.
     before = similarity(first)
@@ -53,12 +55,16 @@ def best_outline(first: T, others: Iterable[tuple[str, T]], finished: Callable[[
         return first
 
     # 3.
+    surest = max(t.similarity for t in record.tried if t.name != LINES)
+    rivals = [t for t in record.tried[1:] if t.name != LINES or t.similarity >= surest + GAIN]
     done: set[str] = set()
-    while (best := max(record.tried[1:], key=lambda t: t.similarity)).name not in done and best.similarity > before:
+    while rivals and (best := max(rivals, key=lambda t: t.similarity)).name not in done and best.similarity > before:
         best.outline = finished(best.outline)
         best.similarity = similarity(best.outline)
         done.add(best.name)
-    if best.similarity < LEAST:
+    if not rivals:
+        record.reason = "no other outline is clearly more similar"
+    elif best.similarity < LEAST:
         record.reason = "like no known design"
     elif best.similarity < before + GAIN:
         record.reason = "no other outline is clearly more similar"

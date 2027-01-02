@@ -21,6 +21,8 @@ import json
 import math
 from pathlib import Path
 
+import few_threads  # before NumPy
+
 import numpy as np
 
 from card_straightener.feedback import git_commit, rel_path
@@ -119,6 +121,8 @@ def main() -> int:
     c.add_argument("--relative", type=float, default=0.0015,
                    help="or this fraction of the card diagonal, whichever is larger (default 0.15%%)")
     c.set_defaults(func=cmd_check)
+    few_threads.add_option(r)
+    few_threads.add_option(c)
     args = p.parse_args()
     return args.func(args)
 

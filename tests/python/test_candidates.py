@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from card_straightener.candidates import Candidate, inner_quads, line_quads, prefer_inner_card
+from card_straightener.candidates import Candidate, inner_quads, line_quads, prefer_inner_card, prefer_single_card
 from card_straightener.geometry import line_through, order_corners
 from card_straightener.picks import iou
 from card_straightener.signals import MajorLine
@@ -78,3 +78,14 @@ def test_prefer_inner_card_leaves_cards_alone():
     promoted = frame()
     promoted.terms["promoted_over"] = 0.7  # moved out from the border frame just before
     assert prefer_inner_card([promoted, cand(200, 230, 400, 510, 0.5)], diag)[0] is promoted
+
+
+def test_one_card_is_taken_out_of_a_pair_with_nearly_shared_sides():
+    """The card shares three sides with the rectangle around both, but for a few tenths of a pixel. cv2.intersectConvexConvex
+    (OpenCV 5.1) gives half of the card's area for these corners, so the pair stayed the winner (plan 60)."""
+    pair = np.array([[100.6, 100.6], [352.4, 100.4], [351.6, 276.3], [99.9, 276.4]])
+    card = np.array([[100.3, 100.3], [226.5, 100.5], [225.9, 276.0], [99.7, 276.1]])
+    terms = {"ratio_dev": 0.0, "min_side": 1.0}
+    both = Candidate(np.roll(pair, 1, axis=0), "lines", 1.0, terms | {"area": 0.2}, [1.0] * 4)
+    one = Candidate(card, "lines", 0.8, terms | {"area": 0.1}, [1.0] * 4)
+    assert prefer_single_card([both, one])[0] is one

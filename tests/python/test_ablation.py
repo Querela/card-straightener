@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "ablation.py"
 
 @pytest.fixture(scope="module")
 def ablation():
+    sys.path.append(str(SCRIPT.parent))  # for the modules that the script imports from its own folder
     spec = importlib.util.spec_from_file_location("ablation_script", SCRIPT)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

@@ -23,6 +23,7 @@ import numpy as np
 
 from . import CORNER_RADIUS_RATIO, PROJECT_ROOT
 from .feedback import card_of
+from .geometry import clip_convex, quad_signed_area
 from .imageio import file_sha256
 from .warp import checked_bend
 
@@ -213,8 +214,6 @@ def _by_card(refs: list[Reference]) -> list[Reference]:
 
 def iou(a: np.ndarray, b: np.ndarray) -> float:
     """Intersection over union of two convex quads (any corner order)."""
-    from .cards import clip_convex, quad_signed_area
-
     a, b = np.asarray(a, np.float64), np.asarray(b, np.float64)
     part = clip_convex(a, b)
     inter = abs(quad_signed_area(part)) if len(part) >= 3 else 0.0

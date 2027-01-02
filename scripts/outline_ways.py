@@ -20,6 +20,8 @@ import multiprocessing as mp
 import time
 from pathlib import Path
 
+import few_threads  # before NumPy
+
 import cv2
 import numpy as np
 
@@ -157,6 +159,7 @@ def main() -> int:
     p.add_argument("--resume", action="store_true", help="with --save: only the photos that are not in the file yet")
     p.add_argument("--against", metavar="NAME", help="list the changes since out/ways/NAME.jsonl")
     p.add_argument("--details", action="store_true", help="a line per card with the similarities the check compared")
+    few_threads.add_option(p)
     a = p.parse_args()
     ways = a.ways.split(",")
     todo = [(*t, ways, a.cut) for t in photos("quick" if a.quick else a.part, a.synthetic) if not a.only or a.only in Path(t[1]).name]

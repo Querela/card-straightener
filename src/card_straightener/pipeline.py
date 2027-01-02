@@ -952,7 +952,7 @@ class Traced:
 
 def cut_by_print(start: Candidate) -> bool:
     """Whether it is a completed outline (cutoff.py) that the known designs have already placed."""
-    return start.source == "cut" and "print" in start.terms
+    return start.source.startswith("cut") and "print" in start.terms
 
 
 def refined(det: Detection, start: Candidate, timings: dict[str, float], by_print: bool = False) -> Traced:
@@ -1083,7 +1083,7 @@ def bent_unspoiled(det: Detection, outline: Traced, timings: dict[str, float]) -
 
 def other_outlines(det: Detection, seed: int, timings: dict[str, float]) -> Iterator[tuple[str, Traced]]:
     """The outlines to compare with the normal one of a card, only refined and each made when it is asked for: from the
-    learned finder, from the finder with the designs choosing the edges, and, as it takes longest, from a search by the designs."""
+    learned finder, from the finder with the designs choosing the edges, from a search by the designs, as it takes long, and from three lines of the photo."""
     image, signals = det.image, det.signals
     card = next((k for k in det.cards if k.candidate == seed), None)
     if signals is not None and "cutoff" not in det.options.skip:
@@ -1106,6 +1106,15 @@ def other_outlines(det: Detection, seed: int, timings: dict[str, float]) -> Iter
         start = prints.start_by_print(det.candidates[seed], card.rank if card is not None else 1, others, det.candidates, image.work, signals)
         timings["known_print"] = timings.get("known_print", 0.0) + time.perf_counter() - t
         yield "print", refined(det, start, timings, by_print=True)
+        if "cutoff" not in det.options.skip:
+            # last, as it is the boldest guess: three lines of the photo and its border
+            t = time.perf_counter()
+            cut = cutoff.best_from_lines(det.candidates[seed].quad, image.work, signals)
+            timings["cutoff"] = timings.get("cutoff", 0.0) + time.perf_counter() - t
+            if cut is not None:
+                o = refined(det, cut[0], timings)
+                o.cut = (cut[1] + det.options.rotate) % 4
+                yield check.LINES, o
 
 
 def finish(det: Detection, seed: int | None, rank: int = 1, on_step: OnStep = _silent) -> Result:
